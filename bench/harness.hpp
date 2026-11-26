@@ -37,7 +37,7 @@ struct candidate {
 
 // Prereg flag k is bit k-1.
 enum : unsigned {
-    kFlagOffPCore = 1u << 0,  // 1: ri_pcycles != ri_cycles
+    kFlagOffPCore = 1u << 0,  // 1: ri_pcycles != ri_cycles, or the counters could not be read
     kFlagFrequency = 1u << 1, // 2: frequency off the preflight sentinel median
     kFlagContext = 1u << 2,   // 3: context switches above c
     kFlagHostLoad = 1u << 3,  // 4: host load above h (a round flag)
@@ -61,6 +61,7 @@ struct batch {
     std::uint64_t ticks = 0; // the timed calls only
     std::uint64_t cycles = 0, pcycles = 0, instructions = 0, csw = 0, pageouts = 0;
     double frequency_hz = 0; // cycles per second over the counter bracket
+    bool counters_ok = true; // false if a counter read failed or no cycle was counted: flag 1
     unsigned flags = 0;
     double ns_per_call() const;
 };

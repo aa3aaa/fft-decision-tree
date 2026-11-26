@@ -123,18 +123,35 @@ TEST(Harness, BatchFlags)
     batch po = b;
     po.pageouts = 2;
     EXPECT_EQ(batch_flags(po, ref, th), unsigned{kFlagPageout});
+    // A batch whose counters could not be read cannot show it ran on the P-cores: flag 1, never
+    // silently clean.
+    batch unread = b;
+    unread.counters_ok = false;
+    EXPECT_NE(batch_flags(unread, ref, th) & kFlagOffPCore, 0u);
 }
 
 TEST(Harness, HostLoadSubtractsTheBenchThread)
 {
-    cpu_ticks a{0, 0, 10, 0};
+    cpu_ticks a{0, 0, 10, 0, true};
     // 1 s on 10 CPUs is 1000 ticks. A bench thread busy all window is 1e9 ns, 100 ticks.
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{100, 1000, 10, 1000000000}), 0.0);
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{150, 1000, 10, 1000000000}), 0.5);
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{350, 1000, 10, 1000000000}), 2.5);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{100, 1000, 10, 1000000000, true}), 0.0);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{150, 1000, 10, 1000000000, true}), 0.5);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{350, 1000, 10, 1000000000, true}), 2.5);
     // A bench thread that slept (the 1 s pause before a re-run) is not subtracted.
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{30, 1000, 10, 0}), 0.3);
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{50, 1000, 10, 1000000000}), 0.0);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{30, 1000, 10, 0, true}), 0.3);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{50, 1000, 10, 1000000000, true}), 0.0);
+}
+
+TEST(Harness, HostLoadFailsClosed)
+{
+    const double h = thresholds{}.max_host_load;
+    cpu_ticks a{0, 0, 10, 0, true};
+    // A failed read, no CPUs, or no tick in the window: the load is unknown, so it counts as
+    // above any threshold, never as zero.
+    EXPECT_GT(host_load(a, cpu_ticks{100, 1000, 10, 0, false}), h);
+    EXPECT_GT(host_load(cpu_ticks{0, 0, 10, 0, false}, cpu_ticks{100, 1000, 10, 0, true}), h);
+    EXPECT_GT(host_load(a, cpu_ticks{100, 1000, 0, 0, true}), h);
+    EXPECT_GT(host_load(a, cpu_ticks{0, 0, 10, 0, true}), h);
 }
 
 void spin(void *ctx)

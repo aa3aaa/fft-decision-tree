@@ -17,6 +17,7 @@ struct counters {
     std::uint64_t instructions = 0; // ri_instructions
     std::uint64_t csw = 0;          // task context switches (TASK_EVENTS_INFO)
     std::uint64_t pageouts = 0;     // host pageouts (HOST_VM_INFO64)
+    bool ok = false;                // every read above succeeded
 };
 counters read_counters();
 
@@ -27,6 +28,7 @@ struct cpu_ticks {
     std::uint64_t total = 0;
     unsigned ncpu = 0;
     std::uint64_t thread_ns = 0; // the calling thread's user + system time
+    bool ok = false;             // every read above succeeded
 };
 cpu_ticks read_cpu_ticks();
 
