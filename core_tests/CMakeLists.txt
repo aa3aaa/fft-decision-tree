@@ -24,13 +24,22 @@ if(FCP_SANITIZE)
     PASS_REGULAR_EXPRESSION "runtime error: signed integer overflow" ENVIRONMENT "${_fcp_canary_env}")
   add_test(NAME core_is_instrumented
     COMMAND ${PROJECT_SOURCE_DIR}/tools/check_instrumented.sh $<TARGET_FILE:fcp_core> __asan_init)
-  # The core's own planted bug: proves the core-only UBSan checks (FCP_CORE_SAN) reached the core.
+  # The core's own planted bugs, one per UBSan group (core/san_probe.h): each report proves that
+  # group reached the core target.
   add_executable(fcp_core_ubsan_canary core_ubsan_canary.c)
   target_link_libraries(fcp_core_ubsan_canary PRIVATE fcp_core)
   target_include_directories(fcp_core_ubsan_canary PRIVATE ${PROJECT_SOURCE_DIR}/core)
-  add_test(NAME canary_core_ubsan COMMAND fcp_core_ubsan_canary)
-  set_tests_properties(canary_core_ubsan PROPERTIES
-    PASS_REGULAR_EXPRESSION "runtime error: left shift of" ENVIRONMENT "${_fcp_canary_env}")
+  foreach(_probe "add|runtime error: signed integer overflow"
+                 "inc|runtime error: unsigned integer overflow"
+                 "narrow|runtime error: implicit conversion from type"
+                 "shl1|runtime error: left shift of")
+    string(REPLACE "|" ";" _probe "${_probe}")
+    list(GET _probe 0 _mode)
+    list(GET _probe 1 _want)
+    add_test(NAME canary_core_${_mode} COMMAND fcp_core_ubsan_canary ${_mode})
+    set_tests_properties(canary_core_${_mode} PROPERTIES
+      PASS_REGULAR_EXPRESSION "${_want}" ENVIRONMENT "${_fcp_canary_env}")
+  endforeach()
 endif()
 if(FCP_MSAN)
   add_test(NAME canary_msan COMMAND fcp_sanitizer_canary msan)

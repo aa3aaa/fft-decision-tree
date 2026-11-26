@@ -55,12 +55,15 @@ jobs:
           grep -qx 'FCP_SANITIZE:BOOL=ON' build/ci-linux-asan/CMakeCache.txt
           cmake --build --preset ci-linux-asan
           ctest --preset ci-linux-asan
+          tools/require_tests.sh ci-linux-asan canary_asan canary_ubsan core_is_instrumented \
+            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1
       - name: MSan on the core and the C driver (with canary)
         run: |
           cmake --preset ci-linux-msan
           grep -qx 'FCP_MSAN:BOOL=ON' build/ci-linux-msan/CMakeCache.txt
           cmake --build --preset ci-linux-msan
           ctest --preset ci-linux-msan
+          tools/require_tests.sh ci-linux-msan canary_msan core_is_instrumented
       - name: libFuzzer (with canaries and the core instrumentation check)
         run: |
           cmake --preset ci-linux-fuzz
@@ -121,12 +124,15 @@ jobs:
           grep -qx 'FCP_SANITIZE:BOOL=ON' build/asan/CMakeCache.txt
           cmake --build --preset asan
           ctest --preset asan
+          tools/require_tests.sh asan canary_asan canary_ubsan core_is_instrumented \
+            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1
       - name: -fbounds-safety core (with the trap canary)
         run: |
           cmake --preset bounds-safety
           grep -qx 'FCP_BOUNDS_SAFETY:BOOL=ON' build/bounds-safety/CMakeCache.txt
           cmake --build --preset bounds-safety
           ctest --preset bounds-safety
+          tools/require_tests.sh bounds-safety canary_bounds_safety
 
   lint:
     runs-on: ubuntu-24.04
@@ -145,6 +151,9 @@ jobs:
           echo "CLANG_TIDY=$RUNNER_TEMP/venv/bin/clang-tidy" >> "$GITHUB_ENV"
       - name: Provenance (index and every commit)
         run: |
+          # checkout fetches branches and tags; fetch every other ref too (notes and the like),
+          # so --history sees all that was pushed.
+          git fetch -q origin '+refs/*:refs/remotes/all/*'
           tools/check_provenance.sh
           tools/check_provenance.sh --history
       - name: Self-tests of the checks

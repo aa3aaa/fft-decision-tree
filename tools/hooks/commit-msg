@@ -1,4 +1,8 @@
 #!/bin/sh
 # Installed by: git config core.hooksPath tools/hooks
+# Runs the staged copy of the check, as pre-commit does.
 set -eu
-exec tools/check_provenance.sh --message "$1"
+tmp=$(mktemp "${TMPDIR:-/tmp}/fcp-commit-msg.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM
+git show :tools/check_provenance.sh >"$tmp"
+sh "$tmp" --message "$1"

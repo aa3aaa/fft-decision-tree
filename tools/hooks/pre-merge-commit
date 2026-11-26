@@ -1,0 +1,4 @@
+#!/bin/sh
+# Installed by: git config core.hooksPath tools/hooks
+# A merge that commits without an editor runs this hook instead of pre-commit.
+exec "$(dirname "$0")/pre-commit"

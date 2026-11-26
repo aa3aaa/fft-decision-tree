@@ -1,4 +1,7 @@
-/* core_config.h is force-included by the build. */
+/* core_config.h is force-included by the build; this guard proves it. */
+#ifndef FCP_CORE_CONFIG_H
+#error "core_config.h was not force-included: build the core through core/CMakeLists.txt"
+#endif
 #include "fcp/fcp.h"
 
 uint32_t fcp_abi_version(void)

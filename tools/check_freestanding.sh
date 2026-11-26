@@ -1,13 +1,19 @@
 #!/bin/sh
 # Check that the built core archive is freestanding. It may call only memcpy, memset, memmove and
 # the stack protector, plus bzero on Darwin (where clang lowers zero fills to bzero even under
-# -ffreestanding; XNU provides it). Calls between members of the archive are fine. It may hold no
-# writable global state: no .data, .bss, TLS or common symbols.
+# -ffreestanding; XNU provides it). Calls between members of the archive are fine, and weak
+# references count as calls. It may hold no writable global state and no constructors: no
+# non-empty section that is writable (ELF: the W flag, read with readelf; Mach-O: any section of
+# the __DATA or __DATA_DIRTY segment except __const, read with otool), whatever its name, which
+# covers .data, .bss, TLS, .init_array and __mod_init_func; .data.rel.ro is allowed (read-only
+# after relocation). No common symbols either (they sit in no section).
 #
 # Usage: tools/check_freestanding.sh <path/to/libfcp_core.a>
 # Run it on a non-sanitized, non-LTO build: sanitizers add runtime calls, and LTO bitcode has no
 # section table to check (the script refuses it rather than passing it).
 set -eu
+LC_ALL=C
+export LC_ALL
 
 if [ $# -ne 1 ] || [ ! -f "$1" ]; then
     echo "usage: $0 <path/to/libfcp_core.a>" >&2
@@ -55,7 +61,7 @@ fi
 # "file format" header per member it can read, and skips LLVM bitcode members, so an archive that
 # mixes LTO and native objects would otherwise be checked only in part.
 members=$(ar t "$lib" | grep -c -v -e '^__\.SYMDEF' -e '^/' -e '^$' || true)
-objects=$(printf '%s\n' "$sections" | grep -c 'file format' || true)
+objects=$(printf '%s\n' "$sections" | grep -c -E ':[[:space:]]+file format ' || true)
 if [ "$members" -eq 0 ] || [ "$members" -ne "$objects" ]; then
     echo "freestanding: $lib has $members member(s) but objdump read $objects object(s);" \
         "bitcode or unreadable members cannot be checked" >&2
@@ -68,7 +74,7 @@ status=0
 undefined=$(printf '%s\n%s\n%s\n' "$def_out" '@@undefined@@' "$und_out" | awk '
     $0 == "@@undefined@@" { u = 1; next }
     NF >= 2 && !u { def[$1] = 1; next }
-    NF >= 2 && u && $2 ~ /^[Uw]$/ && !($1 in def) { print $1 }' | sed "$strip" | sort -u)
+    NF >= 2 && u && $2 ~ /^[Uwv]$/ && !($1 in def) { print $1 }' | sed "$strip" | sort -u)
 for sym in $undefined; do
     case $sym in
     memcpy | memset | memmove | __stack_chk_fail | __stack_chk_guard) ;;
@@ -89,16 +95,47 @@ if [ -n "$commons" ]; then
     status=1
 fi
 
-# Section table: "Idx Name Size ..." in both GNU objdump and llvm-objdump.
-writable=$(printf '%s\n' "$sections" | awk '
-    $1 ~ /^[0-9]+$/ {
-        name = $2; size = $3
-        if (name ~ /^\.data\.rel\.ro/) next
-        if (name ~ /^(\.data|\.bss|\.tdata|\.tbss)(\..*)?$/ ||
-            name ~ /^__(data|bss|common|thread_data|thread_bss|thread_vars)$/) {
-            if (size !~ /^0+$/) print name " (" size " bytes, hex)"
-        }
-    }')
+# Writable sections, judged by what they are rather than by their names.
+if printf '%s\n' "$sections" | grep -q -E 'file format mach-o'; then
+    otool=$(command -v otool || command -v llvm-otool) || {
+        echo "freestanding: needs otool to read Mach-O sections" >&2
+        exit 2
+    }
+    table=$("$otool" -l "$lib") || {
+        echo "freestanding: otool cannot read $lib" >&2
+        exit 2
+    }
+    # "Section" blocks list sectname, segname, addr, size in that order.
+    writable=$(printf '%s\n' "$table" | awk '
+        /\(.*\):$/ { member = $0 }
+        $1 == "sectname" { sect = $2 }
+        $1 == "segname" { seg = $2 }
+        $1 == "size" && sect != "" {
+            if ((seg == "__DATA" || seg == "__DATA_DIRTY") && sect != "__const" && $2 !~ /^0x0+$/)
+                print member " " seg "," sect " (" $2 " bytes)"
+            sect = ""
+        }')
+else
+    readelf=$(command -v readelf || command -v llvm-readelf) || {
+        echo "freestanding: needs readelf to read ELF section flags" >&2
+        exit 2
+    }
+    table=$("$readelf" -S -W "$lib") || {
+        echo "freestanding: readelf cannot read $lib" >&2
+        exit 2
+    }
+    # "[Nr] Name Type Address Off Size ES Flg Lk Inf Al"; Flg is missing when a section has none.
+    writable=$(printf '%s\n' "$table" | awk '
+        /^File: / { member = $2 }
+        /^[[:space:]]*\[[[:space:]]*[0-9]+\]/ {
+            line = $0; sub(/^[[:space:]]*\[[[:space:]]*[0-9]+\][[:space:]]*/, "", line)
+            n = split(line, f, /[[:space:]]+/)
+            if (n != 10) next
+            name = f[1]; size = f[5]; flg = f[7]
+            if (flg ~ /W/ && flg ~ /A/ && size !~ /^0+$/ && name !~ /^\.data\.rel\.ro/)
+                print member " " name " (" size " bytes, hex, flags " flg ")"
+        }')
+fi
 if [ -n "$writable" ]; then
     echo "freestanding: $lib has writable global state:"
     echo "$writable"

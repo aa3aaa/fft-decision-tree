@@ -307,7 +307,7 @@ tools/        fcp CLI  gen_codelets.py (stdlib)  plot.py (stdlib SVG)  check_pro
 docs/         design  cost-model  threat-model  benchmarking  architecture-notes  related-work  decisions
 ```
 
-**CI jobs**
+**CI jobs** (the target by M3; M0 runs linux-clang, linux-sanitize with a 30 s fuzz smoke run, macos-15 with Debug, Release, ASan/UBSan and `-fbounds-safety`, and lint with provenance, self-tests, format, core rules and clang-tidy)
 1. linux-clang: build and tests.
 2. linux-sanitize: ASan/UBSan, MSan on the core with the C driver, and libFuzzer for 120 s per target.
 3. macos-15: Apple clang Release + ASan/UBSan. It runs on main and manual dispatch only, because macOS minutes count 10× on private repos.
@@ -318,7 +318,7 @@ Benchmarks never run in CI.
 
 **Toolchain facts found during planning**
 - **Sanitizers:** Homebrew clang 21's ASan hangs before `main`, so sanitizer builds use Apple clang.
-- **Fuzzing (corrected in M0):** Apple clang has no libFuzzer, and Homebrew clang's ASan hangs before `main`, so Homebrew clang cannot fuzz with ASan either (checked: killed at 20 s with no output). Fuzz targets on the Mac are built with Apple clang's ASan and UBSan plus the coverage flags `-fsanitize=fuzzer-no-link` implies, and linked against Homebrew LLVM's `libclang_rt.fuzzer_osx.a`. `fuzz/canary.c` (a planted heap overflow), `fuzz/canary_ubsan.c` (a planted signed overflow) and `fuzz/canary_core.c` (a planted shift inside the core's own `core/san_probe.c`, reported only under the core-only UBSan flags) must crash with the expected report on every run, and `tools/check_instrumented.sh` requires every member of the core archive to carry ASan, and every member with code to carry coverage. So a build that loses either sanitizer, or strips ASan, UBSan or coverage from the core alone, fails. Homebrew clang (for clang-tidy) needs `CMAKE_OSX_SYSROOT`.
+- **Fuzzing (corrected in M0):** Apple clang has no libFuzzer, and Homebrew clang's ASan hangs before `main`, so Homebrew clang cannot fuzz with ASan either (checked: killed at 20 s with no output). Fuzz targets on the Mac are built with Apple clang's ASan and UBSan plus the coverage flags `-fsanitize=fuzzer-no-link` implies, and linked against Homebrew LLVM's `libclang_rt.fuzzer_osx.a`. `fuzz/canary.c` (a planted heap overflow), `fuzz/canary_ubsan.c` (a planted signed overflow) and the four `fuzz/canary_core.c` targets (one planted bug per UBSan group inside the core's own `core/san_probe.c`) must crash with the expected report on every run, and `tools/check_instrumented.sh` requires every member of the core archive to carry ASan, and every member with code to carry coverage. Configure refuses per-source flags on core files. So a build that loses either sanitizer, or strips ASan, coverage or a UBSan group from the core target, fails; what is left uncovered is in `docs/known-gaps.md`. Homebrew clang (for clang-tidy) needs `CMAKE_OSX_SYSROOT`.
 - **Flags:** `-mcpu=apple-m4` and `-fbounds-safety` both work in Apple clang 21.
 - **Python:** the Mac's Python has no numpy, so statistics live in C++ and plots are drawn as stdlib-only SVG.
 - **Memory:** swap was 11.7 of 12.3 GB used during planning. Parallel fuzzing and mutation jobs are capped at **7 workers (75% of the 10 cores)**, but memory is the binding gate (memory_pressure free ≥ 30%, swap free ≥ 2 GB), and they never overlap a benchmark.

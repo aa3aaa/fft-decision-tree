@@ -1,13 +1,15 @@
 #!/bin/sh
 # Installed by: git config core.hooksPath tools/hooks
 # Checks the tree being committed (the index), not the working tree, so partial staging cannot
-# commit something other than what was checked.
+# commit something other than what was checked. The checks themselves also run from the index, so
+# an unstaged edit to a check cannot weaken the commit it is checking. pre-merge-commit runs this
+# too; `git revert` and `git cherry-pick` run no pre-commit hook, so CI's --history is the
+# backstop for those.
 set -eu
-tools/check_provenance.sh
-
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/fcp-pre-commit.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
 git checkout-index -a --prefix="$tmp/"
+"$tmp/tools/check_provenance.sh"
 "$tmp/tools/check_core_rules.sh"
 
 want=21.1.8

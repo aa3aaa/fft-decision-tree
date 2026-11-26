@@ -1,0 +1,81 @@
+# Known gaps in the M0 checks
+
+The checks in `tools/`, `core/core_config.h` and the CMake guards are meant to catch mistakes in
+this repository's own code: an accidental libm call, a stray global, a sanitizer flag lost in a
+refactor, a document committed by accident. They are not meant to stop a contributor who sets out
+to get past them. Three adversarial review rounds of M0 produced the list below. Each item can
+only be reached by writing something deliberately unusual, or it is a limit accepted for now.
+Items move out of this file when a later milestone fixes them.
+
+## Core source rules (`tools/check_core_rules.sh`)
+
+- It is a lexical check, not a preprocessor. It resolves trigraphs, line splices, comments and
+  digraphs, but it does not expand macros. A forbidden identifier assembled by token pasting
+  (`mal##loc`) is caught only by the compiler, since `#pragma clang poison` applies to macro
+  expansions. A `-fbounds-safety` escape hatch assembled the same way is not caught at all,
+  because those names cannot be poisoned without breaking `<ptrcheck.h>`. Fix if needed: run the
+  rules on `clang -E` output.
+- The poison list in `core_config.h` is best-effort (common libm, allocation, stdio and process
+  names). The guarantee that the built core calls nothing else is `tools/check_freestanding.sh`.
+
+## Floating point outside the CMake build
+
+- In the CMake build, the core flags come after every other flag on the command line, and
+  configure refuses per-source flags, so no fast-math sub-flag can reach a core file.
+- A build outside CMake that passes `-fno-honor-nans`, `-fno-honor-infinities`,
+  `-fno-signed-zeros`, `-fapprox-func` or `-ffp-contract=fast` after the core flags is not
+  detected. No macro reveals these flags, and the one pragma that undoes them,
+  `float_control(precise, on)`, also turns `__builtin_sqrt` and `__builtin_fma` into libm calls,
+  so `core_config.h` does not use it.
+- A universal macOS build with an x86_64 slice stops at the x86-64 `-mfma` `#error`. That is
+  deliberate, and such builds are unsupported.
+
+## Archive checks
+
+- `check_freestanding.sh` counts native members against `objdump`'s "file format" headers. A
+  native member named like the archive symbol table (`__.SYMDEF*`), or a section whose name
+  contains "file format", can upset the count. Both need custom names, and section attributes
+  and assembly are poisoned in the core.
+- Mach-O `__DATA,__const` is allowed: it holds `const` data that needs relocation. Writing to it
+  would mean casting away `const`, which is not detected.
+- `check_instrumented.sh` requires only the 8-bit-counter coverage hook in fuzz builds. Dropping
+  `trace-cmp` or `indirect-calls` coverage would weaken fuzzing, not the sanitizers, and it goes
+  unnoticed.
+- The bounds canary accepts any `SIGTRAP` (exit 133) as the `-fbounds-safety` trap.
+
+## UBSan null controls
+
+- `core/san_probe.c` probes one check from each UBSan group the core relies on: signed overflow
+  for the default `undefined` group, unsigned overflow, implicit integer truncation, and unsigned
+  shift base. A target-level `-fno-sanitize=<one check>` that removes some other single check of
+  the default group (alignment, shift exponent and so on) is not detected. Per-source flags are
+  refused, so this needs an edit to the core target's own options.
+
+## Provenance (`tools/check_provenance.sh`)
+
+It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human review.
+
+- `--history` judges the binary-directory rule by one path per blob, the first one `git rev-list`
+  prints. A blob that also sits outside the allowed directories is missed if its allowed path
+  comes first. The walk also strips leading spaces from paths.
+- Nested tags (a tag of a tag) and the paths inside a tree that a tag points at directly are not
+  checked.
+- `git revert`, `git cherry-pick` and `git rebase` run no pre-commit hook. CI's `--history` is
+  the backstop for commits made that way.
+- Contents are read as bytes, with NULs removed (so ASCII, UTF-8 and UTF-16 text are read).
+  Compressed data without a signature at offset 0, base64, UTF-32 and other encodings are not
+  decoded.
+- The patterns cover the one course-code shape (`COMP`, up to three separators, four digits) and
+  the one student-ID shape (`z` and seven digits). Other course prefixes or spelled-out codes are
+  not caught.
+- The two- and three-byte signatures (gzip, JPEG) can flag a legitimate fuzz seed or golden
+  file by chance. This fails closed: rename or regenerate the file.
+- CI fetches every ref from the remote, so a ref that exists only in a local clone is not seen,
+  but it is not pushed either.
+
+## Self-tests
+
+- The "core flags" self-tests compile with a copy of the flag list, not the one CMake uses. The
+  CMake-built core is covered by the build itself, the canaries and the configure-time guards.
+- The tidy preset's no-recursion check, `check_format.sh`, `require_tests.sh` and the `#error`
+  guards other than fast-math and the x86-64 FMA check have no self-tests.

@@ -16,12 +16,19 @@
 
 /* The accuracy bound in docs/plan.md section 3 assumes IEEE-754 double arithmetic, rounded at
  * every operation, with NaN, infinity, signed zeros and subnormals honoured. Fused multiply-adds
- * are written explicitly with __builtin_fma. The build passes -fno-fast-math -ffp-contract=off
- * -fdenormal-fp-math=ieee. For builds outside CMake, float_control(precise, on) below undoes the
- * fast-math sub-flags (-fno-honor-nans, -fassociative-math, -ffp-model=fast, ...); it must come
- * before the FP_CONTRACT pragma, which it would otherwise switch back on. Only -ffp-contract=fast
- * stays undetectable here (no macro reveals it, and it ignores both pragmas), so the command-line
- * flag is the real control for contraction. */
+ * are written explicitly with __builtin_fma.
+ *
+ * The control is the command line: core/CMakeLists.txt puts -fno-fast-math -fno-math-errno
+ * -ffp-contract=off -fdenormal-fp-math=ieee after every other flag, which resets any fast-math
+ * sub-flag given earlier (CMAKE_C_FLAGS included), and configure fails if a core source carries
+ * flags of its own. This header adds what it can for builds outside CMake: #errors for the modes
+ * that announce themselves, and pragmas that turn reassociation, reciprocals and contraction off.
+ * It cannot see or undo -fno-honor-nans, -fno-honor-infinities, -fno-signed-zeros or
+ * -fapprox-func given after the core flags, so such a build must use the core flags as given.
+ *
+ * float_control(precise, on) would undo those too, but it also brings back math-errno semantics:
+ * __builtin_sqrt and __builtin_fma then compile to calls to libm's sqrt and fma, which the core
+ * may not make. tools/selftest.sh checks that both stay instructions. */
 #if defined(__FAST_MATH__)
 #error "the core must not be built with -ffast-math"
 #endif
@@ -31,7 +38,10 @@
 #if !defined(__FLT_EVAL_METHOD__) || __FLT_EVAL_METHOD__ != 0
 #error "the core needs FLT_EVAL_METHOD == 0 (no extended-precision intermediates)"
 #endif
-#pragma float_control(precise, on)
+#if defined(__x86_64__) && !defined(__FMA__)
+#error "x86-64 core needs -mfma: without it __builtin_fma is a call to libm's fma"
+#endif
+#pragma clang fp reassociate(off) reciprocal(off)
 #pragma STDC FP_CONTRACT OFF
 
 /* Identifiers the core may never use, as a fast compile-time error: any appearance after this
@@ -71,8 +81,14 @@
 /* custom sections and assembly could place writable state where check_freestanding.sh's section
  * test does not look, or hide calls from its symbol test */
 #pragma clang poison section __section__ asm __asm __asm__
-/* opting a function out of the sanitizers would hide it from the fuzz and sanitizer builds */
+/* opting a function out of the sanitizers or the stack protector would hide it from the fuzz and
+ * sanitizer builds */
 #pragma clang poison no_sanitize __no_sanitize__ no_sanitize_address __no_sanitize_address__
-#pragma clang poison disable_sanitizer_instrumentation __disable_sanitizer_instrumentation__
+#pragma clang poison no_address_safety_analysis __no_address_safety_analysis__
+#pragma clang poison no_sanitize_memory __no_sanitize_memory__ no_sanitize_thread
+#pragma clang poison __no_sanitize_thread__ no_sanitize_undefined __no_sanitize_undefined__
+#pragma clang poison no_sanitize_coverage __no_sanitize_coverage__ no_stack_protector
+#pragma clang poison __no_stack_protector__ disable_sanitizer_instrumentation
+#pragma clang poison __disable_sanitizer_instrumentation__
 
 #endif /* FCP_CORE_CONFIG_H */

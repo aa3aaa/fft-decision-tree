@@ -7,7 +7,8 @@
 #                                           identity the next commit will use (pre-commit hook)
 #   tools/check_provenance.sh --history     also every object reachable from any ref: every blob
 #                                           any commit ever held, paths (merges included), commit
-#                                           messages, identities and tags (CI, with a full clone)
+#                                           messages, identities and annotated tags (CI, with a
+#                                           full clone that has fetched every ref)
 #   tools/check_provenance.sh --message F   a commit message file (commit-msg hook)
 #
 # Fails on:
@@ -17,17 +18,26 @@
 #     and the formats built on it, OLE, RTF, gzip, xz, 7z, bzip2, zstd, PNG, JPEG, GIF, TIFF),
 #     whatever its name or directory;
 #   - binary files (any NUL byte) outside fuzz/corpus/, core_tests/golden/ and results/fixture/;
-#   - anything shaped like a student ID (z + 7 digits) or a course code, in file contents (binary
-#     contents are scanned with NUL bytes removed, so UTF-16 text is read too), file paths,
-#     commit messages, author and committer names and emails, and tags.
-# The signature list and the patterns are a best-effort net, not a proof; the go-public gate in
-# docs/plan.md section 10 is a human review. The script prints file names and commit or object
-# hashes only, never the matching text.
+#   - anything shaped like a student ID (z + 7 digits) or a course code, in file contents (every
+#     blob, symlinks included, read with NUL bytes removed so UTF-16 text is read too), file paths,
+#     commit messages (every line, comments included: which lines git keeps depends on options
+#     the hook cannot see), author and committer names and emails, and annotated tags;
+#   - file names containing a newline, and any git command that fails (the check fails closed).
+# The signature list and the patterns are a best-effort net, not a proof (docs/known-gaps.md);
+# the go-public gate in docs/plan.md section 10 is a human review. The script prints file names
+# and object hashes only, never the matching text; a name that itself matches is withheld.
 set -eu
+# Bytes, not characters: in a UTF-8 locale macOS tr and grep stop at the first invalid byte.
+LC_ALL=C
+export LC_ALL
+# Check the objects that git push sends, not local replacements of them.
+GIT_NO_REPLACE_OBJECTS=1
+export GIT_NO_REPLACE_OBJECTS
 
 doc_re='(^|/)[^/]*\.(tex|pdf|docx?|odt|rtf|pages|key|epub|ps)(/|$)'
 id_re='(^|[^[:alnum:]])z[0-9]{7}([^[:alnum:]]|$)'
-course_re='(^|[^[:alnum:]])comp[^[:alnum:]]{0,3}[0-9]{4}([^[:alnum:]]|$)'
+# No right-hand boundary: a term or assessment suffix often follows the code directly.
+course_re='(^|[^[:alnum:]])comp[^[:alnum:]]{0,3}[0-9]{4}'
 any_re="$id_re|$course_re"
 binary_ok_re='^(fuzz/corpus|core_tests/golden|results/fixture)/'
 
@@ -50,25 +60,30 @@ case ${1:-} in
 esac
 
 status=0
+# withhold <lines>: print each line, except one that itself matches the patterns.
+withhold() {
+    printf '%s\n' "$1" | while IFS= read -r l; do
+        if printf '%s\n' "$l" | grep -q -i -E "$any_re"; then
+            echo "(a name withheld: it matches the patterns itself)"
+        else
+            printf '%s\n' "$l"
+        fi
+    done
+}
 report() { # report <what> [list]
     echo "provenance: $1"
     if [ -n "${2:-}" ]; then
-        printf '%s\n' "$2" | sed 's/^/  /'
+        withhold "$2" | sed 's/^/  /'
     fi
     status=1
 }
+fatal() {
+    echo "provenance: $1; nothing was checked past this point" >&2
+    exit 2
+}
 
 if [ "$mode" = message ]; then
-    # Everything git may store is checked, comment lines included (which lines git strips depends
-    # on core.commentChar and commit.cleanup, so stripping any here could only hide something).
-    # The one cut is git's scissors line, below which `commit -v` puts the diff; git drops it
-    # unless commit.cleanup keeps the message verbatim.
-    cleanup=$(git config commit.cleanup 2>/dev/null || true)
-    case $cleanup in
-    verbatim | whitespace) body=$(cat "$msgfile") ;;
-    *) body=$(sed '/^. -\{24\} >8 -\{24\}$/,$d' "$msgfile") ;;
-    esac
-    if printf '%s\n' "$body" | grep -q -i -E "$any_re"; then
+    if grep -q -a -i -E "$any_re" "$msgfile"; then
         report "the commit message contains something shaped like a student ID or a course code"
     fi
     [ "$status" -eq 0 ] && echo "ok   provenance (commit message)"
@@ -76,8 +91,9 @@ if [ "$mode" = message ]; then
 fi
 
 cd "$(git rev-parse --show-toplevel)"
-tmp=$(mktemp "${TMPDIR:-/tmp}/fcp-prov.XXXXXX")
-trap 'rm -f "$tmp"' EXIT INT TERM
+tmpd=$(mktemp -d "${TMPDIR:-/tmp}/fcp-prov.XXXXXX")
+trap 'rm -rf "$tmpd"' EXIT INT TERM
+blob=$tmpd/blob
 
 # bad_magic <hex of the first 8 bytes>: a document, archive or image signature.
 bad_magic() {
@@ -90,96 +106,108 @@ bad_magic() {
     esac
     return 1
 }
-# scan_blob <what> <path>: the blob is in $tmp. Prints one line per problem.
+# scan_blob <label> <path>: the blob is in $blob. Prints one line per problem.
 scan_blob() {
-    magic=$(od -An -N8 -tx1 "$tmp" | tr -d ' \n')
+    magic=$(od -An -N8 -tx1 "$blob" | tr -d ' \n')
     bad_magic "$magic" && echo "$1 (document, archive or image signature)"
-    nuls=$(tr -d -c '\000' <"$tmp" | wc -c | tr -d ' ')
-    if [ "$nuls" -gt 0 ]; then
-        printf '%s\n' "$2" | grep -q -E "$binary_ok_re" || echo "$1 (binary outside the allowed directories)"
-        tr -d '\000' <"$tmp" | grep -a -q -i -E "$any_re" && echo "$1 (a student-ID-shaped string or a course code)"
+    nuls=$(tr -d -c '\000' <"$blob" | wc -c | tr -d ' ')
+    if [ "$nuls" -gt 0 ] && ! printf '%s\n' "$2" | grep -q -E "$binary_ok_re"; then
+        echo "$1 (binary outside the allowed directories)"
+    fi
+    if tr -d '\000' <"$blob" | grep -a -q -i -E "$any_re"; then
+        echo "$1 (a student-ID-shaped string or a course code)"
     fi
     return 0
 }
-# grep_index <regex>: indexed files whose text matches; exits the script on a git grep error.
-grep_index() {
-    rc=0
-    out=$(git -c core.quotePath=false grep --cached -a -l -i -E "$1" -- . 2>&1) || rc=$?
-    case $rc in
-    0) printf '%s\n' "$out" ;;
-    1) ;;
-    *)
-        echo "provenance: git grep failed (rc=$rc): $out" >&2
-        exit 2
-        ;;
-    esac
-}
 
 # ---- The index ------------------------------------------------------------------
-# NUL-separated, so no file name is C-quoted (a quote or backslash in a name would hide its suffix).
-paths=$(git ls-files -z --cached | tr '\0' '\n')
+# "mode object stage<TAB>path" per entry, NUL-terminated, so no name is C-quoted. A name with a
+# newline splits into a line that does not start with an entry header.
+tab=$(printf '\t')
+entry_re="^[0-7]{6} [0-9a-f]{40,64} [0-3]$tab"
+git ls-files -s -z >"$tmpd/index.z" || fatal "git ls-files failed"
+tr '\0' '\n' <"$tmpd/index.z" >"$tmpd/index"
+odd=$(grep -c -v -E "$entry_re" "$tmpd/index" || true)
+[ "$odd" -gt 0 ] && report "file names may not contain a newline ($odd line(s) of the index are continuations)"
+grep -E "$entry_re" "$tmpd/index" >"$tmpd/entries" || true
+paths=$(cut -f2- "$tmpd/entries")
 docs=$(printf '%s\n' "$paths" | grep -i -E "$doc_re" || true)
 [ -n "$docs" ] && report "document files may not be committed:" "$docs"
 n=$(printf '%s\n' "$paths" | grep -c -i -E "$any_re" || true)
 [ "$n" -gt 0 ] && report "$n file name(s) shaped like a student ID or a course code (git ls-files | grep to find them)"
-# Text contents: -a reads every file as text, whatever its attributes (a -diff or binary attribute
-# would otherwise make git grep skip it).
-hits=$(grep_index "$any_re")
-[ -n "$hits" ] && report "a student-ID-shaped string or a course code in:" "$hits"
-# Every file's signature, and binary files' contents with NULs removed.
-bad=$(printf '%s\n' "$paths" | while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    git cat-file blob ":$f" >"$tmp" 2>/dev/null || continue # a gitlink (submodule) has no blob
-    scan_blob "$f" "$f"
-done)
+# Every entry's blob by object name (a name such as "1:x" would otherwise be read as a stage).
+bad=$(while IFS="$tab" read -r head path; do
+    set -- $head
+    [ "$1" = 160000 ] && continue # a gitlink (submodule) has no blob here
+    git cat-file blob "$2" >"$blob" || {
+        echo "$path (git cannot read its blob)"
+        continue
+    }
+    scan_blob "$path" "$path"
+done <"$tmpd/entries")
 [ -n "$bad" ] && report "files the repository may not hold:" "$bad"
 
 # ---- Commit identities: the next commit's, and every commit already made ---------------
-log_all=""
-[ "$mode" = history ] && log_all=--all
-idents=$({
+{
     git var GIT_AUTHOR_IDENT 2>/dev/null || true
     git var GIT_COMMITTER_IDENT 2>/dev/null || true
-    # shellcheck disable=SC2086 # empty or one word
-    git log $log_all --format='%an <%ae>%n%cn <%ce>' 2>/dev/null || true
-} | sort -u)
-if printf '%s\n' "$idents" | grep -q -i -E "$any_re"; then
+} >"$tmpd/idents"
+if [ "$mode" = history ]; then
+    if [ -n "$(git for-each-ref --count=1 --format=x)" ]; then
+        git log --all --format='%an <%ae>%n%cn <%ce>' >>"$tmpd/idents" || fatal "git log failed"
+    fi
+else
+    git log --format='%an <%ae>%n%cn <%ce>' >>"$tmpd/idents" 2>/dev/null || true # unborn HEAD
+fi
+if grep -q -a -i -E "$any_re" "$tmpd/idents"; then
     report "a commit author or committer identity contains a student ID or a course code; set this repository's user.email to the GitHub noreply address"
 fi
 
 # ---- History (CI) -------------------------------------------------------------------
-if [ "$mode" = history ] && git rev-parse -q --verify HEAD >/dev/null; then
+if [ "$mode" = history ]; then
+    git for-each-ref --format='%(refname)' >"$tmpd/refs" || fatal "git for-each-ref failed"
+fi
+if [ "$mode" = history ] && [ -s "$tmpd/refs" ]; then
     if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
         report "shallow clone: history cannot be checked (CI needs actions/checkout with fetch-depth: 0)"
     fi
     # Paths every commit touched, merges included (-m diffs a merge against each parent).
-    hist_paths=$(git log --all -m --format= --name-only -z | tr '\0' '\n' | sort -u)
+    git log --all -m --format= --name-only -z >"$tmpd/hist.z" || fatal "git log failed"
+    hist_paths=$(tr '\0' '\n' <"$tmpd/hist.z" | sort -u)
     hist_docs=$(printf '%s\n' "$hist_paths" | grep -i -E "$doc_re" || true)
     [ -n "$hist_docs" ] && report "document files in history:" "$hist_docs"
     n=$(printf '%s\n' "$hist_paths" | grep -c -i -E "$any_re" || true)
     [ "$n" -gt 0 ] && report "$n file name(s) in history shaped like a student ID or a course code"
     # Every blob reachable from any ref, once each, with one path it was seen at.
-    blobs=$(git rev-list --objects --all |
-        git cat-file --batch-check='%(objecttype) %(objectname) %(rest)' |
-        awk '$1 == "blob" { sub(/^blob /, ""); print }')
-    bad=$(printf '%s\n' "$blobs" | while IFS=' ' read -r sha path; do
-        [ -n "$sha" ] || continue
-        git cat-file blob "$sha" >"$tmp"
+    git rev-list --objects --all >"$tmpd/objects" || fatal "git rev-list failed (missing objects?)"
+    git cat-file --batch-check='%(objecttype) %(objectname) %(rest)' <"$tmpd/objects" >"$tmpd/types" ||
+        fatal "git cat-file failed"
+    if grep -q ' missing$' "$tmpd/types"; then
+        fatal "objects are missing (a partial clone?)"
+    fi
+    bad=$(awk '$1 == "blob" { sub(/^blob /, ""); print }' "$tmpd/types" | while IFS=' ' read -r sha path; do
+        git cat-file blob "$sha" >"$blob" || {
+            echo "$sha (git cannot read this blob)"
+            continue
+        }
         scan_blob "$sha ${path:-?}" "${path:-}"
-        tr -d '\000' <"$tmp" | grep -a -q -i -E "$any_re" &&
-            echo "$sha ${path:-?} (a student-ID-shaped string or a course code)"
-        true
     done | sort -u)
     [ -n "$bad" ] && report "blobs in history the repository may not hold (blob path):" "$bad"
-    msgs=$(git log --all -i -E --grep="$id_re" --grep="$course_re" --format=%h || true)
+    msgs=$(git log --all -i -E --grep="$id_re" --grep="$course_re" --format=%h) || fatal "git log failed"
     [ -n "$msgs" ] && report "a student-ID-shaped string or a course code in the message of:" "$msgs"
-    # Annotated tags carry their own tagger and message.
-    tags=$(git for-each-ref refs/tags --format='%(objecttype) %(refname:short)' |
-        awk '$1 == "tag" { print $2 }' | while IFS= read -r t; do
-        git cat-file tag "refs/tags/$t" | tr -d '\000' | grep -a -q -i -E "$any_re" && echo "$t"
+    # Annotated tags carry their own tagger and message. Full ref names: a tag that shares its
+    # name with a branch is ambiguous in short form.
+    tags=$(git for-each-ref refs/tags --format='%(objecttype) %(refname)' | awk '$1 == "tag" { print $2 }')
+    bad=$(printf '%s\n' "$tags" | while IFS= read -r t; do
+        [ -n "$t" ] || continue
+        git cat-file tag "$t" >"$blob" || {
+            echo "$t (git cannot read this tag)"
+            continue
+        }
+        tr -d '\000' <"$blob" | grep -a -q -i -E "$any_re" && echo "$t"
         true
     done)
-    [ -n "$tags" ] && report "a student-ID-shaped string or a course code in the tag(s):" "$tags"
+    [ -n "$bad" ] && report "a student-ID-shaped string or a course code in the tag(s):" "$bad"
 fi
 
 if [ "$status" -eq 0 ]; then

@@ -9,12 +9,18 @@ endfunction()
 fcp_add_fuzzer(smoke smoke.c)
 
 # Planted bugs, the null controls. tools/run_fuzzers.sh requires fuzz_canary to die with an ASan
-# heap-buffer-overflow report, fuzz_canary_ubsan with a UBSan signed-overflow report and
-# fuzz_canary_core with the core's own shift report, and fails if any is missing. It also checks
-# that every core member references the ASan runtime and (if it has code) the coverage hook.
+# heap-buffer-overflow report, fuzz_canary_ubsan with a UBSan signed-overflow report and each
+# fuzz_canary_core_<probe> with its own report from inside the core, and fails if any is missing.
+# It also checks that every core member references the ASan runtime and, if it has code of its
+# own, the coverage hook.
 fcp_add_fuzzer(canary canary.c)
 fcp_add_fuzzer(canary_ubsan canary_ubsan.c)
-# The core's planted shift bug (core/san_probe.c, sanitizer and fuzz builds only): proves the
-# core-only UBSan checks reached the core itself.
-fcp_add_fuzzer(canary_core canary_core.c)
-target_include_directories(fuzz_canary_core PRIVATE ${PROJECT_SOURCE_DIR}/core)
+# The core's planted bugs (core/san_probe.c, sanitizer and fuzz builds only), one target per UBSan
+# group: each proves that group reached the core itself.
+set(_fcp_probe 1)
+foreach(_name add inc narrow shl1)
+  fcp_add_fuzzer(canary_core_${_name} canary_core.c)
+  target_include_directories(fuzz_canary_core_${_name} PRIVATE ${PROJECT_SOURCE_DIR}/core)
+  target_compile_definitions(fuzz_canary_core_${_name} PRIVATE FCP_PROBE=${_fcp_probe})
+  math(EXPR _fcp_probe "${_fcp_probe} + 1")
+endforeach()
