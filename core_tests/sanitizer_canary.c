@@ -33,9 +33,15 @@ int main(int argc, char **argv)
         int *p = malloc(sizeof *p); /* never written */
         if (p == NULL)
             return 2;
-        int r = *p > 0 ? 1 : 0; /* branch on an uninitialised value */
+        volatile int *v = p;
+        /* MSan reports an uninitialised value only where it decides a branch. The two arms have
+         * different side effects, so the optimiser cannot turn the branch into a select (it did,
+         * for a plain ?: whose result went to printf, and the canary then passed silently). */
+        if (*v > argc)
+            puts("above");
+        else
+            puts("not above");
         free(p);
-        printf("%d\n", r);
         return 0;
     }
     return 2;
