@@ -135,7 +135,12 @@ enable_testing()
 add_subdirectory(core)
 add_subdirectory(core_tests)
 add_subdirectory(ref)
-add_subdirectory(planner)
+# The tidy build runs clang-tidy on the core only, and compiles with Homebrew clang, whose libc++
+# <complex> does not build against the macOS 27 SDK (INFINITY undeclared, even for a bare
+# #include <complex>). The planner uses <complex>, and nothing in that build needs it.
+if(NOT FCP_TIDY)
+  add_subdirectory(planner)
+endif()
 if(FCP_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
