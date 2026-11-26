@@ -24,3 +24,10 @@ target_link_libraries(fcp_bench PUBLIC fcp_ref fcp_core "-framework CoreFoundati
 add_executable(fcp_preflight preflight_main.cpp)
 target_link_libraries(fcp_preflight PRIVATE fcp_bench)
 target_compile_options(fcp_preflight PRIVATE ${FCP_WARNINGS})
+
+# The A/A check on train lengths (M1). It needs the planner, which the tidy build leaves out.
+if(TARGET fcp_planner)
+  add_executable(fcp_aa aa_main.cpp)
+  target_link_libraries(fcp_aa PRIVATE fcp_bench fcp_planner)
+  target_compile_options(fcp_aa PRIVATE ${FCP_WARNINGS})
+endif()
