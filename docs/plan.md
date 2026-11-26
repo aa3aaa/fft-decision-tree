@@ -84,7 +84,7 @@ INDEXED destinations must use PERM tables. This one O(d log d) check proves the 
 
 **Guarantee, stated with its assumptions (review blocker fix)**
 
-> For every blob of length up to L_max, `fcp_load` terminates in O(len + table bytes) and either rejects it with a specific status or produces P.
+> For every blob of length up to L_max, `fcp_load` terminates in O(len + n_ops²) steps (n_ops ≤ 4096; I1's interval merging is the quadratic part) and either rejects it with a specific status or produces P.
 >
 > *Assume:*
 > - the buffers have at least their declared lengths;
@@ -92,8 +92,8 @@ INDEXED destinations must use PERM tables. This one O(d log d) check proves the 
 > - neither the arena nor the buffers are modified during load or execute.
 >
 > *Then* `fcp_execute(P)`:
-> - reads only IN, the tables and already-written SCRATCH;
-> - writes only OUT and SCRATCH;
+> - reads only IN, the tables, and elements of OUT and the work area that it has already written;
+> - writes only OUT and the work area (the SCRATCH buffers, and the staging area past them that `fcp_plan_work_elems` counts);
 > - performs exactly W(P) element-steps;
 > - writes every element of OUT.
 
@@ -121,7 +121,7 @@ The DP is exact for the model only with these fixes from the technical review:
   - h is set **only from the node's own footprint**: its data plus its own tables. Descendants' tables are charged through a separate additive table-bytes feature.
   - After planning, F is recomputed on the final plan and the code asserts that every node's h matches.
 - **Batch dimension.**
-  - Lowering always makes the innermost (SIMD) batch stride 1, which Stockham allows. The IR validator asserts this.
+  - Lowering makes the innermost (SIMD) batch stride 1 on at least one of SRC and DST: every slot cannot have it, since Stockham's pass 1 writes DST at stride r and Good-Thomas's scratch op 1 has batch stride n2. The IR validator asserts this.
   - Each sub-plan's cost is carried as an affine pair A + k·B, because per-op dispatch is paid once per batched op, not k times.
   - Each state keeps the lower envelope over k (at most 8 lines) and evaluates it at the parent's k.
 - **Additivity test.** For every plan the DP emits, its predicted cost must equal Σθ·φ recomputed from the lowered op list, to the last bit.
@@ -166,11 +166,13 @@ Padded candidates are offered only when N has a prime factor above 7, so the rec
 
 ## 4. Evaluation
 
+`docs/prereg.md`, frozen with this file by the tag `prereg-v1`, makes this section exact and governs where the two differ.
+
 **Baselines**
 
 | Id | What it is |
 |---|---|
-| B0 | The report's tree. It picks the family at each node; details come from B1′. Pinned by a unit test for 20 named N before pre-registration |
+| B0 | The report's tree. It picks the family at each node; details come from B1′. Pinned by a unit test for 20 named N (`docs/prereg.md` §2) in M2, before any test length is timed |
 | B1 | Op-count DP with the report's formulas as written (descriptive) |
 | B1′ | Op-count DP with exact counts (descriptive) |
 | **B1′-fit** | The gate comparator: only the arithmetic and dispatch terms, fitted with the same NNLS, plans and λ procedure as B2 |
@@ -284,8 +286,8 @@ Every milestone ends CI-green, with the README Status line updated and a `v0.M` 
 | **M2 All four algorithms** | Good-Thomas, both Rader forms, Bluestein, direct DFT; IR validator; B0 pinned, B1, B1′; exact-count tests; the "context matters" test (codelet at stride 1 against in-parent strides); **format v1 frozen** | Every N from 2 to 4096 plus the stress set within the bound | 16–24 |
 | **M3 Verifier complete** | All rules, the guarantee doc, structure-aware fuzzing, mutant null control, mutation sweep, planner bug injection, `-fbounds-safety` build, z3 lemma + small-width tests | Every rule has a negative test; every mutant killed or documented; ≥ 8 CPU-hours of fuzzing with 0 crashes | 14–20 |
 | *Checkpoint* | **Presentable, security-complete, correct for all four algorithms, whatever the model turns out to do** | | *≈ 55–80 h* |
-| **M4 Cost model + gate** | Microbenchmarks, features, NNLS, 3 seeded fits, B2/B2⁻, `fcp explain` | B2 beats B1′-fit on test-A in all 3 sessions by more than the floor. If not, a hybrid planner (model top-k, then measure) and the negative result go in the README | 16–24 |
-| **M5 Evaluation** | B3m, B4, audit sample, vDSP column, figures, three architecture case studies | 3 valid sessions; headline table with CIs | 12–18 |
+| **M4 Cost model + gate** | Microbenchmarks, features, NNLS, 3 seeded fits, B2/B2⁻, `fcp explain`; B3m, B4, the audit sampler and the vDSP wrapper, which `model-v1` freezes with the rest (`docs/prereg.md` §2); rehearsals | B2 beats B1′-fit on test-A in all 3 sessions by more than the floor. If not, a hybrid planner (model top-k, then measure) and the negative result go in the README | 16–24 |
+| **M5 Evaluation** | Slots E0–E3 and T0–T3 (`docs/prereg.md` §3), the vDSP column, figures, three architecture case studies | 3 valid sessions; headline table with CIs | 12–18 |
 | **M6 Stretch** | NEON/FCMA kernels, float, LTO/PGO, cold-cache regimes, CBMC | — | as time allows |
 
 The total is about 100–150 h. The reviewers judged the first estimate of 96 h optimistic by 1.5–2×. Hours are re-estimated after M1 against actual time.

@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=126
+expected=132
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -512,6 +512,44 @@ else
         setup_failed "run_fuzzers: $c"
     done
 fi
+
+# ---- gen_lengths.py --check: the frozen lengths file, byte for byte --------------------
+gl="$tmp/gl"
+gl_tree() { # gl_tree: a fresh copy of the generator, its output and the prereg under $gl
+    rm -rf "$gl" && mkdir -p "$gl/tools" "$gl/docs" "$gl/results/prereg" &&
+        cp "$root/tools/gen_lengths.py" "$gl/tools/" && cp "$root/docs/prereg.md" "$gl/docs/" &&
+        cp "$root/results/prereg/lengths.tsv" "$gl/results/prereg/"
+}
+gl_check() { python3 -I "$gl/tools/gen_lengths.py" --check; }
+# gl_mutate <python expression over the bytes b>: rewrite the copied lengths file.
+gl_mutate() {
+    python3 -I -c 'import sys
+p = sys.argv[1]
+b = open(p, "rb").read()
+b = eval(sys.argv[2])
+open(p, "wb").write(b)' "$gl/results/prereg/lengths.tsv" "$1"
+}
+if gl_tree; then expect pass "gen_lengths: the committed file passes" gl_check; else setup_failed "gen_lengths: the committed file passes"; fi
+if gl_tree && gl_mutate 'b.replace(b"\t3\n", b"\t3\r", 1)'; then
+    expect fail "gen_lengths: one LF turned into CR" gl_check
+else setup_failed "gen_lengths: one LF turned into CR"; fi
+if gl_tree && gl_mutate 'b.replace(b"\n", b"\r\n")'; then
+    expect fail "gen_lengths: CRLF line endings" gl_check
+else setup_failed "gen_lengths: CRLF line endings"; fi
+if gl_tree && gl_mutate 'b[:-1]'; then
+    expect fail "gen_lengths: the final newline removed" gl_check
+else setup_failed "gen_lengths: the final newline removed"; fi
+if gl_tree && gl_mutate 'b.replace(b"\ttestB\t", b"\ttestA\t", 1)'; then
+    expect fail "gen_lengths: one label changed" gl_check
+else setup_failed "gen_lengths: one label changed"; fi
+if gl_tree && python3 -I -c 'import re, sys
+p = sys.argv[1]
+t = open(p, encoding="utf-8").read()
+t2 = re.sub("`[0-9a-f]{64}`", "`" + "0" * 64 + "`", t)
+assert t2 != t
+open(p, "w", encoding="utf-8").write(t2)' "$gl/docs/prereg.md"; then
+    expect fail "gen_lengths: docs/prereg.md states another hash" gl_check
+else setup_failed "gen_lengths: docs/prereg.md states another hash"; fi
 
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
