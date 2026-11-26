@@ -38,3 +38,11 @@ add_executable(fcp_accuracy_tests accuracy_test.cpp property_test.cpp)
 target_link_libraries(fcp_accuracy_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_compile_options(fcp_accuracy_tests PRIVATE ${FCP_WARNINGS})
 gtest_discover_tests(fcp_accuracy_tests DISCOVERY_MODE PRE_TEST)
+
+# The harness tests, macOS only like the harness.
+if(APPLE)
+  add_executable(fcp_bench_tests bench_test.cpp)
+  target_link_libraries(fcp_bench_tests PRIVATE fcp_bench GTest::gtest_main)
+  target_compile_options(fcp_bench_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_bench_tests DISCOVERY_MODE PRE_TEST)
+endif()
