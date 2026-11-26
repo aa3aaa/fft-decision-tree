@@ -352,4 +352,36 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
     return res;
 }
 
+aa_summary summarise_aa(const std::vector<double> &a, std::uint64_t seed, double bound, int reps)
+{
+    aa_summary out;
+    out.lengths = a.size();
+    if (a.empty() || reps < 40) {
+        return out; // pass stays false: no data, or too few resamples for a 95% interval
+    }
+    for (double v : a) {
+        out.mean += v;
+        out.mean_abs += std::fabs(v);
+        out.max_abs = std::max(out.max_abs, std::fabs(v));
+    }
+    out.mean /= static_cast<double>(a.size());
+    out.mean_abs /= static_cast<double>(a.size());
+    ref::SplitMix64 bs(seed);
+    std::vector<double> means;
+    means.reserve(static_cast<std::size_t>(reps));
+    for (int b = 0; b < reps; ++b) {
+        double sum = 0;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            sum += a[static_cast<std::size_t>(bs.below(a.size()))];
+        }
+        means.push_back(sum / static_cast<double>(a.size()));
+    }
+    std::sort(means.begin(), means.end());
+    const std::size_t k = static_cast<std::size_t>(reps / 40);
+    out.lo = means[k - 1];
+    out.hi = means[static_cast<std::size_t>(reps) - k];
+    out.pass = out.lo >= -bound && out.hi <= bound;
+    return out;
+}
+
 } // namespace fcp::bench

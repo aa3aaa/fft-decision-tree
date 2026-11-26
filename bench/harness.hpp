@@ -147,6 +147,18 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                          const reference &ref, const session_config &cfg, ref::SplitMix64 &rng,
                          const std::function<void(const ledger_row &)> &ledger);
 
+// The A/A summary over lengths (bench/aa_main.cpp): a holds a_N = ln T(twin) - ln T(plan) for
+// every length with both cells present. The interval is a percentile bootstrap of the mean over
+// the lengths: `reps` resamples drawn with SplitMix64(seed).below, the k-th and (reps-k+1)-th
+// sorted values with k = reps/40 (2.5% each side). pass is lo >= -bound and hi <= bound.
+struct aa_summary {
+    std::size_t lengths = 0;
+    double mean = 0, mean_abs = 0, max_abs = 0, lo = 0, hi = 0;
+    bool pass = false;
+};
+aa_summary summarise_aa(const std::vector<double> &a, std::uint64_t seed, double bound,
+                        int reps = 10000);
+
 // Fisher-Yates with rng.below, the shuffle every seeded order uses.
 template <class T> void shuffle(std::vector<T> &v, ref::SplitMix64 &rng)
 {
