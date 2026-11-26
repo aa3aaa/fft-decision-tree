@@ -125,9 +125,13 @@ ref::vec_dd conj(ref::vec_dd y)
     return y;
 }
 
+// What the variant asked for is kept beside the plan, so the test checks the plan's flags
+// against the request instead of trusting them.
 struct variant {
     std::string name;
     format::plan plan;
+    bool inverse;
+    bool in_place;
 };
 
 std::vector<variant> variants(std::uint64_t n)
@@ -137,7 +141,7 @@ std::vector<variant> variants(std::uint64_t n)
         for (bool in_place : {false, true}) {
             out.push_back({std::string("planner") + (inverse ? " inv" : " fwd") +
                                (in_place ? " in-place" : ""),
-                           planner::plan(n, inverse, in_place)});
+                           planner::plan(n, inverse, in_place), inverse, in_place});
         }
     }
     if (n == 1) {
@@ -171,7 +175,7 @@ std::vector<variant> variants(std::uint64_t n)
                                        (placement == 0   ? ""
                                         : placement == 1 ? " in-place"
                                                          : " in-place+copy"),
-                                   planner::stockham(n, order, opt)});
+                                   planner::stockham(n, order, opt), inverse, opt.in_place});
                 }
             }
         }
@@ -197,7 +201,14 @@ double check_length(std::uint64_t n, std::string &worst_name)
         if (lp.status() != FCP_OK) {
             continue;
         }
-        const bool inverse = (fcp_plan_flags(lp.get()) & FCP_PLAN_INVERSE) != 0;
+        const std::uint32_t flags = fcp_plan_flags(lp.get());
+        EXPECT_EQ((flags & FCP_PLAN_INVERSE) != 0, v.inverse);
+        EXPECT_EQ((flags & FCP_PLAN_IN_PLACE) != 0, v.in_place);
+        if (((flags & FCP_PLAN_INVERSE) != 0) != v.inverse ||
+            ((flags & FCP_PLAN_IN_PLACE) != 0) != v.in_place) {
+            continue;
+        }
+        const bool inverse = v.inverse;
         for (std::size_t i = 0; i < inputs.size(); ++i) {
             const ref::vec y = lp.run(inverse ? conj(inputs[i]) : inputs[i]);
             const double err = ref::rel_error(y, inverse ? conj(refs[i]) : refs[i]);
