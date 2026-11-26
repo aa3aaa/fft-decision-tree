@@ -132,6 +132,7 @@ enable_testing()
 
 add_subdirectory(core)
 add_subdirectory(core_tests)
+add_subdirectory(ref)
 if(FCP_BUILD_TESTS)
   add_subdirectory(tests)
 endif()
