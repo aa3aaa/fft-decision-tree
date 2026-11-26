@@ -18,13 +18,16 @@ is given from the activity log beside it.
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
 
-**What ran before the tag.** No program read a clock around the execution of a plan before that
-push. Plans of test lengths ran only inside unit tests (the accuracy and property tests of
-`tests/`), whose runners report each test case's total wall time: a whole case, dominated by its
-O(n²) double-double reference and running many plans of its length, never one plan's run time.
-The first program that times plans, the harness's A/A check (`bench/aa_main.cpp`) on train
-lengths, first ran after the tag. Test runners keep reporting case times like this in CI and in
-local runs; they are not taken to time a length in the sense of `docs/prereg.md` §2.
+**What ran before the tag.** No program that times one plan's run had run before that push: the
+first, the harness's A/A check (`bench/aa_main.cpp`) on train lengths, first ran after the tag.
+Other programs did read a clock around plans of test lengths during M1 development. The four
+lowering self-tests (`tools/lowerings/lower_*.py`) timed groups of plan executions in the Python
+model and printed each group's seconds, until commit `1b76016` removed the clock. Test runners
+report each test case's wall time, and the M1 accuracy test had one case per length, test lengths
+included, which `docs/prereg-deviations.md` entry 1 records. Plans of test lengths also ran,
+untimed, in the load and fuzz corpora. None of these times is the run time of one plan, and none
+was used to plan, fit or choose anything. When these runs began, relative to the tag, is not
+recorded.
 
 **The rewrite of `main` on 2026-11-27.** The three commits after the pre-registration commit were
 replaced, by the author's decision, with small commits grouped under merge commits, one group per
