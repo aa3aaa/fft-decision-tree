@@ -98,3 +98,17 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 - **Coverage.** A convolution lowering (Bluestein, padded Rader) needs M ≥ 2n − 1 elements per
   buffer and usually two buffers, so under work_elems ≤ 2^28 it covers n ≤ 2^26 (2^27 in place).
   H3's n ≤ 2^28 is wider than the set of n known to be plannable.
+
+## Loader and executor monitors (M1)
+
+- `fuzz/load.c` runs each loaded plan twice with two different NaN fills of the memory no op has
+  written, and requires bit-identical outputs. A read of unwritten memory is missed when its NaN
+  is masked by a NaN from a table (a table value the fuzzer chose), since NaN payload
+  propagation keeps one operand's payload. With I1 disabled, the fuzzer finds a violation within
+  seconds, so the monitor is live; that null control was run by hand, not in CI.
+- "Performs exactly W(P) element-steps" is not monitored; the executor's loops are written from
+  the same counts that W1 sums.
+- The differential test (`core_tests/test_load.c`) compares the C loader with
+  `tools/fmt_model.py`, which was written from the same document by the same author. A misreading
+  that both share is not caught by it; the adversarial reviews of `docs/format.md` are the check
+  on that.

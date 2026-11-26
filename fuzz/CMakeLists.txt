@@ -6,7 +6,9 @@ function(fcp_add_fuzzer name)
   target_compile_options(fuzz_${name} PRIVATE ${FCP_WARNINGS})
 endfunction()
 
-fcp_add_fuzzer(smoke smoke.c)
+# fcp_load and fcp_execute on arbitrary blobs, with the two-fill monitor (fuzz/load.c). Its seeds
+# in fuzz/corpus/load/ come from tools/load_corpus.py --seeds-dir.
+fcp_add_fuzzer(load load.c)
 
 # Planted bugs, the null controls. tools/run_fuzzers.sh requires fuzz_canary to die with an ASan
 # heap-buffer-overflow report, fuzz_canary_ubsan with a UBSan signed-overflow report and each
