@@ -1,8 +1,23 @@
 # The benchmark harness (docs/plan.md §4, docs/prereg.md §3). macOS only: its counters and checks
 # come from Mach, libproc and IOKit. It is frozen at model-v1 with the rest.
 
-add_library(fcp_bench STATIC sysprobe.cpp)
-target_include_directories(fcp_bench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# The pre-registered length table, compiled in. The build stops if the file is not the one
+# docs/prereg.md states (tools/gen_lengths.py --check ties the two together in CI).
+set(FCP_LENGTHS_FILE ${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv)
+set(FCP_LENGTHS_SHA256_EXPECTED 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${FCP_LENGTHS_FILE})
+file(SHA256 ${FCP_LENGTHS_FILE} FCP_LENGTHS_SHA256)
+if(NOT FCP_LENGTHS_SHA256 STREQUAL FCP_LENGTHS_SHA256_EXPECTED)
+  message(FATAL_ERROR "results/prereg/lengths.tsv has SHA-256 ${FCP_LENGTHS_SHA256}, "
+                      "not the pre-registered ${FCP_LENGTHS_SHA256_EXPECTED}")
+endif()
+file(READ ${FCP_LENGTHS_FILE} FCP_LENGTHS_TSV)
+configure_file(lengths.inc.in ${CMAKE_CURRENT_BINARY_DIR}/generated/lengths.inc @ONLY)
+
+add_library(fcp_bench STATIC sysprobe.cpp lengths.cpp)
+target_include_directories(fcp_bench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+                                     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_compile_definitions(fcp_bench PRIVATE FCP_LENGTHS_SHA256="${FCP_LENGTHS_SHA256}")
 target_compile_options(fcp_bench PRIVATE ${FCP_WARNINGS})
 target_link_libraries(fcp_bench PUBLIC "-framework CoreFoundation" "-framework IOKit")
 
