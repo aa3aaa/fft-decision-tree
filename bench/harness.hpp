@@ -107,7 +107,7 @@ struct session_config {
     int rounds = 31;
     int max_reruns = 3;
     thresholds th;
-    double round_pause_s = 1.0;
+    double round_pause_s = 1.0; // before a round re-run; spent spinning, never sleeping
     double load_window_s = 1.0;
 };
 
