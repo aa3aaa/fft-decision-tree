@@ -1,0 +1,4 @@
+# The core may not recurse: the executor's stack use must be bounded by its op count alone.
+InheritParentConfig: true
+Checks: >
+  misc-no-recursion

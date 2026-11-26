@@ -1,0 +1,263 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "apple-clang",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/usr/bin/clang",
+        "CMAKE_CXX_COMPILER": "/usr/bin/clang++"
+      }
+    },
+    {
+      "name": "llvm-clang",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/opt/homebrew/opt/llvm/bin/clang",
+        "CMAKE_CXX_COMPILER": "/opt/homebrew/opt/llvm/bin/clang++",
+        "CMAKE_OSX_SYSROOT": "macosx"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-18",
+        "CMAKE_CXX_COMPILER": "clang++-18",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "dev",
+      "displayName": "Apple clang, Debug",
+      "inherits": "apple-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Apple clang, Release, -mcpu=apple-m4 (headline benchmarks)",
+      "inherits": "apple-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "FCP_NATIVE": "ON"
+      }
+    },
+    {
+      "name": "asan",
+      "displayName": "Apple clang, ASan + UBSan",
+      "inherits": "apple-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "FCP_SANITIZE": "ON"
+      }
+    },
+    {
+      "name": "bounds-safety",
+      "displayName": "Apple clang, core with -fbounds-safety, C driver only",
+      "inherits": "apple-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "FCP_BOUNDS_SAFETY": "ON",
+        "FCP_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "Apple clang ASan + UBSan, linked with LLVM libFuzzer",
+      "inherits": "apple-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "FCP_FUZZ": "ON",
+        "FCP_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "tidy",
+      "displayName": "Homebrew LLVM clang-tidy on the core, warnings as errors",
+      "inherits": "llvm-clang",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "FCP_TIDY": "ON",
+        "FCP_BUILD_TESTS": "OFF",
+        "FCP_CLANG_TIDY": "/opt/homebrew/opt/llvm/bin/clang-tidy"
+      }
+    },
+    {
+      "name": "ci-linux",
+      "displayName": "CI: clang 18, RelWithDebInfo",
+      "inherits": "linux-clang"
+    },
+    {
+      "name": "ci-linux-asan",
+      "displayName": "CI: clang 18, ASan + UBSan",
+      "inherits": "linux-clang",
+      "cacheVariables": {
+        "FCP_SANITIZE": "ON"
+      }
+    },
+    {
+      "name": "ci-linux-msan",
+      "displayName": "CI: clang 18, MSan on the core and the C driver",
+      "inherits": "linux-clang",
+      "cacheVariables": {
+        "FCP_MSAN": "ON",
+        "FCP_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "ci-linux-fuzz",
+      "displayName": "CI: clang 18, libFuzzer + ASan + UBSan",
+      "inherits": "linux-clang",
+      "cacheVariables": {
+        "FCP_FUZZ": "ON",
+        "FCP_BUILD_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "ci-linux-tidy",
+      "displayName": "CI: clang-tidy 18 on the core",
+      "inherits": "linux-clang",
+      "cacheVariables": {
+        "FCP_TIDY": "ON",
+        "FCP_BUILD_TESTS": "OFF",
+        "FCP_CLANG_TIDY": "clang-tidy-18"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "jobs": 7
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "jobs": 7
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "jobs": 7
+    },
+    {
+      "name": "bounds-safety",
+      "configurePreset": "bounds-safety",
+      "jobs": 7
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz",
+      "jobs": 7
+    },
+    {
+      "name": "tidy",
+      "configurePreset": "tidy",
+      "jobs": 7
+    },
+    {
+      "name": "ci-linux",
+      "configurePreset": "ci-linux"
+    },
+    {
+      "name": "ci-linux-asan",
+      "configurePreset": "ci-linux-asan"
+    },
+    {
+      "name": "ci-linux-msan",
+      "configurePreset": "ci-linux-msan"
+    },
+    {
+      "name": "ci-linux-fuzz",
+      "configurePreset": "ci-linux-fuzz"
+    },
+    {
+      "name": "ci-linux-tidy",
+      "configurePreset": "ci-linux-tidy"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test-base",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "environment": {
+        "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    },
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "inherits": "test-base"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "inherits": "test-base"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "inherits": "test-base"
+    },
+    {
+      "name": "bounds-safety",
+      "configurePreset": "bounds-safety",
+      "inherits": "test-base"
+    },
+    {
+      "name": "ci-linux",
+      "configurePreset": "ci-linux",
+      "inherits": "test-base"
+    },
+    {
+      "name": "ci-linux-asan",
+      "configurePreset": "ci-linux-asan",
+      "inherits": "test-base"
+    },
+    {
+      "name": "ci-linux-msan",
+      "configurePreset": "ci-linux-msan",
+      "inherits": "test-base"
+    }
+  ]
+}

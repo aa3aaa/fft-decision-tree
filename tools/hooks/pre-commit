@@ -1,0 +1,8 @@
+#!/bin/sh
+# Installed by: git config core.hooksPath tools/hooks
+set -eu
+tools/check_provenance.sh
+tools/check_core_rules.sh
+if command -v clang-format >/dev/null 2>&1; then
+    tools/check_format.sh >/dev/null
+fi

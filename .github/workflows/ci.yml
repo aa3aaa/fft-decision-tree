@@ -1,0 +1,125 @@
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  # M0 has only the smoke and canary targets. M1's load-and-execute target raises this to 120.
+  FUZZ_SECONDS: "30"
+
+jobs:
+  linux-clang:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build clang-18 libclang-rt-18-dev
+      - run: cmake --preset ci-linux
+      - run: cmake --build --preset ci-linux
+      - run: ctest --preset ci-linux
+      - name: Core is freestanding
+        run: tools/check_freestanding.sh build/ci-linux/core/libfcp_core.a
+
+  linux-sanitize:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build clang-18 libclang-rt-18-dev
+          # LLVM 18's sanitizer runtimes cannot map their shadow memory under the 32-bit mmap
+          # randomisation that Ubuntu 24.04 kernels use.
+          sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: ASan + UBSan
+        run: |
+          cmake --preset ci-linux-asan
+          cmake --build --preset ci-linux-asan
+          ctest --preset ci-linux-asan
+      - name: MSan (core + C driver)
+        run: |
+          cmake --preset ci-linux-msan
+          cmake --build --preset ci-linux-msan
+          ctest --preset ci-linux-msan
+      - name: libFuzzer (with the canary null control)
+        run: |
+          cmake --preset ci-linux-fuzz
+          cmake --build --preset ci-linux-fuzz
+          tools/run_fuzzers.sh build/ci-linux-fuzz "$FUZZ_SECONDS"
+      - name: Keep fuzz inputs and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-work
+          path: build/ci-linux-fuzz/fuzz-work/
+          if-no-files-found: ignore
+
+  # macOS minutes count 10x on a private repository, so this job runs on main and on demand only.
+  macos:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Toolchain
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          /usr/bin/clang --version
+      - name: Debug build and tests
+        run: |
+          cmake --preset dev
+          cmake --build --preset dev
+          ctest --preset dev
+      - name: Core is freestanding (Mach-O, Release)
+        # Built for the M4 but not run: the runner's CPU may lack instructions -mcpu=apple-m4 emits.
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target fcp_core
+          tools/check_freestanding.sh build/release/core/libfcp_core.a
+      - name: ASan + UBSan
+        run: |
+          cmake --preset asan
+          cmake --build --preset asan
+          ctest --preset asan
+      - name: -fbounds-safety core
+        run: |
+          if echo 'int main(void){return 0;}' | /usr/bin/clang -fbounds-safety -x c - -o /dev/null 2>/dev/null; then
+            cmake --preset bounds-safety
+            cmake --build --preset bounds-safety
+            ctest --preset bounds-safety
+          else
+            echo "::warning::this runner's Apple clang has no -fbounds-safety; that build was skipped"
+          fi
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build clang-18 clang-tidy-18
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q clang-format==21.1.8
+      - name: Format
+        run: CLANG_FORMAT="$RUNNER_TEMP/venv/bin/clang-format" tools/check_format.sh
+      - name: Core source rules
+        run: tools/check_core_rules.sh
+      - name: Provenance
+        run: tools/check_provenance.sh
+      - name: clang-tidy on the core
+        run: |
+          cmake --preset ci-linux-tidy
+          cmake --build --preset ci-linux-tidy

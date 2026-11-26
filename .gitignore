@@ -1,0 +1,24 @@
+/build/
+/out/
+.cache/
+.DS_Store
+compile_commands.json
+
+# libFuzzer artefacts written next to the working directory
+crash-*
+leak-*
+oom-*
+timeout-*
+slow-unit-*
+
+*.profraw
+*.profdata
+
+# The group report and other documents never go in this repository (docs/plan.md section 10);
+# tools/check_provenance.sh enforces it in CI and in the pre-commit hook.
+*.tex
+*.pdf
+*.doc
+*.docx
+*.odt
+*.pages

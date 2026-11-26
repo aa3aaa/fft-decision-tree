@@ -1,0 +1,9 @@
+# Applies to the planner (C++) as well as the core. core/.clang-tidy adds the core-only rules.
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  -bugprone-easily-swappable-parameters
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(include/fcp|core)/.*'
