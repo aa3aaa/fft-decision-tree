@@ -1,0 +1,138 @@
+19:53:57Z
+preflight FAIL no_pageouts            7 pageouts in 2.000000 s
+19:54:29Z
+preflight FAIL load_average           1/5/15 min 3.33 1.91 1.65 (15-min limit 1.50)
+preflight FAIL no_pageouts            3 pageouts in 2.000000 s
+19:55:01Z
+preflight FAIL load_average           1/5/15 min 2.55 1.86 1.64 (15-min limit 1.50)
+19:55:33Z
+preflight FAIL load_average           1/5/15 min 2.20 1.84 1.64 (15-min limit 1.50)
+preflight FAIL no_pageouts            1 pageouts in 2.000000 s
+19:56:05Z
+preflight FAIL load_average           1/5/15 min 1.90 1.80 1.64 (15-min limit 1.50)
+preflight FAIL no_pageouts            1 pageouts in 2.000000 s
+19:56:38Z
+preflight FAIL load_average           1/5/15 min 1.67 1.76 1.63 (15-min limit 1.50)
+preflight FAIL no_pageouts            2 pageouts in 2.000000 s
+19:57:10Z
+preflight FAIL load_average           1/5/15 min 1.61 1.73 1.62 (15-min limit 1.50)
+preflight FAIL no_pageouts            6 pageouts in 2.000000 s
+19:57:42Z
+preflight FAIL load_average           1/5/15 min 1.67 1.74 1.63 (15-min limit 1.50)
+19:58:14Z
+preflight FAIL load_average           1/5/15 min 1.81 1.77 1.64 (15-min limit 1.50)
+preflight FAIL no_pageouts            6 pageouts in 2.000000 s
+19:58:46Z
+preflight FAIL load_average           1/5/15 min 1.49 1.69 1.62 (15-min limit 1.50)
+19:59:18Z
+preflight FAIL load_average           1/5/15 min 1.35 1.64 1.60 (15-min limit 1.50)
+preflight FAIL no_pageouts            2 pageouts in 2.000000 s
+19:59:50Z
+preflight FAIL load_average           1/5/15 min 1.25 1.58 1.58 (15-min limit 1.50)
+20:00:22Z
+preflight FAIL load_average           1/5/15 min 1.60 1.63 1.59 (15-min limit 1.50)
+20:00:54Z
+preflight FAIL load_average           1/5/15 min 1.36 1.56 1.57 (15-min limit 1.50)
+preflight FAIL no_pageouts            1 pageouts in 2.000000 s
+20:01:26Z
+preflight FAIL load_average           1/5/15 min 1.28 1.52 1.55 (15-min limit 1.50)
+preflight FAIL no_pageouts            3 pageouts in 2.000000 s
+20:01:59Z
+preflight FAIL load_average           1/5/15 min 1.22 1.48 1.54 (15-min limit 1.50)
+preflight FAIL no_pageouts            4 pageouts in 2.000000 s
+20:02:31Z
+preflight FAIL load_average           1/5/15 min 2.04 1.67 1.61 (15-min limit 1.50)
+preflight FAIL no_pageouts            5 pageouts in 2.000000 s
+20:03:03Z
+preflight FAIL load_average           1/5/15 min 1.81 1.64 1.60 (15-min limit 1.50)
+20:03:35Z
+preflight FAIL load_average           1/5/15 min 1.96 1.69 1.61 (15-min limit 1.50)
+preflight FAIL no_pageouts            2 pageouts in 2.000000 s
+20:04:07Z
+preflight FAIL load_average           1/5/15 min 1.64 1.64 1.60 (15-min limit 1.50)
+preflight FAIL no_pageouts            1 pageouts in 2.000000 s
+20:04:39Z
+preflight FAIL load_average           1/5/15 min 1.48 1.60 1.58 (15-min limit 1.50)
+20:05:11Z
+preflight FAIL load_average           1/5/15 min 1.34 1.56 1.57 (15-min limit 1.50)
+preflight FAIL no_pageouts            28 pageouts in 2.000000 s
+20:05:43Z
+preflight FAIL load_average           1/5/15 min 1.21 1.50 1.55 (15-min limit 1.50)
+20:06:15Z
+preflight FAIL load_average           1/5/15 min 1.39 1.51 1.54 (15-min limit 1.50)
+20:06:47Z
+preflight FAIL load_average           1/5/15 min 1.49 1.52 1.55 (15-min limit 1.50)
+20:07:19Z
+preflight FAIL load_average           1/5/15 min 1.36 1.49 1.53 (15-min limit 1.50)
+20:07:52Z
+preflight FAIL load_average           1/5/15 min 1.54 1.51 1.54 (15-min limit 1.50)
+preflight FAIL no_pageouts            9 pageouts in 2.000000 s
+20:08:24Z
+preflight FAIL load_average           1/5/15 min 1.46 1.49 1.53 (15-min limit 1.50)
+20:08:56Z
+preflight FAIL load_average           1/5/15 min 1.63 1.52 1.54 (15-min limit 1.50)
+20:09:28Z
+preflight FAIL load_average           1/5/15 min 1.91 1.62 1.57 (15-min limit 1.50)
+preflight FAIL no_pageouts            5 pageouts in 2.000000 s
+20:11:44Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL load_average           1/5/15 min 2.72 1.83 1.65 (15-min limit 1.50)
+20:17:45Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL load_average           1/5/15 min 8.38 3.26 2.17 (15-min limit 1.50)
+preflight FAIL no_pageouts            121 pageouts in 2.000000 s
+20:22:34Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL load_average           1/5/15 min 5.40 3.08 2.15 (15-min limit 1.50)
+preflight FAIL no_pageouts            115 pageouts in 2.000000 s
+20:28:42Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL load_average           1/5/15 min 3.92 2.95 2.13 (15-min limit 1.50)
+preflight FAIL no_pageouts            2 pageouts in 2.000000 s
+20:46:23Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL load_average           1/5/15 min 6.12 3.55 2.38 (15-min limit 1.50)
+preflight FAIL no_pageouts            257 pageouts in 2.000000 s
+20:46:55Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL load_average           1/5/15 min 6.02 3.77 2.50 (15-min limit 1.50)
+preflight FAIL no_pageouts            16 pageouts in 2.000000 s
+20:47:27Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -633 mA
+preflight FAIL load_average           1/5/15 min 9.04 4.65 2.86 (15-min limit 1.50)
+20:48:00Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -633 mA
+preflight FAIL load_average           1/5/15 min 6.42 4.48 2.87 (15-min limit 1.50)
+20:48:32Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -611 mA
+preflight FAIL load_average           1/5/15 min 8.43 5.12 3.16 (15-min limit 1.50)
+20:49:04Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -611 mA
+preflight FAIL load_average           1/5/15 min 5.96 4.87 3.14 (15-min limit 1.50)
+preflight FAIL no_pageouts            1 pageouts in 2.000000 s
+20:49:36Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -741 mA
+preflight FAIL load_average           1/5/15 min 4.36 4.59 3.10 (15-min limit 1.50)
+preflight FAIL no_pageouts            3 pageouts in 2.000000 s
+20:50:08Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -957 mA
+preflight FAIL load_average           1/5/15 min 3.77 4.42 3.09 (15-min limit 1.50)
+21:12:16Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -562 mA
+preflight FAIL load_average           1/5/15 min 1.64 1.90 2.32 (15-min limit 1.50)
+21:13:18Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -544 mA
+preflight FAIL load_average           1/5/15 min 1.51 1.82 2.26 (15-min limit 1.50)
+21:14:20Z
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -503 mA
+preflight FAIL load_average           1/5/15 min 1.52 1.78 2.21 (15-min limit 1.50)
+preflight FAIL no_pageouts            22 pageouts in 2.000000 s
