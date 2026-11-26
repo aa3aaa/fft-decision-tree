@@ -31,3 +31,21 @@ and the test binary aborts if it cannot read the length table. The local copies 
 length has been timed by the harness. A reader of these case times could in principle form a
 prior about the relative cost of test lengths before the fit, which could bias choices made in
 M4. Every outcome is reported as written, as §0 requires.
+
+## 2. The source of a tag's push time
+
+**What changed.** §0 says that after each push of a tag, its commit SHA and GitHub's push time
+from the repository's activity log are added to `docs/prereg-provenance.md`. The activity log
+(`GET /repos/{owner}/{repo}/activity`) records pushes to branches only, never tags, so it cannot
+give a tag's push time. `docs/prereg-provenance.md` therefore takes a tag's time from the
+repository events feed (its `CreateEvent`) when that feed shows one. Beside it, it gives the
+activity log's time for the push of the tagged commit to `main`. As of 2026-11-27 the events
+feed shows no `CreateEvent` for `v0.0`, `prereg-v1` or `pre-regroup`, so those rows stay pending.
+
+**Why.** The activity log has no record to copy. For `prereg-v1` the evidence that the lengths
+and this document came first does not rest on the tag: the tagged commit `533669e`, which holds
+them, was pushed to `main` at 2026-11-26T17:18:44Z by the activity log, and CI run 45866652603
+started on it two seconds later. The tag only names that commit.
+
+**Results it can affect.** None. It changes where one timestamp is looked up, not what is frozen
+or when.
