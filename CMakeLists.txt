@@ -80,13 +80,16 @@ elseif(FCP_FUZZ AND CMAKE_C_COMPILER_ID STREQUAL "AppleClang")
     # Globbed on every configure, so installing or upgrading LLVM needs no cache surgery.
     file(GLOB _fcp_libfuzzer "${FCP_LLVM_PREFIX}/lib/clang/*/lib/darwin/libclang_rt.fuzzer_osx.a")
     list(SORT _fcp_libfuzzer COMPARE NATURAL ORDER DESCENDING)
-    list(APPEND _fcp_libfuzzer "")
-    list(GET _fcp_libfuzzer 0 _fcp_libfuzzer_archive)
-  endif()
-  if(NOT EXISTS "${_fcp_libfuzzer_archive}")
-    message(FATAL_ERROR "FCP_FUZZ with Apple clang needs LLVM's libFuzzer archive; none found under "
-                        "${FCP_LLVM_PREFIX}/lib/clang/*/lib/darwin/. brew install llvm, or set "
-                        "FCP_LLVM_PREFIX or FCP_LIBFUZZER_ARCHIVE")
+    if(_fcp_libfuzzer)
+      list(GET _fcp_libfuzzer 0 _fcp_libfuzzer_archive)
+    endif()
+    if(NOT _fcp_libfuzzer_archive)
+      message(FATAL_ERROR "FCP_FUZZ with Apple clang needs LLVM's libFuzzer archive; none found under "
+                          "${FCP_LLVM_PREFIX}/lib/clang/*/lib/darwin/. brew install llvm, or set "
+                          "FCP_LLVM_PREFIX or FCP_LIBFUZZER_ARCHIVE")
+    endif()
+  elseif(NOT EXISTS "${_fcp_libfuzzer_archive}")
+    message(FATAL_ERROR "FCP_LIBFUZZER_ARCHIVE=${_fcp_libfuzzer_archive} does not exist")
   endif()
   message(STATUS "libFuzzer archive: ${_fcp_libfuzzer_archive}")
   set(FCP_SAN_COMPILE -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer

@@ -24,6 +24,13 @@ if(FCP_SANITIZE)
     PASS_REGULAR_EXPRESSION "runtime error: signed integer overflow" ENVIRONMENT "${_fcp_canary_env}")
   add_test(NAME core_is_instrumented
     COMMAND ${PROJECT_SOURCE_DIR}/tools/check_instrumented.sh $<TARGET_FILE:fcp_core> __asan_init)
+  # The core's own planted bug: proves the core-only UBSan checks (FCP_CORE_SAN) reached the core.
+  add_executable(fcp_core_ubsan_canary core_ubsan_canary.c)
+  target_link_libraries(fcp_core_ubsan_canary PRIVATE fcp_core)
+  target_include_directories(fcp_core_ubsan_canary PRIVATE ${PROJECT_SOURCE_DIR}/core)
+  add_test(NAME canary_core_ubsan COMMAND fcp_core_ubsan_canary)
+  set_tests_properties(canary_core_ubsan PROPERTIES
+    PASS_REGULAR_EXPRESSION "runtime error: left shift of" ENVIRONMENT "${_fcp_canary_env}")
 endif()
 if(FCP_MSAN)
   add_test(NAME canary_msan COMMAND fcp_sanitizer_canary msan)
@@ -36,7 +43,9 @@ endif()
 if(FCP_BOUNDS_SAFETY)
   add_executable(fcp_bounds_canary bounds_canary.c)
   target_include_directories(fcp_bounds_canary PRIVATE ${PROJECT_SOURCE_DIR}/include)
-  target_compile_options(fcp_bounds_canary PRIVATE ${FCP_WARNINGS} -fbounds-safety)
+  # Built with the core's own options, so the trap proves -fbounds-safety reached the core target
+  # (the canary loses it whenever the core does).
+  target_compile_options(fcp_bounds_canary PRIVATE $<TARGET_PROPERTY:fcp_core,COMPILE_OPTIONS>)
   add_test(NAME canary_bounds_safety
     COMMAND sh -c "\"$0\"; rc=$?; [ \"$rc\" -eq 133 ] || { echo \"expected a -fbounds-safety trap (exit 133), got $rc\"; exit 1; }"
             $<TARGET_FILE:fcp_bounds_canary>)

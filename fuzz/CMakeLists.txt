@@ -9,7 +9,12 @@ endfunction()
 fcp_add_fuzzer(smoke smoke.c)
 
 # Planted bugs, the null controls. tools/run_fuzzers.sh requires fuzz_canary to die with an ASan
-# heap-buffer-overflow report and fuzz_canary_ubsan with a UBSan signed-overflow report, and fails
-# if either target is missing. It also checks that the core archive itself is instrumented.
+# heap-buffer-overflow report, fuzz_canary_ubsan with a UBSan signed-overflow report and
+# fuzz_canary_core with the core's own shift report, and fails if any is missing. It also checks
+# that every core member references the ASan runtime and (if it has code) the coverage hook.
 fcp_add_fuzzer(canary canary.c)
 fcp_add_fuzzer(canary_ubsan canary_ubsan.c)
+# The core's planted shift bug (core/san_probe.c, sanitizer and fuzz builds only): proves the
+# core-only UBSan checks reached the core itself.
+fcp_add_fuzzer(canary_core canary_core.c)
+target_include_directories(fuzz_canary_core PRIVATE ${PROJECT_SOURCE_DIR}/core)

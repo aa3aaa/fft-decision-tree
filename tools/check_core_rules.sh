@@ -9,7 +9,11 @@
 # cannot drift apart, and adds:
 #   - system headers only from C17's freestanding set, plus <ptrcheck.h>;
 #   - quoted includes must name a file in core/ or include/ (a quoted "math.h" would otherwise
-#     fall back to the system header), and no #include_next or computed #include.
+#     fall back to the system header), and no #include_next or computed #include;
+#   - no #pragma or _Pragma outside core_config.h, except #pragma once: a file could otherwise
+#     switch FP contraction or fast-math back on (STDC FP_CONTRACT, clang fp, float_control),
+#     pop the poison list's effect with clang attribute push, or change optimisation per function;
+#   - core_config.h's own code is checked too (the poison pragmas guard only what follows them).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -46,7 +50,12 @@ for f in $(find core include/fcp -type f \( -name '*.c' -o -name '*.h' \) | sort
         echo "$f: uses #include_next or a computed #include"
         status=1
     fi
-    [ "$f" = "$config" ] && continue
+    if [ "$f" != "$config" ] &&
+        grep -n -E '(^[[:space:]]*#[[:space:]]*pragma|_Pragma[[:space:]]*\()' "$f" |
+        grep -v -E '^[0-9]+:[[:space:]]*#[[:space:]]*pragma[[:space:]]+once[[:space:]]*$' >/dev/null; then
+        echo "$f: uses #pragma or _Pragma, which only core/core_config.h may (#pragma once excepted)"
+        status=1
+    fi
     # Forbidden identifiers anywhere in code, with comments, string and character literals stripped.
     hits=$(awk '
         {
@@ -70,7 +79,8 @@ for f in $(find core include/fcp -type f \( -name '*.c' -o -name '*.h' \) | sort
                 out = out c1; line = substr(line, 2)
             }
             print FNR ":" out
-        }' "$f" | grep -E "^[0-9]+:(.*[^A-Za-z0-9_])?($forbidden)([^A-Za-z0-9_].*)?$" || true)
+        }' "$f" | grep -v -E '^[0-9]+:[[:space:]]*#[[:space:]]*pragma[[:space:]]+clang[[:space:]]+poison[[:space:]]' |
+        grep -E "^[0-9]+:(.*[^A-Za-z0-9_])?($forbidden)([^A-Za-z0-9_].*)?$" || true)
     if [ -n "$hits" ]; then
         echo "$hits" | sed "s|^|$f:|; s|\$|   <- poisoned identifier (core_config.h)|"
         status=1

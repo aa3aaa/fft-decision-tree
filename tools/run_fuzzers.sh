@@ -6,8 +6,10 @@
 # Null controls, all required:
 #   - fuzz_canary must die with an ASan heap-buffer-overflow report;
 #   - fuzz_canary_ubsan must die with a UBSan signed-integer-overflow report;
-#   - every member of the core archive must reference __asan_init and the libFuzzer coverage hook,
-#     because the canaries are separate translation units and prove nothing about the core.
+#   - fuzz_canary_core must die with UBSan's "left shift of" report from the core's own planted
+#     bug (core/san_probe.c), which proves the core-only UBSan checks reached the core;
+#   - every member of the core archive must reference __asan_init, and every member with code the
+#     libFuzzer coverage hook, because the other canaries are separate translation units.
 # Every other target must run clean. Each input gets at most 10 s (-timeout), so a hang fails in
 # seconds rather than after libFuzzer's default 20 minutes. Crash inputs and logs are written to
 # <build-dir>/fuzz-work/.
@@ -20,7 +22,7 @@ fi
 build=$1
 secs=$2
 case $secs in
-'' | *[!0-9]* | 0)
+'' | *[!0-9]* | 0*)
     echo "$0: seconds must be a positive integer" >&2
     exit 2
     ;;
@@ -34,9 +36,9 @@ export ASAN_OPTIONS UBSAN_OPTIONS
 
 status=0
 "$root/tools/check_instrumented.sh" "$build/core/libfcp_core.a" __asan_init \
-    __sanitizer_cov_8bit_counters_init || status=1
+    code:__sanitizer_cov_8bit_counters_init || status=1
 
-for c in fuzz_canary fuzz_canary_ubsan; do
+for c in fuzz_canary fuzz_canary_ubsan fuzz_canary_core; do
     if [ ! -x "$build/fuzz/$c" ]; then
         echo "FAIL $c not found under $build/fuzz: without the null control a clean run means nothing"
         status=1
@@ -63,6 +65,7 @@ for exe in "$build"/fuzz/fuzz_*; do
     case $name in
     fuzz_canary) want='AddressSanitizer: heap-buffer-overflow' ;;
     fuzz_canary_ubsan) want='runtime error: signed integer overflow' ;;
+    fuzz_canary_core) want='runtime error: left shift of' ;;
     *) want= ;;
     esac
     if [ -n "$want" ]; then

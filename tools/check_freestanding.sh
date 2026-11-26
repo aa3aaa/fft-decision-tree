@@ -51,6 +51,16 @@ if ! printf '%s\n' "$sections" | awk '$1 ~ /^[0-9]+$/ { n++ } END { exit n == 0 
     echo "freestanding: $lib has no section table (LLVM bitcode from -flto?); check a non-LTO build" >&2
     exit 2
 fi
+# Every member must be a native object with its own section table: objdump prints one
+# "file format" header per member it can read, and skips LLVM bitcode members, so an archive that
+# mixes LTO and native objects would otherwise be checked only in part.
+members=$(ar t "$lib" | grep -c -v -e '^__\.SYMDEF' -e '^/' -e '^$' || true)
+objects=$(printf '%s\n' "$sections" | grep -c 'file format' || true)
+if [ "$members" -eq 0 ] || [ "$members" -ne "$objects" ]; then
+    echo "freestanding: $lib has $members member(s) but objdump read $objects object(s);" \
+        "bitcode or unreadable members cannot be checked" >&2
+    exit 2
+fi
 
 status=0
 

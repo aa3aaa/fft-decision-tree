@@ -5,25 +5,31 @@
 # Usage:
 #   tools/check_provenance.sh               the index (what the next commit holds) and the
 #                                           identity the next commit will use (pre-commit hook)
-#   tools/check_provenance.sh --history     also every commit on every ref: paths, contents,
-#                                           messages and identities (CI, with a full clone)
+#   tools/check_provenance.sh --history     also every object reachable from any ref: every blob
+#                                           any commit ever held, paths (merges included), commit
+#                                           messages, identities and tags (CI, with a full clone)
 #   tools/check_provenance.sh --message F   a commit message file (commit-msg hook)
 #
 # Fails on:
-#   - document files (.tex .pdf .doc .docx .odt .rtf .pages .key .epub .ps), including .pages
-#     packages, which are directories;
-#   - binary files outside fuzz/corpus/: git grep cannot read inside them, so they could hide
-#     anything (UTF-16 text included); corpus files may not start with PDF, ZIP, OLE or RTF magic;
-#   - anything shaped like a student ID (z + 7 digits) or a course code, in file contents, file
-#     paths, commit messages, or author and committer emails.
-# It prints file names and commit hashes only, never the matching text.
+#   - document files by name (.tex .pdf .doc .docx .odt .rtf .pages .key .epub .ps), including
+#     .pages packages, which are directories;
+#   - any file whose first bytes are a document, archive or image signature (PDF, PostScript, ZIP
+#     and the formats built on it, OLE, RTF, gzip, xz, 7z, bzip2, zstd, PNG, JPEG, GIF, TIFF),
+#     whatever its name or directory;
+#   - binary files (any NUL byte) outside fuzz/corpus/, core_tests/golden/ and results/fixture/;
+#   - anything shaped like a student ID (z + 7 digits) or a course code, in file contents (binary
+#     contents are scanned with NUL bytes removed, so UTF-16 text is read too), file paths,
+#     commit messages, author and committer names and emails, and tags.
+# The signature list and the patterns are a best-effort net, not a proof; the go-public gate in
+# docs/plan.md section 10 is a human review. The script prints file names and commit or object
+# hashes only, never the matching text.
 set -eu
 
 doc_re='(^|/)[^/]*\.(tex|pdf|docx?|odt|rtf|pages|key|epub|ps)(/|$)'
 id_re='(^|[^[:alnum:]])z[0-9]{7}([^[:alnum:]]|$)'
-course_re='(^|[^[:alnum:]])comp[ _-]?[0-9]{4}([^[:alnum:]]|$)'
+course_re='(^|[^[:alnum:]])comp[^[:alnum:]]{0,3}[0-9]{4}([^[:alnum:]]|$)'
 any_re="$id_re|$course_re"
-corpus_re='^fuzz/corpus/'
+binary_ok_re='^(fuzz/corpus|core_tests/golden|results/fixture)/'
 
 mode=index
 case ${1:-} in
@@ -53,8 +59,16 @@ report() { # report <what> [list]
 }
 
 if [ "$mode" = message ]; then
-    # Comment lines are stripped by git before the message is stored.
-    if grep -v '^#' "$msgfile" | grep -q -i -E "$any_re"; then
+    # Everything git may store is checked, comment lines included (which lines git strips depends
+    # on core.commentChar and commit.cleanup, so stripping any here could only hide something).
+    # The one cut is git's scissors line, below which `commit -v` puts the diff; git drops it
+    # unless commit.cleanup keeps the message verbatim.
+    cleanup=$(git config commit.cleanup 2>/dev/null || true)
+    case $cleanup in
+    verbatim | whitespace) body=$(cat "$msgfile") ;;
+    *) body=$(sed '/^. -\{24\} >8 -\{24\}$/,$d' "$msgfile") ;;
+    esac
+    if printf '%s\n' "$body" | grep -q -i -E "$any_re"; then
         report "the commit message contains something shaped like a student ID or a course code"
     fi
     [ "$status" -eq 0 ] && echo "ok   provenance (commit message)"
@@ -62,7 +76,44 @@ if [ "$mode" = message ]; then
 fi
 
 cd "$(git rev-parse --show-toplevel)"
-git_q() { git -c core.quotePath=false "$@"; }
+tmp=$(mktemp "${TMPDIR:-/tmp}/fcp-prov.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM
+
+# bad_magic <hex of the first 8 bytes>: a document, archive or image signature.
+bad_magic() {
+    case $1 in
+    25504446* | 25215053* | 504b0[357]0[468]* | d0cf11e0* | 7b5c7274* | 1f8b* | fd377a585a00* | \
+        377abcaf271c* | 425a683[1-9]* | 28b52ffd* | 89504e47* | ffd8ff* | 47494638* | 49492a00* | \
+        4d4d002a*)
+        return 0
+        ;;
+    esac
+    return 1
+}
+# scan_blob <what> <path>: the blob is in $tmp. Prints one line per problem.
+scan_blob() {
+    magic=$(od -An -N8 -tx1 "$tmp" | tr -d ' \n')
+    bad_magic "$magic" && echo "$1 (document, archive or image signature)"
+    nuls=$(tr -d -c '\000' <"$tmp" | wc -c | tr -d ' ')
+    if [ "$nuls" -gt 0 ]; then
+        printf '%s\n' "$2" | grep -q -E "$binary_ok_re" || echo "$1 (binary outside the allowed directories)"
+        tr -d '\000' <"$tmp" | grep -a -q -i -E "$any_re" && echo "$1 (a student-ID-shaped string or a course code)"
+    fi
+    return 0
+}
+# grep_index <regex>: indexed files whose text matches; exits the script on a git grep error.
+grep_index() {
+    rc=0
+    out=$(git -c core.quotePath=false grep --cached -a -l -i -E "$1" -- . 2>&1) || rc=$?
+    case $rc in
+    0) printf '%s\n' "$out" ;;
+    1) ;;
+    *)
+        echo "provenance: git grep failed (rc=$rc): $out" >&2
+        exit 2
+        ;;
+    esac
+}
 
 # ---- The index ------------------------------------------------------------------
 # NUL-separated, so no file name is C-quoted (a quote or backslash in a name would hide its suffix).
@@ -71,24 +122,17 @@ docs=$(printf '%s\n' "$paths" | grep -i -E "$doc_re" || true)
 [ -n "$docs" ] && report "document files may not be committed:" "$docs"
 n=$(printf '%s\n' "$paths" | grep -c -i -E "$any_re" || true)
 [ "$n" -gt 0 ] && report "$n file name(s) shaped like a student ID or a course code (git ls-files | grep to find them)"
-for re in "$id_re" "$course_re"; do
-    files=$(git grep --cached -z -I -l -i -E "$re" -- . | tr '\0' '\n' || true)
-    [ -n "$files" ] && report "a student-ID-shaped string or a course code in:" "$files"
-done
-# Binary files, by git's own test (ls-files --eol says i/-text): git grep cannot see inside them.
-bins=$(git ls-files -z --eol --cached | tr '\0' '\n' | awk -F '\t' '$1 ~ /^i\/-text/ { print $2 }')
-bad_bins=$(printf '%s\n' "$bins" | while IFS= read -r b; do
-    [ -n "$b" ] && [ "$(git cat-file -s ":$b")" -gt 0 ] || continue
-    if printf '%s\n' "$b" | grep -q -E "$corpus_re"; then
-        magic=$(git cat-file blob ":$b" | head -c 4 | od -An -tx1 | tr -d ' \n')
-        case $magic in
-        (25504446 | 504b0304 | d0cf11e0 | 7b5c7274) echo "$b (document magic)" ;;
-        esac
-    else
-        echo "$b"
-    fi
+# Text contents: -a reads every file as text, whatever its attributes (a -diff or binary attribute
+# would otherwise make git grep skip it).
+hits=$(grep_index "$any_re")
+[ -n "$hits" ] && report "a student-ID-shaped string or a course code in:" "$hits"
+# Every file's signature, and binary files' contents with NULs removed.
+bad=$(printf '%s\n' "$paths" | while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    git cat-file blob ":$f" >"$tmp" 2>/dev/null || continue # a gitlink (submodule) has no blob
+    scan_blob "$f" "$f"
 done)
-[ -n "$bad_bins" ] && report "binary files are allowed only under fuzz/corpus/ (and never documents):" "$bad_bins"
+[ -n "$bad" ] && report "files the repository may not hold:" "$bad"
 
 # ---- Commit identities: the next commit's, and every commit already made ---------------
 log_all=""
@@ -96,10 +140,11 @@ log_all=""
 idents=$({
     git var GIT_AUTHOR_IDENT 2>/dev/null || true
     git var GIT_COMMITTER_IDENT 2>/dev/null || true
-    git log $log_all --format='%ae%n%ce' 2>/dev/null || true
+    # shellcheck disable=SC2086 # empty or one word
+    git log $log_all --format='%an <%ae>%n%cn <%ce>' 2>/dev/null || true
 } | sort -u)
-if printf '%s\n' "$idents" | grep -q -i -E "$id_re"; then
-    report "a commit author or committer email looks like a student ID; set this repository's user.email to the GitHub noreply address"
+if printf '%s\n' "$idents" | grep -q -i -E "$any_re"; then
+    report "a commit author or committer identity contains a student ID or a course code; set this repository's user.email to the GitHub noreply address"
 fi
 
 # ---- History (CI) -------------------------------------------------------------------
@@ -107,24 +152,34 @@ if [ "$mode" = history ] && git rev-parse -q --verify HEAD >/dev/null; then
     if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
         report "shallow clone: history cannot be checked (CI needs actions/checkout with fetch-depth: 0)"
     fi
-    revs=$(git rev-list --all)
-    hist_paths=$(git log --all --format= --name-only -z | tr '\0' '\n' | sort -u)
+    # Paths every commit touched, merges included (-m diffs a merge against each parent).
+    hist_paths=$(git log --all -m --format= --name-only -z | tr '\0' '\n' | sort -u)
     hist_docs=$(printf '%s\n' "$hist_paths" | grep -i -E "$doc_re" || true)
     [ -n "$hist_docs" ] && report "document files in history:" "$hist_docs"
     n=$(printf '%s\n' "$hist_paths" | grep -c -i -E "$any_re" || true)
     [ "$n" -gt 0 ] && report "$n file name(s) in history shaped like a student ID or a course code"
-    for re in "$id_re" "$course_re"; do
-        # shellcheck disable=SC2086 # one word per revision
-        hits=$(git_q grep -I -l -i -E "$re" $revs -- . || true)
-        [ -n "$hits" ] && report "a student-ID-shaped string or a course code in (commit:path):" "$hits"
-        msgs=$(git log --all -i -E --grep="$re" --format=%h || true)
-        [ -n "$msgs" ] && report "a student-ID-shaped string or a course code in the message of:" "$msgs"
-    done
-    # Every binary file any commit added or changed: --numstat prints "-<TAB>-<TAB>path" for them.
-    nonempty=$(git_q log --all --numstat --format='commit %h' | awk -F '\t' '
-        /^commit / { c = $0; sub(/^commit /, "", c); next }
-        $1 == "-" && $2 == "-" && $3 !~ /^"?fuzz\/corpus\// { print c ":" $3 }' | sort -u)
-    [ -n "$nonempty" ] && report "binary files in history outside fuzz/corpus/ (commit:path):" "$nonempty"
+    # Every blob reachable from any ref, once each, with one path it was seen at.
+    blobs=$(git rev-list --objects --all |
+        git cat-file --batch-check='%(objecttype) %(objectname) %(rest)' |
+        awk '$1 == "blob" { sub(/^blob /, ""); print }')
+    bad=$(printf '%s\n' "$blobs" | while IFS=' ' read -r sha path; do
+        [ -n "$sha" ] || continue
+        git cat-file blob "$sha" >"$tmp"
+        scan_blob "$sha ${path:-?}" "${path:-}"
+        tr -d '\000' <"$tmp" | grep -a -q -i -E "$any_re" &&
+            echo "$sha ${path:-?} (a student-ID-shaped string or a course code)"
+        true
+    done | sort -u)
+    [ -n "$bad" ] && report "blobs in history the repository may not hold (blob path):" "$bad"
+    msgs=$(git log --all -i -E --grep="$id_re" --grep="$course_re" --format=%h || true)
+    [ -n "$msgs" ] && report "a student-ID-shaped string or a course code in the message of:" "$msgs"
+    # Annotated tags carry their own tagger and message.
+    tags=$(git for-each-ref refs/tags --format='%(objecttype) %(refname:short)' |
+        awk '$1 == "tag" { print $2 }' | while IFS= read -r t; do
+        git cat-file tag "refs/tags/$t" | tr -d '\000' | grep -a -q -i -E "$any_re" && echo "$t"
+        true
+    done)
+    [ -n "$tags" ] && report "a student-ID-shaped string or a course code in the tag(s):" "$tags"
 fi
 
 if [ "$status" -eq 0 ]; then

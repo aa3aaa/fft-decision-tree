@@ -19,13 +19,13 @@ int main(int argc, char **argv)
         if (p == NULL)
             return 2;
         volatile unsigned char *v = p;
-        v[(size_t)argc + 2u] = 1; /* one past the 4-byte block */
+        v[(size_t)argc + 2u] = 1; /* the planted bug: argc is 2, so index 4 is one past the block */
         free(p);
         return 0;
     }
     if (strcmp(argv[1], "ubsan") == 0) {
-        volatile int x = INT_MAX - 1 + argc;
-        int y = x + argc; /* signed overflow */
+        volatile int x = INT_MAX - argc + 1; /* INT_MAX - 1: argc is 2 */
+        int y = x + argc;                    /* the planted bug: signed overflow */
         printf("%d\n", y);
         return 0;
     }

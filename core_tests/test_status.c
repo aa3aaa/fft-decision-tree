@@ -33,4 +33,8 @@ FCPT_CASE(unknown_status_has_a_name)
 {
     FCPT_CHECK(t, strcmp(fcp_status_name(12345u), "FCP_UNKNOWN_STATUS") == 0);
     FCPT_CHECK(t, strcmp(fcp_status_name(UINT32_MAX), "FCP_UNKNOWN_STATUS") == 0);
+    /* Codes that alias real ones modulo 256 or 65536 (a truncating cast would name them). */
+    FCPT_CHECK(t, strcmp(fcp_status_name(256u), "FCP_UNKNOWN_STATUS") == 0);
+    FCPT_CHECK(t, strcmp(fcp_status_name(257u), "FCP_UNKNOWN_STATUS") == 0);
+    FCPT_CHECK(t, strcmp(fcp_status_name(0x10000u), "FCP_UNKNOWN_STATUS") == 0);
 }

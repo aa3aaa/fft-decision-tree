@@ -2,8 +2,8 @@
  *
  * It reads one element past a pointer annotated with FCP_COUNTED_BY. Built with -fbounds-safety
  * that read traps (SIGTRAP, exit status 133 from the shell); without it the read silently goes
- * out of bounds. ctest passes only on the trap, so the annotations in include/fcp are known to be
- * live in this build.
+ * out of bounds. It is compiled with the core's own options, so ctest passing only on the trap
+ * shows that the annotations in include/fcp are live and that the core target got -fbounds-safety.
  */
 #include <stddef.h>
 

@@ -14,6 +14,15 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 
 n=0
 failed=0
+# The number of cases this script runs. A case that cannot be set up fails rather than being
+# skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
+expected=79
+# setup_failed <description>: a case whose fixture could not be built.
+setup_failed() {
+    n=$((n + 1))
+    echo "not ok $n - $1 (setup failed: the fixture could not be built)"
+    failed=$((failed + 1))
+}
 # expect pass|fail <description> <command...>: run the command, quietly, and check its outcome.
 expect() {
     want=$1
@@ -68,6 +77,12 @@ printf 'int fcp_g = 1; int fcp_r(void); int fcp_r(void) { return fcp_g; }\n' >"$
 if "$CC" -flto -O2 -c "$fs/lto.c" -o "$fs/lto.o" 2>/dev/null; then
     rm -f "$fs/liblto.a" && ar rcs "$fs/liblto.a" "$fs/lto.o" 2>/dev/null || true
     expect fail "freestanding: refuses LTO bitcode instead of passing it" "$FS" "$fs/liblto.a"
+    # A native member next to a bitcode one holding writable state: objdump reads only the first.
+    rm -f "$fs/libmixlto.a" && ar rcs "$fs/libmixlto.a" "$fs/b.o" "$fs/lto.o" 2>/dev/null || true
+    expect fail "freestanding: refuses an archive mixing native and bitcode members" "$FS" "$fs/libmixlto.a"
+else
+    setup_failed "freestanding: refuses LTO bitcode instead of passing it"
+    setup_failed "freestanding: refuses an archive mixing native and bitcode members"
 fi
 
 # ---- check_instrumented.sh -----------------------------------------------------------
@@ -79,6 +94,26 @@ expect pass "instrumented: accepts an ASan-built archive" "$CI_SH" "$fs/libsan.a
 "$CC" -O1 -c "$fs/san.c" -o "$fs/plain.o"
 rm -f "$fs/libmixed.a" && ar rcs "$fs/libmixed.a" "$fs/san.o" "$fs/plain.o" 2>/dev/null
 expect fail "instrumented: rejects an archive with one uninstrumented member" "$CI_SH" "$fs/libmixed.a" __asan_init
+mkdir -p "$fs/sp ace"
+cp "$fs/libsan.a" "$fs/sp ace/lib san.a"
+cp "$fs/libmixed.a" "$fs/sp ace/lib mixed.a"
+expect pass "instrumented: an archive path with spaces" "$CI_SH" "$fs/sp ace/lib san.a" __asan_init
+expect fail "instrumented: ... and its uninstrumented member is still found" "$CI_SH" "$fs/sp ace/lib mixed.a" __asan_init
+printf 'const int fcp_table[4] = {1, 2, 3, 4};\n' >"$fs/table.c"
+cov='-fsanitize=address -fsanitize-coverage=inline-8bit-counters,pc-table'
+# shellcheck disable=SC2086 # one word per flag
+if "$CC" -O1 $cov -c "$fs/table.c" -o "$fs/table.o" 2>/dev/null &&
+    "$CC" -O1 $cov -c "$fs/san.c" -o "$fs/sancov.o" 2>/dev/null; then
+    rm -f "$fs/libcov.a" && ar rcs "$fs/libcov.a" "$fs/sancov.o" "$fs/table.o" 2>/dev/null
+    expect pass "instrumented: code: skips a member with no code" "$CI_SH" "$fs/libcov.a" \
+        code:__sanitizer_cov_8bit_counters_init
+    rm -f "$fs/libcov2.a" && ar rcs "$fs/libcov2.a" "$fs/sancov.o" "$fs/san.o" 2>/dev/null
+    expect fail "instrumented: code: still requires it of a member with code" "$CI_SH" "$fs/libcov2.a" \
+        code:__sanitizer_cov_8bit_counters_init
+else
+    setup_failed "instrumented: code: skips a member with no code"
+    setup_failed "instrumented: code: still requires it of a member with code"
+fi
 
 # ---- core_config.h poison list and -nostdlibinc (the compiler-side guarantee) ---------
 cc_core() { # cc_core <source text>: compile as the build compiles a core file
@@ -94,6 +129,8 @@ expect fail "core flags: a macro alias of alloca is a compile error" cc_core '#d
 void fcp_s(unsigned long n); void fcp_s(unsigned long n) { char *p = STACK(n); p[0] = 0; }'
 expect fail "core flags: a quoted system header is unreachable" cc_core '#include "math.h"
 int fcp_x(void); int fcp_x(void) { return 0; }'
+expect fail "core flags: a section attribute is a compile error" cc_core 'int fcp_v __attribute__((section("__DATA,__fcp"))) = 1;'
+expect fail "core flags: file-scope assembly is a compile error" cc_core '__asm__(".data");'
 expect fail "core flags: -ffast-math is rejected" sh -c 'printf "int fcp_x(void); int fcp_x(void) { return 0; }\n" >"$1/fm.c" &&
     "$2" -std=c17 -ffreestanding -nostdlibinc -ffast-math -include "$3/core/core_config.h" -c "$1/fm.c" -o "$1/fm.o"' _ "$tmp" "$CC" "$root"
 
@@ -104,6 +141,11 @@ rules_case() { # rules_case <source text>: the rules script on a copy of the cor
     cp "$root/core/core_config.h" "$tmp/rules/core/"
     cp -R "$root/include/fcp" "$tmp/rules/include/"
     printf '%s\n' "$1" >"$tmp/rules/core/probe.c"
+    "$tmp/rules/tools/check_core_rules.sh"
+}
+rules_config_case() { # rules_config_case <source text>: the text placed at the top of core_config.h
+    rules_case 'static int fcp_ok;'
+    { printf '%s\n' "$1" && cat "$root/core/core_config.h"; } >"$tmp/rules/core/core_config.h"
     "$tmp/rules/tools/check_core_rules.sh"
 }
 expect pass "core rules: comments, strings, char literals and look-alike names are fine" rules_case \
@@ -120,6 +162,14 @@ expect fail "core rules: a quoted system header" rules_case '#include "stdio.h"'
 expect fail "core rules: #include_next" rules_case '#include_next <stdint.h>'
 expect fail "core rules: a computed #include" rules_case '#define H <stdlib.h>
 #include H'
+expect fail "core rules: an FP pragma" rules_case '#pragma STDC FP_CONTRACT ON'
+expect fail "core rules: a clang fp pragma" rules_case '#pragma clang fp contract(fast)'
+expect fail "core rules: _Pragma" rules_case '_Pragma("float_control(precise, off)")'
+expect pass "core rules: #pragma once" rules_case '#pragma once'
+expect fail "core rules: a section attribute" rules_case 'static int fcp_v __attribute__((section(".x")));'
+expect fail "core rules: code in core_config.h before the poison list" rules_config_case \
+    'static inline void *fcp_early(void) { return malloc(1); }'
+expect pass "core rules: core_config.h's own poison lines are not hits" rules_config_case '/* top */'
 
 # ---- check_provenance.sh -------------------------------------------------------------
 new_repo() { # new_repo <dir>: a git repo holding only the provenance script
@@ -175,8 +225,24 @@ expect pass "provenance: a binary seed under fuzz/corpus/" prov "$R"
 stage "$R" fuzz/corpus/plan/seed2 '%%PDF-1.7\000'
 expect fail "provenance: a PDF hidden in fuzz/corpus/" prov "$R"
 new_repo "$R"
+stage "$R" core_tests/golden/fft8.bin '\001\000\002\003'
+expect pass "provenance: a binary golden file under core_tests/golden/" prov "$R"
+new_repo "$R"
+stage "$R" docs/report.txt '%%PDF-1.4\n%% no NUL byte here, so git calls it text\n'
+expect fail "provenance: a PDF with no NUL byte, under a text name" prov "$R"
+new_repo "$R"
+stage "$R" docs/notes.txt '\037\213\010\000'
+expect fail "provenance: a gzip stream" prov "$R"
+new_repo "$R"
 stage "$R" notes.md 'id %s\n' "$id_like"
 expect fail "provenance: a student-ID-shaped string" prov "$R"
+new_repo "$R"
+stage "$R" .gitattributes '*.md -diff\n'
+stage "$R" notes.md 'id %s\n' "$id_like"
+expect fail "provenance: a -diff attribute does not hide a file from the scan" prov "$R"
+new_repo "$R"
+stage "$R" notes.md 'see %s\n' "$(printf '%sP %s' COM 9999)"
+expect fail "provenance: a course code with a space" prov "$R"
 new_repo "$R"
 stage "$R" notes.md 'see %s-ish\n' "$(printf '%sP-%s' COM 9999)"
 expect fail "provenance: a course code with a hyphen" prov "$R"
@@ -197,14 +263,28 @@ git -C "$R" rm -q docs/blob.dat
 gcommit "$R" -m remove
 expect fail "provenance: --history finds a binary that was committed and removed" prov "$R" --history
 new_repo "$R"
+stage "$R" fuzz/corpus/plan/seed '%%PDF-1.7\000'
+gcommit "$R" -m add
+git -C "$R" rm -q fuzz/corpus/plan/seed
+gcommit "$R" -m remove
+expect fail "provenance: --history finds a PDF once kept in fuzz/corpus/" prov "$R" --history
+new_repo "$R"
+GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com git -C "$R" tag -a v0 -m "for $course_like"
+expect fail "provenance: --history checks annotated tag messages" prov "$R" --history
+new_repo "$R"
 gcommit "$R" --allow-empty -m "notes for $course_like"
 expect fail "provenance: --history checks commit messages" prov "$R" --history
 printf 'fix for %s\n' "$course_like" >"$tmp/msg"
 expect fail "provenance: --message (the commit-msg hook)" prov "$R" --message "$tmp/msg"
 printf 'Add the loader\n\n# comment lines are dropped by git\n' >"$tmp/msg"
 expect pass "provenance: an ordinary commit message" prov "$R" --message "$tmp/msg"
+printf 'Add the loader\n# %s\n' "$course_like" >"$tmp/msg"
+expect fail "provenance: --message checks comment lines too (fail closed)" prov "$R" --message "$tmp/msg"
+printf 'Add the loader\n# ------------------------ >8 ------------------------\n-%s\n' "$course_like" >"$tmp/msg"
+expect pass "provenance: --message ignores the diff below git's scissors line" prov "$R" --message "$tmp/msg"
 new_repo "$R"
 expect fail "provenance: an ID-shaped author email" sh -c 'cd "$1" && GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL="$2@example.edu" GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com tools/check_provenance.sh' _ "$R" "$id_like"
+expect fail "provenance: a course code in the author name" sh -c 'cd "$1" && GIT_AUTHOR_NAME="$2 group" GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com tools/check_provenance.sh' _ "$R" "$course_like"
 rm -rf "$tmp/shallow"
 git clone -q --depth 1 "file://$R" "$tmp/shallow" 2>/dev/null
 expect fail "provenance: --history refuses a shallow clone" prov "$tmp/shallow" --history
@@ -223,12 +303,21 @@ if "$CC" -O1 -fsanitize=address -fsanitize-coverage=inline-8bit-counters,pc-tabl
     expect fail "run_fuzzers: missing canaries fail the run" "$root/tools/run_fuzzers.sh" "$fz" 1
     stub fuzz_canary 1 "ERROR: AddressSanitizer: heap-buffer-overflow"
     stub fuzz_canary_ubsan 1 "a.c:3: runtime error: signed integer overflow"
+    expect fail "run_fuzzers: the core UBSan canary is required" "$root/tools/run_fuzzers.sh" "$fz" 1
+    stub fuzz_canary_core 1 "san_probe.c:9: runtime error: left shift of 2147483648 by 1 places"
     expect pass "run_fuzzers: canaries that crash as planted" "$root/tools/run_fuzzers.sh" "$fz" 1
+    expect fail "run_fuzzers: a zero-padded duration is rejected" "$root/tools/run_fuzzers.sh" "$fz" 00
     stub fuzz_canary_ubsan 0 "nothing happened"
     expect fail "run_fuzzers: a canary that runs clean" "$root/tools/run_fuzzers.sh" "$fz" 1
     stub fuzz_canary_ubsan 1 "a.c:3: runtime error: signed integer overflow"
     "$CC" -O1 -c "$fz/a.c" -o "$fz/a.o" && rm -f "$fz/core/libfcp_core.a" && ar rcs "$fz/core/libfcp_core.a" "$fz/a.o" 2>/dev/null
     expect fail "run_fuzzers: an uninstrumented core" "$root/tools/run_fuzzers.sh" "$fz" 1
+else
+    for c in "missing canaries fail the run" "the core UBSan canary is required" \
+        "canaries that crash as planted" "a zero-padded duration is rejected" \
+        "a canary that runs clean" "an uninstrumented core"; do
+        setup_failed "run_fuzzers: $c"
+    done
 fi
 
 # ---- pre-commit hook: it checks the index, not the working tree -------------------------
@@ -247,6 +336,10 @@ expect pass "pre-commit: a clean index passes" \
     sh -c 'cd "$1" && GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com tools/hooks/pre-commit' _ "$H"
 
 echo "1..$n"
+if [ "$n" -ne "$expected" ]; then
+    echo "ran $n self-tests, expected $expected: a case was added or dropped without updating 'expected'"
+    exit 1
+fi
 if [ "$failed" -ne 0 ]; then
     echo "$failed of $n self-tests failed"
     exit 1
