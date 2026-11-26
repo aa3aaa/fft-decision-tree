@@ -22,3 +22,5 @@ slow-unit-*
 *.docx
 *.odt
 *.pages
+__pycache__/
+*.pyc
