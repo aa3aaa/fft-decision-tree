@@ -10,7 +10,7 @@ FetchContent_MakeAvailable(googletest)
 
 include(GoogleTest)
 
-add_executable(fcp_tests abi_test.cpp)
-target_link_libraries(fcp_tests PRIVATE fcp_core GTest::gtest_main)
+add_executable(fcp_tests abi_test.cpp ref_test.cpp)
+target_link_libraries(fcp_tests PRIVATE fcp_core fcp_ref GTest::gtest_main)
 target_compile_options(fcp_tests PRIVATE ${FCP_WARNINGS})
 gtest_discover_tests(fcp_tests DISCOVERY_MODE PRE_TEST)
