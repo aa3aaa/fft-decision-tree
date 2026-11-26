@@ -28,7 +28,10 @@ typedef void (*fcpt_fn)(fcpt_ctx *t);
 #define FCPT_CASES(X)                                                                              \
     X(abi_version_matches_header)                                                                  \
     X(every_status_has_its_own_name)                                                               \
-    X(unknown_status_has_a_name)
+    X(unknown_status_has_a_name)                                                                   \
+    X(load_argument_checks)                                                                        \
+    X(execute_argument_checks)                                                                     \
+    X(load_corpus_matches_model)
 
 #define FCPT_CASE(name) void fcpt_case_##name(fcpt_ctx *t)
 #define FCPT_DECLARE(name) FCPT_CASE(name);

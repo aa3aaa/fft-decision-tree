@@ -1,11 +1,20 @@
 # Plain-C17 driver for the core's tests: the only test runner in the MSan build, where GoogleTest
 # would need an instrumented libc++, so it must stay free of C++.
-add_executable(fcp_core_tests driver.c test_status.c)
-target_link_libraries(fcp_core_tests PRIVATE fcp_core)
+add_executable(fcp_core_tests driver.c test_status.c test_load.c)
+target_link_libraries(fcp_core_tests PRIVATE fcp_core m)
 # -Wmissing-prototypes: an FCPT_CASE missing from FCPT_CASES has no prototype, so a case that
 # would never run is a build error.
 target_compile_options(fcp_core_tests PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes -Wmissing-prototypes)
 add_test(NAME core_tests COMMAND fcp_core_tests)
+
+# The differential corpus for load_corpus_matches_model (test_load.c), from tools/fmt_model.py.
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+set(FCP_CORPUS_DIR ${CMAKE_CURRENT_BINARY_DIR}/load-corpus)
+add_test(NAME load_corpus
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/load_corpus.py ${FCP_CORPUS_DIR})
+set_tests_properties(load_corpus PROPERTIES FIXTURES_SETUP load_corpus)
+set_tests_properties(core_tests PROPERTIES FIXTURES_REQUIRED load_corpus)
+target_compile_definitions(fcp_core_tests PRIVATE FCP_CORPUS_DIR_DEFAULT="${FCP_CORPUS_DIR}")
 
 # Null controls for the sanitizer builds: a planted bug per sanitizer that must be reported, and a
 # check that the core archive itself (not only the test binaries) carries the instrumentation.
