@@ -14,6 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "codelets/codelets.h"
 #include "fcp/fcp.h"
 #include "plan.h"
 
@@ -144,9 +145,13 @@ static load_schema load_schema_of(uint32_t opcode, uint32_t r, uint32_t f)
             }
             return s;
         }
-        if (r != 2u && r != 3u && r != 4u && r != 5u && r != 7u && r != 8u && r != 16u) {
+        /* The fixed radices are the generator's own list, so the loader cannot accept a radix that
+           has no codelet. */
+#define LOAD_IS_RADIX(x) || r == (x##u)
+        if (!(0 FCP_CODELET_RADICES(LOAD_IS_RADIX))) {
             return s;
         }
+#undef LOAD_IS_RADIX
         if (f == 0u) {
             s = (load_schema){1, {r, r, 0}, LOAD_AUX_NO};
         } else if (f == FCP_DFT_TW_IN || f == FCP_DFT_TW_OUT) {

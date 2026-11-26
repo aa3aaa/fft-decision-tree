@@ -29,7 +29,7 @@ extern "C" {
     X(FCP_E_ARENA_ALIGN, 3)   /* the arena is not FCP_ARENA_ALIGN-aligned */                       \
     X(FCP_E_ARENA_SIZE, 4)    /* the arena is smaller than fcp_arena_size(blob_len) */             \
     X(FCP_E_BLOB_SIZE, 5)     /* blob_len is above FCP_MAX_BLOB_BYTES */                           \
-    X(FCP_E_INTERNAL, 6)      /* a check read past the blob copy or filled its pool: a core bug */ \
+    X(FCP_E_INTERNAL, 6)      /* a core bug: read past the blob copy, full pool, or no codelet */  \
     X(FCP_E_H1_HEADER, 16)    /* short blob, or bad magic, version or header_size */               \
     X(FCP_E_H2_SIZE_FLAGS,                                                                         \
       17)                  /* total_size != blob_len, or reserved header bytes or flag bits set */ \
