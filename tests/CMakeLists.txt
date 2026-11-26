@@ -37,6 +37,9 @@ gtest_discover_tests(fcp_planner_tests DISCOVERY_MODE PRE_TEST
 add_executable(fcp_accuracy_tests accuracy_test.cpp property_test.cpp)
 target_link_libraries(fcp_accuracy_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_compile_options(fcp_accuracy_tests PRIVATE ${FCP_WARNINGS})
+# The accuracy test runs the pre-registered test lengths in one case (docs/prereg.md section 2).
+target_compile_definitions(fcp_accuracy_tests
+  PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
 gtest_discover_tests(fcp_accuracy_tests DISCOVERY_MODE PRE_TEST)
 
 # The harness tests, macOS only like the harness.
