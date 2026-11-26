@@ -1,4 +1,4 @@
-# fft-cost-planner
+# fft-decision-tree
 
 A cost-guided FFT planner. A dynamic program picks, at every node of the factorisation tree, the
 cheapest of Cooley-Tukey, Good-Thomas, Rader and Bluestein. Its cost model charges memory traffic,
