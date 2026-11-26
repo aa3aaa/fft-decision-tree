@@ -1,7 +1,7 @@
 #!/bin/sh
-# Source rules for the trusted core (every file under core/ and include/), as a fast,
-# line-numbered check that needs no build. The guarantees themselves are the compiler and the
-# archive check:
+# Source rules for the trusted core (every file under core/ and include/, except the planner's
+# C++ headers in include/), as a fast, line-numbered check that needs no build. The guarantees
+# themselves are the compiler and the archive check:
 #   - core_config.h is force-included into every core file, and its `#pragma clang poison` lines
 #     make any use of a forbidden identifier a compile error;
 #   - -nostdlibinc leaves only the compiler's freestanding headers reachable;
@@ -105,6 +105,11 @@ while IFS= read -r f; do
     case $(basename "$f") in
     CMakeLists.txt | .clang-tidy | .clang-format | *.md) continue ;;
     esac
+    # C++ headers under include/ are the planner's (untrusted, hosted C++): the core may not
+    # include one (checked below), so they are not core files.
+    case $f in
+    include/*.hpp) continue ;;
+    esac
     if [ -L "$f" ]; then
         fail "$f" "is a symlink; the core holds regular files only"
         continue
@@ -142,6 +147,8 @@ while IFS= read -r f; do
                 done
                 if [ -z "$found" ]; then
                     fail "$f:$n" "includes \"$h\", which resolves to no file under core/ or include/ (the compiler would fall back to a system header)"
+                elif [ "${found%.hpp}" != "$found" ]; then
+                    fail "$f:$n" "includes \"$h\", a C++ header (the planner's, not the core's)"
                 else
                     real=$(cd "$(dirname "$found")" && pwd -P)/$(basename "$found")
                     case $real in
