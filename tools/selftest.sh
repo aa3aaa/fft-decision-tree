@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=137
+expected=145
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -109,6 +109,40 @@ else
     setup_failed "freestanding: refuses LTO bitcode instead of passing it"
     setup_failed "freestanding: refuses an archive mixing native and bitcode members"
 fi
+
+# ---- check_vectorised.sh, on synthetic objdump output --------------------------------------
+CV="$root/tools/check_vectorised.sh"
+cv=$tmp/cv
+mkdir -p "$cv"
+# cv_dis <file> <codelet to leave scalar> <codelet to omit> [<.2d function after it>]
+cv_dis() {
+    for r in 2 3 4 5 7 8 16; do
+        for d in fwd inv; do
+            for t in none in out; do
+                f=fcp_dft${r}_${d}_${t}
+                [ "$f" = "$3" ] && continue
+                printf '0000000000001000 <_%s>:\n' "$f"
+                if [ "$f" = "$2" ] || { [ "$r" = 16 ] && [ "$t" = out ]; }; then
+                    printf '    1000: fmul d0, d1, d2\n'
+                    if [ -n "${4:-}" ] && [ "$f" = "$2" ]; then
+                        printf '0000000000002000 <_%s>:\n    2000: fmla.2d v0, v1, v2\n' "$4"
+                    fi
+                else
+                    printf '    1000: fmla.2d v0, v1, v2\n'
+                fi
+            done
+        done
+    done >"$1"
+}
+cv_dis "$cv/ok.txt" none none
+expect pass "vectorised: every out-of-place codelet but dft16 *_out has .2d" "$CV" --text "$cv/ok.txt"
+cv_dis "$cv/scalar.txt" fcp_dft8_fwd_in none
+expect fail "vectorised: rejects a scalar codelet" "$CV" --text "$cv/scalar.txt"
+cv_dis "$cv/next.txt" fcp_dft8_fwd_in none fcp_helper
+expect fail "vectorised: a .2d in the next function does not count" "$CV" --text "$cv/next.txt"
+cv_dis "$cv/missing.txt" none fcp_dft5_inv_out
+expect fail "vectorised: rejects a missing codelet" "$CV" --text "$cv/missing.txt"
+expect fail "vectorised: refuses a file it cannot read" "$CV" --text "$cv/nope.txt"
 
 # ---- check_instrumented.sh -----------------------------------------------------------
 CI_SH="$root/tools/check_instrumented.sh"
@@ -274,6 +308,14 @@ expect fail "core rules: a multi-line comment inside a pragma directive" rules_c
 expect fail "core rules: a line splice inside a pragma directive" rules_case '#pra\
 gma clang fp contract(fast)'
 expect pass "core rules: #pragma once" rules_case '#pragma once'
+expect pass "core rules: the codelets' loop hint in the generated codelets" rules_file_case \
+    core/codelets/codelets.c "$guard
+#pragma clang loop vectorize(assume_safety) interleave_count(1)"
+expect fail "core rules: the codelets' loop hint in any other core file" rules_case \
+    '#pragma clang loop vectorize(assume_safety) interleave_count(1)'
+expect fail "core rules: another loop pragma in the generated codelets" rules_file_case \
+    core/codelets/codelets.c "$guard
+#pragma clang loop vectorize(enable)"
 expect fail "core rules: a section attribute" rules_case 'static int fcp_v __attribute__((section(".x")));'
 expect fail "core rules: a -fbounds-safety escape hatch" rules_case 'static int *__unsafe_indexable fcp_p;'
 expect fail "core rules: a pragma in a non-C file under core/" rules_file_case core/tables.inc '#pragma clang fp contract(fast)'

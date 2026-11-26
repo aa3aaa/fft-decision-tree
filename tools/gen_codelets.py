@@ -427,11 +427,20 @@ def emit_function(r, sign, tw, in_place):
 
     if not in_place:
         # Unit-stride runs (the SIMD batch loop, docs/plan.md section 3) get their own loop with
-        # the stride folded in, which the compiler vectorises across invocations.
+        # the stride folded in, vectorised across invocations. Without the pragma clang
+        # vectorises it only for r = 2, 3 and untwiddled 4: it cannot prove that the r store
+        # streams yr[i + k*yj] of different invocations never meet, since yj is known only at
+        # run time. They never do: D1 tiles DST densely, so with ys == 1 every (i, k) writes its
+        # own element (yj == n), and A1 keeps SRC and the twiddle table apart from DST, so no
+        # iteration reads what another writes. Radix 16 with output twiddles is left scalar: its
+        # vectorised loop needs a 1088-byte stack frame, over the core's 1024-byte limit.
+        vectorise = not (r == 16 and tw == TW_OUT)
         cases = [("1", "i")] if tw == TW_NONE else [("1", "i"), ("0", None)]
         for aval, aidx in cases:
             cond = "xs == 1 && ys == 1" + ("" if tw == TW_NONE else " && as == %s" % aval)
             out.append("    if (%s) {" % cond)
+            if vectorise:
+                out.append("#pragma clang loop vectorize(assume_safety) interleave_count(1)")
             out.append("        for (uint64_t i = 0; i < n; ++i) {")
             out += loop_body(
                 r,
