@@ -1,6 +1,6 @@
 # The trusted core: freestanding C17. No heap, no globals, no recursion, no libm.
 # tools/check_freestanding.sh checks the built archive; tools/check_core_rules.sh checks the source.
-add_library(fcp_core STATIC status.c codelets/codelets.c)
+add_library(fcp_core STATIC status.c load.c exec.c codelets/codelets.c)
 if(FCP_SANITIZE OR FCP_FUZZ)
   # Sanitizer builds only, never release: one planted bug per UBSan group the core depends on,
   # compiled with the core's own flags, so core_tests/ and fuzz/ can prove each group reached the
@@ -16,12 +16,14 @@ target_include_directories(fcp_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 # fast-math sub-flag (-ffinite-math-only, -fassociative-math, -fno-honor-nans, -ffp-model=fast,
 # ...) given there; fcp_check_core_target below refuses per-source flags, the one thing that
 # would come after these.
+# -fno-strict-aliasing: the executor reads COMPLEX and INDEX_U32 table data in place from the
+# arena's byte copy of the blob, as double and uint32_t (docs/format.md section 2 aligns them).
 # -fno-math-errno: the core has no errno, and with it __builtin_sqrt is one instruction everywhere
 # (Linux targets default to -fmath-errno, which keeps a libm call). -fdenormal-fp-math=ieee undoes
 # a flush-to-zero mode that -fno-fast-math leaves alone.
 set(FCP_CORE_FLAGS
   -ffreestanding -nostdlibinc -fno-common -fno-fast-math -fno-math-errno -fdenormal-fp-math=ieee
-  -ffp-contract=off "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/core_config.h\"")
+  -ffp-contract=off -fno-strict-aliasing "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/core_config.h\"")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
   # Without hardware FMA, __builtin_fma lowers to a call to libm's fma, which the core may not
   # make. arm64 always has FMA. core_config.h refuses an x86-64 core built without it (an x86_64
