@@ -1,0 +1,10 @@
+fcp_aa --max-load15 1.5 (dev; the machine idles at a 15-min load of 1.3-1.4; round pauses now spin, see results/dev/m1-aa-1)
+fcp_aa: preflight failed; nothing timed
+preflight FAIL ac_power               not on AC power
+preflight FAIL battery_not_draining   InstantAmperage -503 mA
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight FAIL load_average           1/5/15 min 1.52 1.78 2.21 (15-min limit 1.50)
+preflight ok   bench_lock             held /Users/andre/.fcp-bench.lock
+preflight FAIL no_pageouts            22 pageouts in 2.000000 s

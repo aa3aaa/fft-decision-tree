@@ -14,13 +14,20 @@ endif()
 file(READ ${FCP_LENGTHS_FILE} FCP_LENGTHS_TSV)
 configure_file(lengths.inc.in ${CMAKE_CURRENT_BINARY_DIR}/generated/lengths.inc @ONLY)
 
-add_library(fcp_bench STATIC sysprobe.cpp lengths.cpp harness.cpp)
+add_library(fcp_bench STATIC sysprobe.cpp lengths.cpp harness.cpp plan_instance.cpp)
 target_include_directories(fcp_bench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
                                      PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_definitions(fcp_bench PRIVATE FCP_LENGTHS_SHA256="${FCP_LENGTHS_SHA256}")
 target_compile_options(fcp_bench PRIVATE ${FCP_WARNINGS})
-target_link_libraries(fcp_bench PUBLIC fcp_ref "-framework CoreFoundation" "-framework IOKit")
+target_link_libraries(fcp_bench PUBLIC fcp_ref fcp_core "-framework CoreFoundation" "-framework IOKit")
 
 add_executable(fcp_preflight preflight_main.cpp)
 target_link_libraries(fcp_preflight PRIVATE fcp_bench)
 target_compile_options(fcp_preflight PRIVATE ${FCP_WARNINGS})
+
+# The A/A check on train lengths (M1). It needs the planner, which the tidy build leaves out.
+if(TARGET fcp_planner)
+  add_executable(fcp_aa aa_main.cpp)
+  target_link_libraries(fcp_aa PRIVATE fcp_bench fcp_planner)
+  target_compile_options(fcp_aa PRIVATE ${FCP_WARNINGS})
+endif()

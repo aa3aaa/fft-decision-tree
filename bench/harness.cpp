@@ -7,9 +7,7 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <thread>
 
 namespace fcp::bench {
 
@@ -39,11 +37,6 @@ rusage_counts read_rusage()
         c.instructions = ru.ri_instructions;
     }
     return c;
-}
-
-void sleep_s(double s)
-{
-    std::this_thread::sleep_for(std::chrono::duration<double>(s));
 }
 
 // Runs one batch with its untimed call first, building and freeing the instance around it.
@@ -259,7 +252,11 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
         for (int rt = 0; rt <= cfg.max_reruns && !round_ok; ++rt) {
             if (rt > 0) {
                 ++res.round_reruns;
-                sleep_s(cfg.round_pause_s);
+                // The pause spins instead of sleeping: after a 1 s sleep the scheduler put the
+                // thread back on an E-core at 1.08 GHz and took seconds to promote it, so every
+                // batch of the re-run was flagged and every re-run paused again (the first A/A
+                // run, results/dev/m1-aa-1). A spin keeps the P-core and its frequency.
+                warm_up(cfg.round_pause_s);
             }
             std::uint64_t t_start = now_ticks();
             history.push_back({t_start, read_cpu_ticks()});
@@ -350,6 +347,38 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
         }
     }
     return res;
+}
+
+aa_summary summarise_aa(const std::vector<double> &a, std::uint64_t seed, double bound, int reps)
+{
+    aa_summary out;
+    out.lengths = a.size();
+    if (a.empty() || reps < 40) {
+        return out; // pass stays false: no data, or too few resamples for a 95% interval
+    }
+    for (double v : a) {
+        out.mean += v;
+        out.mean_abs += std::fabs(v);
+        out.max_abs = std::max(out.max_abs, std::fabs(v));
+    }
+    out.mean /= static_cast<double>(a.size());
+    out.mean_abs /= static_cast<double>(a.size());
+    ref::SplitMix64 bs(seed);
+    std::vector<double> means;
+    means.reserve(static_cast<std::size_t>(reps));
+    for (int b = 0; b < reps; ++b) {
+        double sum = 0;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            sum += a[static_cast<std::size_t>(bs.below(a.size()))];
+        }
+        means.push_back(sum / static_cast<double>(a.size()));
+    }
+    std::sort(means.begin(), means.end());
+    const std::size_t k = static_cast<std::size_t>(reps / 40);
+    out.lo = means[k - 1];
+    out.hi = means[static_cast<std::size_t>(reps) - k];
+    out.pass = out.lo >= -bound && out.hi <= bound;
+    return out;
 }
 
 } // namespace fcp::bench
