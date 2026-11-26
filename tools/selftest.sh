@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=136
+expected=137
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -244,6 +244,9 @@ static const char *s = \"free(p) _Pragma(x) #pragma\"; static const char q = '\"
 static int fcp_e(int exponent, int freedom) { return exponent + freedom + q + (s != 0); }"
 expect pass "core rules: a planner C++ header under include/ is not a core file" rules_file_case \
     include/fcp/probe.hpp '#include <vector>'
+expect fail "core rules: a core file includes a C++ header" rules_file_case core/probe.c \
+    "$guard
+#include \"fcp/plan.hpp\""
 expect fail "core rules: a forbidden call" rules_case 'void *fcp_h(void) { return malloc(4); }'
 expect fail "core rules: a call split across lines" rules_case 'void *fcp_h(void) { return malloc
     (4); }'
