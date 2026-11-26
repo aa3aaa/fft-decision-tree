@@ -1,6 +1,6 @@
 # The trusted core: freestanding C17. No heap, no globals, no recursion, no libm.
 # tools/check_freestanding.sh checks the built archive; tools/check_core_rules.sh checks the source.
-add_library(fcp_core STATIC status.c)
+add_library(fcp_core STATIC status.c codelets/codelets.c)
 if(FCP_SANITIZE OR FCP_FUZZ)
   # Sanitizer builds only, never release: one planted bug per UBSan group the core depends on,
   # compiled with the core's own flags, so core_tests/ and fuzz/ can prove each group reached the

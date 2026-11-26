@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=132
+expected=135
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -550,6 +550,27 @@ assert t2 != t
 open(p, "w", encoding="utf-8").write(t2)' "$gl/docs/prereg.md"; then
     expect fail "gen_lengths: docs/prereg.md states another hash" gl_check
 else setup_failed "gen_lengths: docs/prereg.md states another hash"; fi
+
+# ---- gen_codelets.py --check: the committed codelets are exactly what the generator writes --
+gc="$tmp/gc"
+gc_tree() { # gc_tree: a fresh copy of the generator and its committed output under $gc
+    rm -rf "$gc" && mkdir -p "$gc/tools" "$gc/core/codelets" &&
+        cp "$root/tools/gen_codelets.py" "$gc/tools/" &&
+        cp "$root/core/codelets/codelets.c" "$root/core/codelets/codelets.h" "$gc/core/codelets/"
+}
+gc_check() { python3 -I "$gc/tools/gen_codelets.py" --check; }
+if gc_tree; then expect pass "gen_codelets: the committed codelets pass" gc_check; else setup_failed "gen_codelets: the committed codelets pass"; fi
+if gc_tree && python3 -I -c 'import sys
+p = sys.argv[1]
+b = open(p, "rb").read()
+b2 = b.replace(b" + ", b" - ", 1)
+assert b2 != b
+open(p, "wb").write(b2)' "$gc/core/codelets/codelets.c"; then
+    expect fail "gen_codelets: one operator changed in codelets.c" gc_check
+else setup_failed "gen_codelets: one operator changed in codelets.c"; fi
+if gc_tree && rm "$gc/core/codelets/codelets.h"; then
+    expect fail "gen_codelets: codelets.h missing" gc_check
+else setup_failed "gen_codelets: codelets.h missing"; fi
 
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"

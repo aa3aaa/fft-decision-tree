@@ -57,9 +57,11 @@ endif()
 
 # Extra rules for the trusted core only.
 set(FCP_CORE_WARNINGS -Wstrict-prototypes -Wmissing-prototypes -Wmissing-variable-declarations)
-if(NOT FCP_SANITIZE AND NOT FCP_FUZZ AND NOT FCP_MSAN)
-  # The stack budget is a property of optimised builds: sanitizers inflate frames, and -O0 gives
-  # every temporary its own slot. Release and the RelWithDebInfo CI builds enforce it.
+if(NOT FCP_SANITIZE AND NOT FCP_FUZZ AND NOT FCP_MSAN AND NOT FCP_BOUNDS_SAFETY)
+  # The stack budget is a property of optimised builds: sanitizers and -fbounds-safety's wide
+  # pointers inflate frames (the radix-16 twiddle codelets need 1568 B with bounds checks, under
+  # 1 KiB without), and -O0 gives every temporary its own slot. Release and the RelWithDebInfo CI
+  # builds enforce it.
   list(APPEND FCP_CORE_WARNINGS $<$<NOT:$<CONFIG:Debug>>:-Wframe-larger-than=1024>)
 endif()
 
