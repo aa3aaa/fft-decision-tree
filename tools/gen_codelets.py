@@ -1,0 +1,654 @@
+#!/usr/bin/env python3
+"""Generate the core's fixed-radix DFT codelets.
+
+A codelet computes one radix-r DFT per invocation, y_k = sum_j x'_j w^(jk) with w = exp(s*2*pi*i/r)
+and s = -1 (forward) or +1 (inverse), for r in RADICES (docs/format.md section 3). The twiddled
+forms multiply the inputs (TW_IN: x'_j = x_j a_j) or the outputs (TW_OUT: y_k a_k) by the AUX
+elements a_j.
+
+This file builds each codelet as straight-line real arithmetic: a small expression graph with
+constant folding (multiplying by 0, +-1 and +-i costs nothing), sign tracking (a negation is never
+an instruction) and common-subexpression elimination. Multiply-adds are explicit fmas, because
+the core is compiled with -ffp-contract=off. Every constant is exact to the last bit: it is
+computed with the decimal module and rounded once.
+
+The graph is checked numerically against a naive DFT for every radix, direction and twiddle form
+(--selftest), and its operation counts are emitted with the code, for the exact-count tests and the
+cost model's kappa features (docs/plan.md section 3).
+
+    tools/gen_codelets.py              write core/codelets/codelets.{c,h}
+    tools/gen_codelets.py --check      exit 1 unless the committed files are byte for byte what
+                                       this script writes
+    tools/gen_codelets.py --selftest   check every codelet against a naive DFT and print op counts
+"""
+
+import cmath
+import decimal
+import os
+import random
+import sys
+
+RADICES = [2, 3, 4, 5, 7, 8, 16]
+# How each composite radix is split by Cooley-Tukey (decimation in time): r = p * q.
+SPLIT = {4: (2, 2), 8: (2, 4), 16: (4, 4)}
+TW_NONE, TW_IN, TW_OUT = "none", "in", "out"
+
+# ---- exact constants ---------------------------------------------------------------------
+
+decimal.getcontext().prec = 60
+
+
+def _dec_pi():
+    # Machin's formula: pi = 16 atan(1/5) - 4 atan(1/239), each by its Taylor series.
+    def atan_inv(x):
+        x = decimal.Decimal(x)
+        term = 1 / x
+        total = term
+        n = 1
+        sign = -1
+        x2 = x * x
+        while True:
+            term /= x2
+            n += 2
+            delta = term / n
+            if delta < decimal.Decimal(10) ** -70:
+                return total
+            total += sign * delta
+            sign = -sign
+
+    return 16 * atan_inv(5) - 4 * atan_inv(239)
+
+
+PI = _dec_pi()
+
+
+def _dec_cos_sin(theta):
+    """cos and sin of a Decimal angle, by Taylor series (|theta| <= 2 pi here)."""
+    c = decimal.Decimal(0)
+    s = decimal.Decimal(0)
+    term = decimal.Decimal(1)  # theta^k / k!
+    k = 0
+    eps = decimal.Decimal(10) ** -70
+    while True:
+        if k % 4 == 0:
+            c += term
+        elif k % 4 == 1:
+            s += term
+        elif k % 4 == 2:
+            c -= term
+        else:
+            s -= term
+        k += 1
+        term = term * theta / k
+        if k > 8 and abs(term) < eps:
+            return c, s
+
+
+def root(e, r, sign):
+    """w^e = exp(sign*2*pi*i*e/r) as a pair of correctly rounded doubles. Exact angles that are
+    multiples of pi/2 give exact 0 and +-1."""
+    e %= r
+    if (4 * e) % r == 0:
+        q = (4 * e) // r  # multiples of pi/2
+        return [(1.0, 0.0), (0.0, float(sign)), (-1.0, 0.0), (0.0, float(-sign))][q]
+    c, s = _dec_cos_sin(2 * PI * e / r)
+    return float(c), float(sign * s)
+
+
+# ---- the expression graph ----------------------------------------------------------------
+
+
+class Real:
+    """A real value: a named temporary with a sign flag, so negation is free."""
+
+    __slots__ = ("name", "neg")
+
+    def __init__(self, name, neg=False):
+        self.name = name
+        self.neg = neg
+
+    def __neg__(self):
+        return Real(self.name, not self.neg)
+
+
+ZERO = None  # the real value 0, folded away
+
+
+class Body:
+    """Straight-line real arithmetic: statements (dst, op, operands) with CSE."""
+
+    def __init__(self):
+        self.stmts = []
+        self.memo = {}
+        self.counts = {"add": 0, "mul": 0, "fma": 0}
+        self.n = 0
+
+    def _emit(self, key, op, args):
+        if key in self.memo:
+            return self.memo[key]
+        name = "t%d" % self.n
+        self.n += 1
+        self.stmts.append((name, op, args))
+        self.counts["add" if op in ("add", "sub") else op] += 1
+        self.memo[key] = name
+        return name
+
+    def add(self, a, b):
+        if a is ZERO:
+            return b
+        if b is ZERO:
+            return a
+        if a.neg == b.neg:  # a + b, or -(a + b)
+            x, y = sorted([a.name, b.name])
+            return Real(self._emit(("add", x, y), "add", (x, y)), a.neg)
+        if b.neg:  # a - b
+            return Real(self._emit(("sub", a.name, b.name), "sub", (a.name, b.name)))
+        return Real(self._emit(("sub", b.name, a.name), "sub", (b.name, a.name)))  # b - a
+
+    def sub(self, a, b):
+        return self.add(a, neg(b))
+
+    def mul(self, a, c):
+        """a * c for a real constant c."""
+        if a is ZERO or c == 0.0:
+            return ZERO
+        if abs(c) == 1.0:
+            return a if c > 0 else -a
+        name = self._emit(("mul", a.name, abs(c)), "mul", (a.name, abs(c)))
+        return Real(name, a.neg != (c < 0))
+
+    def mulv(self, a, b):
+        """a * b for two variables."""
+        if a is ZERO or b is ZERO:
+            return ZERO
+        x, y = sorted([a.name, b.name])
+        return Real(self._emit(("mulv", x, y), "mul", (x, y)), a.neg != b.neg)
+
+    def fma(self, a, c, b):
+        """a * c + b, where c is a real constant or a variable (Real)."""
+        if isinstance(c, float):
+            if a is ZERO or c == 0.0:
+                return b
+            if b is ZERO:
+                return self.mul(a, c)
+            if abs(c) == 1.0:
+                return self.add(a if c > 0 else -a, b)
+            prod_neg = a.neg != (c < 0)
+            cval = abs(c)
+        else:
+            if a is ZERO or c is ZERO:
+                return b
+            if b is ZERO:
+                return self.mulv(a, c)
+            prod_neg = a.neg != c.neg
+            cval = c.name
+        # a*c + b == -( |a*c| - b ) when the product is negative, so the fma always has a positive
+        # product and the sign moves to b and to the result.
+        bneg = b.neg != prod_neg
+        key = ("fma", a.name, cval, b.name, bneg)
+        name = self._emit(key, "fma", (a.name, cval, b.name, bneg))
+        return Real(name, prod_neg)
+
+
+def neg(a):
+    return ZERO if a is ZERO else -a
+
+
+# Complex values are (re, im) pairs of Real (or ZERO).
+
+
+def cadd(g, a, b):
+    return (g.add(a[0], b[0]), g.add(a[1], b[1]))
+
+
+def csub(g, a, b):
+    return (g.sub(a[0], b[0]), g.sub(a[1], b[1]))
+
+
+def times_i(a, sign):
+    """(sign * i) * a, which costs nothing: i (x + iy) = -y + ix."""
+    if sign > 0:
+        return (neg(a[1]), a[0])
+    return (a[1], neg(a[0]))
+
+
+def cmul_const(g, a, w):
+    """a * w for a complex constant w = (c, d)."""
+    c, d = w
+    if d == 0.0:
+        return (g.mul(a[0], c), g.mul(a[1], c))
+    if c == 0.0:  # a * (i d) = i (a d)
+        return times_i((g.mul(a[0], abs(d)), g.mul(a[1], abs(d))), 1 if d > 0 else -1)
+    if abs(c) == abs(d):  # w = c (1 +- i): two adds and two multiplies
+        if (c > 0) == (d > 0):  # c (1 + i): (x - y) + i (x + y)
+            t = (g.sub(a[0], a[1]), g.add(a[0], a[1]))
+        else:  # c (1 - i): (x + y) + i (y - x)
+            t = (g.add(a[0], a[1]), g.sub(a[1], a[0]))
+        return (g.mul(t[0], c), g.mul(t[1], c))
+    # (x + iy)(c + id) = (x c - y d) + i (x d + y c): two multiplies, two fmas.
+    re = g.fma(a[0], c, neg(g.mul(a[1], d)))
+    im = g.fma(a[0], d, g.mul(a[1], c))
+    return (re, im)
+
+
+def cmul_var(g, a, w):
+    """a * w for a loaded complex value w."""
+    re = g.fma(a[0], w[0], neg(g.mulv(a[1], w[1])))
+    im = g.fma(a[0], w[1], g.mulv(a[1], w[0]))
+    return (re, im)
+
+
+def dft(g, x, sign):
+    """The r-point DFT of the list x of complex values, as graph nodes."""
+    r = len(x)
+    if r == 1:
+        return [x[0]]
+    if r == 2:
+        return [cadd(g, x[0], x[1]), csub(g, x[0], x[1])]
+    if r in SPLIT:
+        p, q = SPLIT[r]
+        # n = n1 + p n2, k = k2 + q k1: q-point DFTs of each residue class, twiddles, p-point DFTs.
+        inner = [dft(g, x[n1::p], sign) for n1 in range(p)]
+        out = [None] * r
+        for k2 in range(q):
+            col = [cmul_const(g, inner[n1][k2], root(n1 * k2, r, sign)) for n1 in range(p)]
+            res = dft(g, col, sign)
+            for k1 in range(p):
+                out[k2 + q * k1] = res[k1]
+        return out
+    # Odd prime: pair x_j with x_{r-j}. With u_j = x_j + x_{r-j} and v_j = x_j - x_{r-j},
+    # y_k = x_0 + sum_j u_j cos(2 pi j k / r) + i s sum_j v_j sin(2 pi j k / r), and y_{r-k}
+    # has the same sums with the sine part negated.
+    h = (r - 1) // 2
+    u = [None] + [cadd(g, x[j], x[r - j]) for j in range(1, h + 1)]
+    v = [None] + [csub(g, x[j], x[r - j]) for j in range(1, h + 1)]
+    out = [None] * r
+    y0 = x[0]
+    for j in range(1, h + 1):
+        y0 = cadd(g, y0, u[j])
+    out[0] = y0
+    for k in range(1, h + 1):
+        a = x[0]
+        b = (ZERO, ZERO)
+        for j in range(1, h + 1):
+            c, s = root(j * k, r, 1)  # cos and +sin of 2 pi jk/r; the sign s enters via times_i
+            a = (g.fma(u[j][0], c, a[0]), g.fma(u[j][1], c, a[1]))
+            b = (g.fma(v[j][0], s, b[0]), g.fma(v[j][1], s, b[1]))
+        ib = times_i(b, sign)
+        out[k] = cadd(g, a, ib)
+        out[r - k] = csub(g, a, ib)
+    return out
+
+
+def build(r, sign, tw):
+    """The graph of one codelet: returns (body, outputs) with inputs xr{j}, xi{j} and, when
+    twiddled, ar{j}, ai{j}."""
+    g = Body()
+    x = [(Real("xr%d" % j), Real("xi%d" % j)) for j in range(r)]
+    a = [(Real("ar%d" % j), Real("ai%d" % j)) for j in range(r)]
+    if tw == TW_IN:
+        x = [cmul_var(g, x[j], a[j]) for j in range(r)]
+    y = dft(g, x, sign)
+    if tw == TW_OUT:
+        y = [cmul_var(g, y[k], a[k]) for k in range(r)]
+    return g, y
+
+
+def prune(g, y):
+    """Drop statements no output depends on, and recount the operations that remain."""
+    live = set()
+    for re, im in y:
+        for v in (re, im):
+            if v is not ZERO:
+                live.add(v.name)
+    kept = []
+    for name, op, args in reversed(g.stmts):
+        if name not in live:
+            continue
+        kept.append((name, op, args))
+        for a in args:
+            if isinstance(a, str):
+                live.add(a)
+    g.stmts = list(reversed(kept))
+    g.counts = {"add": 0, "mul": 0, "fma": 0}
+    for _, op, _ in g.stmts:
+        g.counts["add" if op in ("add", "sub") else op] += 1
+    return g, y
+
+
+# ---- C emission --------------------------------------------------------------------------
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.path.join(HERE, "..", "core", "codelets")
+OUT_C = os.path.join(OUT_DIR, "codelets.c")
+OUT_H = os.path.join(OUT_DIR, "codelets.h")
+TWS = [TW_NONE, TW_IN, TW_OUT]
+TW_ENUM = {TW_NONE: "FCP_TW_NONE", TW_IN: "FCP_TW_IN", TW_OUT: "FCP_TW_OUT"}
+SIGNS = [-1, 1]
+
+
+def c_const(v):
+    """A double as an exact C hexadecimal literal, with its decimal value as a comment."""
+    return "%s /* %r */" % (float.hex(v), v)
+
+
+def c_expr(name, op, args):
+    def operand(a):
+        return a if isinstance(a, str) else c_const(a)
+
+    if op == "add":
+        return "%s + %s" % args
+    if op == "sub":
+        return "%s - %s" % args
+    if op == "mul":
+        return "%s * %s" % (args[0], operand(args[1]))
+    if op == "fma":
+        a, c, b, bneg = args
+        return "__builtin_fma(%s, %s, %s%s)" % (a, operand(c), "-" if bneg else "", b)
+    raise AssertionError(op)
+
+
+def func_name(r, sign, tw, in_place):
+    return "fcp_dft%d_%s_%s%s" % (r, "fwd" if sign < 0 else "inv", tw, "_ip" if in_place else "")
+
+
+def loop_body(r, tw, g, y, xi, yi, ai, ind):
+    """One invocation: load, compute, store. xi(j), yi(k), ai(j) give index expressions."""
+    lines = []
+    for j in range(r):
+        lines.append("const double xr%d = xr[%s];" % (j, xi(j)))
+        lines.append("const double xi%d = xi[%s];" % (j, xi(j)))
+    if tw != TW_NONE:
+        for j in range(r):
+            lines.append("const double ar%d = ar[%s];" % (j, ai(j)))
+            lines.append("const double ai%d = ai[%s];" % (j, ai(j)))
+    for name, op, args in g.stmts:
+        lines.append("const double %s = %s;" % (name, c_expr(name, op, args)))
+    for k, (re, im) in enumerate(y):
+        for arr, v in (("yr", re), ("yi", im)):
+            src = "0.0" if v is ZERO else ("-" if v.neg else "") + v.name
+            lines.append("%s[%s] = %s;" % (arr, yi(k), src))
+    return [ind + s for s in lines]
+
+
+def emit_function(r, sign, tw, in_place):
+    g, y = prune(*build(r, sign, tw))
+    name = func_name(r, sign, tw, in_place)
+    out = []
+    out.append(
+        "/* r = %d, %s, twiddles %s%s: %d add, %d mul, %d fma. */"
+        % (
+            r,
+            "forward" if sign < 0 else "inverse",
+            tw,
+            ", in place (DST and SRC are the same slot)" if in_place else "",
+            g.counts["add"],
+            g.counts["mul"],
+            g.counts["fma"],
+        )
+    )
+    out.append("static void %s(const fcp_dft_run *run)" % name)
+    out.append("{")
+    if in_place:
+        # One array pair is both SRC and DST. Every invocation loads all its inputs before it
+        # stores, and D1 makes invocations touch disjoint elements, so no restrict is needed.
+        out.append("    double *const xr = run->yr;")
+        out.append("    double *const xi = run->yi;")
+        out.append("    double *const yr = run->yr;")
+        out.append("    double *const yi = run->yi;")
+    else:
+        out.append("    double *const restrict yr = run->yr;")
+        out.append("    double *const restrict yi = run->yi;")
+        out.append("    const double *const restrict xr = run->xr;")
+        out.append("    const double *const restrict xi = run->xi;")
+    if tw != TW_NONE:
+        out.append("    const double *const restrict ar = run->ar;")
+        out.append("    const double *const restrict ai = run->ai;")
+    out.append("    const uint64_t n = run->count;")
+    out.append("    const uint64_t ys = run->ys, yj = run->yj;")
+    if not in_place:
+        out.append("    const uint64_t xs = run->xs, xj = run->xj;")
+    if tw != TW_NONE:
+        out.append("    const uint64_t as = run->as, aj = run->aj;")
+    xs = "ys" if in_place else "xs"
+    xj = "yj" if in_place else "xj"
+
+    def general():
+        return loop_body(
+            r,
+            tw,
+            g,
+            y,
+            lambda j: "i * %s + %d * %s" % (xs, j, xj),
+            lambda k: "i * ys + %d * yj" % k,
+            lambda j: "i * as + %d * aj" % j,
+            "        ",
+        )
+
+    if not in_place:
+        # Unit-stride runs (the SIMD batch loop, docs/plan.md section 3) get their own loop with
+        # the stride folded in, which the compiler vectorises across invocations.
+        cases = [("1", "i")] if tw == TW_NONE else [("1", "i"), ("0", None)]
+        for aval, aidx in cases:
+            cond = "xs == 1 && ys == 1" + ("" if tw == TW_NONE else " && as == %s" % aval)
+            out.append("    if (%s) {" % cond)
+            out.append("        for (uint64_t i = 0; i < n; ++i) {")
+            out += loop_body(
+                r,
+                tw,
+                g,
+                y,
+                lambda j: "i + %d * xj" % j,
+                lambda k: "i + %d * yj" % k,
+                (lambda j: "i + %d * aj" % j) if aidx else (lambda j: "%d * aj" % j),
+                "            ",
+            )
+            out.append("        }")
+            out.append("        return;")
+            out.append("    }")
+    out.append("    for (uint64_t i = 0; i < n; ++i) {")
+    out += general()
+    out.append("    }")
+    out.append("}")
+    return out
+
+
+# clang-format honours "clang-format off" only as a comment of its own, so it is not folded into
+# the first comment.
+HEADER_COMMENT = """/* Generated by tools/gen_codelets.py; do not edit. CI checks that it matches the generator. */
+/* clang-format off */"""
+
+
+def generate_h():
+    lines = [HEADER_COMMENT, "#ifndef FCP_CODELETS_H", "#define FCP_CODELETS_H", ""]
+    lines += [
+        "#include <stdint.h>",
+        "",
+        '#include "fcp/annot.h"',
+        "",
+        "/* One run of a DFT op along its innermost loop: count invocations. Invocation i reads",
+        " * x[i*xs + j*xj], multiplies by a[i*as + j*aj] when twiddled, and writes y[i*ys + k*yj],",
+        " * for j, k < r. Every index has been bounds-checked by fcp_load (docs/format.md, O3).",
+        " * ylen, xlen and alen are the elements each pointer may reach: with -fbounds-safety every",
+        " * access is checked against them as well, and traps if it is out of range. */",
+        "typedef struct fcp_dft_run {",
+        "    uint64_t ylen;",
+        "    uint64_t xlen;",
+        "    uint64_t alen;",
+        "    double *FCP_COUNTED_BY(ylen) yr;",
+        "    double *FCP_COUNTED_BY(ylen) yi;",
+        "    const double *FCP_COUNTED_BY(xlen) xr;",
+        "    const double *FCP_COUNTED_BY(xlen) xi;",
+        "    const double *FCP_COUNTED_BY(alen) ar;",
+        "    const double *FCP_COUNTED_BY(alen) ai;",
+        "    uint64_t count;",
+        "    uint64_t ys, yj, xs, xj, as, aj;",
+        "} fcp_dft_run;",
+        "",
+        "enum fcp_tw_kind { FCP_TW_NONE = 0, FCP_TW_IN = 1, FCP_TW_OUT = 2 };",
+        "",
+        "/* The fixed radices that have codelets, smallest first. */",
+        "#define FCP_CODELET_RADICES(X) %s" % " ".join("X(%d)" % r for r in RADICES),
+        "",
+        "/* Runs the codelet for (radix, tw, inverse, in_place) and returns 1, or returns 0 when",
+        " * there is none. In place means DST and SRC are the same slot (run->xr, xi unused). */",
+        "int fcp_codelet_run(uint32_t radix, uint32_t tw, uint32_t inverse, uint32_t in_place,",
+        "                    const fcp_dft_run *run);",
+        "",
+        "#endif /* FCP_CODELETS_H */",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def generate_c():
+    lines = [HEADER_COMMENT]
+    lines += [
+        "#ifndef FCP_CORE_CONFIG_H",
+        '#error "core_config.h was not force-included: build the core through core/CMakeLists.txt"',
+        "#endif",
+        '#include "codelets.h"',
+        "",
+    ]
+    for r in RADICES:
+        for sign in SIGNS:
+            for tw in TWS:
+                for in_place in (False, True):
+                    lines += emit_function(r, sign, tw, in_place)
+                    lines.append("")
+    lines.append(
+        "int fcp_codelet_run(uint32_t radix, uint32_t tw, uint32_t inverse, uint32_t in_place,"
+    )
+    lines.append("                    const fcp_dft_run *run)")
+    lines.append("{")
+    lines.append("    /* A switch, never a function pointer: plan bytes select a case. Every argument is")
+    lines.append("     * range-checked first, so no out-of-range value can alias another codelet's key. */")
+    lines.append("    if (radix > 255u || tw > 2u || inverse > 1u || in_place > 1u) {")
+    lines.append("        return 0;")
+    lines.append("    }")
+    lines.append("    const uint32_t key = (radix << 8) | (tw << 2) | (inverse << 1) | in_place;")
+    lines.append("    switch (key) {")
+    for r in RADICES:
+        for sign in SIGNS:
+            for tw in TWS:
+                for in_place in (False, True):
+                    key = (r << 8) | (TWS.index(tw) << 2) | ((1 if sign > 0 else 0) << 1) | (1 if in_place else 0)
+                    lines.append("    case 0x%xu:" % key)
+                    lines.append("        %s(run);" % func_name(r, sign, tw, in_place))
+                    lines.append("        return 1;")
+    lines.append("    default:")
+    lines.append("        return 0;")
+    lines.append("    }")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def write_or_check(check):
+    files = [(OUT_H, generate_h()), (OUT_C, generate_c())]
+    bad = 0
+    for path, text in files:
+        data = text.encode("ascii")
+        if check:
+            try:
+                with open(path, "rb") as f:
+                    if f.read() != data:
+                        print("gen_codelets: %s differs from what tools/gen_codelets.py writes" % path)
+                        bad = 1
+            except OSError as e:
+                print("gen_codelets: %s" % e, file=sys.stderr)
+                bad = 1
+        else:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+    if check and not bad:
+        print("ok   core/codelets matches its generator")
+    return bad
+
+
+# ---- numerical check ---------------------------------------------------------------------
+
+
+def evaluate(g, y, env):
+    """Run the graph on floats. env maps input names to values."""
+    val = dict(env)
+
+    def get(name, negflag=False):
+        v = val[name]
+        return -v if negflag else v
+
+    for name, op, args in g.stmts:
+        if op == "add":
+            val[name] = get(args[0]) + get(args[1])
+        elif op == "sub":
+            val[name] = get(args[0]) - get(args[1])
+        elif op == "mul":
+            c = args[1] if isinstance(args[1], float) else get(args[1])
+            val[name] = get(args[0]) * c
+        elif op == "fma":
+            c = args[1] if isinstance(args[1], float) else get(args[1])
+            val[name] = get(args[0]) * c + get(args[2], args[3])
+        else:
+            raise AssertionError(op)
+
+    def real(v):
+        return 0.0 if v is ZERO else get(v.name, v.neg)
+
+    return [complex(real(re), real(im)) for re, im in y]
+
+
+def selftest():
+    rng = random.Random(1)
+    ok = True
+    for r in RADICES:
+        for sign in (-1, 1):
+            for tw in (TW_NONE, TW_IN, TW_OUT):
+                g, y = prune(*build(r, sign, tw))
+                worst = 0.0
+                for _ in range(20):
+                    xs = [complex(rng.uniform(-1, 1), rng.uniform(-1, 1)) for _ in range(r)]
+                    ws = [cmath.exp(1j * rng.uniform(0, 2 * cmath.pi)) for _ in range(r)]
+                    env = {}
+                    for j in range(r):
+                        env["xr%d" % j], env["xi%d" % j] = xs[j].real, xs[j].imag
+                        env["ar%d" % j], env["ai%d" % j] = ws[j].real, ws[j].imag
+                    got = evaluate(g, y, env)
+                    xin = [xs[j] * ws[j] for j in range(r)] if tw == TW_IN else xs
+                    want = [
+                        sum(xin[j] * cmath.exp(sign * 2j * cmath.pi * j * k / r) for j in range(r))
+                        for k in range(r)
+                    ]
+                    if tw == TW_OUT:
+                        want = [want[k] * ws[k] for k in range(r)]
+                    err = max(abs(got[k] - want[k]) for k in range(r))
+                    worst = max(worst, err / max(1.0, max(abs(w) for w in want)))
+                good = worst < 1e-14
+                ok = ok and good
+                print(
+                    "%s r=%-2d %-3s tw=%-4s add=%-3d mul=%-3d fma=%-3d err=%.1e"
+                    % (
+                        "ok  " if good else "FAIL",
+                        r,
+                        "fwd" if sign < 0 else "inv",
+                        tw,
+                        g.counts["add"],
+                        g.counts["mul"],
+                        g.counts["fma"],
+                        worst,
+                    )
+                )
+    return 0 if ok else 1
+
+
+def main(argv):
+    if argv[1:] == ["--selftest"]:
+        return selftest()
+    if argv[1:] == ["--check"]:
+        return write_or_check(True)
+    if not argv[1:]:
+        return write_or_check(False)
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

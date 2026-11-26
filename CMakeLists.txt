@@ -57,9 +57,11 @@ endif()
 
 # Extra rules for the trusted core only.
 set(FCP_CORE_WARNINGS -Wstrict-prototypes -Wmissing-prototypes -Wmissing-variable-declarations)
-if(NOT FCP_SANITIZE AND NOT FCP_FUZZ AND NOT FCP_MSAN)
-  # The stack budget is a property of optimised builds: sanitizers inflate frames, and -O0 gives
-  # every temporary its own slot. Release and the RelWithDebInfo CI builds enforce it.
+if(NOT FCP_SANITIZE AND NOT FCP_FUZZ AND NOT FCP_MSAN AND NOT FCP_BOUNDS_SAFETY)
+  # The stack budget is a property of optimised builds: sanitizers and -fbounds-safety's wide
+  # pointers inflate frames (the radix-16 twiddle codelets need 1568 B with bounds checks, under
+  # 1 KiB without), and -O0 gives every temporary its own slot. Release and the RelWithDebInfo CI
+  # builds enforce it.
   list(APPEND FCP_CORE_WARNINGS $<$<NOT:$<CONFIG:Debug>>:-Wframe-larger-than=1024>)
 endif()
 
@@ -132,6 +134,16 @@ enable_testing()
 
 add_subdirectory(core)
 add_subdirectory(core_tests)
+add_subdirectory(ref)
+# The tidy build runs clang-tidy on the core only, and compiles with Homebrew clang, whose libc++
+# <complex> does not build against the macOS 27 SDK (INFINITY undeclared, even for a bare
+# #include <complex>). The planner uses <complex>, and nothing in that build needs it.
+if(NOT FCP_TIDY)
+  add_subdirectory(planner)
+endif()
+if(APPLE)
+  add_subdirectory(bench)
+endif()
 if(FCP_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

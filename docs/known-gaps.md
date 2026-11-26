@@ -1,4 +1,4 @@
-# Known gaps in the M0 checks
+# Known gaps
 
 The checks in `tools/`, `core/core_config.h` and the CMake guards are meant to catch mistakes in
 this repository's own code: an accidental libm call, a stray global, a sanitizer flag lost in a
@@ -79,3 +79,36 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
   CMake-built core is covered by the build itself, the canaries and the configure-time guards.
 - The tidy preset's no-recursion check, `check_format.sh`, `require_tests.sh` and the `#error`
   guards other than fast-math and the x86-64 FMA check have no self-tests.
+
+## Plan format v1 (M1)
+
+Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the format review:
+
+- **No base offset for INDEXED slots.** An INDEXED DST writes all of [0, len) of its target and an
+  INDEXED read claims [0, bound), so a gather or scatter cannot target a sub-range of a buffer.
+  Unpadded Rader nesting then costs two SCRATCH buffers per level, and 14 SCRATCH buffers allow
+  six levels: p = 2879 needs exactly six. A deeper chain (a Cunningham chain of length 7, for
+  example ending at p = 71 850 239) needs form (b) or padded children. Rader form (a) also cannot
+  lower p when p − 1 has two prime factors above 64; the smallest such p is 11927
+  (p − 1 = 2·67·89), where the lowering raises `ValueError`.
+- **No twiddles on a generic DFT.** A generic pass after the first applies its twiddles with a
+  separate in-place CMUL: one more op and N element-steps (Rader p = 859: 2 of 12 ops).
+- **No per-op direction.** Lowerings that need the other direction fold the index reversal into
+  an INDEX_U32 table. A REVERSE flag is deferred to the M2 freeze.
+- **Coverage.** A convolution lowering (Bluestein, padded Rader) needs M ≥ 2n − 1 elements per
+  buffer and usually two buffers, so under work_elems ≤ 2^28 it covers n ≤ 2^26 (2^27 in place).
+  H3's n ≤ 2^28 is wider than the set of n known to be plannable.
+
+## Loader and executor monitors (M1)
+
+- `fuzz/load.c` runs each loaded plan twice with two different NaN fills of the memory no op has
+  written, and requires bit-identical outputs. A read of unwritten memory is missed when its NaN
+  is masked by a NaN from a table (a table value the fuzzer chose), since NaN payload
+  propagation keeps one operand's payload. With I1 disabled, the fuzzer finds a violation within
+  seconds, so the monitor is live; that null control was run by hand, not in CI.
+- "Performs exactly W(P) element-steps" is not monitored; the executor's loops are written from
+  the same counts that W1 sums.
+- The differential test (`core_tests/test_load.c`) compares the C loader with
+  `tools/fmt_model.py`, which was written from the same document by the same author. A misreading
+  that both share is not caught by it; the adversarial reviews of `docs/format.md` are the check
+  on that.
