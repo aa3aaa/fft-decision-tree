@@ -10,6 +10,11 @@
 #error "the core is built with clang only"
 #endif
 
+/* The executor reads the blob's little-endian table data in place. */
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "the core needs a little-endian target"
+#endif
+
 #if __STDC_HOSTED__
 #error "the core is freestanding: build it with -ffreestanding"
 #endif
