@@ -1,0 +1,9 @@
+ok   ac_power               AC Power
+ok   battery_not_draining   InstantAmperage 0 mA
+ok   low_power_mode_off     lowpowermode         0
+ok   thermal_nominal        pressure level 0
+ok   no_fuzz_processes      none
+FAIL load_average           1/5/15 min 1.10 1.34 1.39 (15-min limit 1.00)
+ok   bench_lock             held /Users/andre/.fcp-bench.lock
+ok   no_pageouts            0 pageouts in 2.000000 s
+qos  user-interactive

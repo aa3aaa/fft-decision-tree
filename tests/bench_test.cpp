@@ -159,3 +159,40 @@ TEST(Harness, ProbeFindsThePowerOfTwoBatch)
 
 } // namespace
 } // namespace fcp::bench
+
+TEST(Harness, AaSummary)
+{
+    using fcp::bench::summarise_aa;
+    // No lengths, or too few resamples: never a pass.
+    EXPECT_FALSE(summarise_aa({}, 1, 0.01).pass);
+    EXPECT_FALSE(summarise_aa({0.0, 0.0}, 1, 0.01, 39).pass);
+    // Identical twins: a zero interval passes.
+    const auto zero = summarise_aa(std::vector<double>(30, 0.0), 1, 0.01);
+    EXPECT_TRUE(zero.pass);
+    EXPECT_EQ(zero.lo, 0.0);
+    EXPECT_EQ(zero.hi, 0.0);
+    // A constant 2% bias fails a 1% bound however tight the interval.
+    const auto biased = summarise_aa(std::vector<double>(30, 0.02), 1, 0.01);
+    EXPECT_FALSE(biased.pass);
+    EXPECT_DOUBLE_EQ(biased.mean, 0.02);
+    // Symmetric noise of +-0.004: mean 0, mean |a| 0.004, interval inside +-0.01, and the same
+    // numbers again from the same seed.
+    std::vector<double> noise;
+    for (int i = 0; i < 40; ++i) {
+        noise.push_back(i % 2 == 0 ? 0.004 : -0.004);
+    }
+    const auto s1 = summarise_aa(noise, 7, 0.01);
+    const auto s2 = summarise_aa(noise, 7, 0.01);
+    EXPECT_TRUE(s1.pass);
+    EXPECT_NEAR(s1.mean, 0.0, 1e-15);
+    EXPECT_DOUBLE_EQ(s1.mean_abs, 0.004);
+    EXPECT_DOUBLE_EQ(s1.max_abs, 0.004);
+    EXPECT_LT(s1.lo, 0.0);
+    EXPECT_GT(s1.hi, 0.0);
+    EXPECT_EQ(s1.lo, s2.lo);
+    EXPECT_EQ(s1.hi, s2.hi);
+    // One large outlier among zeros widens the interval past the bound.
+    std::vector<double> outlier(20, 0.0);
+    outlier[3] = 0.5;
+    EXPECT_FALSE(summarise_aa(outlier, 1, 0.01).pass);
+}
