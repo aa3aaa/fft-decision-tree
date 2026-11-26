@@ -1,6 +1,6 @@
 # fft-cost-planner: plan
 
-Status: **approved 26 Nov 2026.** M0 (setup) is done when CI is green and `v0.0` is tagged; M1 is next. Hours are re-estimated after M1.
+Status: **approved 26 Nov 2026.** M0 (setup) done 26 Nov 2026 and tagged `v0.0`, after three adversarial review rounds (what they left open is in `docs/known-gaps.md`); M1 is next. Hours are re-estimated after M1.
 
 This plan merges 10 independent design drafts and fixes from 3 adversarial reviews (technical, Apple-screener/scope, evidence).
 

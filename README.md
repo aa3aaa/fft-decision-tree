@@ -9,8 +9,8 @@ The planner (C++20) is untrusted. Its output is a flat plan blob that a small C1
 before it runs anything. From M1, `fcp_load` will validate every memory access a plan can make,
 and `fcp_execute` will run a verified plan with no heap, no globals, no recursion and no libm.
 
-**Status: M0 (setup).** The build, the test drivers, the fuzzing toolchain, the checks and their
-self-tests, and CI are in place. Nothing is measured yet. The verifier, the four algorithms and the
+**Status: M0 (setup) complete, tagged `v0.0`.** The build, the test drivers, the fuzzing toolchain,
+the checks and their self-tests, and CI are in place and green. Nothing is measured yet. The verifier, the four algorithms and the
 cost model land in M1–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results
