@@ -24,8 +24,11 @@ length, which §2 contradicts. That reading is withdrawn.
 
 **The fix.** From commit `0c2c6d8`, this entry's parent, the 54 test lengths run in one case,
 `Exit.TestLengthsWithinTheErrorBound`. A test pins that no test length has a case of its own,
-and the test binary aborts if it cannot read the length table. The local copies were deleted on
-2026-11-27. The CI logs are left as they are, as part of the record.
+and the test binary aborts if it cannot read the length table. On 2026-11-27 the local copies
+were deleted: the build trees' ctest data, the per-commit build logs of the history regroup, and a
+review agent's test log. Copies quoted inside the coding assistant's own session records on the
+author's machine are left to the author to delete. The CI logs are left as they are, as part of
+the record.
 
 **Results it can affect.** None has been computed yet: no planner is fitted (M4), and no test
 length has been timed by the harness. A reader of these case times could in principle form a
