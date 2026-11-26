@@ -18,8 +18,9 @@ concurrency:
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: "1"
-  # M0 has only the smoke target and the canaries. M1's load-and-execute target raises this to 120.
-  FUZZ_SECONDS: "30"
+  # Per fuzz target: the load-and-execute target (fuzz/load.c) gets the plan's 60 s smoke run in
+  # CI; longer campaigns run on the Mac.
+  FUZZ_SECONDS: "60"
 
 jobs:
   linux-clang:
