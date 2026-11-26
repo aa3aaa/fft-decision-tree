@@ -49,3 +49,18 @@ started on it two seconds later. The tag only names that commit.
 
 **Results it can affect.** None. It changes where one timestamp is looked up, not what is frozen
 or when.
+
+## 3. The project's name in `docs/plan.md`
+
+**What changed.** `prereg-v1` freezes `docs/plan.md`. Commit `4deea4f` ("docs: rename the project
+to fft-decision-tree", first pushed to `main` at 2026-11-26T21:08:30Z by the activity log)
+changed four of its lines: the title and three mentions of the repository and local directory
+now carry the new name `fft-decision-tree`, and two of them say the old name and the date of the
+rename. Nothing else in `docs/plan.md`, and nothing in this document or in
+`results/prereg/lengths.tsv`, has changed since the tag (`git diff prereg-v1 -- docs/plan.md`).
+
+**Why.** The project was renamed. The edit was made without an entry; this entry records it.
+
+**Results it can affect.** None. No method, length, rule or threshold changed. Later changes to
+the plan's schedule, such as the hours re-estimate after M1, go in other files, not in
+`docs/plan.md`.
