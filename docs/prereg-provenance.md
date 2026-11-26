@@ -25,3 +25,26 @@ O(n²) double-double reference and running many plans of its length, never one p
 The first program that times plans, the harness's A/A check (`bench/aa_main.cpp`) on train
 lengths, first ran after the tag. Test runners keep reporting case times like this in CI and in
 local runs; they are not taken to time a length in the sense of `docs/prereg.md` §2.
+
+**The rewrite of `main` on 2026-11-27.** The three commits after the pre-registration commit were
+replaced, by the author's decision, with small commits grouped under merge commits, one group per
+piece of M1, so that a reviewer can follow M1 a piece at a time. Nothing up to the pre-registration
+changed: `533669e`, `v0.0` and `prereg-v1` name the same objects as before, so the rows above still
+hold. At each of the three old commits the new history has a commit with a byte-identical tree.
+Author dates are the originals and committer dates are the rewrite's. The old history stays on
+GitHub under the annotated tag `pre-regroup` (on `b3da4178c391`), pushed in the same atomic push as
+the new `main`, and a git bundle of it is kept outside the repository as a second copy. The old
+commits' CI runs stay in the Actions list.
+
+| Old commit | What | Its CI run | New commit, same tree |
+|---|---|---|---|
+| `9e6c68ed8cfe` | M1: format, verifier, executor, codelets, planner | 45868084040 (success) | `879867ffa968` |
+| `9c879e4657d7` | rename to fft-decision-tree | 45896039037 (success) | `b92608eada18` |
+| `b3da4178c391` | A/A harness | 45896962689 (success) | `e784b8469b24` |
+
+The force-push of the rewritten `main` (`b3da4178c391` to `e784b8469b24`): 2026-11-26T22:47:58Z,
+activity log (`force_push`). Each of its 36 non-merge commits was built and tested on its own
+before the push, and each of its 12 merge commits has the tree of the branch tip it merges.
+
+The tag `pre-regroup` (annotated, object `3a340b7c8dbe`) was pushed in that push; its server time
+is pending, as for `prereg-v1`, until the events feed shows it.
