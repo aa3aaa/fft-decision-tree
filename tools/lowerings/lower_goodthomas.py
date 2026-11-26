@@ -43,7 +43,6 @@ import dataclasses
 import math
 import os
 import sys
-import time
 
 # tools/ holds fmt_model.py; this file is tools/lowerings/lower_goodthomas.py. With python -I the
 # script's own directory is not on sys.path, so add tools/ explicitly.
@@ -501,13 +500,12 @@ def main(argv):
         print(__doc__)
         return 2
     rep = _Report()
-    start = time.time()
     eligible, _ = _test_verify_all(rep)
     _test_numeric(rep, eligible)
     _test_composition(rep)
     _test_negative(rep)
     _test_null(rep)
-    print(f"{'PASS' if rep.ok else 'FAIL'}  Good-Thomas lowering ({time.time() - start:.1f} s)")
+    print(f"{'PASS' if rep.ok else 'FAIL'}  Good-Thomas lowering")
     return 0 if rep.ok else 1
 
 

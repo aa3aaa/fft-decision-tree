@@ -30,7 +30,6 @@ import math
 import os
 import random
 import sys
-import time
 
 # The model lives in tools/, one directory up. With python -I the script's own directory is not
 # on sys.path, so add tools/ explicitly (relative to this file, so the repo can move).
@@ -358,7 +357,7 @@ def check_plan(n, inverse, **kw):
 
 def _group(label, cases, results):
     """Run (n, inverse, kwargs) cases and print one summary line."""
-    start, worst, worst_n, failures, ms = time.time(), 0.0, None, [], set()
+    worst, worst_n, failures, ms = 0.0, None, [], set()
     for n, inverse, kw in cases:
         problems, err, info = check_plan(n, inverse, **kw)
         ms.add(info["M"])
@@ -370,7 +369,7 @@ def _group(label, cases, results):
     results.append(ok)
     print(f"{'PASS' if ok else 'FAIL'}  {label}: {len(cases)} plans verify OK and round-trip, "
           f"closed forms match, max rel err {worst:.1e} (n = {worst_n}), M in "
-          f"[{min(ms)}, {max(ms)}], {time.time() - start:.1f} s")
+          f"[{min(ms)}, {max(ms)}]")
     for n, inverse, problems in failures[:5]:
         print(f"      n = {n} {'inverse' if inverse else 'forward'}: {'; '.join(problems)}")
 
@@ -420,7 +419,7 @@ def _size_table():
 
 
 def _selftest():
-    results, start = [], time.time()
+    results = []
     small = range(2, 301)
     for inverse in (False, True):
         for choice in ("smooth", "pow2"):
@@ -447,8 +446,7 @@ def _selftest():
     print("      sizes (closed forms, checked against every plan above):")
     _size_table()
     ok = all(results)
-    print(f"{'PASS' if ok else 'FAIL'}  {sum(results)}/{len(results)} groups, "
-          f"{time.time() - start:.1f} s")
+    print(f"{'PASS' if ok else 'FAIL'}  {sum(results)}/{len(results)} groups")
     return 0 if ok else 1
 
 

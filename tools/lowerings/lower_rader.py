@@ -70,7 +70,6 @@ import math
 import os
 import random
 import sys
-import time
 from dataclasses import dataclass
 
 # tools/ holds fmt_model.py and this file is tools/lowerings/lower_rader.py. Under python -I the
@@ -550,7 +549,6 @@ def check_plan(p, form, inverse=False, in_place=False, fuse=False, m=None, child
 
 def _run_group(name, cases):
     """cases: (p, form, kwargs). Prints one summary line; returns True when all pass."""
-    t0 = time.perf_counter()
     results = [check_plan(p, form, **kw) for p, form, kw in cases]
     bad = [r for r in results if r["fail"]]
     good = [r for r in results if not r["fail"]]
@@ -562,7 +560,7 @@ def _run_group(name, cases):
     span = f"p {ps[0]}..{ps[-1]}" if len(ps) > 2 else "p " + ", ".join(map(str, ps))
     print(f"{'PASS' if not bad else 'FAIL'}  {name}: {len(good)}/{len(results)} plans ({span}), "
           f"max rel err {worst:.1e}, ops {min(ops)}..{max(ops)}, buffers <= {buffers}, "
-          f"{nested} nested, {time.perf_counter() - t0:.1f} s")
+          f"{nested} nested")
     for r in bad[:5]:
         print(f"      p = {r['p']} form {r['form']}: {r['fail']}")
     return not bad
