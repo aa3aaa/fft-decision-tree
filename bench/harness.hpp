@@ -148,16 +148,32 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                          const std::function<void(const ledger_row &)> &ledger);
 
 // The A/A summary over lengths (bench/aa_main.cpp): a holds a_N = ln T(twin) - ln T(plan) for
-// every length with both cells present. The interval is a percentile bootstrap of the mean over
-// the lengths: `reps` resamples drawn with SplitMix64(seed).below, the k-th and (reps-k+1)-th
-// sorted values with k = reps/40 (2.5% each side). pass is lo >= -bound and hi <= bound.
+// every length with both cells present. Both intervals are percentile bootstraps over the
+// lengths from the same `reps` resamples, drawn with SplitMix64(seed).below: the k-th and
+// (reps-k+1)-th sorted values with k = reps/40 (2.5% each side). [lo, hi] is the interval of the
+// mean of a_N (bias), [abs_lo, abs_hi] that of the mean of |a_N| (the A/A floor M_s of
+// docs/prereg.md section 5). The plan and its twin are exchangeable, so the signed mean is near
+// zero however noisy the harness is; the precision the gate relies on is mean |a_N|. pass is
+// lo >= -bound, hi <= bound and abs_hi <= bound.
 struct aa_summary {
     std::size_t lengths = 0;
-    double mean = 0, mean_abs = 0, max_abs = 0, lo = 0, hi = 0;
+    double mean = 0, mean_abs = 0, max_abs = 0, lo = 0, hi = 0, abs_lo = 0, abs_hi = 0;
     bool pass = false;
 };
 aa_summary summarise_aa(const std::vector<double> &a, std::uint64_t seed, double bound,
                         int reps = 10000);
+
+// Whether enough of the requested lengths are present for the A/A check to mean anything: at
+// least 20 present, at most 10% missing overall and at most 25% missing in any size band
+// ([8, 2^8), [2^8, 2^12), [2^12, 2^16), [2^16, 2^20]; shorter lengths count in the first band,
+// longer ones in the last), the thresholds of docs/prereg.md section 3's void rule (c). why says
+// which rule failed.
+struct aa_coverage_result {
+    bool ok = false;
+    std::string why;
+};
+aa_coverage_result aa_coverage(const std::vector<std::uint64_t> &requested,
+                               const std::vector<std::uint64_t> &present);
 
 // Fisher-Yates with rng.below, the shuffle every seeded order uses.
 template <class T> void shuffle(std::vector<T> &v, ref::SplitMix64 &rng)

@@ -364,20 +364,61 @@ aa_summary summarise_aa(const std::vector<double> &a, std::uint64_t seed, double
     out.mean /= static_cast<double>(a.size());
     out.mean_abs /= static_cast<double>(a.size());
     ref::SplitMix64 bs(seed);
-    std::vector<double> means;
+    std::vector<double> means, abs_means;
     means.reserve(static_cast<std::size_t>(reps));
+    abs_means.reserve(static_cast<std::size_t>(reps));
     for (int b = 0; b < reps; ++b) {
-        double sum = 0;
+        double sum = 0, sum_abs = 0;
         for (std::size_t i = 0; i < a.size(); ++i) {
-            sum += a[static_cast<std::size_t>(bs.below(a.size()))];
+            const double v = a[static_cast<std::size_t>(bs.below(a.size()))];
+            sum += v;
+            sum_abs += std::fabs(v);
         }
         means.push_back(sum / static_cast<double>(a.size()));
+        abs_means.push_back(sum_abs / static_cast<double>(a.size()));
     }
     std::sort(means.begin(), means.end());
+    std::sort(abs_means.begin(), abs_means.end());
     const std::size_t k = static_cast<std::size_t>(reps / 40);
     out.lo = means[k - 1];
     out.hi = means[static_cast<std::size_t>(reps) - k];
-    out.pass = out.lo >= -bound && out.hi <= bound;
+    out.abs_lo = abs_means[k - 1];
+    out.abs_hi = abs_means[static_cast<std::size_t>(reps) - k];
+    out.pass = out.lo >= -bound && out.hi <= bound && out.abs_hi <= bound;
+    return out;
+}
+
+aa_coverage_result aa_coverage(const std::vector<std::uint64_t> &requested,
+                               const std::vector<std::uint64_t> &present)
+{
+    auto band = [](std::uint64_t n) {
+        return n < (1u << 8) ? 0 : n < (1u << 12) ? 1 : n < (1u << 16) ? 2 : 3;
+    };
+    std::size_t req[4] = {0, 0, 0, 0}, got[4] = {0, 0, 0, 0}, n_present = 0;
+    for (std::uint64_t n : requested) {
+        ++req[band(n)];
+        if (std::find(present.begin(), present.end(), n) != present.end()) {
+            ++got[band(n)];
+            ++n_present;
+        }
+    }
+    aa_coverage_result out;
+    const std::size_t missing = requested.size() - n_present;
+    if (n_present < 20) {
+        out.why = std::to_string(n_present) + " lengths present, fewer than 20";
+    } else if (10 * missing > requested.size()) {
+        out.why = std::to_string(missing) + " of " + std::to_string(requested.size()) +
+                  " lengths missing, more than 10%";
+    } else {
+        for (int b = 0; b < 4; ++b) {
+            if (4 * (req[b] - got[b]) > req[b]) {
+                out.why = std::to_string(req[b] - got[b]) + " of " + std::to_string(req[b]) +
+                          " lengths missing in size band " + std::to_string(b) + ", more than 25%";
+                return out;
+            }
+        }
+        out.ok = true;
+    }
     return out;
 }
 

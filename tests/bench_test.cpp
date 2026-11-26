@@ -195,4 +195,48 @@ TEST(Harness, AaSummary)
     std::vector<double> outlier(20, 0.0);
     outlier[3] = 0.5;
     EXPECT_FALSE(summarise_aa(outlier, 1, 0.01).pass);
+    // The plan and its twin are exchangeable, so the signed mean is near zero however noisy the
+    // harness is. Twins 2% apart on every length (mean |a| 0.02) put the signed interval well
+    // inside +-0.01, and the check must still fail: it gates on the interval of mean |a| too.
+    std::vector<double> wide;
+    for (int i = 0; i < 70; ++i) {
+        wide.push_back(i % 2 == 0 ? 0.02 : -0.02);
+    }
+    const auto w = summarise_aa(wide, 7, 0.01);
+    EXPECT_GE(w.lo, -0.01);
+    EXPECT_LE(w.hi, 0.01);
+    EXPECT_DOUBLE_EQ(w.abs_lo, 0.02);
+    EXPECT_DOUBLE_EQ(w.abs_hi, 0.02);
+    EXPECT_FALSE(w.pass);
+    // The +-0.004 noise above: mean |a| 0.004, inside the bound.
+    EXPECT_DOUBLE_EQ(s1.abs_hi, 0.004);
+}
+
+TEST(Harness, AaCoverage)
+{
+    using fcp::bench::aa_coverage;
+    std::vector<std::uint64_t> requested;
+    for (std::uint64_t n = 8; n < 8 + 40; ++n) {
+        requested.push_back(n); // band [8, 2^8)
+    }
+    for (std::uint64_t n = 256; n < 256 + 40; ++n) {
+        requested.push_back(n); // band [2^8, 2^12)
+    }
+    EXPECT_TRUE(aa_coverage(requested, requested).ok);
+    // Two survivors out of 80: far too few, whatever their a_N.
+    EXPECT_FALSE(aa_coverage(requested, {8, 256}).ok);
+    // 8 of 80 missing (10%) is allowed; 9 is not.
+    std::vector<std::uint64_t> p8(requested.begin() + 4, requested.end() - 4);
+    EXPECT_TRUE(aa_coverage(requested, p8).ok);
+    std::vector<std::uint64_t> p9(requested.begin() + 5, requested.end() - 4);
+    EXPECT_FALSE(aa_coverage(requested, p9).ok);
+    // Over 25% of one band missing fails although only 2 of 84 (2.4%) are missing overall.
+    std::vector<std::uint64_t> req3 = requested;
+    req3.insert(req3.end(), {4096, 5000, 6000, 7000});
+    std::vector<std::uint64_t> pres3 = requested;
+    pres3.insert(pres3.end(), {4096, 5000});
+    EXPECT_FALSE(aa_coverage(req3, pres3).ok);
+    // Fewer than 20 present fails even with nothing missing.
+    std::vector<std::uint64_t> few(requested.begin(), requested.begin() + 19);
+    EXPECT_FALSE(aa_coverage(few, few).ok);
 }
