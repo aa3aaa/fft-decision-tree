@@ -1,4 +1,4 @@
-# fft-cost-planner: plan
+# fft-decision-tree: plan
 
 Status: **approved 26 Nov 2026.** M0 (setup) done 26 Nov 2026 and tagged `v0.0`, after three adversarial review rounds (what they left open is in `docs/known-gaps.md`); M1 is next. Hours are re-estimated after M1.
 
@@ -8,8 +8,8 @@ This plan merges 10 independent design drafts and fixes from 3 adversarial revie
 
 ## 0. What M0 created
 
-- Local directory `~/fft-cost-planner`, with `git init` and a `main` branch.
-- GitHub repo `aa3aaa/fft-cost-planner`, **private** until the go-public gate in §10.
+- Local directory `~/fft-decision-tree` (named `~/fft-cost-planner` until 27 Nov 2026), with `git init` and a `main` branch.
+- GitHub repo `aa3aaa/fft-decision-tree` (renamed from `aa3aaa/fft-cost-planner` on 27 Nov 2026; GitHub redirects the old name), **private** until the go-public gate in §10.
 - C prefix `fcp_`, C++ namespace `fcp`. MIT licence for the code only.
 - The report itself is never committed.
 
@@ -364,7 +364,7 @@ Each item will be pinned by a unit test on a counting type (M2). The author co-a
 
 ## Decisions recorded at approval (26 Nov 2026)
 
-1. Repo `aa3aaa/fft-cost-planner`, private until the gate in §10.
+1. Repo `aa3aaa/fft-decision-tree`, private until the gate in §10.
 2. CBMC: not installed. Ask before `brew install cbmc` at M3; z3 and the small-width tests carry the formal story until then.
 3. Comparators: vDSP only. No FFTW or pocketfft download.
 4. Course name and teammate credit: generic wording until written consent. `tools/check_provenance.sh` is a best-effort net that blocks course codes, student-ID-shaped strings, document files, files with document, archive or image signatures, and binaries outside the fixture directories: in the index before every commit (pre-commit hook), in commit messages (commit-msg hook), and in every blob, path, commit message, identity and annotated tag reachable from any ref (CI, `--history`). The go-public gate stays a human review.
