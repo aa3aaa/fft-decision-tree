@@ -15,12 +15,16 @@ plan with no heap, no globals, no recursion and no libm.
 its executable specification (`tools/fmt_model.py`), the verifier and executor, the generated
 codelets, the Stockham Cooley-Tukey planner, the double-double reference, the property tests, the
 load-and-execute fuzz target and the benchmark harness. The evaluation was pre-registered first:
-the tag `prereg-v1` was pushed before anything was timed
-([docs/prereg-provenance.md](docs/prereg-provenance.md)). M1's exit criteria: every 7-smooth
-N ≤ 4096 within the hard error bound 8·u·L (met; the worst case uses 5.7% of it), `objdump`
-shows `fmla.2d` in the core (met), and the harness's A/A interval within ±1% (not yet: the first
-run found a harness bug, since fixed, and the rerun waits for an idle machine on AC power). The
-other three algorithms and the cost model land in M2–M4; see [docs/plan.md](docs/plan.md).
+the tag `prereg-v1` was pushed before the harness timed anything
+([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since, among them
+per-length test-runner durations of test lengths, are in
+[docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria: every 7-smooth N ≤ 4096
+within the hard error bound 8·u·L (met), every out-of-place codelet but one pair vectorised, with
+`fmla.2d` in the release core (met, checked in CI by `tools/check_vectorised.sh`), and the
+harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed, and the
+rerun waits for an idle machine on AC power). One M1 deliverable is still open: the codelet
+footprint descriptors ([docs/known-gaps.md](docs/known-gaps.md)). The other three algorithms and
+the cost model land in M2–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results
 
@@ -101,11 +105,12 @@ option cannot quietly build a plain configuration. What these controls do not co
 | `-nostdlibinc` on the core | only the compiler's freestanding headers are reachable |
 | configure-time guards (`core/CMakeLists.txt`) | no per-source flags on core files (they would come after the core flags); every core source a uniquely named file under `core/`; no object or linked libraries |
 | `tools/check_freestanding.sh` | the guarantee behind the poison list: the built core archive calls only `memcpy`/`memset`/`memmove`, the stack protector and, on Darwin, `bzero` (weak references count); it holds no writable or constructor section, judged by ELF section flags or the Mach-O segment rather than by name (`.data`, `.bss`, TLS, `.sdata`, `.init_array`, `__mod_init_func` and custom names alike), and no common symbols; it refuses an archive it cannot read in full, including one with LLVM bitcode members |
+| `tools/check_vectorised.sh` | on the release core (macOS job): each of the 42 out-of-place codelets is present and holds a `.2d` instruction, its vectorised batch loop, except radix 16 with output twiddles, which is scalar by design |
 | `tools/check_core_rules.sh` | over every file under `core/` and `include/` (except the planner's C++ headers, which no core file may include), after resolving trigraphs, line splices, comments and digraphs: the same poison list (core_config.h's own code included), the freestanding header allowlist, quoted includes that resolve inside `core/` or `include/`, no `#pragma`, `_Pragma` or `__pragma` outside core_config.h except `#pragma once`, no `-fbounds-safety` escape hatch, no symlinks, and an `#error` guard in every core `.c` file that proves core_config.h was force-included. A lexical check that needs no build; macro expansion is left to the compiler |
 | `tools/check_format.sh` | clang-format 21.1.8 |
 | `tools/check_provenance.sh` | a best-effort net against the report and its authors' details: no document files by name, no file with a document, archive or image signature, no binary files outside `fuzz/corpus/`, `core_tests/golden/` and `results/fixture/`, no file names with newlines, and no student-ID or course-code shapes in contents (every blob, symlinks and binaries included, read as bytes with NULs removed), paths, messages (every line) or identities. It checks the index (pre-commit hook), each commit message (commit-msg hook), and every blob, path, commit message, identity and annotated tag reachable from any ref (CI, `--history`, after fetching every ref; replace refs are ignored). Any git error fails it |
 | `tidy` preset | clang-tidy (bugprone, cert, clang-analyzer); no recursion across all core files, checked on one TU that includes them all (calls through function pointers are not followed). Because of that TU, `static` names and macros must be unique across `core/`: prefix them with the file's name |
-| `tools/selftest.sh` | 137 self-tests of the scripted checks (freestanding, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
+| `tools/selftest.sh` | 145 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
 
 `git config core.hooksPath tools/hooks` installs the hooks. Before each `git commit` and each
 merge commit they check the staged tree, not the working tree, with the staged copy of each
