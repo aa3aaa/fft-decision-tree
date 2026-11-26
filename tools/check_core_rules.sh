@@ -1,16 +1,27 @@
 #!/bin/sh
-# Source rules for the trusted core (core/ and include/fcp/). The archive-level check is
-# tools/check_freestanding.sh; this one gives a faster, line-numbered failure.
-#   - System headers come only from C17's freestanding set, plus <ptrcheck.h>.
-#   - No allocation, stdio, process control, setjmp or libm calls, and no plain fma():
-#     under -fno-builtin it is a libm call, so codelets use __builtin_fma.
-#   - Copies and fills use __builtin_memcpy / __builtin_memset, so every libc dependency is
-#     visible at the call site.
+# Source rules for the trusted core (core/ and include/fcp/), as a fast, line-numbered check that
+# needs no build. The guarantees themselves are the compiler and the archive check:
+#   - core_config.h is force-included into every core file, and its `#pragma clang poison` lines
+#     make any use of a forbidden identifier a compile error;
+#   - -nostdlibinc leaves only the compiler's freestanding headers reachable;
+#   - tools/check_freestanding.sh checks the built archive's symbols and sections.
+# This script reads the forbidden identifiers from those same pragma lines, so the two lists
+# cannot drift apart, and adds:
+#   - system headers only from C17's freestanding set, plus <ptrcheck.h>;
+#   - quoted includes must name a file in core/ or include/ (a quoted "math.h" would otherwise
+#     fall back to the system header), and no #include_next or computed #include.
 set -eu
 cd "$(dirname "$0")/.."
 
 allowed_headers='float.h iso646.h limits.h stdalign.h stdarg.h stdbool.h stddef.h stdint.h stdnoreturn.h ptrcheck.h'
-forbidden='malloc|calloc|realloc|free|aligned_alloc|alloca|__builtin_alloca|printf|fprintf|sprintf|snprintf|puts|fputs|fwrite|abort|exit|_Exit|setjmp|longjmp|memcpy|memset|memmove|fma|fmaf|fmal|sin|cos|tan|sincos|sqrt|cbrt|exp|exp2|log|log2|log10|pow|hypot|atan|atan2|__builtin_(sin|cos|tan|sincos|exp|exp2|log|log2|log10|pow|hypot|atan|atan2|cbrt)'
+config=core/core_config.h
+
+forbidden=$(sed -n 's/^[[:space:]]*#[[:space:]]*pragma[[:space:]]*clang[[:space:]]*poison[[:space:]]*//p' "$config" |
+    tr -s ' \t' '\n\n' | grep -v '^$' | sort -u | paste -s -d '|' -)
+if [ -z "$forbidden" ]; then
+    echo "core rules: no '#pragma clang poison' list found in $config" >&2
+    exit 2
+fi
 
 status=0
 for f in $(find core include/fcp -type f \( -name '*.c' -o -name '*.h' \) | sort); do
@@ -24,7 +35,19 @@ for f in $(find core include/fcp -type f \( -name '*.c' -o -name '*.h' \) | sort
             ;;
         esac
     done
-    # Calls, with comments and string literals stripped first.
+    # Quoted includes must be project headers.
+    for h in $(sed -n 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*"\([^"]*\)".*/\1/p' "$f"); do
+        if [ ! -f "$(dirname "$f")/$h" ] && [ ! -f "include/$h" ] && [ ! -f "core/$h" ]; then
+            echo "$f: includes \"$h\", which is not a header under core/ or include/"
+            status=1
+        fi
+    done
+    if grep -n -E '^[[:space:]]*#[[:space:]]*include(_next|[[:space:]]*[^[:space:]<"])' "$f" >/dev/null; then
+        echo "$f: uses #include_next or a computed #include"
+        status=1
+    fi
+    [ "$f" = "$config" ] && continue
+    # Forbidden identifiers anywhere in code, with comments, string and character literals stripped.
     hits=$(awk '
         {
             line = $0; out = ""
@@ -37,18 +60,19 @@ for f in $(find core include/fcp -type f \( -name '*.c' -o -name '*.h' \) | sort
                 c2 = substr(line, 1, 2); c1 = substr(line, 1, 1)
                 if (c2 == "/*") { inblock = 1; line = substr(line, 3); continue }
                 if (c2 == "//") break
-                if (c1 == "\"") {
+                if (c1 == "\"" || c1 == "\047") {
                     rest = substr(line, 2)
-                    while (match(rest, /^([^"\\]|\\.)*"/)) { line = substr(rest, RLENGTH + 1); rest = ""; break }
-                    if (rest != "") line = ""
-                    out = out "\"\""; continue
+                    re = (c1 == "\"") ? "^([^\"\\\\]|\\\\.)*\"" : "^([^\047\\\\]|\\\\.)*\047"
+                    if (match(rest, re)) line = substr(rest, RLENGTH + 1)
+                    else line = ""
+                    out = out c1 c1; continue
                 }
                 out = out c1; line = substr(line, 2)
             }
             print FNR ":" out
-        }' "$f" | grep -E "^[0-9]+:(.*[^A-Za-z0-9_])?($forbidden)[[:space:]]*\(" || true)
+        }' "$f" | grep -E "^[0-9]+:(.*[^A-Za-z0-9_])?($forbidden)([^A-Za-z0-9_].*)?$" || true)
     if [ -n "$hits" ]; then
-        echo "$hits" | sed "s|^|$f:|; s|\$|   <- forbidden call in the core|"
+        echo "$hits" | sed "s|^|$f:|; s|\$|   <- poisoned identifier (core_config.h)|"
         status=1
     fi
 done

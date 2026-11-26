@@ -38,6 +38,17 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    /* A misspelt case name must fail, not silently run fewer cases. */
+    for (int a = 1; a < argc; ++a) {
+        int known = 0;
+        for (int i = 0; i < n_cases; ++i)
+            known |= strcmp(argv[a], cases[i].name) == 0;
+        if (!known) {
+            fprintf(stderr, "no test case named %s\n", argv[a]);
+            return 1;
+        }
+    }
+
     int ran = 0;
     int failed = 0;
     for (int i = 0; i < n_cases; ++i) {

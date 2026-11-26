@@ -1,4 +1,8 @@
-/* core_config.h: build-time guards for the trusted core. Every core .c file includes it first. */
+/* core_config.h: build-time guards for the trusted core.
+ *
+ * core/CMakeLists.txt force-includes this header (-include) into every core translation unit, so
+ * the guards and the poison list below come before the first line of each core file.
+ */
 #ifndef FCP_CORE_CONFIG_H
 #define FCP_CORE_CONFIG_H
 
@@ -11,13 +15,47 @@
 #endif
 
 /* The accuracy bound in docs/plan.md section 3 assumes IEEE-754 double arithmetic, rounded at
- * every operation. Fused multiply-adds are written explicitly with __builtin_fma. */
+ * every operation, with NaN and infinity honoured. Fused multiply-adds are written explicitly with
+ * __builtin_fma. The build passes -fno-fast-math -ffp-contract=off; these guards catch builds
+ * outside CMake. No macro reveals the contraction mode, and the pragma below is ignored under
+ * -ffp-contract=fast, so the command-line flag is the real control. */
 #if defined(__FAST_MATH__)
 #error "the core must not be built with -ffast-math"
+#endif
+#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__
+#error "the core must not assume finite math (-ffinite-math-only)"
 #endif
 #if !defined(__FLT_EVAL_METHOD__) || __FLT_EVAL_METHOD__ != 0
 #error "the core needs FLT_EVAL_METHOD == 0 (no extended-precision intermediates)"
 #endif
 #pragma STDC FP_CONTRACT OFF
+
+/* Identifiers the core may never use. Any appearance after this point is a compile error,
+ * including split calls, macros that expand to them and taking their address. Copies and fills
+ * use __builtin_memcpy / __builtin_memset; fused multiply-adds use __builtin_fma (one instruction
+ * on arm64, and on x86-64 with -mfma, which the build adds). */
+/* dynamic stack allocation: the stack bound must come from the frame sizes alone */
+#pragma clang poison alloca __builtin_alloca __builtin_alloca_with_align
+#pragma clang poison __builtin_alloca_uninitialized __builtin_alloca_with_align_uninitialized
+/* heap */
+#pragma clang poison malloc calloc realloc free aligned_alloc posix_memalign __builtin_malloc
+/* stdio and process control */
+#pragma clang poison printf fprintf sprintf snprintf vprintf puts putchar fputs fwrite fopen
+#pragma clang poison perror __builtin_printf abort exit _Exit quick_exit atexit __builtin_abort
+#pragma clang poison setjmp longjmp _setjmp sigsetjmp siglongjmp
+/* libc string routines by name */
+#pragma clang poison memcpy memset memmove
+/* libm, every precision */
+#pragma clang poison fma fmaf fmal sin sinf sinl cos cosf cosl tan tanf tanl sincos sincosf
+#pragma clang poison sqrt sqrtf sqrtl cbrt cbrtf exp expf expl exp2 exp2f log logf logl log2
+#pragma clang poison log2f log10 log10f pow powf powl hypot hypotf atan atanf atan2 atan2f
+#pragma clang poison floor floorf ceil ceilf fabs fabsf round roundf trunc truncf fmod fmodf
+#pragma clang poison copysign copysignf ldexp ldexpf frexp modf
+/* builtins that lower to libm calls */
+#pragma clang poison __builtin_sin __builtin_sinf __builtin_sinl __builtin_cos __builtin_cosf
+#pragma clang poison __builtin_cosl __builtin_tan __builtin_tanf __builtin_sincos __builtin_exp
+#pragma clang poison __builtin_expf __builtin_exp2 __builtin_log __builtin_logf __builtin_log2
+#pragma clang poison __builtin_log10 __builtin_pow __builtin_powf __builtin_atan __builtin_atan2
+#pragma clang poison __builtin_hypot __builtin_cbrt __builtin_fmod __builtin_fmodf
 
 #endif /* FCP_CORE_CONFIG_H */

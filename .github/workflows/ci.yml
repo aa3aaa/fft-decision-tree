@@ -1,32 +1,36 @@
 name: ci
 
+# Pushes to any branch run CI, and GitHub shows those results on a pull request's commits, so
+# there is no separate pull_request trigger (it would run every Linux job twice).
 on:
   push:
     branches: ['**']
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a branch cancels its older run, except on main, where every commit keeps its
+# own run: a milestone tag needs the result for exactly the commit it names.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: "1"
-  # M0 has only the smoke and canary targets. M1's load-and-execute target raises this to 120.
+  # M0 has only the smoke target and the canaries. M1's load-and-execute target raises this to 120.
   FUZZ_SECONDS: "30"
 
 jobs:
   linux-clang:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Toolchain
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build clang-18 libclang-rt-18-dev
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq ninja-build clang-18 libclang-rt-18-dev
       - run: cmake --preset ci-linux
       - run: cmake --build --preset ci-linux
       - run: ctest --preset ci-linux
@@ -35,33 +39,34 @@ jobs:
 
   linux-sanitize:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Toolchain
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build clang-18 libclang-rt-18-dev
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq ninja-build clang-18 libclang-rt-18-dev
           # LLVM 18's sanitizer runtimes cannot map their shadow memory under the 32-bit mmap
           # randomisation that Ubuntu 24.04 kernels use.
           sudo sysctl -w vm.mmap_rnd_bits=28
-      - name: ASan + UBSan
+      - name: ASan + UBSan (with canaries and the core instrumentation check)
         run: |
           cmake --preset ci-linux-asan
           cmake --build --preset ci-linux-asan
           ctest --preset ci-linux-asan
-      - name: MSan (core + C driver)
+      - name: MSan on the core and the C driver (with canary)
         run: |
           cmake --preset ci-linux-msan
           cmake --build --preset ci-linux-msan
           ctest --preset ci-linux-msan
-      - name: libFuzzer (with the canary null control)
+      - name: libFuzzer (with canaries and the core instrumentation check)
         run: |
           cmake --preset ci-linux-fuzz
           cmake --build --preset ci-linux-fuzz
           tools/run_fuzzers.sh build/ci-linux-fuzz "$FUZZ_SECONDS"
       - name: Keep fuzz inputs and logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: fuzz-work
           path: build/ci-linux-fuzz/fuzz-work/
@@ -71,12 +76,30 @@ jobs:
   macos:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - name: Toolchain
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Select the newest Xcode whose clang has -fbounds-safety
+        # Every later step uses it through DEVELOPER_DIR (/usr/bin/clang follows it). The default
+        # Xcode on this image lacks the flag, and a silent skip would hide a broken build.
         run: |
-          command -v ninja >/dev/null || brew install ninja
-          /usr/bin/clang --version
+          ls -d /Applications/Xcode*.app
+          selected=""
+          for app in $(ls -d /Applications/Xcode_*.app | sort -r); do
+            if echo 'int main(void){return 0;}' | DEVELOPER_DIR="$app/Contents/Developer" xcrun clang -fbounds-safety -x c - -o /dev/null 2>/dev/null; then
+              selected=$app
+              break
+            fi
+          done
+          if [ -z "$selected" ]; then
+            echo "::error::no installed Xcode accepts -fbounds-safety"
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$selected/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$selected/Contents/Developer" xcodebuild -version
+          DEVELOPER_DIR="$selected/Contents/Developer" /usr/bin/clang --version
+      - name: Toolchain
+        run: command -v ninja >/dev/null || brew install ninja
       - name: Debug build and tests
         run: |
           cmake --preset dev
@@ -88,38 +111,50 @@ jobs:
           cmake --preset release
           cmake --build --preset release --target fcp_core
           tools/check_freestanding.sh build/release/core/libfcp_core.a
-      - name: ASan + UBSan
+      - name: ASan + UBSan (with canaries and the core instrumentation check)
         run: |
           cmake --preset asan
           cmake --build --preset asan
           ctest --preset asan
-      - name: -fbounds-safety core
+      - name: -fbounds-safety core (with the trap canary)
         run: |
-          if echo 'int main(void){return 0;}' | /usr/bin/clang -fbounds-safety -x c - -o /dev/null 2>/dev/null; then
-            cmake --preset bounds-safety
-            cmake --build --preset bounds-safety
-            ctest --preset bounds-safety
-          else
-            echo "::warning::this runner's Apple clang has no -fbounds-safety; that build was skipped"
-          fi
+          cmake --preset bounds-safety
+          cmake --build --preset bounds-safety
+          ctest --preset bounds-safety
 
   lint:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # the provenance check reads every commit
       - name: Tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build clang-18 clang-tidy-18
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq ninja-build clang-18
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q clang-format==21.1.8
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes -r tools/ci-requirements.txt
+          echo "CLANG_FORMAT=$RUNNER_TEMP/venv/bin/clang-format" >> "$GITHUB_ENV"
+          echo "CLANG_TIDY=$RUNNER_TEMP/venv/bin/clang-tidy" >> "$GITHUB_ENV"
+      - name: Provenance (index and every commit)
+        run: |
+          tools/check_provenance.sh
+          tools/check_provenance.sh --history
+      - name: Self-tests of the checks
+        run: CC=clang-18 tools/selftest.sh
       - name: Format
-        run: CLANG_FORMAT="$RUNNER_TEMP/venv/bin/clang-format" tools/check_format.sh
+        run: tools/check_format.sh
       - name: Core source rules
         run: tools/check_core_rules.sh
-      - name: Provenance
-        run: tools/check_provenance.sh
-      - name: clang-tidy on the core
+      - name: clang-tidy 21 on the core
         run: |
-          cmake --preset ci-linux-tidy
+          "$CLANG_TIDY" --version
+          # The gate relies on the out-of-bounds analyzer; fail if this clang-tidy lacks it.
+          "$CLANG_TIDY" --list-checks core/status.c -- -ffreestanding -Iinclude | grep -q 'clang-analyzer-security.ArrayBound' || {
+            echo "::error::this clang-tidy lacks clang-analyzer-security.ArrayBound"
+            exit 1
+          }
+          cmake --preset ci-linux-tidy -DFCP_CLANG_TIDY="$CLANG_TIDY" \
+            "-DFCP_CLANG_TIDY_ARGS=--extra-arg=-resource-dir=$(clang-18 -print-resource-dir)"
           cmake --build --preset ci-linux-tidy

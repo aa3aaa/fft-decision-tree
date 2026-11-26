@@ -12,7 +12,9 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O2 -g",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g"
       }
     },
     {
@@ -149,12 +151,13 @@
     },
     {
       "name": "ci-linux-tidy",
-      "displayName": "CI: clang-tidy 18 on the core",
+      "displayName": "CI: clang-tidy on the core (CI passes FCP_CLANG_TIDY for tidy 21)",
       "inherits": "linux-clang",
       "cacheVariables": {
         "FCP_TIDY": "ON",
         "FCP_BUILD_TESTS": "OFF",
-        "FCP_CLANG_TIDY": "clang-tidy-18"
+        "FCP_CLANG_TIDY": "clang-tidy-18",
+        "CMAKE_BUILD_TYPE": "Debug"
       }
     }
   ],
@@ -218,7 +221,8 @@
         "outputOnFailure": true
       },
       "execution": {
-        "noTestsAction": "error"
+        "noTestsAction": "error",
+        "timeout": 120
       },
       "environment": {
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"

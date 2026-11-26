@@ -1,8 +1,24 @@
 #!/bin/sh
 # Installed by: git config core.hooksPath tools/hooks
+# Checks the tree being committed (the index), not the working tree, so partial staging cannot
+# commit something other than what was checked.
 set -eu
 tools/check_provenance.sh
-tools/check_core_rules.sh
-if command -v clang-format >/dev/null 2>&1; then
-    tools/check_format.sh >/dev/null
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/fcp-pre-commit.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT INT TERM
+git checkout-index -a --prefix="$tmp/"
+"$tmp/tools/check_core_rules.sh"
+
+want=21.1.8
+cf=${CLANG_FORMAT:-clang-format}
+if ! command -v "$cf" >/dev/null 2>&1; then
+    echo "pre-commit: $cf not found, so formatting is not checked here (CI checks it)" >&2
+elif ! "$cf" --version | grep -q " $want"; then
+    echo "pre-commit: $cf is not $want, so formatting is not checked here (CI checks it)" >&2
+else
+    git diff --cached --name-only --diff-filter=ACMR -- '*.c' '*.h' '*.cpp' '*.hpp' |
+        while IFS= read -r f; do
+            git show ":$f" | "$cf" --dry-run --Werror --assume-filename="$f"
+        done
 fi

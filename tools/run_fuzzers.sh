@@ -1,11 +1,16 @@
 #!/bin/sh
-# Run every fuzz target in a build for a fixed time, and check that the canary still crashes.
+# Run every fuzz target in a build for a fixed time, after checking the null controls.
 #
 # Usage: tools/run_fuzzers.sh <build-dir> <seconds-per-target>
 #
-# fuzz_canary must die with an ASan heap-buffer-overflow report: if it runs clean, the build has
-# lost its sanitizer and a clean run of the real targets would mean nothing. Every other target
-# must run clean. Crash inputs are written to <build-dir>/fuzz-work/<target>/.
+# Null controls, all required:
+#   - fuzz_canary must die with an ASan heap-buffer-overflow report;
+#   - fuzz_canary_ubsan must die with a UBSan signed-integer-overflow report;
+#   - every member of the core archive must reference __asan_init and the libFuzzer coverage hook,
+#     because the canaries are separate translation units and prove nothing about the core.
+# Every other target must run clean. Each input gets at most 10 s (-timeout), so a hang fails in
+# seconds rather than after libFuzzer's default 20 minutes. Crash inputs and logs are written to
+# <build-dir>/fuzz-work/.
 set -eu
 
 if [ $# -ne 2 ]; then
@@ -14,35 +19,57 @@ if [ $# -ne 2 ]; then
 fi
 build=$1
 secs=$2
+case $secs in
+'' | *[!0-9]* | 0)
+    echo "$0: seconds must be a positive integer" >&2
+    exit 2
+    ;;
+esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 # Apple's ASan aborts on error by default; make both platforms exit the same way.
 ASAN_OPTIONS=${ASAN_OPTIONS:-abort_on_error=0:detect_leaks=0}
-UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=1}
+UBSAN_OPTIONS=${UBSAN_OPTIONS:-abort_on_error=0:print_stacktrace=1:halt_on_error=1}
 export ASAN_OPTIONS UBSAN_OPTIONS
 
-found=0
 status=0
+"$root/tools/check_instrumented.sh" "$build/core/libfcp_core.a" __asan_init \
+    __sanitizer_cov_8bit_counters_init || status=1
+
+for c in fuzz_canary fuzz_canary_ubsan; do
+    if [ ! -x "$build/fuzz/$c" ]; then
+        echo "FAIL $c not found under $build/fuzz: without the null control a clean run means nothing"
+        status=1
+    fi
+done
+
+found=0
 for exe in "$build"/fuzz/fuzz_*; do
     [ -x "$exe" ] || continue
     found=$((found + 1))
     name=$(basename "$exe")
     work="$build/fuzz-work/$name"
     mkdir -p "$work"
-    set -- "$work"
     seeds="$root/fuzz/corpus/${name#fuzz_}"
-    if [ -d "$seeds" ]; then
-        set -- "$work" "$seeds"
-    fi
     log="$build/fuzz-work/$name.log"
     rc=0
-    "$exe" -max_total_time="$secs" -seed=1 -rss_limit_mb=1024 -artifact_prefix="$work/" \
-        -print_final_stats=1 "$@" >"$log" 2>&1 || rc=$?
-    if [ "$name" = fuzz_canary ]; then
-        if [ "$rc" -ne 0 ] && grep -q 'AddressSanitizer: heap-buffer-overflow' "$log"; then
+    if [ -d "$seeds" ]; then
+        "$exe" -max_total_time="$secs" -timeout=10 -seed=1 -rss_limit_mb=1024 \
+            -artifact_prefix="$work/" -print_final_stats=1 "$work" "$seeds" >"$log" 2>&1 || rc=$?
+    else
+        "$exe" -max_total_time="$secs" -timeout=10 -seed=1 -rss_limit_mb=1024 \
+            -artifact_prefix="$work/" -print_final_stats=1 "$work" >"$log" 2>&1 || rc=$?
+    fi
+    case $name in
+    fuzz_canary) want='AddressSanitizer: heap-buffer-overflow' ;;
+    fuzz_canary_ubsan) want='runtime error: signed integer overflow' ;;
+    *) want= ;;
+    esac
+    if [ -n "$want" ]; then
+        if [ "$rc" -ne 0 ] && grep -q "$want" "$log"; then
             echo "ok   $name: crashed as planted (rc=$rc)"
         else
-            echo "FAIL $name: the planted overflow was not reported (rc=$rc); ASan is not active"
+            echo "FAIL $name: the planted bug was not reported (rc=$rc); the sanitizer is not active"
             tail -20 "$log"
             status=1
         fi
@@ -57,7 +84,7 @@ for exe in "$build"/fuzz/fuzz_*; do
 done
 
 if [ "$found" -eq 0 ]; then
-    echo "no fuzz targets under $build/fuzz" >&2
-    exit 1
+    echo "FAIL no fuzz targets under $build/fuzz"
+    status=1
 fi
 exit "$status"

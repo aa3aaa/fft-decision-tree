@@ -1,6 +1,6 @@
 # fft-cost-planner: plan
 
-Status: **approved 26 Nov 2026.** M0 (setup) is done; M1 is next. Hours are re-estimated after M1.
+Status: **approved 26 Nov 2026.** M0 (setup) is done when CI is green and `v0.0` is tagged; M1 is next. Hours are re-estimated after M1.
 
 This plan merges 10 independent design drafts and fixes from 3 adversarial reviews (technical, Apple-screener/scope, evidence).
 
@@ -76,10 +76,10 @@ INDEXED destinations must use PERM tables. This one O(d log d) check proves the 
 **Executor (`fcp_execute`)**
 - Dispatch is a `switch`, so plan memory cannot redirect control flow.
 - In-place ops call single-pointer codelet variants. Out-of-place ops use `restrict` pairs, so no `restrict` aliasing UB is possible.
-- Codelets use `__builtin_fma`. Plain `fma()` under `-fno-builtin` becomes a libm call; this was checked on this Mac.
+- Codelets use `__builtin_fma`. Plain `fma()` under `-fno-builtin` becomes a libm call; this was checked on this Mac. `__builtin_fma` is one instruction on arm64, but on x86-64 only with `-mfma` (otherwise it is a libm call too), so the core build adds `-mfma` there (M0 review).
 - The generator emits a **footprint descriptor** per codelet, and the verifier consumes that same table. A monitor test checks that each codelet touches exactly its declared footprint.
 - CI uses `nm` to check two things:
-  - undefined symbols are a subset of {memcpy, memset, memmove, `___stack_chk_*`};
+  - undefined symbols are a subset of {memcpy, memset, memmove, `___stack_chk_*`}, plus bzero on Darwin, where clang lowers zero fills to it even under `-ffreestanding`;
   - `__data` and `__bss` are empty.
 
 **Guarantee, stated with its assumptions (review blocker fix)**
@@ -318,7 +318,7 @@ Benchmarks never run in CI.
 
 **Toolchain facts found during planning**
 - **Sanitizers:** Homebrew clang 21's ASan hangs before `main`, so sanitizer builds use Apple clang.
-- **Fuzzing (corrected in M0):** Apple clang has no libFuzzer, and Homebrew clang's ASan hangs before `main`, so Homebrew clang cannot fuzz with ASan either (checked: killed at 20 s with no output). Fuzz targets on the Mac are built with Apple clang's ASan and UBSan plus the coverage flags `-fsanitize=fuzzer-no-link` implies, and linked against Homebrew LLVM's `libclang_rt.fuzzer_osx.a`. `fuzz/canary.c` is a planted heap overflow that must crash on every run, so a build that loses ASan fails. Homebrew clang (for clang-tidy) needs `CMAKE_OSX_SYSROOT`.
+- **Fuzzing (corrected in M0):** Apple clang has no libFuzzer, and Homebrew clang's ASan hangs before `main`, so Homebrew clang cannot fuzz with ASan either (checked: killed at 20 s with no output). Fuzz targets on the Mac are built with Apple clang's ASan and UBSan plus the coverage flags `-fsanitize=fuzzer-no-link` implies, and linked against Homebrew LLVM's `libclang_rt.fuzzer_osx.a`. `fuzz/canary.c` (a planted heap overflow) and `fuzz/canary_ubsan.c` (a planted signed overflow) must crash with the expected report on every run, and `tools/check_instrumented.sh` requires every member of the core archive to carry ASan and coverage, so a build that loses either sanitizer, or strips the core's instrumentation alone, fails. Homebrew clang (for clang-tidy) needs `CMAKE_OSX_SYSROOT`.
 - **Flags:** `-mcpu=apple-m4` and `-fbounds-safety` both work in Apple clang 21.
 - **Python:** the Mac's Python has no numpy, so statistics live in C++ and plots are drawn as stdlib-only SVG.
 - **Memory:** swap was 11.7 of 12.3 GB used during planning. Parallel fuzzing and mutation jobs are capped at **7 workers (75% of the 10 cores)**, but memory is the binding gate (memory_pressure free ≥ 30%, swap free ≥ 2 GB), and they never overlap a benchmark.
@@ -346,12 +346,13 @@ The report is a 4-author group assignment, and T3 2026 may still be under assess
   - T3 2026 final results are released;
   - the course outline or lecturer confirms that publishing derived work is allowed;
   - all three teammates give written consent to reproducing B0 (the group's tree) and the formulas, and say separately whether they want to be named.
+  - `tools/check_provenance.sh --history` passes on the full history, and the appendix below has been reviewed. The appendix entered history in the first commit, so without consent the repository is published from a fresh history, not by editing the text.
 - **README attribution:** "extends a 4-author group report; this repo is my solo follow-up; B0 is the group's design, reproduced with permission."
 - **Formula notes:** the section is titled "Where exact counts differ from the report's model". Each entry is labelled "stated simplification" or "mistake", and the section says the author co-authored the report.
 
 ## Appendix: where exact counts differ from the report's model
 
-Each item is pinned by a unit test on a counting type.
+Each item will be pinned by a unit test on a counting type (M2). The author co-authored the report. Before this section is made public, each entry gets the label "stated simplification" or "mistake", checked against the report's text (§10).
 
 - **Radix-R formula:** it charges no multiplies inside the R-point DFT. The exact radix-2 count is 5N·log₂N − 10N + 16 for N ≥ 4: 56 against the report's 120 at N=8.
 - **Twiddles:** every twiddle is charged as non-trivial, and trivial factors (±1, ±i) are not discounted.
@@ -364,6 +365,6 @@ Each item is pinned by a unit test on a counting type.
 1. Repo `aa3aaa/fft-cost-planner`, private until the gate in §10.
 2. CBMC: not installed. Ask before `brew install cbmc` at M3; z3 and the small-width tests carry the formal story until then.
 3. Comparators: vDSP only. No FFTW or pocketfft download.
-4. Course name and teammate credit: generic wording until written consent. `tools/check_provenance.sh` blocks course codes, student-ID-shaped strings and document files in every commit.
+4. Course name and teammate credit: generic wording until written consent. `tools/check_provenance.sh` blocks course codes, student-ID-shaped strings, document files and stray binaries: in the index before every commit (pre-commit hook), in commit messages (commit-msg hook), and in every commit, path, message and identity on every ref (CI, `--history`).
 5. The accuracy bound is a hard test constraint.
 6. Parallel non-timing jobs: at most 7 workers, gated on memory first, never during a benchmark.

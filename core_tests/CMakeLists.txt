@@ -1,6 +1,43 @@
-# Plain-C17 driver for the core's tests. It is the only test runner in the MSan and
-# -fbounds-safety builds, so it must stay free of C++.
+# Plain-C17 driver for the core's tests: the only test runner in the MSan build, where GoogleTest
+# would need an instrumented libc++, so it must stay free of C++.
 add_executable(fcp_core_tests driver.c test_status.c)
 target_link_libraries(fcp_core_tests PRIVATE fcp_core)
-target_compile_options(fcp_core_tests PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes)
+# -Wmissing-prototypes: an FCPT_CASE missing from FCPT_CASES has no prototype, so a case that
+# would never run is a build error.
+target_compile_options(fcp_core_tests PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes -Wmissing-prototypes)
 add_test(NAME core_tests COMMAND fcp_core_tests)
+
+# Null controls for the sanitizer builds: a planted bug per sanitizer that must be reported, and a
+# check that the core archive itself (not only the test binaries) carries the instrumentation.
+set(_fcp_canary_env "ASAN_OPTIONS=abort_on_error=0:detect_leaks=0"
+                    "UBSAN_OPTIONS=abort_on_error=0:halt_on_error=1:print_stacktrace=1"
+                    "MSAN_OPTIONS=abort_on_error=0")
+if(FCP_SANITIZE OR FCP_MSAN)
+  add_executable(fcp_sanitizer_canary sanitizer_canary.c)
+endif()
+if(FCP_SANITIZE)
+  add_test(NAME canary_asan COMMAND fcp_sanitizer_canary asan)
+  set_tests_properties(canary_asan PROPERTIES
+    PASS_REGULAR_EXPRESSION "AddressSanitizer: heap-buffer-overflow" ENVIRONMENT "${_fcp_canary_env}")
+  add_test(NAME canary_ubsan COMMAND fcp_sanitizer_canary ubsan)
+  set_tests_properties(canary_ubsan PROPERTIES
+    PASS_REGULAR_EXPRESSION "runtime error: signed integer overflow" ENVIRONMENT "${_fcp_canary_env}")
+  add_test(NAME core_is_instrumented
+    COMMAND ${PROJECT_SOURCE_DIR}/tools/check_instrumented.sh $<TARGET_FILE:fcp_core> __asan_init)
+endif()
+if(FCP_MSAN)
+  add_test(NAME canary_msan COMMAND fcp_sanitizer_canary msan)
+  set_tests_properties(canary_msan PROPERTIES
+    PASS_REGULAR_EXPRESSION "MemorySanitizer: use-of-uninitialized-value" ENVIRONMENT "${_fcp_canary_env}")
+  add_test(NAME core_is_instrumented
+    COMMAND ${PROJECT_SOURCE_DIR}/tools/check_instrumented.sh $<TARGET_FILE:fcp_core> __msan_init)
+endif()
+
+if(FCP_BOUNDS_SAFETY)
+  add_executable(fcp_bounds_canary bounds_canary.c)
+  target_include_directories(fcp_bounds_canary PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  target_compile_options(fcp_bounds_canary PRIVATE ${FCP_WARNINGS} -fbounds-safety)
+  add_test(NAME canary_bounds_safety
+    COMMAND sh -c "\"$0\"; rc=$?; [ \"$rc\" -eq 133 ] || { echo \"expected a -fbounds-safety trap (exit 133), got $rc\"; exit 1; }"
+            $<TARGET_FILE:fcp_bounds_canary>)
+endif()

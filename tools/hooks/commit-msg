@@ -1,0 +1,4 @@
+#!/bin/sh
+# Installed by: git config core.hooksPath tools/hooks
+set -eu
+exec tools/check_provenance.sh --message "$1"

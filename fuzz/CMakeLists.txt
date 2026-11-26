@@ -8,6 +8,8 @@ endfunction()
 
 fcp_add_fuzzer(smoke smoke.c)
 
-# A planted heap overflow. tools/run_fuzzers.sh requires this target to crash with an ASan report;
-# if it ever runs clean, the fuzz build has silently lost its sanitizer.
+# Planted bugs, the null controls. tools/run_fuzzers.sh requires fuzz_canary to die with an ASan
+# heap-buffer-overflow report and fuzz_canary_ubsan with a UBSan signed-overflow report, and fails
+# if either target is missing. It also checks that the core archive itself is instrumented.
 fcp_add_fuzzer(canary canary.c)
+fcp_add_fuzzer(canary_ubsan canary_ubsan.c)

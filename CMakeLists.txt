@@ -22,10 +22,11 @@ option(FCP_WERROR "Treat warnings as errors" ON)
 option(FCP_NATIVE "Tune for the Apple M4 (-mcpu=apple-m4); headline benchmarks use this" OFF)
 option(FCP_SANITIZE "AddressSanitizer + UndefinedBehaviorSanitizer on everything" OFF)
 option(FCP_MSAN "MemorySanitizer on the C core and its C driver (Linux only)" OFF)
-option(FCP_FUZZ "libFuzzer targets with ASan + UBSan (LLVM clang: Apple clang has no libFuzzer)" OFF)
+option(FCP_FUZZ "libFuzzer targets with ASan + UBSan (macOS: Apple clang ASan + LLVM's libFuzzer archive)" OFF)
 option(FCP_BOUNDS_SAFETY "Build the C core with -fbounds-safety (Apple clang)" OFF)
 option(FCP_TIDY "Run clang-tidy on the C core as part of the build" OFF)
 set(FCP_CLANG_TIDY "clang-tidy" CACHE STRING "clang-tidy executable used when FCP_TIDY is ON")
+set(FCP_CLANG_TIDY_ARGS "" CACHE STRING "Extra clang-tidy arguments (a ;-list), e.g. --extra-arg=-resource-dir=...")
 
 include(CheckCCompilerFlag)
 
@@ -53,8 +54,9 @@ endif()
 # Extra rules for the trusted core only.
 set(FCP_CORE_WARNINGS -Wstrict-prototypes -Wmissing-prototypes -Wmissing-variable-declarations)
 if(NOT FCP_SANITIZE AND NOT FCP_FUZZ AND NOT FCP_MSAN)
-  # The stack budget is a property of the production build; sanitizers inflate frames.
-  list(APPEND FCP_CORE_WARNINGS -Wframe-larger-than=1024)
+  # The stack budget is a property of optimised builds: sanitizers inflate frames, and -O0 gives
+  # every temporary its own slot. Release and the RelWithDebInfo CI builds enforce it.
+  list(APPEND FCP_CORE_WARNINGS $<$<NOT:$<CONFIG:Debug>>:-Wframe-larger-than=1024>)
 endif()
 
 # ---- Sanitizers (global, so every linked object is instrumented alike) ---------
@@ -69,19 +71,28 @@ elseif(FCP_FUZZ AND CMAKE_C_COMPILER_ID STREQUAL "AppleClang")
   # before main on macOS 26. So the Mac build uses Apple clang's ASan with the same coverage
   # instrumentation -fsanitize=fuzzer-no-link turns on, linked against LLVM's libFuzzer archive.
   # fuzz/canary.c checks on every run that this combination still reports memory errors.
-  file(GLOB _fcp_libfuzzer "/opt/homebrew/opt/llvm/lib/clang/*/lib/darwin/libclang_rt.fuzzer_osx.a")
-  list(SORT _fcp_libfuzzer)
-  list(POP_BACK _fcp_libfuzzer _fcp_libfuzzer_default)
-  set(FCP_LIBFUZZER_ARCHIVE "${_fcp_libfuzzer_default}" CACHE FILEPATH
-      "libclang_rt.fuzzer_osx.a used to link fuzz targets built with Apple clang")
-  if(NOT EXISTS "${FCP_LIBFUZZER_ARCHIVE}")
-    message(FATAL_ERROR "FCP_FUZZ with Apple clang needs LLVM's libFuzzer archive: "
-                        "brew install llvm, or set FCP_LIBFUZZER_ARCHIVE")
+  set(FCP_LLVM_PREFIX "/opt/homebrew/opt/llvm" CACHE PATH
+      "LLVM prefix searched for libclang_rt.fuzzer_osx.a")
+  set(FCP_LIBFUZZER_ARCHIVE "" CACHE FILEPATH
+      "libclang_rt.fuzzer_osx.a for fuzz targets built with Apple clang (empty: newest under FCP_LLVM_PREFIX)")
+  set(_fcp_libfuzzer_archive "${FCP_LIBFUZZER_ARCHIVE}")
+  if(NOT _fcp_libfuzzer_archive)
+    # Globbed on every configure, so installing or upgrading LLVM needs no cache surgery.
+    file(GLOB _fcp_libfuzzer "${FCP_LLVM_PREFIX}/lib/clang/*/lib/darwin/libclang_rt.fuzzer_osx.a")
+    list(SORT _fcp_libfuzzer COMPARE NATURAL ORDER DESCENDING)
+    list(APPEND _fcp_libfuzzer "")
+    list(GET _fcp_libfuzzer 0 _fcp_libfuzzer_archive)
   endif()
+  if(NOT EXISTS "${_fcp_libfuzzer_archive}")
+    message(FATAL_ERROR "FCP_FUZZ with Apple clang needs LLVM's libFuzzer archive; none found under "
+                        "${FCP_LLVM_PREFIX}/lib/clang/*/lib/darwin/. brew install llvm, or set "
+                        "FCP_LLVM_PREFIX or FCP_LIBFUZZER_ARCHIVE")
+  endif()
+  message(STATUS "libFuzzer archive: ${_fcp_libfuzzer_archive}")
   set(FCP_SAN_COMPILE -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
       -fsanitize-coverage=inline-8bit-counters,indirect-calls,trace-cmp,pc-table)
   set(FCP_SAN_LINK -fsanitize=address,undefined)
-  set(FCP_FUZZ_LINK "${FCP_LIBFUZZER_ARCHIVE}" -lc++)
+  set(FCP_FUZZ_LINK "${_fcp_libfuzzer_archive}" -lc++)
 elseif(FCP_FUZZ)
   set(FCP_SAN_COMPILE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all
                       -fno-omit-frame-pointer)
@@ -94,11 +105,12 @@ endif()
 add_compile_options(${FCP_SAN_COMPILE})
 add_link_options(${FCP_SAN_LINK})
 
-# In the core, unsigned wrap-around and lossy implicit conversions are bugs even though C defines
-# them: every index computation there is meant to be checked or provably in range.
+# In the core, unsigned wrap-around (including bits shifted out of an unsigned value) and lossy
+# implicit conversions are bugs even though C defines them: every index computation there is meant
+# to be checked or provably in range.
 set(FCP_CORE_SAN "")
 if(FCP_SANITIZE OR FCP_FUZZ)
-  set(FCP_CORE_SAN -fsanitize=unsigned-integer-overflow,implicit-conversion)
+  set(FCP_CORE_SAN -fsanitize=unsigned-integer-overflow,unsigned-shift-base,implicit-conversion)
 endif()
 
 if(FCP_NATIVE)

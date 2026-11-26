@@ -1,0 +1,7 @@
+# Tools for the CI lint job, pinned by version and by PyPI's SHA-256 for the manylinux x86_64 wheel:
+#   pip install --require-hashes -r tools/ci-requirements.txt
+# clang-format must match the development Mac's Homebrew LLVM (21.1.8): versions format differently.
+# clang-tidy 21.1.6 is the closest wheel to the Mac's 21.1.8; 18 (Ubuntu's) lacks
+# clang-analyzer-security.ArrayBound.
+clang-format==21.1.8 --hash=sha256:d12b864b596b80810cdd7f97556c485dc09cfe2952503958535f01359e025fbb
+clang-tidy==21.1.6 --hash=sha256:685e549e80461afb0f0c420ecfd0427e8bf38b927e989bdfee49dab4a9794cd1
