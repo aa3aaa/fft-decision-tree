@@ -33,8 +33,8 @@ target_compile_definitions(fcp_planner_tests PRIVATE
 gtest_discover_tests(fcp_planner_tests DISCOVERY_MODE PRE_TEST
   PROPERTIES FIXTURES_REQUIRED planner_corpus)
 
-# M1's exit criterion: one test per 7-smooth n <= 4096.
-add_executable(fcp_accuracy_tests accuracy_test.cpp)
+# M1's exit criterion (one test per 7-smooth n <= 4096) and the property tests.
+add_executable(fcp_accuracy_tests accuracy_test.cpp property_test.cpp)
 target_link_libraries(fcp_accuracy_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_compile_options(fcp_accuracy_tests PRIVATE ${FCP_WARNINGS})
 gtest_discover_tests(fcp_accuracy_tests DISCOVERY_MODE PRE_TEST)
