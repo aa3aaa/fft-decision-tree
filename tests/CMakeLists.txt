@@ -10,7 +10,9 @@ FetchContent_MakeAvailable(googletest)
 
 include(GoogleTest)
 
-add_executable(fcp_tests abi_test.cpp ref_test.cpp)
+add_executable(fcp_tests abi_test.cpp ref_test.cpp codelet_test.cpp)
 target_link_libraries(fcp_tests PRIVATE fcp_core fcp_ref GTest::gtest_main)
+# The generated codelets' internal interface (core/codelets/codelets.h).
+target_include_directories(fcp_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/codelets)
 target_compile_options(fcp_tests PRIVATE ${FCP_WARNINGS})
 gtest_discover_tests(fcp_tests DISCOVERY_MODE PRE_TEST)
