@@ -8,8 +8,9 @@
 // is the O(n log n) double-double FFT that §4 uses above 16384. tests/ref_test.cpp holds the first
 // two to each other's bits, and the third to the first within 2^-80 on non-test n up to 2047 and
 // the stress lengths up to 4095, with two closed forms at 65537. §4's own condition on the FFT,
-// agreement on every n <= 16384 in lengths.tsv, includes test lengths, so it is left to one
-// aggregate case of the exit sweep's exit-full tier (M2).
+// agreement on every n <= 16384 in lengths.tsv, is left to the exit sweep's exit-full tier (M2):
+// exit-full buckets for the train and stress lengths, and one fixed aggregate case with its own
+// timeout for the test lengths, both run before any result at 65537 is claimed.
 #pragma once
 
 #include "dd.hpp"

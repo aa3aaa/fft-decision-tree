@@ -302,9 +302,10 @@ TEST(RelError, ZeroForTheRoundedReferenceAndScalesWithAPerturbation)
 // length (docs/prereg.md §2 lets those have cases of their own). None is testA or testB.
 //
 // Not here: prereg §4's own condition on dft_dd_fft, agreement with the naive sum to 2^-80 on
-// every n <= 16384 in lengths.tsv. That set holds test lengths and costs about 5e9 n^2 of naive
-// sums, so it is one fixed aggregate case in the exit sweep's exit-full tier (M2 design, PR P12),
-// not part of this binary.
+// every n <= 16384 in lengths.tsv, about 5.2e9 n^2 of naive sums in all. It belongs to the exit
+// sweep's exit-full tier (M2 design, PR P12), in two parts: the 106 train and stress lengths
+// (1.8e9 n^2) in exit-full buckets, and the 154 testA and testB lengths (3.4e9 n^2) as one fixed
+// aggregate case with its own TIMEOUT. Both run before any result at 65537 is claimed.
 
 // hi and lo equal as bit patterns, so +0 and -0 differ.
 bool same_bits(dd a, dd b)
