@@ -14,16 +14,13 @@
 #include "fcp/fcp.h"
 #include "fcp/planner.hpp"
 #include "plan_runner.hpp"
+#include "prereg_lengths.hpp"
 #include "reference.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cstdio>
-#include <cstdlib>
-#include <fstream>
 #include <set>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -42,56 +39,14 @@ std::vector<std::uint64_t> smooth_lengths(std::uint64_t max)
     return out;
 }
 
-// The pre-registered test lengths (split testA or testB). Fails closed: if the table cannot be
-// read, every test length would otherwise get a test case of its own, so the binary aborts
-// before GoogleTest lists any test.
-const std::set<std::uint64_t> &prereg_test_lengths()
-{
-    static const std::set<std::uint64_t> lengths = [] {
-        std::set<std::uint64_t> out;
-        std::ifstream in(FCP_LENGTHS_TSV);
-        std::string line;
-        bool header = false;
-        std::size_t rows = 0;
-        while (std::getline(in, line)) {
-            if (line.empty() || line[0] == '#') {
-                continue;
-            }
-            if (!header) {
-                header = line == "n\tclass\tsplit\toctave";
-                if (!header) {
-                    break;
-                }
-                continue;
-            }
-            std::istringstream fields(line);
-            std::string n, cls, split;
-            if (!std::getline(fields, n, '\t') || !std::getline(fields, cls, '\t') ||
-                !std::getline(fields, split, '\t') || n.empty() ||
-                n.find_first_not_of("0123456789") != std::string::npos) {
-                rows = 0;
-                break;
-            }
-            ++rows;
-            if (split == "testA" || split == "testB") {
-                out.insert(std::stoull(n));
-            }
-        }
-        if (!header || rows != 406 || out.size() != 238) {
-            std::fprintf(stderr, "accuracy_test: cannot read the test lengths from %s\n",
-                         FCP_LENGTHS_TSV);
-            std::abort();
-        }
-        return out;
-    }();
-    return lengths;
-}
-
+// prereg::test_lengths() fails closed (tests/prereg_lengths.hpp): if the table cannot be read,
+// every test length would otherwise get a test case of its own, so the binary aborts before
+// GoogleTest lists any test.
 std::vector<std::uint64_t> smooth_lengths_except_test(std::uint64_t max)
 {
     std::vector<std::uint64_t> out;
     for (std::uint64_t n : smooth_lengths(max)) {
-        if (prereg_test_lengths().count(n) == 0) {
+        if (prereg::test_lengths().count(n) == 0) {
             out.push_back(n);
         }
     }
@@ -102,7 +57,7 @@ std::vector<std::uint64_t> smooth_test_lengths(std::uint64_t max)
 {
     std::vector<std::uint64_t> out;
     for (std::uint64_t n : smooth_lengths(max)) {
-        if (prereg_test_lengths().count(n) != 0) {
+        if (prereg::test_lengths().count(n) != 0) {
             out.push_back(n);
         }
     }
@@ -266,11 +221,11 @@ TEST(SevenSmoothSet, TestLengthsRunTogetherNotOnePerCase)
     EXPECT_EQ(smooth_test_lengths(4096).size(), 54u);
     EXPECT_EQ(smooth_lengths_except_test(4096).size(), 248u - 54u);
     for (std::uint64_t n : smooth_lengths_except_test(4096)) {
-        EXPECT_EQ(prereg_test_lengths().count(n), 0u) << n;
+        EXPECT_EQ(prereg::test_lengths().count(n), 0u) << n;
     }
-    EXPECT_EQ(prereg_test_lengths().count(9), 1u);    // testA
-    EXPECT_EQ(prereg_test_lengths().count(8), 1u);    // testB
-    EXPECT_EQ(prereg_test_lengths().count(4096), 1u); // testB
+    EXPECT_EQ(prereg::test_lengths().count(9), 1u);    // testA
+    EXPECT_EQ(prereg::test_lengths().count(8), 1u);    // testB
+    EXPECT_EQ(prereg::test_lengths().count(4096), 1u); // testB
 }
 
 } // namespace
