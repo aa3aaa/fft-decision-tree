@@ -14,6 +14,9 @@ is given from the activity log beside it.
 | `main` pushed with the pre-registration | — | `533669eb163cd2e7c9b3e2c6b7c989804b0c4b12` | 2026-11-26T17:18:44Z | activity log (push) |
 | CI green on that commit | run 45866652603 | `533669eb163cd2e7c9b3e2c6b7c989804b0c4b12` | started 2026-11-26T17:18:46Z | Actions |
 | tag `prereg-v1` (annotated) | `89ab43c783ab4d9b9963e17b53697621bafcc548` | `533669eb163cd2e7c9b3e2c6b7c989804b0c4b12` | pending: not yet in the events feed | events feed (`CreateEvent`) |
+| deviations 1–3 pushed (branch `m1/review-fixes`, created at `d773d6f`) | — | `afa3c826384174e4a38554ccc72c1206abc0127b`, `eba7a851274978432fdffa692f134311d4332f14`, `9e92edf5e7f86a5e0c2a666c2def5e15fde50d51` | 2026-11-26T23:46:22Z | activity log (branch creation) |
+| deviation 1 corrected (where the local copies were) | — | `4805b769130c22e7a25947ea9bbbef79586c2e58` | 2026-11-26T23:49:15Z | activity log (push) |
+| deviations merged into `main` | merge `361c0fa2710bdfc685f9344d7f8f58a8c5e823b4` | `d39ab1d521afd110591cc3fbec9cee5197e18b7e` | 2026-11-27T00:09:20Z | activity log (PR merge) |
 
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.

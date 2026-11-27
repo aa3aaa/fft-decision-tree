@@ -371,6 +371,28 @@ def loop_body(r, tw, g, y, xi, yi, ai, ind):
     return [ind + s for s in lines]
 
 
+def footprint(r, tw):
+    """The codelet's footprint, read off the index expressions loop_body emits: for DST, SRC and
+    AUX, (count, lowest, highest) offset in units of the slot's inner stride ((0, 0, 0) for no
+    AUX). The same for both directions and both placements; an assertion checks that."""
+    seen = set()
+    for sign in (-1, 1):
+        g, y = prune(*build(r, sign, tw))
+        used = {"dst": set(), "src": set(), "aux": set()}
+
+        def rec(kind):
+            def f(j):
+                used[kind].add(j)
+                return "0"
+            return f
+
+        loop_body(r, tw, g, y, rec("src"), rec("dst"), rec("aux"), "")
+        seen.add(tuple((len(used[k]), min(used[k], default=0), max(used[k], default=0))
+                       for k in ("dst", "src", "aux")))
+    assert len(seen) == 1, (r, tw, seen)
+    return seen.pop()
+
+
 def emit_function(r, sign, tw, in_place):
     g, y = prune(*build(r, sign, tw))
     name = func_name(r, sign, tw, in_place)
@@ -498,6 +520,17 @@ def generate_h():
         "",
         "/* The fixed radices that have codelets, smallest first. */",
         "#define FCP_CODELET_RADICES(X) %s" % " ".join("X(%d)" % r for r in RADICES),
+        "",
+        "/* Every codelet's footprint, read off the offsets its generated code indexes, per",
+        " * invocation and in units of the slot's inner stride: X(radix, tw, dst, src, aux), each",
+        " * as count, lowest and highest offset ((0, 0, 0) for no AUX). It is the same for both",
+        " * directions and for in place. fcp_load takes each DFT op's element counts from this",
+        " * table, and fails to compile unless every footprint is {0, ..., count-1}, the form its",
+        " * rules (O3, D1, A1) are written for. tests/codelet_test.cpp checks that every codelet",
+        " * reads and writes exactly its footprint. */",
+        "#define FCP_CODELET_FOOTPRINTS(X) %s" % " ".join(
+            "X(%d, %s, %s)" % (r, TW_ENUM[tw], ", ".join("%d, %d, %d" % t for t in footprint(r, tw)))
+            for r in RADICES for tw in (TW_NONE, TW_IN, TW_OUT)),
         "",
         "/* Runs the codelet for (radix, tw, inverse, in_place) and returns 1, or returns 0 when",
         " * there is none. In place means DST and SRC are the same slot (run->xr, xi unused). */",
