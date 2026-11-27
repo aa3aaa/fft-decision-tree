@@ -2,8 +2,16 @@
 //
 // For each length it times the planner's plan against its A/A twin, a second copy of the same
 // plan with its own buffers at its own offsets that is never shared (docs/prereg.md §3), over 31
-// shuffled rounds, and takes a_N = ln T(twin) - ln T(plan). The check passes when the 95%
-// bootstrap interval of the mean of a_N over the lengths lies inside ±0.01 (about ±1%).
+// shuffled rounds, and takes a_N = ln T(twin) - ln T(plan). The plan and the twin are
+// exchangeable, so the mean of a_N is near zero however noisy the harness is; "A/A CI within
+// ±1%" is read as a bound on the harness's precision. The check passes when all of these hold:
+//   - coverage: at least 20 lengths present, at most 10% missing overall and at most 25% in any
+//     size band (aa_coverage, the thresholds of the prereg's void rule (c));
+//   - precision: the upper end of the 95% bootstrap interval of mean |a_N|, the A/A floor M_s of
+//     docs/prereg.md section 5, is at most 0.01 (about 1%);
+//   - bias: the 95% bootstrap interval of the mean of a_N lies inside ±0.01.
+// This reading was fixed on 2026-11-27, before any A/A value had been observed (run 1 had every
+// length missing, run 2 never passed its preflight).
 //
 // It runs the preflight first and refuses to start if any check fails, and it times only lengths
 // the pre-registered table lets dev mode time (train, stress or unlisted): the defaults are the
@@ -217,21 +225,33 @@ int main(int argc, char **argv)
         }
     }
 
+    const aa_coverage_result cov = aa_coverage(lengths, a_n);
+    if (!cov.ok) {
+        std::printf("A/A coverage: %s\n", cov.why.c_str());
+    }
     if (a.empty()) {
         std::printf("A/A: every length missing\n");
+        if (summary != nullptr) {
+            std::fprintf(summary, "# every length missing\tFAIL\n");
+            std::fclose(summary);
+        }
         return 1;
     }
     const aa_summary st = summarise_aa(a, kBootstrapSeed, kBound);
     const double mean = st.mean, lo = st.lo, hi = st.hi, floor_m = st.mean_abs, worst = st.max_abs;
-    const bool pass = st.pass;
+    const bool pass = st.pass && cov.ok;
     std::printf("A/A over %zu lengths (%d missing): mean a %+.5f, 95%% CI [%+.5f, %+.5f], "
-                "mean |a| %.5f, max |a| %.5f: %s (bound ±%.2f)\n",
-                a.size(), missing, mean, lo, hi, floor_m, worst, pass ? "PASS" : "FAIL", kBound);
+                "mean |a| %.5f, 95%% CI [%.5f, %.5f], max |a| %.5f, coverage %s: %s "
+                "(bound %.2f)\n",
+                a.size(), missing, mean, lo, hi, floor_m, st.abs_lo, st.abs_hi, worst,
+                cov.ok ? "ok" : "FAIL", pass ? "PASS" : "FAIL", kBound);
     if (summary != nullptr) {
         std::fprintf(summary,
                      "# mean_a\t%.6f\tci_lo\t%.6f\tci_hi\t%.6f\tmean_abs_a\t%.6f\t"
-                     "max_abs_a\t%.6f\tmissing\t%d\t%s\n",
-                     mean, lo, hi, floor_m, worst, missing, pass ? "PASS" : "FAIL");
+                     "abs_ci_lo\t%.6f\tabs_ci_hi\t%.6f\tmax_abs_a\t%.6f\tmissing\t%d\t"
+                     "coverage\t%s\t%s\n",
+                     mean, lo, hi, floor_m, st.abs_lo, st.abs_hi, worst, missing,
+                     cov.ok ? "ok" : "FAIL", pass ? "PASS" : "FAIL");
         std::fclose(summary);
     }
     if (ledger != nullptr) {

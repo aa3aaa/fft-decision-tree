@@ -475,7 +475,7 @@ table on every call, so lowerings must cache it themselves.
 
 ## 11. The test
 
-`python3 -I tools/lowerings/lower_rader.py` (about 14 s and 50 MB here) builds each plan below,
+`python3 -I tools/lowerings/lower_rader.py` builds each plan below,
 then checks five things: `verify` returns OK; `encode(decode(blob)) == blob`; `execute` agrees
 with `dft_naive` to a relative error below 10⁻¹²; ops and W(P) match §8; and work_elems matches
 §8 when the plan has no nested block. It also checks that p = 11927 raises ValueError (§1). It

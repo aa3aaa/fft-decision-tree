@@ -16,6 +16,7 @@ static void fcp_dft2_fwd_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -87,6 +88,7 @@ static void fcp_dft2_fwd_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -116,6 +118,7 @@ static void fcp_dft2_fwd_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -226,6 +229,7 @@ static void fcp_dft2_fwd_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -255,6 +259,7 @@ static void fcp_dft2_fwd_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -362,6 +367,7 @@ static void fcp_dft2_inv_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -433,6 +439,7 @@ static void fcp_dft2_inv_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -462,6 +469,7 @@ static void fcp_dft2_inv_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -572,6 +580,7 @@ static void fcp_dft2_inv_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -601,6 +610,7 @@ static void fcp_dft2_inv_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -708,6 +718,7 @@ static void fcp_dft3_fwd_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -821,6 +832,7 @@ static void fcp_dft3_fwd_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -870,6 +882,7 @@ static void fcp_dft3_fwd_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1040,6 +1053,7 @@ static void fcp_dft3_fwd_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1089,6 +1103,7 @@ static void fcp_dft3_fwd_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1256,6 +1271,7 @@ static void fcp_dft3_inv_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1369,6 +1385,7 @@ static void fcp_dft3_inv_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1418,6 +1435,7 @@ static void fcp_dft3_inv_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1588,6 +1606,7 @@ static void fcp_dft3_inv_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1637,6 +1656,7 @@ static void fcp_dft3_inv_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1804,6 +1824,7 @@ static void fcp_dft4_fwd_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1935,6 +1956,7 @@ static void fcp_dft4_fwd_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -1996,6 +2018,7 @@ static void fcp_dft4_fwd_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -2202,6 +2225,7 @@ static void fcp_dft4_fwd_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -2263,6 +2287,7 @@ static void fcp_dft4_fwd_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -2466,6 +2491,7 @@ static void fcp_dft4_inv_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -2597,6 +2623,7 @@ static void fcp_dft4_inv_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -2658,6 +2685,7 @@ static void fcp_dft4_inv_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -2864,6 +2892,7 @@ static void fcp_dft4_inv_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -2925,6 +2954,7 @@ static void fcp_dft4_inv_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -3128,6 +3158,7 @@ static void fcp_dft5_fwd_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -3331,6 +3362,7 @@ static void fcp_dft5_fwd_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -3422,6 +3454,7 @@ static void fcp_dft5_fwd_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -3718,6 +3751,7 @@ static void fcp_dft5_fwd_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -3809,6 +3843,7 @@ static void fcp_dft5_fwd_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -4102,6 +4137,7 @@ static void fcp_dft5_inv_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -4305,6 +4341,7 @@ static void fcp_dft5_inv_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -4396,6 +4433,7 @@ static void fcp_dft5_inv_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -4692,6 +4730,7 @@ static void fcp_dft5_inv_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -4783,6 +4822,7 @@ static void fcp_dft5_inv_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -5076,6 +5116,7 @@ static void fcp_dft7_fwd_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -5393,6 +5434,7 @@ static void fcp_dft7_fwd_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -5534,6 +5576,7 @@ static void fcp_dft7_fwd_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -5980,6 +6023,7 @@ static void fcp_dft7_fwd_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -6121,6 +6165,7 @@ static void fcp_dft7_fwd_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -6564,6 +6609,7 @@ static void fcp_dft7_inv_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -6881,6 +6927,7 @@ static void fcp_dft7_inv_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -7022,6 +7069,7 @@ static void fcp_dft7_inv_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -7468,6 +7516,7 @@ static void fcp_dft7_inv_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -7609,6 +7658,7 @@ static void fcp_dft7_inv_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -8052,6 +8102,7 @@ static void fcp_dft8_fwd_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -8351,6 +8402,7 @@ static void fcp_dft8_fwd_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -8492,6 +8544,7 @@ static void fcp_dft8_fwd_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -8938,6 +8991,7 @@ static void fcp_dft8_fwd_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -9079,6 +9133,7 @@ static void fcp_dft8_fwd_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -9522,6 +9577,7 @@ static void fcp_dft8_inv_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -9821,6 +9877,7 @@ static void fcp_dft8_inv_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -9962,6 +10019,7 @@ static void fcp_dft8_inv_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -10408,6 +10466,7 @@ static void fcp_dft8_inv_out(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -10549,6 +10608,7 @@ static void fcp_dft8_inv_out(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -10992,6 +11052,7 @@ static void fcp_dft16_fwd_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -11699,6 +11760,7 @@ static void fcp_dft16_fwd_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -12024,6 +12086,7 @@ static void fcp_dft16_fwd_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -14342,6 +14405,7 @@ static void fcp_dft16_inv_none(const fcp_dft_run *run)
     const uint64_t ys = run->ys, yj = run->yj;
     const uint64_t xs = run->xs, xj = run->xj;
     if (xs == 1 && ys == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -15049,6 +15113,7 @@ static void fcp_dft16_inv_in(const fcp_dft_run *run)
     const uint64_t xs = run->xs, xj = run->xj;
     const uint64_t as = run->as, aj = run->aj;
     if (xs == 1 && ys == 1 && as == 1) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];
@@ -15374,6 +15439,7 @@ static void fcp_dft16_inv_in(const fcp_dft_run *run)
         return;
     }
     if (xs == 1 && ys == 1 && as == 0) {
+#pragma clang loop vectorize(assume_safety) interleave_count(1)
         for (uint64_t i = 0; i < n; ++i) {
             const double xr0 = xr[i + 0 * xj];
             const double xi0 = xi[i + 0 * xj];

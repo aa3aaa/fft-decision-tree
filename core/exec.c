@@ -153,7 +153,10 @@ static uint64_t exec_elem_w(const exec_wslot *w, uint64_t q)
 /* ---- DFT ------------------------------------------------------------------------------- */
 
 /* A fixed-radix DFT whose slots are all AFFINE: one codelet run per (i1, i2, i3). */
-static void exec_dft_affine(const exec_ctx *c, const fcp_op_d *op)
+/* Returns 0 if the dispatcher found no codelet for an invocation (a core bug: fcp_load accepts
+   only radices in FCP_CODELET_RADICES), so that fcp_execute fails instead of leaving DST
+   unwritten. */
+static uint32_t exec_dft_affine(const exec_ctx *c, const fcp_op_d *op)
 {
     const uint32_t tw = op->op_flags & (FCP_DFT_TW_IN | FCP_DFT_TW_OUT);
     const uint32_t inverse = (c->pl->flags & FCP_PLAN_INVERSE) != 0u;
@@ -191,10 +194,13 @@ static void exec_dft_affine(const exec_ctx *c, const fcp_op_d *op)
                     .as = tw != 0u ? op->aux.strides[0] : 0u,
                     .aj = tw != 0u ? op->aux.inner : 0u,
                 };
-                (void)fcp_codelet_run(op->radix, tw, inverse, in_place, &run);
+                if (fcp_codelet_run(op->radix, tw, inverse, in_place, &run) == 0) {
+                    return 0;
+                }
             }
         }
     }
+    return 1;
 }
 
 /* y_k = sum_j x_j a_((j k) mod r) from A into B, the AUX values used exactly as given. */
@@ -224,7 +230,7 @@ static void exec_generic(exec_wspan *bk, const exec_wspan *ak, const exec_rspan 
 }
 
 /* A GENERIC DFT, or one with an INDEXED slot: each invocation goes through the stage blocks. */
-static void exec_dft_staged(const exec_ctx *c, const fcp_op_d *op)
+static uint32_t exec_dft_staged(const exec_ctx *c, const fcp_op_d *op)
 {
     const uint32_t r = op->radix;
     const uint32_t generic = (op->op_flags & FCP_DFT_GENERIC) != 0u;
@@ -272,7 +278,9 @@ static void exec_dft_staged(const exec_ctx *c, const fcp_op_d *op)
                             .as = 0,
                             .aj = tw != 0u ? op->aux.inner : 0u,
                         };
-                        (void)fcp_codelet_run(r, tw, inverse, 1, &run);
+                        if (fcp_codelet_run(r, tw, inverse, 1, &run) == 0) {
+                            return 0; /* as in exec_dft_affine */
+                        }
                     }
                     for (uint64_t k = 0; k < r; ++k) {
                         const uint64_t e = exec_elem_w(&y, exec_addr(&op->dst, &iv, k));
@@ -283,6 +291,7 @@ static void exec_dft_staged(const exec_ctx *c, const fcp_op_d *op)
             }
         }
     }
+    return 1;
 }
 
 /* ---- Element-wise ops ------------------------------------------------------------------ */
@@ -447,9 +456,11 @@ fcp_status fcp_execute(const fcp_plan *plan, uint64_t n, const double *FCP_COUNT
         case FCP_OP_DFT:
             if ((op->op_flags & FCP_DFT_GENERIC) != 0u || op->dst.kind == FCP_SLOT_INDEXED ||
                 op->src.kind == FCP_SLOT_INDEXED) {
-                exec_dft_staged(&c, op);
-            } else {
-                exec_dft_affine(&c, op);
+                if (exec_dft_staged(&c, op) == 0u) {
+                    return FCP_E_INTERNAL;
+                }
+            } else if (exec_dft_affine(&c, op) == 0u) {
+                return FCP_E_INTERNAL;
             }
             break;
         case FCP_OP_CMUL:

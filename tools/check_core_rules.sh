@@ -12,8 +12,10 @@
 #   - quoted includes must resolve, as the compiler resolves them (the including file's directory,
 #     then include/, then core/), to a file under core/ or include/; no #include_next, #import or
 #     computed #include;
-#   - no #pragma, _Pragma or __pragma outside core_config.h, except #pragma once: a file could
-#     otherwise switch FP contraction or fast-math back on, or change optimisation per function;
+#   - no #pragma, _Pragma or __pragma outside core_config.h, except #pragma once and, in the
+#     generated core/codelets/codelets.c only, the exact loop hint
+#     `#pragma clang loop vectorize(assume_safety) interleave_count(1)`: a file could otherwise
+#     switch FP contraction or fast-math back on, or change optimisation per function;
 #   - no -fbounds-safety escape hatch (__unsafe_*, __ptrcheck_abi_assume_unsafe_indexable);
 #   - every .c file in core/ refuses to compile unless core_config.h was force-included
 #     (#ifndef FCP_CORE_CONFIG_H / #error);
@@ -162,7 +164,13 @@ while IFS= read -r f; do
             ;;
         include_next | import) fail "$f:$n" "uses #$name" ;;
         pragma)
-            if [ "$f" != "$config" ] && [ "$arg" != once ]; then
+            # The one loop hint tools/gen_codelets.py emits is allowed in the generated codelets
+            # only, spelled exactly: it changes which iterations run together, never the
+            # floating-point operations of one iteration.
+            if [ "$f" = core/codelets/codelets.c ] &&
+                [ "$arg" = 'clang loop vectorize(assume_safety) interleave_count(1)' ]; then
+                :
+            elif [ "$f" != "$config" ] && [ "$arg" != once ]; then
                 fail "$f:$n" "uses #pragma, which only core/core_config.h may (#pragma once excepted)"
             fi
             ;;

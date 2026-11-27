@@ -112,3 +112,32 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   `tools/fmt_model.py`, which was written from the same document by the same author. A misreading
   that both share is not caught by it; the adversarial reviews of `docs/format.md` are the check
   on that.
+
+## The M1 review (27 Nov 2026)
+
+An adversarial review of M1 kept 58 findings. The ones that could happen by accident are fixed
+on the branch `m1/review-fixes`. These stay open, narrowed to what the code does:
+
+- **No footprint descriptors.** The plan's M1 row asks for a codelet generator with footprint
+  descriptors. The generator emits none: the verifier hard-codes each codelet's footprint
+  ({0, …, r−1}) and the radix list (now from `FCP_CODELET_RADICES`), and no monitor test checks
+  that a codelet touches exactly its footprint. `docs/format.md` §3 says so.
+- **W(P) undercounts a GENERIC DFT.** W1 charges r element-steps per invocation, but the generic
+  direct DFT does r² multiply-adds, so for r = 64 the run-time bound W(P) ≤ 2^34 is off by up to
+  64×. The bullet above, that the executor's loops are written from the counts W1 sums, does not
+  hold for it.
+- **Radix 16 with output twiddles is scalar.** Its vectorised loop needs a stack frame over the
+  core's 1024-byte limit; `tools/check_vectorised.sh` exempts that pair. The planner's DIT plans
+  use input twiddles; DIF plans with radix 16 run the scalar loop.
+- **Blob cap.** Stockham plans pass `FCP_MAX_BLOB_BYTES` (2^31) from n = 77 760 000 (DIT) and
+  110 716 875 (DIF), so `fcp_load` rejects them with `FCP_E_BLOB_SIZE`. The planner still builds
+  them, allocating several GB first, instead of refusing.
+- **Fuzz monitors.** OOB reads of tables land in the arena's loader-owned memory, which ASan
+  does not poison; the two-fill monitor sees only unwritten reads whose values reach OUT; and
+  F1 ("writes every element of OUT") is not monitored for in-place plans.
+- **Harness vs. the prereg's procedure.** Blobs stay in memory for a whole length instead of
+  being read from a file before each batch (§3 Memory); the m probe is not in the ledger; the
+  bench lock is not taken by the fuzz launcher. All of these must be fixed before `model-v1`.
+
+The full list, with the status of each finding, is kept with the review's output outside the
+repository.

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace fcp::bench {
 
@@ -25,6 +26,7 @@ const mach_timebase_info_data_t &timebase()
 
 struct rusage_counts {
     std::uint64_t cycles = 0, pcycles = 0, instructions = 0;
+    bool ok = false;
 };
 
 rusage_counts read_rusage()
@@ -35,6 +37,7 @@ rusage_counts read_rusage()
         c.cycles = ru.ri_cycles;
         c.pcycles = ru.ri_pcycles;
         c.instructions = ru.ri_instructions;
+        c.ok = true;
     }
     return c;
 }
@@ -90,6 +93,7 @@ batch time_batch(const instance &inst, std::uint64_t m)
     b.instructions = r1.instructions - r0.instructions;
     b.csw = e1.csw - e0.csw;
     b.pageouts = e1.pageouts - e0.pageouts;
+    b.counters_ok = e0.ok && e1.ok && r0.ok && r1.ok && b.cycles > 0;
     // The rusage samples fall somewhere inside [ta, t0] and [t1, tb]; take their midpoints.
     double span_ns = ticks_to_ns(t1 - t0) + 0.5 * (ticks_to_ns(t0 - ta) + ticks_to_ns(tb - t1));
     b.frequency_hz = span_ns > 0 ? static_cast<double>(b.cycles) / (span_ns * 1e-9) : 0.0;
@@ -123,8 +127,8 @@ void warm_up(double seconds)
 
 double host_load(const cpu_ticks &begin, const cpu_ticks &end)
 {
-    if (end.ncpu == 0 || end.total <= begin.total) {
-        return 0.0;
+    if (!begin.ok || !end.ok || end.ncpu == 0 || end.total <= begin.total) {
+        return std::numeric_limits<double>::infinity(); // unknown: above every threshold
     }
     // host_processor_info counts 10 ms ticks, so 1e7 ns of thread time is one tick.
     double busy = static_cast<double>(end.busy - begin.busy);
@@ -136,7 +140,7 @@ double host_load(const cpu_ticks &begin, const cpu_ticks &end)
 unsigned batch_flags(const batch &b, const reference &ref, const thresholds &th)
 {
     unsigned f = 0;
-    if (b.pcycles != b.cycles) {
+    if (!b.counters_ok || b.pcycles != b.cycles) {
         f |= kFlagOffPCore;
     }
     if (ref.frequency_hz > 0 &&
@@ -202,7 +206,9 @@ sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &
     out.ref.frequency_hz = median(freq);
     out.ref.sentinel_ns = median(ns);
     out.ref.sentinel_m = sentinel.m;
-    out.ok = true;
+    // Flag 2 is skipped while the reference frequency is 0, so a session without one never
+    // starts.
+    out.ok = out.ref.frequency_hz > 0 && out.ref.sentinel_ns > 0;
     return out;
 }
 
@@ -230,21 +236,26 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
     }
     std::vector<bool> cell_missing(cands.size(), false);
 
-    // Host load needs a window of at least load_window_s that ends with the round.
+    // Host load (flag 4) is measured over a window that ends with the round and lasts the longer
+    // of the round and load_window_s (docs/prereg.md section 3). The history restarts with each
+    // length, so the length opens with a spin of load_window_s after its first sample: every
+    // round then has a sample at least that old. If none qualifies anyway, the round is flagged;
+    // a shorter window is never used (the 10 ms tick counters cannot measure one).
     struct sample {
         std::uint64_t t;
         cpu_ticks c;
     };
     std::vector<sample> history{{now_ticks(), read_cpu_ticks()}};
-    auto window_start = [&](std::uint64_t t_end, std::uint64_t t_round_start) -> const sample & {
+    warm_up(cfg.load_window_s);
+    auto window_start = [&](std::uint64_t t_end, std::uint64_t t_round_start) -> const sample * {
         double need_ns = cfg.load_window_s * 1e9;
-        const sample *best = &history.front();
+        const sample *best = nullptr;
         for (const auto &s : history) {
             if (s.t <= t_round_start && ticks_to_ns(t_end - s.t) >= need_ns) {
                 best = &s; // the latest sample that still gives a long enough window
             }
         }
-        return *best;
+        return best;
     };
 
     for (int r = 0; r < cfg.rounds && !res.all_missing; ++r) {
@@ -313,8 +324,8 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
             }
             std::uint64_t t_end = now_ticks();
             cpu_ticks c_end = read_cpu_ticks();
-            const sample &w = window_start(t_end, t_start);
-            if (host_load(w.c, c_end) > cfg.th.max_host_load) {
+            const sample *w = window_start(t_end, t_start);
+            if (w == nullptr || host_load(w->c, c_end) > cfg.th.max_host_load) {
                 round_flags |= kFlagHostLoad;
             }
             history.push_back({t_end, c_end});
@@ -364,20 +375,61 @@ aa_summary summarise_aa(const std::vector<double> &a, std::uint64_t seed, double
     out.mean /= static_cast<double>(a.size());
     out.mean_abs /= static_cast<double>(a.size());
     ref::SplitMix64 bs(seed);
-    std::vector<double> means;
+    std::vector<double> means, abs_means;
     means.reserve(static_cast<std::size_t>(reps));
+    abs_means.reserve(static_cast<std::size_t>(reps));
     for (int b = 0; b < reps; ++b) {
-        double sum = 0;
+        double sum = 0, sum_abs = 0;
         for (std::size_t i = 0; i < a.size(); ++i) {
-            sum += a[static_cast<std::size_t>(bs.below(a.size()))];
+            const double v = a[static_cast<std::size_t>(bs.below(a.size()))];
+            sum += v;
+            sum_abs += std::fabs(v);
         }
         means.push_back(sum / static_cast<double>(a.size()));
+        abs_means.push_back(sum_abs / static_cast<double>(a.size()));
     }
     std::sort(means.begin(), means.end());
+    std::sort(abs_means.begin(), abs_means.end());
     const std::size_t k = static_cast<std::size_t>(reps / 40);
     out.lo = means[k - 1];
     out.hi = means[static_cast<std::size_t>(reps) - k];
-    out.pass = out.lo >= -bound && out.hi <= bound;
+    out.abs_lo = abs_means[k - 1];
+    out.abs_hi = abs_means[static_cast<std::size_t>(reps) - k];
+    out.pass = out.lo >= -bound && out.hi <= bound && out.abs_hi <= bound;
+    return out;
+}
+
+aa_coverage_result aa_coverage(const std::vector<std::uint64_t> &requested,
+                               const std::vector<std::uint64_t> &present)
+{
+    auto band = [](std::uint64_t n) {
+        return n < (1u << 8) ? 0 : n < (1u << 12) ? 1 : n < (1u << 16) ? 2 : 3;
+    };
+    std::size_t req[4] = {0, 0, 0, 0}, got[4] = {0, 0, 0, 0}, n_present = 0;
+    for (std::uint64_t n : requested) {
+        ++req[band(n)];
+        if (std::find(present.begin(), present.end(), n) != present.end()) {
+            ++got[band(n)];
+            ++n_present;
+        }
+    }
+    aa_coverage_result out;
+    const std::size_t missing = requested.size() - n_present;
+    if (n_present < 20) {
+        out.why = std::to_string(n_present) + " lengths present, fewer than 20";
+    } else if (10 * missing > requested.size()) {
+        out.why = std::to_string(missing) + " of " + std::to_string(requested.size()) +
+                  " lengths missing, more than 10%";
+    } else {
+        for (int b = 0; b < 4; ++b) {
+            if (4 * (req[b] - got[b]) > req[b]) {
+                out.why = std::to_string(req[b] - got[b]) + " of " + std::to_string(req[b]) +
+                          " lengths missing in size band " + std::to_string(b) + ", more than 25%";
+                return out;
+            }
+        }
+        out.ok = true;
+    }
     return out;
 }
 

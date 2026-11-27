@@ -123,18 +123,35 @@ TEST(Harness, BatchFlags)
     batch po = b;
     po.pageouts = 2;
     EXPECT_EQ(batch_flags(po, ref, th), unsigned{kFlagPageout});
+    // A batch whose counters could not be read cannot show it ran on the P-cores: flag 1, never
+    // silently clean.
+    batch unread = b;
+    unread.counters_ok = false;
+    EXPECT_NE(batch_flags(unread, ref, th) & kFlagOffPCore, 0u);
 }
 
 TEST(Harness, HostLoadSubtractsTheBenchThread)
 {
-    cpu_ticks a{0, 0, 10, 0};
+    cpu_ticks a{0, 0, 10, 0, true};
     // 1 s on 10 CPUs is 1000 ticks. A bench thread busy all window is 1e9 ns, 100 ticks.
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{100, 1000, 10, 1000000000}), 0.0);
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{150, 1000, 10, 1000000000}), 0.5);
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{350, 1000, 10, 1000000000}), 2.5);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{100, 1000, 10, 1000000000, true}), 0.0);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{150, 1000, 10, 1000000000, true}), 0.5);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{350, 1000, 10, 1000000000, true}), 2.5);
     // A bench thread that slept (the 1 s pause before a re-run) is not subtracted.
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{30, 1000, 10, 0}), 0.3);
-    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{50, 1000, 10, 1000000000}), 0.0);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{30, 1000, 10, 0, true}), 0.3);
+    EXPECT_DOUBLE_EQ(host_load(a, cpu_ticks{50, 1000, 10, 1000000000, true}), 0.0);
+}
+
+TEST(Harness, HostLoadFailsClosed)
+{
+    const double h = thresholds{}.max_host_load;
+    cpu_ticks a{0, 0, 10, 0, true};
+    // A failed read, no CPUs, or no tick in the window: the load is unknown, so it counts as
+    // above any threshold, never as zero.
+    EXPECT_GT(host_load(a, cpu_ticks{100, 1000, 10, 0, false}), h);
+    EXPECT_GT(host_load(cpu_ticks{0, 0, 10, 0, false}, cpu_ticks{100, 1000, 10, 0, true}), h);
+    EXPECT_GT(host_load(a, cpu_ticks{100, 1000, 0, 0, true}), h);
+    EXPECT_GT(host_load(a, cpu_ticks{0, 0, 10, 0, true}), h);
 }
 
 void spin(void *ctx)
@@ -195,4 +212,48 @@ TEST(Harness, AaSummary)
     std::vector<double> outlier(20, 0.0);
     outlier[3] = 0.5;
     EXPECT_FALSE(summarise_aa(outlier, 1, 0.01).pass);
+    // The plan and its twin are exchangeable, so the signed mean is near zero however noisy the
+    // harness is. Twins 2% apart on every length (mean |a| 0.02) put the signed interval well
+    // inside +-0.01, and the check must still fail: it gates on the interval of mean |a| too.
+    std::vector<double> wide;
+    for (int i = 0; i < 70; ++i) {
+        wide.push_back(i % 2 == 0 ? 0.02 : -0.02);
+    }
+    const auto w = summarise_aa(wide, 7, 0.01);
+    EXPECT_GE(w.lo, -0.01);
+    EXPECT_LE(w.hi, 0.01);
+    EXPECT_DOUBLE_EQ(w.abs_lo, 0.02);
+    EXPECT_DOUBLE_EQ(w.abs_hi, 0.02);
+    EXPECT_FALSE(w.pass);
+    // The +-0.004 noise above: mean |a| 0.004, inside the bound.
+    EXPECT_DOUBLE_EQ(s1.abs_hi, 0.004);
+}
+
+TEST(Harness, AaCoverage)
+{
+    using fcp::bench::aa_coverage;
+    std::vector<std::uint64_t> requested;
+    for (std::uint64_t n = 8; n < 8 + 40; ++n) {
+        requested.push_back(n); // band [8, 2^8)
+    }
+    for (std::uint64_t n = 256; n < 256 + 40; ++n) {
+        requested.push_back(n); // band [2^8, 2^12)
+    }
+    EXPECT_TRUE(aa_coverage(requested, requested).ok);
+    // Two survivors out of 80: far too few, whatever their a_N.
+    EXPECT_FALSE(aa_coverage(requested, {8, 256}).ok);
+    // 8 of 80 missing (10%) is allowed; 9 is not.
+    std::vector<std::uint64_t> p8(requested.begin() + 4, requested.end() - 4);
+    EXPECT_TRUE(aa_coverage(requested, p8).ok);
+    std::vector<std::uint64_t> p9(requested.begin() + 5, requested.end() - 4);
+    EXPECT_FALSE(aa_coverage(requested, p9).ok);
+    // Over 25% of one band missing fails although only 2 of 84 (2.4%) are missing overall.
+    std::vector<std::uint64_t> req3 = requested;
+    req3.insert(req3.end(), {4096, 5000, 6000, 7000});
+    std::vector<std::uint64_t> pres3 = requested;
+    pres3.insert(pres3.end(), {4096, 5000});
+    EXPECT_FALSE(aa_coverage(req3, pres3).ok);
+    // Fewer than 20 present fails even with nothing missing.
+    std::vector<std::uint64_t> few(requested.begin(), requested.begin() + 19);
+    EXPECT_FALSE(aa_coverage(few, few).ok);
 }

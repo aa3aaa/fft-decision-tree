@@ -30,7 +30,6 @@ import math
 import os
 import random
 import sys
-import time
 from dataclasses import replace
 
 # tools/ is one directory up. Under -I the script's own directory is not on sys.path either, so
@@ -497,21 +496,20 @@ def main(argv):
     if "--stats" in argv:
         print_stats()
         return 0
-    start, all_ok = time.time(), True
+    all_ok = True
     for name, group in (("small", group_small), ("single", group_single),
                         ("copy", group_copy), ("large", group_large), ("n=1", group_n1),
                         ("controls", group_controls)):
-        t0 = time.time()
         tally, summary = group()
         ok = not tally.problems
         all_ok = all_ok and ok
         err = f", max rel err {tally.max_err:.1e}" if name != "controls" else ""
-        print(f"{'PASS' if ok else 'FAIL'}  {name:<8} {summary}{err} ({time.time() - t0:.1f} s)")
+        print(f"{'PASS' if ok else 'FAIL'}  {name:<8} {summary}{err}")
         for problem in tally.problems[:10]:
             print(f"        {problem}")
         if len(tally.problems) > 10:
             print(f"        ... and {len(tally.problems) - 10} more")
-    print(f"{'PASS' if all_ok else 'FAIL'}  lower_stockham ({time.time() - start:.1f} s)")
+    print(f"{'PASS' if all_ok else 'FAIL'}  lower_stockham")
     return 0 if all_ok else 1
 
 

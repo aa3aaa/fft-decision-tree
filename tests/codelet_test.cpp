@@ -13,6 +13,7 @@ extern "C" {
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -55,6 +56,17 @@ std::vector<cdd> dft_dd(const std::vector<cdd> &x, int sign)
         y[k] = acc;
     }
     return y;
+}
+
+// worst = max(worst, e), except that a NaN error (an output left unwritten: run_case fills y
+// with NaN) sticks as +infinity, where std::fmax would drop it.
+void take_worst(double &worst, double e)
+{
+    if (std::isnan(e)) {
+        worst = std::numeric_limits<double>::infinity();
+    } else if (e > worst) {
+        worst = e;
+    }
 }
 
 struct layout {
@@ -139,7 +151,7 @@ double run_case(std::uint32_t r, std::uint32_t tw, int sign, bool in_place, cons
             num += dr * dr + di * di;
             den += want[k].re.hi * want[k].re.hi + want[k].im.hi * want[k].im.hi;
         }
-        worst = std::fmax(worst, std::sqrt(num / den));
+        take_worst(worst, std::sqrt(num / den));
     }
     return worst;
 }
@@ -189,6 +201,15 @@ TEST(Codelets, EveryRadixDirectionAndTwiddleFormWithinTheBound)
             }
         }
     }
+}
+
+TEST(Codelets, AnUnwrittenOutputFailsItsCase)
+{
+    double worst = 0;
+    take_worst(worst, 0.1);
+    take_worst(worst, std::numeric_limits<double>::quiet_NaN());
+    take_worst(worst, 0.2);
+    EXPECT_FALSE(worst <= 1.0);
 }
 
 TEST(Codelets, UnknownKeysRunNothing)

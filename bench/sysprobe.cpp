@@ -27,24 +27,32 @@ namespace fcp::bench {
 counters read_counters()
 {
     counters c;
+    bool ok = true;
     rusage_info_v6 ru{};
     if (proc_pid_rusage(getpid(), RUSAGE_INFO_V6, reinterpret_cast<rusage_info_t *>(&ru)) == 0) {
         c.cycles = ru.ri_cycles;
         c.pcycles = ru.ri_pcycles;
         c.instructions = ru.ri_instructions;
+    } else {
+        ok = false;
     }
     task_events_info_data_t ev{};
     mach_msg_type_number_t n = TASK_EVENTS_INFO_COUNT;
     if (task_info(mach_task_self(), TASK_EVENTS_INFO, reinterpret_cast<task_info_t>(&ev), &n) ==
         KERN_SUCCESS) {
         c.csw = static_cast<std::uint64_t>(ev.csw);
+    } else {
+        ok = false;
     }
     vm_statistics64_data_t vm{};
     mach_msg_type_number_t vn = HOST_VM_INFO64_COUNT;
     if (host_statistics64(mach_host_self(), HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&vm),
                           &vn) == KERN_SUCCESS) {
         c.pageouts = vm.pageouts;
+    } else {
+        ok = false;
     }
+    c.ok = ok;
     return c;
 }
 
@@ -79,6 +87,7 @@ cpu_ticks read_cpu_ticks()
                    static_cast<std::uint64_t>(v.microseconds);
         };
         t.thread_ns = (us(tb.user_time) + us(tb.system_time)) * 1000u;
+        t.ok = ncpu > 0;
     }
     return t;
 }
@@ -90,9 +99,11 @@ bool set_interactive_qos()
 
 namespace {
 
-std::string run_command(const char *cmd)
+// The command's output; *ok is false if it could not be run or exited non-zero.
+std::string run_command(const char *cmd, bool *ok)
 {
     std::string out;
+    *ok = false;
     FILE *p = popen(cmd, "r");
     if (p == nullptr) {
         return out;
@@ -102,7 +113,7 @@ std::string run_command(const char *cmd)
     while ((got = std::fread(buf, 1, sizeof buf, p)) > 0) {
         out.append(buf, got);
     }
-    pclose(p);
+    *ok = pclose(p) == 0;
     return out;
 }
 
@@ -153,17 +164,39 @@ check battery_not_draining()
 
 check low_power_mode_off()
 {
+    // Fails closed: if pmset cannot be run, or its output has neither key, the state is unknown.
+    // "lowpowermode 0" is off; "powermode" (on Macs that have a High Power Mode) is 1 for low
+    // power, 0 for automatic and 2 for high power.
     check c{"low_power_mode_off", false, ""};
-    std::string out = run_command("/usr/bin/pmset -g");
-    auto pos = out.find("lowpowermode");
-    if (pos == std::string::npos) {
-        c.ok = true;
-        c.detail = "no lowpowermode setting";
+    bool ran = false;
+    std::string out = run_command("/usr/bin/pmset -g", &ran);
+    if (!ran) {
+        c.detail = "pmset -g failed";
         return c;
     }
-    auto eol = out.find('\n', pos);
-    std::string line = out.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
-    c.ok = line.find_first_of("123456789") == std::string::npos;
+    auto value_after = [&](const char *key, std::string &line) -> int {
+        std::size_t pos = 0;
+        while ((pos = out.find(key, pos)) != std::string::npos) {
+            const bool at_word = pos == 0 || out[pos - 1] == ' ' || out[pos - 1] == '\n';
+            const std::size_t eol = out.find('\n', pos);
+            line = out.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
+            const std::size_t digit = line.find_first_of("0123456789");
+            if (at_word && digit != std::string::npos) {
+                return line[digit] - '0';
+            }
+            pos += 1;
+        }
+        return -1;
+    };
+    std::string line;
+    int v = value_after("lowpowermode", line);
+    if (v >= 0) {
+        c.ok = v == 0;
+    } else if ((v = value_after("powermode", line)) >= 0) {
+        c.ok = v != 1;
+    } else {
+        line = "neither lowpowermode nor powermode in pmset -g";
+    }
     c.detail = line;
     return c;
 }

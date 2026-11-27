@@ -113,12 +113,13 @@ jobs:
           cmake --preset dev
           cmake --build --preset dev
           ctest --preset dev
-      - name: Core is freestanding (Mach-O, Release)
+      - name: Core is freestanding and vectorised (Mach-O, Release)
         # Built for the M4 but not run: the runner's CPU may lack instructions -mcpu=apple-m4 emits.
         run: |
           cmake --preset release
           cmake --build --preset release --target fcp_core
           tools/check_freestanding.sh build/release/core/libfcp_core.a
+          tools/check_vectorised.sh build/release/core/libfcp_core.a
       - name: ASan + UBSan (with canaries and the core instrumentation check)
         run: |
           cmake --preset asan
@@ -165,6 +166,10 @@ jobs:
         run: |
           python3 -I tools/gen_codelets.py --check
           python3 -I tools/gen_codelets.py --selftest
+      - name: Self-tests of the format model and the four lowerings
+        run: |
+          python3 -I tools/fmt_model.py
+          for f in tools/lowerings/lower_*.py; do python3 -I "$f"; done
       - name: Format
         run: tools/check_format.sh
       - name: Core source rules

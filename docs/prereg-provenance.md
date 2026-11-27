@@ -18,10 +18,36 @@ is given from the activity log beside it.
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
 
-**What ran before the tag.** No program read a clock around the execution of a plan before that
-push. Plans of test lengths ran only inside unit tests (the accuracy and property tests of
-`tests/`), whose runners report each test case's total wall time: a whole case, dominated by its
-O(n²) double-double reference and running many plans of its length, never one plan's run time.
-The first program that times plans, the harness's A/A check (`bench/aa_main.cpp`) on train
-lengths, first ran after the tag. Test runners keep reporting case times like this in CI and in
-local runs; they are not taken to time a length in the sense of `docs/prereg.md` §2.
+**What ran before the tag.** No program that times one plan's run had run before that push: the
+first, the harness's A/A check (`bench/aa_main.cpp`) on train lengths, first ran after the tag.
+Other programs did read a clock around plans of test lengths during M1 development. The four
+lowering self-tests (`tools/lowerings/lower_*.py`) timed groups of plan executions in the Python
+model and printed each group's seconds, until commit `1b76016` removed the clock. Test runners
+report each test case's wall time, and the M1 accuracy test had one case per length, test lengths
+included, which `docs/prereg-deviations.md` entry 1 records. Plans of test lengths also ran,
+untimed, in the load and fuzz corpora. None of these times is the run time of one plan, and none
+was used to plan, fit or choose anything. When these runs began, relative to the tag, is not
+recorded.
+
+**The rewrite of `main` on 2026-11-27.** The three commits after the pre-registration commit were
+replaced, by the author's decision, with small commits grouped under merge commits, one group per
+piece of M1, so that a reviewer can follow M1 a piece at a time. Nothing up to the pre-registration
+changed: `533669e`, `v0.0` and `prereg-v1` name the same objects as before, so the rows above still
+hold. At each of the three old commits the new history has a commit with a byte-identical tree.
+Author dates are the originals and committer dates are the rewrite's. The old history stays on
+GitHub under the annotated tag `pre-regroup` (on `b3da4178c391`), pushed in the same atomic push as
+the new `main`, and a git bundle of it is kept outside the repository as a second copy. The old
+commits' CI runs stay in the Actions list.
+
+| Old commit | What | Its CI run | New commit, same tree |
+|---|---|---|---|
+| `9e6c68ed8cfe` | M1: format, verifier, executor, codelets, planner | 45868084040 (success) | `879867ffa968` |
+| `9c879e4657d7` | rename to fft-decision-tree | 45896039037 (success) | `b92608eada18` |
+| `b3da4178c391` | A/A harness | 45896962689 (success) | `e784b8469b24` |
+
+The force-push of the rewritten `main` (`b3da4178c391` to `e784b8469b24`): 2026-11-26T22:47:58Z,
+activity log (`force_push`). Each of its 36 non-merge commits was built and tested on its own
+before the push, and each of its 12 merge commits has the tree of the branch tip it merges.
+
+The tag `pre-regroup` (annotated, object `3a340b7c8dbe`) was pushed in that push; its server time
+is pending, as for `prereg-v1`, until the events feed shows it.

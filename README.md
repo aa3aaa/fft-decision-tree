@@ -5,18 +5,32 @@ cheapest of Cooley-Tukey, Good-Thomas, Rader and Bluestein. Its cost model charg
 stride, re-indexing, twiddle loads and dispatch as well as arithmetic. The coefficients are fitted
 on one set of transform lengths and judged against measured runtimes on lengths the fit never saw.
 
-The planner (C++20) is untrusted. Its output is a flat plan blob that a small C17 core will check
-before it runs anything. From M1, `fcp_load` will validate every memory access a plan can make,
-and `fcp_execute` will run a verified plan with no heap, no globals, no recursion and no libm.
+The planner (C++20) is untrusted. Its output is a flat plan blob that a small C17 core checks
+before it runs anything: `fcp_load` copies the blob once and validates every memory access the
+plan can make (the rules are in [docs/format.md](docs/format.md) §6, the guarantee and its
+assumptions in [docs/threat-model.md](docs/threat-model.md)), and `fcp_execute` runs a verified
+plan with no heap, no globals, no recursion and no libm.
 
-**Status: M0 (setup) complete, tagged `v0.0`.** The build, the test drivers, the fuzzing toolchain,
-the checks and their self-tests, and CI are in place and green. Nothing is measured yet. The verifier, the four algorithms and the
-cost model land in M1–M4; see [docs/plan.md](docs/plan.md).
+**Status: M1 (core and Cooley-Tukey) in progress.** In place and green in CI: plan format v1 with
+its executable specification (`tools/fmt_model.py`), the verifier and executor, the generated
+codelets, the Stockham Cooley-Tukey planner, the double-double reference, the property tests, the
+load-and-execute fuzz target and the benchmark harness. The evaluation was pre-registered first:
+the tag `prereg-v1` was pushed before the harness timed anything
+([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since, among them
+per-length test-runner durations of test lengths, are in
+[docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria: every 7-smooth N ≤ 4096
+within the hard error bound 8·u·L (met), every out-of-place codelet but one pair vectorised, with
+`fmla.2d` in the release core (met, checked in CI by `tools/check_vectorised.sh`), and the
+harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed, and the
+rerun waits for an idle machine on AC power). One M1 deliverable is still open: the codelet
+footprint descriptors ([docs/known-gaps.md](docs/known-gaps.md)). The other three algorithms and
+the cost model land in M2–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results
 
-None yet. The test lengths will be fixed and pushed as a tag before anything is timed (M1), and
-from then on every measurement of a test length is appended to a ledger under `results/raw/`.
+None yet. The test lengths are fixed in `results/prereg/lengths.tsv` by the tag `prereg-v1`, and
+every measurement of a test length will be appended to a ledger under `results/raw/`. Development
+runs on train lengths (such as the A/A check) are kept under `results/dev/`, failed ones included.
 
 ## Building
 
@@ -91,11 +105,12 @@ option cannot quietly build a plain configuration. What these controls do not co
 | `-nostdlibinc` on the core | only the compiler's freestanding headers are reachable |
 | configure-time guards (`core/CMakeLists.txt`) | no per-source flags on core files (they would come after the core flags); every core source a uniquely named file under `core/`; no object or linked libraries |
 | `tools/check_freestanding.sh` | the guarantee behind the poison list: the built core archive calls only `memcpy`/`memset`/`memmove`, the stack protector and, on Darwin, `bzero` (weak references count); it holds no writable or constructor section, judged by ELF section flags or the Mach-O segment rather than by name (`.data`, `.bss`, TLS, `.sdata`, `.init_array`, `__mod_init_func` and custom names alike), and no common symbols; it refuses an archive it cannot read in full, including one with LLVM bitcode members |
-| `tools/check_core_rules.sh` | over every file under `core/` and `include/`, after resolving trigraphs, line splices, comments and digraphs: the same poison list (core_config.h's own code included), the freestanding header allowlist, quoted includes that resolve inside `core/` or `include/`, no `#pragma`, `_Pragma` or `__pragma` outside core_config.h except `#pragma once`, no `-fbounds-safety` escape hatch, no symlinks, and an `#error` guard in every core `.c` file that proves core_config.h was force-included. A lexical check that needs no build; macro expansion is left to the compiler |
+| `tools/check_vectorised.sh` | on the release core (macOS job): each of the 42 out-of-place codelets is present and holds a `.2d` instruction, its vectorised batch loop, except radix 16 with output twiddles, which is scalar by design |
+| `tools/check_core_rules.sh` | over every file under `core/` and `include/` (except the planner's C++ headers, which no core file may include), after resolving trigraphs, line splices, comments and digraphs: the same poison list (core_config.h's own code included), the freestanding header allowlist, quoted includes that resolve inside `core/` or `include/`, no `#pragma`, `_Pragma` or `__pragma` outside core_config.h except `#pragma once`, no `-fbounds-safety` escape hatch, no symlinks, and an `#error` guard in every core `.c` file that proves core_config.h was force-included. A lexical check that needs no build; macro expansion is left to the compiler |
 | `tools/check_format.sh` | clang-format 21.1.8 |
 | `tools/check_provenance.sh` | a best-effort net against the report and its authors' details: no document files by name, no file with a document, archive or image signature, no binary files outside `fuzz/corpus/`, `core_tests/golden/` and `results/fixture/`, no file names with newlines, and no student-ID or course-code shapes in contents (every blob, symlinks and binaries included, read as bytes with NULs removed), paths, messages (every line) or identities. It checks the index (pre-commit hook), each commit message (commit-msg hook), and every blob, path, commit message, identity and annotated tag reachable from any ref (CI, `--history`, after fetching every ref; replace refs are ignored). Any git error fails it |
 | `tidy` preset | clang-tidy (bugprone, cert, clang-analyzer); no recursion across all core files, checked on one TU that includes them all (calls through function pointers are not followed). Because of that TU, `static` names and macros must be unique across `core/`: prefix them with the file's name |
-| `tools/selftest.sh` | 126 self-tests of the scripted checks (freestanding, instrumented, core flags, core rules, provenance, run_fuzzers and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
+| `tools/selftest.sh` | 145 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
 
 `git config core.hooksPath tools/hooks` installs the hooks. Before each `git commit` and each
 merge commit they check the staged tree, not the working tree, with the staged copy of each
@@ -106,14 +121,18 @@ pre-commit hook; CI's `--history` covers those commits.
 ## Layout
 
 ```
-include/fcp/  C ABI of the core
-core/         the trusted C17 core (freestanding)
+include/fcp/  C ABI of the core (fcp.h); the planner's C++ API (plan.hpp, planner.hpp)
+core/         the trusted C17 core (freestanding): load.c, exec.c, codelets/ (generated)
+planner/      the untrusted C++20 planner: format serialisation, twiddles, the Stockham lowering
+ref/          the double-double reference DFT and the pre-registered accuracy inputs
+bench/        the benchmark harness, its preflight, and the A/A check (macOS only)
 core_tests/   plain-C17 test driver for the core, the only runner in the MSan build, where
               GoogleTest would need an instrumented libc++; the sanitizer and bounds canaries
-tests/        GoogleTest suite
-fuzz/         libFuzzer targets and canaries
-tools/        checks, their self-tests, the fuzz runner and the git hooks
-docs/         plan.md, known-gaps.md (what the M0 checks do not cover)
+tests/        GoogleTest suite: planner, accuracy (the exit criterion), properties, harness
+fuzz/         libFuzzer targets (load-and-execute), canaries and seed corpus
+tools/        the format model, the lowerings, the generators, checks, self-tests, hooks
+results/      prereg/ (the frozen lengths), dev/ (development runs)
+docs/         plan, prereg, format, threat model, lowerings, known gaps, provenance
 ```
 
 ## Origin

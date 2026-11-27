@@ -2,7 +2,10 @@
 // ||yhat - y||_2 / ||y||_2 <= 8*u*L (docs/plan.md section 3), against the naive double-double
 // DFT on the four pre-registered accuracy inputs (docs/prereg.md section 4).
 //
-// One test per N, so each stays well inside ctest's timeout. For each N it runs the planner's own
+// Train and unlisted lengths get one test per N, so each stays well inside ctest's timeout. The
+// pre-registered test lengths among them (results/prereg/lengths.tsv, split testA or testB) run
+// together in one test case, so no per-length duration of a test length exists (docs/prereg.md
+// section 2, docs/prereg-deviations.md entry 1). For each N the test runs the planner's own
 // plan (planner::plan) and, beyond the criterion, every Stockham variant the lowering offers for
 // that N: each distinct radix order (greedy largest-first, smallest-first, primes ascending), DIT
 // and DIF, out of place and IN_PLACE (with both odd-k endings), forward and inverse. The inverse
@@ -16,6 +19,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -28,6 +36,73 @@ std::vector<std::uint64_t> smooth_lengths(std::uint64_t max)
     std::vector<std::uint64_t> out;
     for (std::uint64_t n = 1; n <= max; ++n) {
         if (planner::is_smooth7(n)) {
+            out.push_back(n);
+        }
+    }
+    return out;
+}
+
+// The pre-registered test lengths (split testA or testB). Fails closed: if the table cannot be
+// read, every test length would otherwise get a test case of its own, so the binary aborts
+// before GoogleTest lists any test.
+const std::set<std::uint64_t> &prereg_test_lengths()
+{
+    static const std::set<std::uint64_t> lengths = [] {
+        std::set<std::uint64_t> out;
+        std::ifstream in(FCP_LENGTHS_TSV);
+        std::string line;
+        bool header = false;
+        std::size_t rows = 0;
+        while (std::getline(in, line)) {
+            if (line.empty() || line[0] == '#') {
+                continue;
+            }
+            if (!header) {
+                header = line == "n\tclass\tsplit\toctave";
+                if (!header) {
+                    break;
+                }
+                continue;
+            }
+            std::istringstream fields(line);
+            std::string n, cls, split;
+            if (!std::getline(fields, n, '\t') || !std::getline(fields, cls, '\t') ||
+                !std::getline(fields, split, '\t') || n.empty() ||
+                n.find_first_not_of("0123456789") != std::string::npos) {
+                rows = 0;
+                break;
+            }
+            ++rows;
+            if (split == "testA" || split == "testB") {
+                out.insert(std::stoull(n));
+            }
+        }
+        if (!header || rows != 406 || out.size() != 238) {
+            std::fprintf(stderr, "accuracy_test: cannot read the test lengths from %s\n",
+                         FCP_LENGTHS_TSV);
+            std::abort();
+        }
+        return out;
+    }();
+    return lengths;
+}
+
+std::vector<std::uint64_t> smooth_lengths_except_test(std::uint64_t max)
+{
+    std::vector<std::uint64_t> out;
+    for (std::uint64_t n : smooth_lengths(max)) {
+        if (prereg_test_lengths().count(n) == 0) {
+            out.push_back(n);
+        }
+    }
+    return out;
+}
+
+std::vector<std::uint64_t> smooth_test_lengths(std::uint64_t max)
+{
+    std::vector<std::uint64_t> out;
+    for (std::uint64_t n : smooth_lengths(max)) {
+        if (prereg_test_lengths().count(n) != 0) {
             out.push_back(n);
         }
     }
@@ -50,9 +125,13 @@ ref::vec_dd conj(ref::vec_dd y)
     return y;
 }
 
+// What the variant asked for is kept beside the plan, so the test checks the plan's flags
+// against the request instead of trusting them.
 struct variant {
     std::string name;
     format::plan plan;
+    bool inverse;
+    bool in_place;
 };
 
 std::vector<variant> variants(std::uint64_t n)
@@ -62,7 +141,7 @@ std::vector<variant> variants(std::uint64_t n)
         for (bool in_place : {false, true}) {
             out.push_back({std::string("planner") + (inverse ? " inv" : " fwd") +
                                (in_place ? " in-place" : ""),
-                           planner::plan(n, inverse, in_place)});
+                           planner::plan(n, inverse, in_place), inverse, in_place});
         }
     }
     if (n == 1) {
@@ -96,7 +175,7 @@ std::vector<variant> variants(std::uint64_t n)
                                        (placement == 0   ? ""
                                         : placement == 1 ? " in-place"
                                                          : " in-place+copy"),
-                                   planner::stockham(n, order, opt)});
+                                   planner::stockham(n, order, opt), inverse, opt.in_place});
                 }
             }
         }
@@ -104,11 +183,10 @@ std::vector<variant> variants(std::uint64_t n)
     return out;
 }
 
-class SevenSmooth : public ::testing::TestWithParam<std::uint64_t> {};
-
-TEST_P(SevenSmooth, WithinTheErrorBound)
+// Checks every variant of length n against the bound; returns the worst error as a fraction of
+// it, and names the variant and input.
+double check_length(std::uint64_t n, std::string &worst_name)
 {
-    const std::uint64_t n = GetParam();
     const double bound = ref::error_bound(planner::accuracy_depth(n));
     const std::vector<ref::vec> inputs = ref::accuracy_inputs(n);
     std::vector<ref::vec_dd> refs;
@@ -116,34 +194,83 @@ TEST_P(SevenSmooth, WithinTheErrorBound)
         refs.push_back(ref::dft_naive(x, -1));
     }
     double worst = 0;
-    std::string worst_name;
     for (const variant &v : variants(n)) {
-        SCOPED_TRACE(v.name);
+        SCOPED_TRACE("n " + std::to_string(n) + " " + v.name);
         test::loaded_plan lp(format::serialize(v.plan));
-        ASSERT_EQ(lp.status(), FCP_OK) << fcp_status_name(lp.status());
-        const bool inverse = (fcp_plan_flags(lp.get()) & FCP_PLAN_INVERSE) != 0;
+        EXPECT_EQ(lp.status(), FCP_OK) << fcp_status_name(lp.status());
+        if (lp.status() != FCP_OK) {
+            continue;
+        }
+        const std::uint32_t flags = fcp_plan_flags(lp.get());
+        EXPECT_EQ((flags & FCP_PLAN_INVERSE) != 0, v.inverse);
+        EXPECT_EQ((flags & FCP_PLAN_IN_PLACE) != 0, v.in_place);
+        if (((flags & FCP_PLAN_INVERSE) != 0) != v.inverse ||
+            ((flags & FCP_PLAN_IN_PLACE) != 0) != v.in_place) {
+            continue;
+        }
+        const bool inverse = v.inverse;
         for (std::size_t i = 0; i < inputs.size(); ++i) {
             const ref::vec y = lp.run(inverse ? conj(inputs[i]) : inputs[i]);
             const double err = ref::rel_error(y, inverse ? conj(refs[i]) : refs[i]);
             EXPECT_LE(err, bound) << "input " << i;
             if (err / (bound > 0 ? bound : 1) > worst) {
                 worst = err / (bound > 0 ? bound : 1);
-                worst_name = v.name + " input " + std::to_string(i);
+                worst_name =
+                    "n " + std::to_string(n) + " " + v.name + " input " + std::to_string(i);
             }
+        }
+    }
+    return worst;
+}
+
+class SevenSmooth : public ::testing::TestWithParam<std::uint64_t> {};
+
+TEST_P(SevenSmooth, WithinTheErrorBound)
+{
+    std::string worst_name;
+    const double worst = check_length(GetParam(), worst_name);
+    RecordProperty("worst_fraction_of_bound", std::to_string(worst));
+    RecordProperty("worst_variant", worst_name);
+}
+
+INSTANTIATE_TEST_SUITE_P(Exit, SevenSmooth, ::testing::ValuesIn(smooth_lengths_except_test(4096)),
+                         [](const ::testing::TestParamInfo<std::uint64_t> &info) {
+                             return "n" + std::to_string(info.param);
+                         });
+
+// The test lengths, all in this one case.
+TEST(Exit, TestLengthsWithinTheErrorBound)
+{
+    double worst = 0;
+    std::string worst_name;
+    for (std::uint64_t n : smooth_test_lengths(4096)) {
+        std::string name;
+        const double w = check_length(n, name);
+        if (w > worst) {
+            worst = w;
+            worst_name = name;
         }
     }
     RecordProperty("worst_fraction_of_bound", std::to_string(worst));
     RecordProperty("worst_variant", worst_name);
 }
 
-INSTANTIATE_TEST_SUITE_P(Exit, SevenSmooth, ::testing::ValuesIn(smooth_lengths(4096)),
-                         [](const ::testing::TestParamInfo<std::uint64_t> &info) {
-                             return "n" + std::to_string(info.param);
-                         });
-
 TEST(SevenSmoothSet, HasAllTwoHundredFortyEightLengths)
 {
     EXPECT_EQ(smooth_lengths(4096).size(), 248u);
+}
+
+// 54 of the 248 are test lengths (36 testA, 18 testB). None of them may have a case of its own.
+TEST(SevenSmoothSet, TestLengthsRunTogetherNotOnePerCase)
+{
+    EXPECT_EQ(smooth_test_lengths(4096).size(), 54u);
+    EXPECT_EQ(smooth_lengths_except_test(4096).size(), 248u - 54u);
+    for (std::uint64_t n : smooth_lengths_except_test(4096)) {
+        EXPECT_EQ(prereg_test_lengths().count(n), 0u) << n;
+    }
+    EXPECT_EQ(prereg_test_lengths().count(9), 1u);    // testA
+    EXPECT_EQ(prereg_test_lengths().count(8), 1u);    // testB
+    EXPECT_EQ(prereg_test_lengths().count(4096), 1u); // testB
 }
 
 } // namespace

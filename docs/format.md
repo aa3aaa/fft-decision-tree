@@ -166,10 +166,11 @@ Twiddle and root values come from the planner. The core never computes a transce
 function, so it needs no libm. A hostile plan can make the result numerically wrong, but never
 unsafe (§7).
 
-**Footprints.** The generator (`tools/gen_codelets.py`) emits, for every codelet, the element
-offsets it reads from SRC and AUX and writes to DST, in units of `inner`. For every fixed-radix
-codelet these are {0, …, r−1}. The verifier reads the same generated table, and a monitor test
-checks that every codelet touches exactly its declared footprint.
+**Footprints.** Every fixed-radix codelet reads elements {0, …, r−1} of SRC (and of AUX, when
+twiddled) and writes {0, …, r−1} of DST, in units of `inner`, and the verifier assumes exactly
+that. Not yet built (an M1 deliverable left open, `docs/known-gaps.md`): a footprint table
+emitted by the generator (`tools/gen_codelets.py`) that the verifier reads instead of assuming,
+and a monitor test that every codelet touches exactly its declared footprint.
 
 ## 4. In-place ops and aliasing
 
