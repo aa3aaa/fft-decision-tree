@@ -21,7 +21,9 @@ indexed by the same address q = n2 a + b (a < n1, b < n2):
     R[q] = (n2 a + n1 b) mod n      INDEX_U32, bound n (a gather table: PERM is not needed)
     C[q] = CRT(a, b)                INDEX_U32, PERM (D2 needs PERM for an INDEXED DST)
 
-Three lowerings, each two ops with W(P) = 2n:
+Three lowerings, each two ops with W(P) = n (c(n1) + c(n2)), where c(r) = 1 for a codelet and
+r for a generic DFT (r^2 element-steps per invocation, format section 5), so 2n when both
+factors are codelets (good-thomas.md section 5):
 
     scratch  op 0 gathers through R into a SCRATCH of n elements, op 1 scatters through C into
              OUT. Valid with and without IN_PLACE. Fixed-radix codelets where they exist.
@@ -195,14 +197,14 @@ def lower_gt_ct(n1, p, q, inverse=False, in_place=False):
 # Plan facts (format section 5 and the doc's tables)
 
 def op_cost(r, rotation=1):
-    """good-thomas.md section 3: a stage of r-point DFTs has n / r invocations, so it costs n
+    """good-thomas.md section 5: a stage of r-point DFTs has n / r invocations, so it costs n
     element-steps as a codelet and n r as a generic DFT (r^2 per invocation, format section 5).
     Returns that multiple of n; a codelet is used only for an unrotated DFT, as in _dft."""
     return 1 if r in fm.FIXED_RADICES and rotation % r == 1 else r
 
 
 def predicted_work(n1, n2, variant):
-    """W(P) of a flat lowering, by good-thomas.md section 3: n (c(n1) + c(n2))."""
+    """W(P) of a flat lowering, by good-thomas.md section 5: n (c(n1) + c(n2))."""
     u1, u2 = (pow(n2, -1, n1), pow(n1, -1, n2)) if variant == "rotated" else (1, 1)
     return n1 * n2 * (op_cost(n1, u1) + op_cost(n2, u2))
 

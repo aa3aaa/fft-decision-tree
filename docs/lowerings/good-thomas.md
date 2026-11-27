@@ -147,7 +147,7 @@ position and overwrites it with X~[k1, k2] at OUT[C[n2·k1 + k2]].
   sound because the DST map is injective (D1 and PERM) and SRC = DST, so each invocation reads
   exactly the n2 elements it writes, and no other invocation touches them. I1: the INDEXED read
   needs OUT[0, n) written, which op 0 did.
-- Trace: OUT is [0, n) after op 0 and stays so. F1 holds. W(P) as in §3.
+- Trace: OUT is [0, n) after op 0 and stays so. F1 holds. W(P) as in §5.
 
 ### 6.2 `rotated`
 
@@ -191,7 +191,7 @@ AUX values as given.
 | indexed element accesses | 2n (1 gather, 1 scatter) | 4n | 4n |
 | IN_PLACE | yes | no (A1) | yes |
 
-All three have 2 ops. W(P) (§3) is the same for `scratch` and `direct`, and higher for `rotated`
+All three have 2 ops. W(P) (§5) is the same for `scratch` and `direct`, and higher for `rotated`
 wherever u ≠ 1 turns a codelet into a generic op (3 × 5: 2n against 8n). Which is cheapest is the
 cost model's question (its re-indexing feature and the codelet κ for fixed and generic radices),
 not the format's.
@@ -231,7 +231,7 @@ scatter rides on the last pass at no cost.
 If Q has no fixed codelet, the twiddles cannot be fused, because format §3 allows no TW flag with
 GENERIC. An in-place CMUL on S then comes first (counts [n1, P, Q], slot AFFINE S with off 0 and
 strides [n2, Q, 1], AUX TW with strides [0, Q, 1]; D1 pairs (1, Q), (Q, P), (n2, n1)), followed by
-the generic Q-point op: 4 ops and W(P) = (c(n1) + c(P) + 1 + Q)·n, with c as in §3 (tested with
+the generic Q-point op: 4 ops and W(P) = (c(n1) + c(P) + 1 + Q)·n, with c as in §5 (tested with
 5 × 72, 12n, and 7 × 100, 28n).
 
 What the format allows in general:
@@ -262,7 +262,7 @@ What the format allows in general:
 | 320 = 5 × 64 | 5, 64g | 320, 3, 4024 | 3, 4008 | 5g, 64g; 3, 2808 | 65n; 69n |
 | 1023 = 31 × 33 | 31g, 33g | 1023, 4, 9680 | 4, 9664 | 31g, 33g; 3, 5544 | 64n; 64n |
 
-Every flat lowering has 2 ops and W(P) = n·(c(n1) + c(n2)) (§3); `direct` and `rotated` have
+Every flat lowering has 2 ops and W(P) = n·(c(n1) + c(n2)) (§5); `direct` and `rotated` have
 work_elems 0. Swapping the factors (n1 ↔ n2) changes only which op is which. With a Cooley-Tukey
 sub-plan: 9 × 128 = 1152 has 3 ops (9g, 16, 8 TW_IN), W(P) = 11n, 12000 bytes; 3 × 256 = 768 has
 3 ops, W(P) = 3n; 5 × 72 = 360 and 7 × 100 = 700 have 4 ops (with a CMUL), W(P) = 12n and 28n.
@@ -325,7 +325,7 @@ Each item says what the lowering needed and, where the text should change, the e
 - **every** ordered coprime split with 2 ≤ n1, n2 ≤ 64 and n ≤ 1024 (1364 splits of 506 n), in
   both directions and in all five accepted combinations (`scratch`, `scratch` + IN_PLACE,
   `direct`, `rotated`, `rotated` + IN_PLACE): verify is OK, `encode(decode(blob))` is the blob,
-  and the plan has 2 ops, the work_elems above and the W(P) of §3;
+  and the plan has 2 ops, the work_elems above and the W(P) of §5;
 - rel_err < 1e-12 against `dft_naive` for every split of 110 sampled n (all eligible n ≤ 128,
   15, 36, 112, 144, 320, the largest n 1023 and 24 more spread over (128, 1024]), in every
   combination and both directions;
