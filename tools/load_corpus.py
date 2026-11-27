@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Corpus for the differential test of the C loader (tests/load_diff_test.cpp).
+"""Corpus for the differential test of the C loader and executor (core_tests/test_load.c,
+load_corpus_matches_model).
 
 Writes, into OUT_DIR:
-    index.tsv     one line per blob: name, the model's status (OK or a rule), n
+    index.tsv     one line per blob: name, the model's status (OK or a rule), n, and W(P)
+                  (tools/fmt_model.py plan_work; n and W(P) are 0 unless the status is OK)
     <name>.blob   the blob
     <name>.io     for an OK blob: n lines "re_in im_in re_out im_out", the input and the model's
-                  output (tools/fmt_model.py execute), each as a Python float repr
+                  output (tools/fmt_model.py execute), each as a Python float repr. Only a blob
+                  with W(P) <= EXECUTE_MAX_WORK is executed, and the C test fails if any OK blob
+                  is above it, so a large plan that verifies is reported instead of being run.
 
 The blobs come from tools/fmt_model.py: random structural plans (most break some rule, some
 pass), the four lowerings of tools/lowerings/ (Stockham, Good-Thomas, Rader, Bluestein) at small
 n in both directions and both placements, byte mutations of the plans that pass, and every blob
 of the model's own self-test.
-The C loader must give the same status as the model for every blob, and on OK the executor
-must reproduce the model's output.
+The C loader must give the same status as the model for every blob, and on OK the same W(P),
+and the executor must reproduce the model's output.
 
     python3 -I tools/load_corpus.py OUT_DIR [--plans N] [--seed S]
 """
@@ -196,6 +200,7 @@ def codelet_footprints():
 
 
 FOOTPRINTS = codelet_footprints()
+EXECUTE_MAX_WORK = 1 << 20  # core_tests/test_load.c CORPUS_MAX_EXEC_WORK
 
 
 def selftest_blobs():
@@ -241,17 +246,18 @@ def main(argv):
         counts[status] = counts.get(status, 0) + 1
         with open(os.path.join(a.out, name + ".blob"), "wb") as f:
             f.write(blob)
-        n = 0
+        n = work = 0
         if status == "OK":
             plan = M.decode(blob)
-            n = plan.n
+            n, work = plan.n, M.plan_work(plan)
+        if status == "OK" and work <= EXECUTE_MAX_WORK:
             x = M._vec(n)
             y = M.execute(plan, x)
             with open(os.path.join(a.out, name + ".io"), "w") as f:
                 for xi, yi in zip(x, y):
                     f.write("%r %r %r %r\n" % (xi.real, xi.imag, yi.real, yi.imag))
             valid.append(blob)
-        rows.append("%s\t%s\t%d\n" % (name, status, n))
+        rows.append("%s\t%s\t%d\t%d\n" % (name, status, n, work))
 
     for name, blob in blobs:
         emit(name, blob)

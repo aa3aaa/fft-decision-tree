@@ -203,6 +203,26 @@ def work(plan):
     return total
 
 
+def op_cost(r, rotation=1):
+    """good-thomas.md section 3: a stage of r-point DFTs has n / r invocations, so it costs n
+    element-steps as a codelet and n r as a generic DFT (r^2 per invocation, format section 5).
+    Returns that multiple of n; a codelet is used only for an unrotated DFT, as in _dft."""
+    return 1 if r in fm.FIXED_RADICES and rotation % r == 1 else r
+
+
+def predicted_work(n1, n2, variant):
+    """W(P) of a flat lowering, by good-thomas.md section 3: n (c(n1) + c(n2))."""
+    u1, u2 = (pow(n2, -1, n1), pow(n1, -1, n2)) if variant == "rotated" else (1, 1)
+    return n1 * n2 * (op_cost(n1, u1) + op_cost(n2, u2))
+
+
+def predicted_work_gt_ct(n1, p, q):
+    """W(P) of lower_gt_ct, by good-thomas.md section 7: the three DFT stages, plus the twiddle
+    CMUL (n) when q has no codelet."""
+    fused = q in fm.FIXED_RADICES
+    return n1 * p * q * (op_cost(n1) + op_cost(p) + op_cost(q) + (0 if fused else 1))
+
+
 def _slot_text(s, aux_is_table):
     """One slot as 'where off inner strides'; buffers are buf<id>, tables T<id>."""
     if s.kind == fm.SLOT_INDEXED:
@@ -306,7 +326,7 @@ def _test_verify_all(rep):
                 want_work = n1 * n2 if variant == "scratch" else 0
                 facts = (len(plan.ops), plan.work_elems, work(plan))
                 if (status != "OK" or fm.encode(fm.decode(blob)) != blob
-                        or facts != (2, want_work, 2 * n1 * n2)):
+                        or facts != (2, want_work, predicted_work(n1, n2, variant))):
                     bad.append((n1, n2, inverse, status, detail, facts))
                 plans += 1
         rep.group(f"verify all splits, {_mode_name(variant, in_place)}", not bad,
@@ -355,6 +375,9 @@ def _test_composition(rep):
                 if status != "OK":
                     bad.append((n1, p, q, inverse, in_place, status, detail))
                     continue
+                w = work(b.build())
+                if w != predicted_work_gt_ct(n1, p, q):
+                    bad.append((n1, p, q, inverse, in_place, "W(P)", w))
                 x = _vec(b.n, 0.5)
                 err = fm.rel_err(fm.execute(fm.decode(blob), x), fm.dft_naive(x, inverse))
                 worst = max(worst, err)

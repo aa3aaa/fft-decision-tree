@@ -463,8 +463,10 @@ def predict(q, form="a", M=None, fuse=False, in_place=False, child="a", B=1, vir
 
 
 def _predict_dft(n, B, virtual, fuse, child):
+    # A pass of radix r has (n / r) B invocations: n B element-steps for a codelet, n r B for a
+    # generic DFT (r^2 per invocation, format section 5). n <= 64 is one such pass.
     if n <= RADIX_MAX:
-        return 1, n * B
+        return 1, n * B if n in fm.FIXED_RADICES else n * n * B
     ops = work = 0
     l = 1
     for kind, r in stockham_passes(n):
@@ -473,7 +475,7 @@ def _predict_dft(n, B, virtual, fuse, child):
             o, w = predict(r, child, M, fuse, False, child, B * (n // r), virtual)
             ops, work = ops + o, work + w
         else:
-            ops, work = ops + 1, work + n * B
+            ops, work = ops + 1, work + (n * r * B if kind == "generic" else n * B)
             if kind == "generic" and l > 1:
                 ops, work = ops + 1, work + n * B  # the twiddle CMUL
         l *= r

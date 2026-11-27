@@ -274,8 +274,14 @@ def expected_stats(n, radices, in_place=False, tw="in", odd="inplace", generic_p
     buffers = 2 + int(scratch)
     size = (fm.HEADER_SIZE + fm.BUFFER_ENTRY_SIZE * buffers + fm.TABLE_ENTRY_SIZE * tables
             + fm.OP_RECORD_SIZE * ops + 16 * entries)  # COMPLEX data needs no padding
+    # A pass of radix r has n / r invocations, so a codelet pass costs n element-steps and the
+    # GENERIC pass of radix g = generic_entries costs n g (g^2 per invocation, format section 5).
+    if n == 1:
+        work = 1  # the COPY
+    else:
+        work = n * (k + copy) + (n * (generic_entries - 1) if generic_entries else 0)
     return {"passes": k, "ops": ops, "work_elems": n if scratch else 0, "tables": tables,
-            "entries": entries, "W": n * (k + copy) if n > 1 else 1, "bytes": size}
+            "entries": entries, "W": work, "bytes": size}
 
 
 # ---------------------------------------------------------------------------------------------

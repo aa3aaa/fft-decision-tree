@@ -266,7 +266,9 @@ def build_bluestein(n, inverse=False, M=None, choice="smooth", in_place=False, i
         "work_elems": 2 * M if dft else M,
         "n_buffers": 4 if dft else 3,
         "n_tables": 3 + (0 if not dft else 1 if inner == "generic" else k - 1),
-        "W": 2 * (k + 1) * M + n,
+        # W(P): per transform k M for Stockham passes, M^2 for the generic DFT (M^2 per
+        # invocation, format section 5), plus n, M - n, M and n for the CMULs and the ZERO.
+        "W": 2 * ((M * M if inner == "generic" else k * M) + M) + n,
         "table_bytes": table_bytes,
         "result_buffer": result,
     }

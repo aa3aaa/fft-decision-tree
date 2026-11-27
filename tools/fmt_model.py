@@ -679,6 +679,23 @@ def verify(blob, footprints=None):
     return "OK", ""
 
 
+def invocation_steps(opcode, radix, op_flags):
+    """The element-steps of one invocation of a valid op (section 5): r^2 for a GENERIC DFT,
+    whose direct sum does r multiply-adds for each of its r outputs, and the larger of the DST
+    and SRC element counts for every other op."""
+    if opcode == OP_DFT and op_flags == DFT_GENERIC:
+        return radix * radix
+    e_dst, e_src, _, _ = schema(opcode, radix, op_flags)
+    return max(e_dst, e_src)
+
+
+def plan_work(plan):
+    """W(P) of section 5 for a built or decoded plan: the sum over ops of the product of its
+    counts times invocation_steps. What fcp_plan_work returns for the plan once it loads."""
+    return sum(math.prod(op.counts) * invocation_steps(op.opcode, op.radix, op.op_flags)
+               for op in plan.ops)
+
+
 # ---------------------------------------------------------------------------------------------
 # Executor (section 3)
 
@@ -1132,6 +1149,29 @@ def _selftest():
             b.zero(dst=aff(OUT_ID, strides=[1]), counts=[64])
         expect(rule, "W(P) = 2^34 + 64" if extra else "W(P) = 2^34 passes W1, OUT unwritten",
                b.blob())
+    # A GENERIC DFT is r^2 element-steps per invocation. D1 makes r * prod(counts) <= 2^28 for one
+    # op, so r^2 * prod(counts) <= 2^34: op g (r = 64, 2^22 invocations, 2^34 steps) needs a
+    # second op to pass the cap. At r per invocation the first two plans had W(P) <= 2^29 + 64.
+    for generic_ops, zero_out, rule, what in (
+            (2, True, "W1", "two GENERIC r=64 ops of 2^22, OUT zeroed: W(P) = 2^35 + 64"),
+            (1, True, "W1", "one GENERIC r=64 op of 2^22, OUT zeroed: W(P) = 2^34 + 64"),
+            (1, False, "F1", "one GENERIC r=64 op of 2^22: W(P) = 2^34, OUT unwritten")):
+        b = Builder(64)
+        s, t = b.scratch(N_MAX), b.roots(64)
+        for _ in range(generic_ops):
+            b.generic_dft(64, dst=aff(s, inner=1, strides=[64]),
+                          src=aff(IN_ID, inner=1, strides=[0]), roots=t, counts=[1 << 22])
+        if zero_out:
+            b.zero(dst=aff(OUT_ID, strides=[1]), counts=[64])
+        expect(rule, what, b.blob())
+    b = Builder(12)
+    s = b.scratch(12)
+    b.generic_dft(3, dst=aff(s, inner=4, strides=[1]), src=aff(IN_ID, inner=4, strides=[1]),
+                  roots=b.roots(3), counts=[4])
+    b.dft(4, dst=aff(OUT_ID, inner=1, strides=[4]), src=aff(s, inner=1, strides=[4]), counts=[3])
+    w = plan_work(b.build())
+    report("OK  W(P) of GENERIC r=3 x 4 then radix 4 x 3 is 4*3^2 + 3*4 = 48",
+           verify(b.blob())[0] == "OK" and w == 48, f"plan_work {w}")
     b = Builder(4)
     b.dft(2, dst=aff(OUT_ID, inner=1), src=aff(IN_ID, inner=1))
     expect("F1", "OUT written only on [0, 2)", b.blob())
