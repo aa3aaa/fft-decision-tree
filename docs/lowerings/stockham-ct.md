@@ -252,9 +252,15 @@ a buffer.
 
 **W1.**
 
-- W(P) = Σ_ops (Π counts)·r = k·n, plus n with the COPY.
-- Since every radix is ≥ 2, k ≤ log₂ n ≤ 28. So W(P) ≤ 29·2^28 < 2^33, below the 2^34 cap for
-  every legal n.
+- W(P) = Σ_ops (Π counts)·s (format §5): a pass of radix r has n/r invocations, and s = r for a
+  codelet, so every fixed-radix pass costs n. The GENERIC pass of radix g has s = g², so it costs
+  g·n. W(P) = k·n, or (k − 1 + g)·n with a GENERIC pass, plus n with the COPY.
+- Since every radix is ≥ 2, k ≤ log₂ n ≤ 28. Without a GENERIC pass, W(P) ≤ 29·2^28 < 2^33,
+  below the 2^34 cap for every legal n.
+- With one, k − 1 ≤ log₂(n/g) ≤ 27 and g ≤ 64, so W(P) ≤ 92·n. That is below 2^34 for
+  n ≤ 2^34/92 (about 1.9·10^8), which covers every prereg length (n ≤ 2^20: W(P) < 2^27). Above
+  it W1 can reject the plan: n = 2^28 with g = 64 and the other passes radix 16 (6 of them) has
+  W(P) = 70·2^28 > 2^34.
 
 ## 7. Resources
 
@@ -266,7 +272,7 @@ a buffer.
 | n_tables | [k ≥ 2] + [a GENERIC pass] |
 | twiddle entries, DIT | Σ_{p=2}^{k} L_p = n·(1 + 1/r_k + 1/(r_k·r_{k−1}) + …) < 2n |
 | twiddle entries, DIF | Σ_{p=1}^{k−1} n/L_{p−1} = n·(1 + 1/r₁ + 1/(r₁·r₂) + …) < 2n |
-| W(P) | k·n (+ n with the COPY) |
+| W(P) | k·n, or (k − 1 + g)·n with a GENERIC pass of radix g (+ n with the COPY) |
 | blob bytes | 64 + 16·n_buffers + 24·n_tables + 128·n_ops + 16·entries |
 
 These numbers come from `python3 -I tools/lowerings/lower_stockham.py --stats`. They are for

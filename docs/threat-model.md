@@ -46,6 +46,9 @@ This is from `docs/plan.md` §2, and is restated with its evidence in M3.
 > - performs exactly W(P) element-steps;
 > - writes every element of OUT.
 
+W(P) is the sum of `docs/format.md` §5: each invocation of an op counts max(DST, SRC) elements,
+except a GENERIC DFT invocation, which counts r², its direct sum.
+
 ## Design consequences
 
 Each of these comes from the attacker model above.
@@ -79,4 +82,5 @@ Each of these comes from the attacker model above.
 - Spectre-class speculative attacks.
 - An attacker in the same address space, who could change the buffers or the arena during a
   call; that breaks the third assumption.
-- Denial of service beyond W(P) ≤ 2^34 element-steps: a valid plan can still be slow.
+- Denial of service beyond W(P) ≤ 2^34 element-steps, the generic DFT's r² per invocation
+  included: a valid plan can still be slow.

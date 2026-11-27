@@ -88,7 +88,7 @@ assembling it costs no op.
   byte (in place). **A2:** an AUX buffer slot never aliases DST. **I1:** every SRC and buffer AUX
   read lies inside what earlier ops wrote; an INDEXED read needs [0, bound) of its target
   written. **F1:** OUT is fully written at the end. **W(P)** = Σ_ops Π counts × max(DST, SRC
-  elements per invocation).
+  elements per invocation), with r² per invocation for a generic r-point DFT (format §5).
 - This lowering depends on the model's readings of three places in the format: **ambiguity 7**
   (an op with one DST element per invocation adds no (inner, e) pair in D1; every CMUL, COPY,
   ZERO and r = 1 ADDB below is such an op), **ambiguity 8** (an in-place op is two byte-identical
@@ -337,21 +337,26 @@ all come before op s, the only op that writes buffer 1, so they read x. Op s rea
 OUT. With IN_PLACE, that is still the only write to OUT (ambiguity 11 counts only what ops write).
 
 **Work.** Every op's work is proportional to its block's B, so a nested pass for prime r inside
-T(N) on B vectors costs (N/r)·B times one block of r.
+T(N) on B vectors costs (N/r)·B times one block of r. A pass of radix r has (N/r)·B invocations,
+and an invocation costs r element-steps as a codelet and r² as a generic DFT (format §5), so a
+codelet pass costs N·B and a generic pass N·r·B.
 
     W_block(q, B) = B·[op x] + N2·B·[form (b)] + W_T(N2, B) + W_T(N2, B) + N2·B·[not fused] + q·B
-    W_T(N, B)     = N·B                                   if N ≤ 64
-                  = Σ_passes  N·B  (+ N·B for each generic pass with l > 1)  or  W_block(r, B·N/r) for the nested pass
+    W_T(N, B)     = N·B  if N ≤ 64 has a codelet;  N²·B  if N ≤ 64 is a generic DFT
+                  = Σ_passes  N·B (codelet) or N·r·B (generic)  (+ N·B for each generic pass with l > 1)  or  W_block(r, B·N/r) for the nested pass
 
-With k passes in T(N2) (k = 1 when N2 ≤ 64) and γ generic passes at l > 1, a plan with no
-nested block has
+With k passes in T(N2) (k = 1 when N2 ≤ 64), γ generic passes at l > 1, and G = Σ (r − 1) over
+the generic passes of T(N2) (N2 − 1 when N2 ≤ 64 has no codelet), a plan with no nested block
+has
 
     ops  = 2k + 2 − [fused] + 2·[form (b)] + [IN_PLACE] + 2γ
-    W(P) = (2k + 1 − [fused])·N2 + p + N2·[form (b)] + [IN_PLACE] + 2γ·N2
+    W(P) = (2k + 1 − [fused] + 2G)·N2 + p + N2·[form (b)] + [IN_PLACE] + 2γ·N2
     work_elems: form (a)  2p − 1 (k = 1);  3p − 2 (k ≥ 2; 2p − 1 if fused and k = 2)
                 form (b)  2M + 1 (k = 1);  3M + 1 (k ≥ 2)             (+1 with IN_PLACE)
 
-For example p = 13, form (a): 3·12 + 13 = 49; form (b), M = 24: 3·24 + 13 + 24 = 109. The test
+For example p = 5, form (a) (the codelet 4): 3·4 + 5 = 17. p = 13, form (a), where N2 = 12 is one
+generic op (G = 11): (3 + 22)·12 + 13 = 313; form (b), M = 24 (G = 23): (3 + 46)·24 + 13 + 24 =
+1 213. The test
 checks the op count and W(P) of every plan against the recursive formula, and work_elems against
 the closed form for every plan without a nested block.
 
@@ -360,24 +365,24 @@ Some plans (forward; INVERSE is identical in size):
 | p | form | N2 | passes | ops | W(P) | work_elems | SCRATCH buffers | tables | table bytes |
 |---|---|---|---|---|---|---|---|---|---|
 | 5 | (a) | 4 | 1 (codelet 4) | 4 | 17 | 9 | 2 | 3 | 104 |
-| 13 | (a) | 12 | 1 (generic) | 4 | 49 | 25 | 2 | 4 | 488 |
-| 13 | (b) | 24 | 1 (generic) | 6 | 109 | 49 | 2 | 4 | 872 |
+| 13 | (a) | 12 | 1 (generic) | 4 | 313 | 25 | 2 | 4 | 488 |
+| 13 | (b) | 24 | 1 (generic) | 6 | 1 213 | 49 | 2 | 4 | 872 |
 | 97 | (a) | 96 | 16, 3, 2 | 8 | 769 | 289 | 3 | 5 | 4 616 |
 | 97 | (a) fused | 96 | 16, 3, 2 | 7 | 673 | 289 | 3 | 5 | 4 616 |
 | 97 | (b) | 192 | 16, 4, 3 | 10 | 1 633 | 577 | 3 | 5 | 7 944 |
-| 167 | (a) | 166 | nested 83, 2 | 17 | 2 639 | 995 | 5 | 10 | 11 904 |
+| 167 | (a) | 166 | nested 83, 2 | 17 | 28 879 | 995 | 5 | 10 | 11 904 |
 | 257 | (a) | 256 | 16, 16 | 6 | 1 537 | 769 | 3 | 4 | 10 248 |
 | 257 | (b) | 512 | 16, 16, 2 | 10 | 4 353 | 1 537 | 3 | 5 | 22 536 |
-| 521 | (a) | 520 | generic 13, 8, 5 | 8 | 4 161 | 1 561 | 3 | 6 | 22 680 |
+| 521 | (a) | 520 | generic 13, 8, 5 | 8 | 16 641 | 1 561 | 3 | 6 | 22 680 |
 | 521 | (b) | 1050 | 7, 5, 5, 3, 2 | 14 | 13 121 | 3 151 | 3 | 7 | 49 528 |
-| 859 | (a) | 858 | generic 13, generic 11, 3, 2 | 12 | 10 297 | 2 575 | 3 | 8 | 43 864 |
-| 1031 | (a) | 1030 | nested 103, 5, 2 | 23 | 22 531 | 6 171 | 5 | 12 | 66 080 |
+| 859 | (a) | 858 | generic 13, generic 11, 3, 2 | 12 | 48 049 | 2 575 | 3 | 8 | 43 864 |
+| 1031 | (a) | 1030 | nested 103, 5, 2 | 23 | 87 811 | 6 171 | 5 | 12 | 66 080 |
 | 1031 | (a), child (b) | 1030 | nested 103 (M = 210), 5, 2 | 31 | 50 251 | 9 411 | 5 | 12 | 70 688 |
 | 1031 | (b) | 2100 | 7, 5, 5, 4, 3 | 14 | 26 231 | 6 301 | 3 | 7 | 90 008 |
 | 2039 | (a) | 2038 | 4 levels | 115 | 218 455 | 24 411 | 9 | 24 | 233 088 |
 | 2039 | (b) | 4096 | 16, 16, 16 | 10 | 34 807 | 12 289 | 3 | 5 | 151 480 |
 | 4079 | (a) | 4078 | 5 levels | 235 | 890 135 | 61 059 | 11 | 32 | 574 848 |
-| 2879 | (a) | 2878 | 6 levels | 347 | 897 111 | 51 587 | 13 | 40 | 489 456 |
+| 2879 | (a) | 2878 | 6 levels | 347 | 2 699 351 | 51 587 | 13 | 40 | 489 456 |
 
 (p = 4079 in form (b) would have M = 8192 = 16·16·16·2, so W(P) = 9·8192 + 8192 + 4079 = 85 999
 by the formula; it is not run, because M > 2^12.)
@@ -385,8 +390,9 @@ by the formula; it is not run, because M > 2^12.)
 **Nesting is expensive.** For p = 2q + 1, form (a) has two transforms of length 2q, and each
 contains a nested block of q on two vectors, so W(p) ≈ 4·W(q) + O(p), roughly quadratic along
 a chain. 2879 → 1439 → 719 → 359 → 179 → 89 (six levels, the deepest below 4096) costs
-W = 897 111 in form (a). That is a cost-model fact, not a format one: the planner should pick
-form (b), or form (a) with padded children, for these p. The format allows all three.
+W = 2 699 351 in form (a), 1 982 464 of it in the generic radix-11 passes of the deepest blocks
+(88 = 11·8). That is a cost-model fact, not a format one: the planner should pick form (b), or
+form (a) with padded children, for these p. The format allows all three.
 
 ## 9. A Stockham example: p = 97, form (a)
 
@@ -441,7 +447,7 @@ count, and no two strides are equal".
 
 **G3, a cost: GENERIC takes no TW flag.** A generic-radix pass with l > 1 gets its twiddles from
 a separate in-place CMUL, which costs one op and N·B element-steps (p = 859: 2 of its 12 ops and
-1 716 of W = 10 297). The kernel also cannot be fused into a generic pass 1. Ordering non-fixed
+1 716 of W = 48 049). The kernel also cannot be fused into a generic pass 1. Ordering non-fixed
 factors first means only p − 1 with two or more prime factors in 11..61 pays this. No change is
 proposed (the generic DFT's single AUX slot already holds its roots). **Adopted** text for
 format §3, after the op_flags list: "A generic DFT takes no twiddles; a lowering that needs them

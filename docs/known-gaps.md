@@ -107,7 +107,9 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   propagation keeps one operand's payload. With I1 disabled, the fuzzer finds a violation within
   seconds, so the monitor is live; that null control was run by hand, not in CI.
 - "Performs exactly W(P) element-steps" is not monitored; the executor's loops are written from
-  the same counts that W1 sums.
+  the same counts that W1 sums: Π counts invocations per op, each max(DST, SRC) elements, or r²
+  multiply-adds for a GENERIC DFT. The r-element gather and scatter of a staged invocation
+  (GENERIC or INDEXED) are not counted on their own.
 - The differential test (`core_tests/test_load.c`) compares the C loader with
   `tools/fmt_model.py`, which was written from the same document by the same author. A misreading
   that both share is not caught by it; the adversarial reviews of `docs/format.md` are the check
@@ -121,10 +123,6 @@ An adversarial review of M1 kept 58 findings. The ones that could happen by acci
 - **Footprint monitor scope.** `Codelets.EachTouchesExactlyItsFootprint` sees an undeclared
   read only when its value reaches an output, and an access past the arrays only in the
   sanitizer builds, where the arrays end exactly at the declared span.
-- **W(P) undercounts a GENERIC DFT.** W1 charges r element-steps per invocation, but the generic
-  direct DFT does r² multiply-adds, so for r = 64 the run-time bound W(P) ≤ 2^34 is off by up to
-  64×. The bullet above, that the executor's loops are written from the counts W1 sums, does not
-  hold for it.
 - **Radix 16 with output twiddles is scalar.** Its vectorised loop needs a stack frame over the
   core's 1024-byte limit; `tools/check_vectorised.sh` exempts that pair. The planner's DIT plans
   use input twiddles; DIF plans with radix 16 run the scalar loop.

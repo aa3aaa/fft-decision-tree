@@ -42,7 +42,7 @@ carries them as two INDEX_U32 tables.
   in-place op). The hull of an INDEXED slot is [0, bound) of its target.
 - **I1**: every read lies inside what earlier ops wrote; an INDEXED read needs [0, bound) written.
   **F1**: OUT is fully written at the end. **W(P)** = Σ over ops of Π counts × max(DST, SRC
-  elements per invocation).
+  elements per invocation), with r² per invocation for a generic r-point DFT (format §5).
 
 ## 3. One grid layout
 
@@ -119,8 +119,10 @@ OUT[C[n2·k1 + k2]] = Σ_j2 ω_n2^(j2·k2) S[n2·k1 + j2], which is §1's formul
 | op 0 | [0, n) | [0, n) | ∅ |
 | op 1 | [0, n) | [0, n) | [0, n) |
 
-**F1**: op 1 writes OUT[0, n). **W(P)** = n2·n1 + n1·n2 = **2n**: every element is touched once
-per stage, gathered once and scattered once.
+**F1**: op 1 writes OUT[0, n). **W(P)** = n2·s(n1) + n1·s(n2), where an r-point op costs
+s(r) = r per invocation as a codelet and r² as a generic DFT. So W(P) = n·(c(n1) + c(n2)), with
+c(r) = 1 for a codelet and r for a generic op: **2n** when both are codelets. Every element is
+gathered once and scattered once.
 
 ## 6. Scratch-free lowerings
 
@@ -145,7 +147,7 @@ position and overwrites it with X~[k1, k2] at OUT[C[n2·k1 + k2]].
   sound because the DST map is injective (D1 and PERM) and SRC = DST, so each invocation reads
   exactly the n2 elements it writes, and no other invocation touches them. I1: the INDEXED read
   needs OUT[0, n) written, which op 0 did.
-- Trace: OUT is [0, n) after op 0 and stays so. F1 holds. W(P) = 2n.
+- Trace: OUT is [0, n) after op 0 and stays so. F1 holds. W(P) as in §3.
 
 ### 6.2 `rotated`
 
@@ -173,7 +175,7 @@ IN_PLACE.** Let src0 be IN without IN_PLACE and buffer 1 with it.
   IN_PLACE, SRC and DST are the same slot (both name buffer 1), so it is in place for the reason
   given in §6.1, and I1 holds because the shared memory starts full for reads.
 - Op 1: as op 1 of §6.1.
-- Trace, F1, W(P) = 2n: as §6.1.
+- Trace, F1, W(P): as §6.1, with c(r) = r for each generic (rotated) op: 3 × 5 has 8n.
 
 This lowering relies on three rules, all now adopted (§9, G1 to G3): an in-place slot match
 includes `index`, IN_PLACE names the shared memory only as buffer 1, and the generic DFT uses its
@@ -189,8 +191,10 @@ AUX values as given.
 | indexed element accesses | 2n (1 gather, 1 scatter) | 4n | 4n |
 | IN_PLACE | yes | no (A1) | yes |
 
-All three have 2 ops and W(P) = 2n. Which is cheapest is the cost model's question (its
-re-indexing feature and the codelet κ for fixed and generic radices), not the format's.
+All three have 2 ops. W(P) (§3) is the same for `scratch` and `direct`, and higher for `rotated`
+wherever u ≠ 1 turns a codelet into a generic op (3 × 5: 2n against 8n). Which is cheapest is the
+cost model's question (its re-indexing feature and the codelet κ for fixed and generic radices),
+not the format's.
 
 **Batch stride.** `docs/plan.md` §3 asks lowerings to make the innermost batch stride 1. The two
 ops of `scratch` cannot both have it: op 0 writes S with batch stride s0, op 1 reads it with batch
@@ -221,12 +225,14 @@ scatter rides on the last pass at no cost.
 - A1: op 1 is in place (identical slots; its DST tiling is injective). Op 2: S and OUT differ.
 - I1: op 0 writes S[0, n); op 1 reads and rewrites hull S[0, n − 1]; op 2 reads S[0, n − 1] and
   writes OUT[0, n). F1 holds.
-- 3 ops, work_elems n, 4 tables, W(P) = 3n.
+- 3 ops, work_elems n, 4 tables, W(P) = 9n + n + n = 11n: op 0 is a generic 9-point DFT, 81
+  element-steps for each of its 128 invocations.
 
 If Q has no fixed codelet, the twiddles cannot be fused, because format §3 allows no TW flag with
 GENERIC. An in-place CMUL on S then comes first (counts [n1, P, Q], slot AFFINE S with off 0 and
 strides [n2, Q, 1], AUX TW with strides [0, Q, 1]; D1 pairs (1, Q), (Q, P), (n2, n1)), followed by
-the generic Q-point op: 4 ops and W(P) = 4n (tested with 5 × 72 and 7 × 100).
+the generic Q-point op: 4 ops and W(P) = (c(n1) + c(P) + 1 + Q)·n, with c as in §3 (tested with
+5 × 72, 12n, and 7 × 100, 28n).
 
 What the format allows in general:
 
@@ -247,19 +253,19 @@ What the format allows in general:
 
 ## 8. Counts for some n
 
-| n = n1 × n2 | codelets (op 0, op 1; g = generic) | scratch: work_elems, tables, blob bytes | direct: tables, bytes | rotated: codelets, tables, bytes |
-|---|---|---|---|---|
-| 15 = 3 × 5 | 3, 5 | 15, 2, 544 | 2, 528 | 3g, 5g; 3, 616 |
-| 36 = 4 × 9 | 4, 9g | 36, 3, 872 | 3, 856 | 4, 9g; 2, 688 |
-| 112 = 7 × 16 | 7, 16 | 112, 2, 1312 | 2, 1296 | 7g, 16g; 3, 1240 |
-| 144 = 9 × 16 | 9g, 16 | 144, 3, 1736 | 3, 1720 | 9g, 16g; 3, 1400 |
-| 320 = 5 × 64 | 5, 64g | 320, 3, 4024 | 3, 4008 | 5g, 64g; 3, 2808 |
-| 1023 = 31 × 33 | 31g, 33g | 1023, 4, 9680 | 4, 9664 | 31g, 33g; 3, 5544 |
+| n = n1 × n2 | codelets (op 0, op 1; g = generic) | scratch: work_elems, tables, blob bytes | direct: tables, bytes | rotated: codelets, tables, bytes | W(P): scratch and direct; rotated |
+|---|---|---|---|---|---|
+| 15 = 3 × 5 | 3, 5 | 15, 2, 544 | 2, 528 | 3g, 5g; 3, 616 | 2n; 8n |
+| 36 = 4 × 9 | 4, 9g | 36, 3, 872 | 3, 856 | 4, 9g; 2, 688 | 10n; 10n |
+| 112 = 7 × 16 | 7, 16 | 112, 2, 1312 | 2, 1296 | 7g, 16g; 3, 1240 | 2n; 23n |
+| 144 = 9 × 16 | 9g, 16 | 144, 3, 1736 | 3, 1720 | 9g, 16g; 3, 1400 | 10n; 25n |
+| 320 = 5 × 64 | 5, 64g | 320, 3, 4024 | 3, 4008 | 5g, 64g; 3, 2808 | 65n; 69n |
+| 1023 = 31 × 33 | 31g, 33g | 1023, 4, 9680 | 4, 9664 | 31g, 33g; 3, 5544 | 64n; 64n |
 
-Every flat lowering has 2 ops and W(P) = 2n; `direct` and `rotated` have work_elems 0. Swapping
-the factors (n1 ↔ n2) changes only which op is which. With a Cooley-Tukey sub-plan:
-9 × 128 = 1152 has 3 ops (9g, 16, 8 TW_IN), W(P) = 3n, 12000 bytes; 3 × 256 = 768 has 3 ops,
-W(P) = 3n; 5 × 72 = 360 and 7 × 100 = 700 have 4 ops (with a CMUL), W(P) = 4n.
+Every flat lowering has 2 ops and W(P) = n·(c(n1) + c(n2)) (§3); `direct` and `rotated` have
+work_elems 0. Swapping the factors (n1 ↔ n2) changes only which op is which. With a Cooley-Tukey
+sub-plan: 9 × 128 = 1152 has 3 ops (9g, 16, 8 TW_IN), W(P) = 11n, 12000 bytes; 3 × 256 = 768 has
+3 ops, W(P) = 3n; 5 × 72 = 360 and 7 × 100 = 700 have 4 ops (with a CMUL), W(P) = 12n and 28n.
 
 ## 9. Format observations
 
@@ -319,12 +325,12 @@ Each item says what the lowering needed and, where the text should change, the e
 - **every** ordered coprime split with 2 ≤ n1, n2 ≤ 64 and n ≤ 1024 (1364 splits of 506 n), in
   both directions and in all five accepted combinations (`scratch`, `scratch` + IN_PLACE,
   `direct`, `rotated`, `rotated` + IN_PLACE): verify is OK, `encode(decode(blob))` is the blob,
-  and the plan has 2 ops, the work_elems above and W(P) = 2n;
+  and the plan has 2 ops, the work_elems above and the W(P) of §3;
 - rel_err < 1e-12 against `dft_naive` for every split of 110 sampled n (all eligible n ≤ 128,
   15, 36, 112, 144, 320, the largest n 1023 and 24 more spread over (128, 1024]), in every
   combination and both directions;
 - the composition of §7 for 9 × 128, 5 × 72, 3 × 256 and 7 × 100, with and without IN_PLACE,
-  both directions;
+  both directions, with the W(P) of §7;
 - 11 planner-bug mutants, each rejected by its expected rule (D1, D2, D3, O3, O4, I1, F1, A1),
   among them `direct` built by hand under IN_PLACE (A1) and the same plan reading buffer 0 (D3);
 - 3 null controls (C with two entries swapped, R replaced by the identity, `rotated` with
