@@ -2,6 +2,14 @@
 //
 // The reference is computed in double-double from exact rational angles, and shares no code with
 // the planner's twiddle tables, so a wrong twiddle cannot make a plan and its reference agree.
+//
+// Three functions compute it. dft_naive is the O(n^2) sum that §4 names for n <= 16384.
+// dft_naive_many is the same sum for several inputs of one n in one pass, bit for bit. dft_dd_fft
+// is the O(n log n) double-double FFT that §4 uses above 16384. tests/ref_test.cpp holds the first
+// two to each other's bits, and the third to the first within 2^-80 on non-test n up to 2047 and
+// the stress lengths up to 4095, with two closed forms at 65537. §4's own condition on the FFT,
+// agreement on every n <= 16384 in lengths.tsv, includes test lengths, so it is left to one
+// aggregate case of the exit sweep's exit-full tier (M2).
 #pragma once
 
 #include "dd.hpp"
