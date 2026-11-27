@@ -1,0 +1,82 @@
+fcp_aa --out results/dev/m1-aa-3 --max-load15 1.5 (dev; release build of 0f83a50; the machine idles at a 15-min load of 1.3-1.4)
+preflight ok   ac_power               AC Power
+preflight ok   battery_not_draining   InstantAmperage 0 mA
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.37 1.29 1.49 (15-min limit 1.50)
+preflight ok   bench_lock             held /Users/andre/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+seed 0x4643504141545731  lengths 69  sentinel 1024  lengths table 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3
+sentinel m 64  1748.0 ns/call  4.414 GHz
+n    10584  m      4  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 3/8
+n     1024  m     64  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/4
+n       25  m   4096  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/7
+n     1344  m     64  plan       2617.8 ns  twin       2616.5 ns  a -0.0005  reruns 2/13
+n     2016  m     32  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/3
+n      126  m    512  plan        242.7 ns  twin        243.1 ns  a +0.0017  reruns 3/5
+n      100  m   1024  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 1/5
+n   420175  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 33/7
+n    65536  m      1  plan     426833.3 ns  twin     433291.7 ns  a +0.0150  reruns 1/4
+n    10368  m      4  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 29/2
+n      168  m    512  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 1/6
+n     1215  m     32  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/3
+n   518616  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 39/8
+n       70  m   1024  plan        116.2 ns  twin        114.7 ns  a -0.0134  reruns 2/8
+n   393660  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 192/18
+n    16384  m      4  plan      51197.9 ns  twin      51208.3 ns  a +0.0002  reruns 8/2
+n     4320  m     16  plan          0.0 ns  twin      12020.8 ns  a +0.0000  MISSING  reruns 27/4
+n       16  m   4096  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/4
+n  1048576  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 61/7
+n    54880  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 66/6
+n   524288  m      1  plan          0.0 ns  twin    5413583.3 ns  a +0.0000  MISSING  reruns 13/6
+n    18144  m      2  plan      60645.8 ns  twin      60875.0 ns  a +0.0038  reruns 9/8
+n       72  m   1024  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/6
+n      784  m    128  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 49/7
+n     2400  m     32  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 67/5
+n       42  m   2048  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/9
+n    21168  m      2  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 8/9
+n     1600  m     32  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/4
+n      350  m    256  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/4
+n      240  m    256  plan        394.5 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 10/4
+n      675  m    128  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 15/6
+n      256  m    512  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 31/3
+n   714420  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 165/12
+n      448  m    256  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/4
+n    50176  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 92/4
+n     1176  m     64  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 69/4
+n     2401  m     32  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 86/7
+n      245  m    256  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/3
+n   204120  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 234/17
+n    16807  m      4  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 127/7
+n    25600  m      2  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 66/4
+n   317520  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 319/23
+n    45360  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 92/9
+n   165888  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 83/7
+n     6912  m      8  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/3
+n      450  m    128  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/10
+n   235298  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 274/15
+n   663552  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 303/20
+n   500000  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 334/29
+n      140  m    512  plan        213.3 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 11/20
+n    36015  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 30/10
+n       21  m   4096  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/8
+n       63  m   1024  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/4
+n     4050  m     16  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 59/9
+n     4608  m      8  plan          0.0 ns  twin      12312.5 ns  a +0.0000  MISSING  reruns 18/7
+n    67228  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 19/3
+n    15120  m      4  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 7/4
+n   214326  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 261/16
+n      192  m    512  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 75/6
+n   113400  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 185/17
+n       35  m   2048  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/19
+n    62208  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 120/8
+n       12  m   4096  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 8/6
+n       64  m   2048  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/5
+n      720  m    128  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 44/4
+n       10  m   4096  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/9
+n      560  m    128  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/3
+n      500  m    128  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/7
+n   236196  m      1  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 211/25
+A/A coverage: 6 lengths present, fewer than 20
+A/A over 6 lengths (63 missing): mean a +0.00113, 95% CI [-0.00600, +0.00774], mean |a| 0.00576, 95% CI [0.00114, 0.01046], max |a| 0.01502, coverage FAIL: FAIL (bound 0.01)

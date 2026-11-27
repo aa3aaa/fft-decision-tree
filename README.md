@@ -21,8 +21,10 @@ among them per-length test-runner durations of test lengths, are in
 [docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria: every 7-smooth N ≤ 4096
 within the hard error bound 8·u·L (met), every out-of-place codelet but one pair vectorised, with
 `fmla.2d` in the release core (met, checked in CI by `tools/check_vectorised.sh`), and the
-harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed, and the
-rerun waits for an idle machine on AC power). The other three algorithms and the cost model land in
+harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed; the
+third, on 28 Nov, kept only 6 of its 69 lengths, because half its batches ran off the preflight's
+P-core frequency while the machine was not idle, `results/dev/m1-aa-3`; the rerun waits for an
+idle machine on AC power). The other three algorithms and the cost model land in
 M2–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results
