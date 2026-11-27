@@ -8,8 +8,10 @@
 // (docs/prereg.md section 2).
 //
 // Until P12, each binary has one case: the baseline registry the exit test will plan with holds
-// exactly the three model-v1 op-count planners, and each entry's pending flag matches what it
-// does, so a baseline joins when its own PR lands without an edit here.
+// exactly the three model-v1 op-count planners, each entry's pending flag matches what it does,
+// and a landed baseline plans two train lengths in every direction and placement, so a baseline
+// joins when its own PR lands without an edit here. A tally's ok() says only that nothing failed
+// (a documented unlowerable is not a failure); P12 checks planned against tried as well.
 #include "fcp/planner/baselines.hpp"
 #include "prereg_lengths.hpp"
 
@@ -50,6 +52,7 @@ TEST(FCP_EXIT_SUITE, RegistryHoldsTheThreeModelV1Baselines)
                     plan_each(b, ns, inverse, in_place, [](std::uint64_t, const planned_tree &) {});
                 EXPECT_TRUE(t.ok()) << t.report();
                 EXPECT_EQ(t.pending, b.pending ? ns.size() : 0u) << t.report();
+                EXPECT_EQ(t.planned, b.pending ? 0u : ns.size()) << t.report();
             }
         }
     }

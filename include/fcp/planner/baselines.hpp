@@ -44,6 +44,9 @@ struct baseline_tally {
     std::size_t failed = 0;            // anything else
     std::vector<std::string> failures; // the first kMaxFailuresKept failures, described
 
+    // Nothing failed. A documented unlowerable (any v1_limit, scope included) is not a failure,
+    // so ok() holds for a baseline that planned nothing: a caller that needs plans, as the exit
+    // test does, checks planned against tried as well.
     bool ok() const
     {
         return failed == 0;
@@ -60,8 +63,9 @@ inline constexpr std::size_t kMaxFailuresKept = 16;
 //     unlowerable with a v1_limit value;
 //   - not_implemented from a baseline that is not marked pending;
 //   - a plan from a baseline still marked pending (its flag is stale).
-// It prints nothing, so an aggregate case over test lengths prints nothing per length: the
-// caller reports the tally once, at the end.
+// An unlowerable is counted, not failed: the caller bounds the counts (see ok()). It prints
+// nothing, so an aggregate case over test lengths prints nothing per length: the caller reports
+// the tally once, at the end.
 baseline_tally plan_each(const baseline &b, std::span<const std::uint64_t> ns, bool inverse,
                          bool in_place,
                          const std::function<void(std::uint64_t, const planned_tree &)> &use);
