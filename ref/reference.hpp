@@ -46,7 +46,7 @@ vec_dd dft_naive(const vec &x, int sign);
 // vectorised. Empty xs gives an empty result.
 std::vector<vec_dd> dft_naive_many(std::span<const vec> xs, int sign);
 
-// The DFT of dft_naive in O(n log n), for n in [1, 2^24]: Bluestein's algorithm in double-double
+// The DFT of dft_naive in O(n log n), for n in [1, 2^21]: Bluestein's algorithm in double-double
 // over a radix-2 double-double FFT of length M, the smallest power of two >= 2n - 1. The chirp
 // exp(sign * pi*i * m^2/n) = cis(m^2 mod 2n, 2n), with m^2 mod 2n stepped in integers, and the FFT
 // twiddles cis(t, M) are exact angles reduced before rounding. docs/prereg.md §4 makes it the
