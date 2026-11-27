@@ -31,6 +31,15 @@ enum fcp_tw_kind { FCP_TW_NONE = 0, FCP_TW_IN = 1, FCP_TW_OUT = 2 };
 /* The fixed radices that have codelets, smallest first. */
 #define FCP_CODELET_RADICES(X) X(2) X(3) X(4) X(5) X(7) X(8) X(16)
 
+/* Every codelet's footprint, read off the offsets its generated code indexes, per
+ * invocation and in units of the slot's inner stride: X(radix, tw, dst, src, aux), each
+ * as count, lowest and highest offset ((0, 0, 0) for no AUX). It is the same for both
+ * directions and for in place. fcp_load takes each DFT op's element counts from this
+ * table, and fails to compile unless every footprint is {0, ..., count-1}, the form its
+ * rules (O3, D1, A1) are written for. tests/codelet_test.cpp checks that every codelet
+ * reads and writes exactly its footprint. */
+#define FCP_CODELET_FOOTPRINTS(X) X(2, FCP_TW_NONE, 2, 0, 1, 2, 0, 1, 0, 0, 0) X(2, FCP_TW_IN, 2, 0, 1, 2, 0, 1, 2, 0, 1) X(2, FCP_TW_OUT, 2, 0, 1, 2, 0, 1, 2, 0, 1) X(3, FCP_TW_NONE, 3, 0, 2, 3, 0, 2, 0, 0, 0) X(3, FCP_TW_IN, 3, 0, 2, 3, 0, 2, 3, 0, 2) X(3, FCP_TW_OUT, 3, 0, 2, 3, 0, 2, 3, 0, 2) X(4, FCP_TW_NONE, 4, 0, 3, 4, 0, 3, 0, 0, 0) X(4, FCP_TW_IN, 4, 0, 3, 4, 0, 3, 4, 0, 3) X(4, FCP_TW_OUT, 4, 0, 3, 4, 0, 3, 4, 0, 3) X(5, FCP_TW_NONE, 5, 0, 4, 5, 0, 4, 0, 0, 0) X(5, FCP_TW_IN, 5, 0, 4, 5, 0, 4, 5, 0, 4) X(5, FCP_TW_OUT, 5, 0, 4, 5, 0, 4, 5, 0, 4) X(7, FCP_TW_NONE, 7, 0, 6, 7, 0, 6, 0, 0, 0) X(7, FCP_TW_IN, 7, 0, 6, 7, 0, 6, 7, 0, 6) X(7, FCP_TW_OUT, 7, 0, 6, 7, 0, 6, 7, 0, 6) X(8, FCP_TW_NONE, 8, 0, 7, 8, 0, 7, 0, 0, 0) X(8, FCP_TW_IN, 8, 0, 7, 8, 0, 7, 8, 0, 7) X(8, FCP_TW_OUT, 8, 0, 7, 8, 0, 7, 8, 0, 7) X(16, FCP_TW_NONE, 16, 0, 15, 16, 0, 15, 0, 0, 0) X(16, FCP_TW_IN, 16, 0, 15, 16, 0, 15, 16, 0, 15) X(16, FCP_TW_OUT, 16, 0, 15, 16, 0, 15, 16, 0, 15)
+
 /* Runs the codelet for (radix, tw, inverse, in_place) and returns 1, or returns 0 when
  * there is none. In place means DST and SRC are the same slot (run->xr, xi unused). */
 int fcp_codelet_run(uint32_t radix, uint32_t tw, uint32_t inverse, uint32_t in_place,

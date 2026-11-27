@@ -134,6 +134,22 @@ static uint32_t load_zero(load_ctx *c, uint64_t off, uint64_t len)
     return acc == 0;
 }
 
+/* The rules below (O3's max corner, D1's dense tiling, A1's hulls) are written for a codelet
+   that touches offsets {0, ..., e-1} of each slot. The generated footprint table must say so for
+   every codelet, or the core does not compile. The op_flags twiddle bits are the codelet tw
+   values. */
+_Static_assert((uint32_t)FCP_DFT_TW_IN == (uint32_t)FCP_TW_IN &&
+                   (uint32_t)FCP_DFT_TW_OUT == (uint32_t)FCP_TW_OUT && FCP_TW_NONE == 0,
+               "op_flags twiddle bits differ from the codelet tw values");
+#define LOAD_FOOTPRINT_DENSE(R, TW, DN, DL, DH, SN, SL, SH, AN, AL, AH)                            \
+    _Static_assert((DN) == (R) && (DL) == 0 && (DH) == (DN) - 1 && (SN) == (R) && (SL) == 0 &&     \
+                       (SH) == (SN) - 1 &&                                                         \
+                       ((TW) == FCP_TW_NONE ? (AN) == 0 && (AL) == 0 && (AH) == 0                  \
+                                            : (AN) == (R) && (AL) == 0 && (AH) == (AN) - 1),       \
+                   "a codelet footprint is not {0, ..., r-1}");
+FCP_CODELET_FOOTPRINTS(LOAD_FOOTPRINT_DENSE)
+#undef LOAD_FOOTPRINT_DENSE
+
 static load_schema load_schema_of(uint32_t opcode, uint32_t r, uint32_t f)
 {
     load_schema s = {0, {0, 0, 0}, LOAD_AUX_NO};
@@ -145,18 +161,18 @@ static load_schema load_schema_of(uint32_t opcode, uint32_t r, uint32_t f)
             }
             return s;
         }
-        /* The fixed radices are the generator's own list, so the loader cannot accept a radix that
-           has no codelet. */
-#define LOAD_IS_RADIX(x) || r == (x##u)
-        if (!(0 FCP_CODELET_RADICES(LOAD_IS_RADIX))) {
+        /* A fixed-radix DFT is valid only for a codelet in the generator's footprint table, and
+           takes its element counts from it (the table is checked to be dense below). */
+        if (f != 0u && f != FCP_DFT_TW_IN && f != FCP_DFT_TW_OUT) {
             return s;
         }
-#undef LOAD_IS_RADIX
-        if (f == 0u) {
-            s = (load_schema){1, {r, r, 0}, LOAD_AUX_NO};
-        } else if (f == FCP_DFT_TW_IN || f == FCP_DFT_TW_OUT) {
-            s = (load_schema){1, {r, r, r}, LOAD_AUX_TABLE};
-        }
+#define LOAD_FOOTPRINT(R, TW, DN, DL, DH, SN, SL, SH, AN, AL, AH)                                  \
+    if (r == (R##u) && f == (uint32_t)(TW)) {                                                      \
+        s = (load_schema){                                                                         \
+            1, {(DN##u), (SN##u), (AN##u)}, (AN) != 0 ? LOAD_AUX_TABLE : LOAD_AUX_NO};             \
+    }
+        FCP_CODELET_FOOTPRINTS(LOAD_FOOTPRINT)
+#undef LOAD_FOOTPRINT
         return s;
     case FCP_OP_CMUL:
         if (f == 0u && r == 1u) {

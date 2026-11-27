@@ -171,6 +171,33 @@ def mutate(rng, blob):
     return bytes(b)
 
 
+def codelet_footprints():
+    """The generated codelet footprint table (core/codelets/codelets.h, FCP_CODELET_FOOTPRINTS),
+    as fmt_model.verify's footprints argument, so the model verifies with the same table the C
+    loader compiles in. A malformed or missing table is an error, not a default."""
+    path = os.path.join(HERE, "..", "core", "codelets", "codelets.h")
+    with open(path) as f:
+        text = f.read()
+    line = next(l for l in text.splitlines() if l.startswith("#define FCP_CODELET_FOOTPRINTS(X) "))
+    tw_flags = {"FCP_TW_NONE": 0, "FCP_TW_IN": M.DFT_TW_IN, "FCP_TW_OUT": M.DFT_TW_OUT}
+    out = {}
+    for entry in line.split("(X) ", 1)[1].split(") X("):
+        fields = [v.strip() for v in entry.strip().removeprefix("X(").removesuffix(")").split(",")]
+        r, tw, nums = int(fields[0]), tw_flags[fields[1]], [int(v) for v in fields[2:]]
+        assert len(nums) == 9, entry
+        slots = []
+        for count, lo, hi in (nums[0:3], nums[3:6], nums[6:9]):
+            offsets = tuple(range(lo, hi + 1)) if count else ()
+            assert len(offsets) == count, entry  # count, lowest, highest: dense or malformed
+            slots.append(offsets)
+        out[(M.OP_DFT, r, tw)] = tuple(slots)
+    assert len(out) == 21, len(out)
+    return out
+
+
+FOOTPRINTS = codelet_footprints()
+
+
 def selftest_blobs():
     """Every blob the model's self-test verifies, by wrapping verify()."""
     seen = []
@@ -210,7 +237,7 @@ def main(argv):
     counts = {}
 
     def emit(name, blob):
-        status, _ = M.verify(blob)
+        status, _ = M.verify(blob, FOOTPRINTS)
         counts[status] = counts.get(status, 0) + 1
         with open(os.path.join(a.out, name + ".blob"), "wb") as f:
             f.write(blob)
@@ -240,7 +267,7 @@ def main(argv):
         os.makedirs(a.seeds_dir, exist_ok=True)
         picked, st = [], 0
         for name, blob in blobs:
-            if len(blob) > 4096 or M.verify(blob)[0] != "OK":
+            if len(blob) > 4096 or M.verify(blob, FOOTPRINTS)[0] != "OK":
                 continue
             if name.startswith("st"):
                 st += 1
