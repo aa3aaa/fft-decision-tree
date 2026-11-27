@@ -8,6 +8,7 @@ loader (fcp_load) later. It follows docs/format.md section by section:
     encode(plan) -> bytes                  the canonical byte layout (section 2)
     decode(blob) -> Plan                   the inverse, for a blob that verifies (else ValueError)
     verify(blob, footprints=None)          the rules of section 6, in order -> (status, detail)
+    plan_work(plan)                        W(P), the element-steps of section 5 (rule W1)
     execute(plan, x) -> list[complex]      the op semantics of section 3
     Builder, aff, idx, omega               helpers for writing lowerings
     dft_naive(x, inverse=False), rel_err(a, b)
@@ -509,7 +510,7 @@ class _Verifier:
             invocations = 1
             for c in op.counts:
                 invocations = _mul64(invocations, c, "W1", f"op {k} counts")
-            per = max(len(self.fps[k][0]), len(self.fps[k][1]))  # max of DST and SRC elements
+            per = invocation_steps(op.opcode, op.radix, op.op_flags)  # r^2 for GENERIC
             work = _add64(work, _mul64(invocations, per, "W1", f"op {k} work"), "W1", "W(P)")
         _check(work <= W_MAX, "W1", f"W(P) = {work} > 2^34")
         _check(out_written.covers(0, self.n), "F1",
@@ -691,7 +692,8 @@ def invocation_steps(opcode, radix, op_flags):
 
 def plan_work(plan):
     """W(P) of section 5 for a built or decoded plan: the sum over ops of the product of its
-    counts times invocation_steps. What fcp_plan_work returns for the plan once it loads."""
+    counts times invocation_steps. Rule W1 sums the same terms (with the u64 checks), and it is
+    what fcp_plan_work returns for the plan once it loads."""
     return sum(math.prod(op.counts) * invocation_steps(op.opcode, op.radix, op.op_flags)
                for op in plan.ops)
 
@@ -1139,8 +1141,9 @@ def _selftest():
                counts=[2 - gap])
         b.dft(4, dst=aff(OUT_ID, inner=1), src=aff(s, inner=1))
         expect(rule, "SCRATCH written [0, 2) and [%d, 4), then read [0, 4)" % (2 + gap), b.blob())
-    # With all buffers <= 2^12 elements, W(P) <= 4096 ops * 64 * 2^12 = 2^30 < 2^34, so W1 needs
-    # a large buffer. A SCRATCH of 2^28 is only a descriptor here: verify never allocates it.
+    # With all buffers <= 2^12 elements, W(P) <= 4096 ops * 64 * 2^12 = 2^30 < 2^34 (each op's
+    # prod(counts) * steps is at most 64 times its DST extent, GENERIC's r^2 included), so W1
+    # needs a large buffer. A SCRATCH of 2^28 is only a descriptor here: verify never allocates it.
     for extra, rule in ((True, "W1"), (False, "F1")):
         b = Builder(64)
         s = b.scratch(N_MAX)

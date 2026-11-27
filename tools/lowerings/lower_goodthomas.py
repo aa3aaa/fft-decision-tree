@@ -194,15 +194,6 @@ def lower_gt_ct(n1, p, q, inverse=False, in_place=False):
 # ---------------------------------------------------------------------------------------------
 # Plan facts (format section 5 and the doc's tables)
 
-def work(plan):
-    """W(P) = sum over ops of (product of counts) x max(DST, SRC elements per invocation)."""
-    total = 0
-    for op in plan.ops:
-        e_dst, e_src, _, _ = fm.schema(op.opcode, op.radix, op.op_flags)
-        total += math.prod(op.counts) * max(e_dst, e_src)
-    return total
-
-
 def op_cost(r, rotation=1):
     """good-thomas.md section 3: a stage of r-point DFTs has n / r invocations, so it costs n
     element-steps as a codelet and n r as a generic DFT (r^2 per invocation, format section 5).
@@ -238,7 +229,7 @@ def describe(plan):
     """The op list and table list, one line each, as the doc writes them."""
     lines = [f"n {plan.n}  flags {plan.flags}  work_elems {plan.work_elems}  "
              f"buffers {len(plan.buffers)}  tables {len(plan.tables)}  ops {len(plan.ops)}  "
-             f"W(P) {work(plan)}  blob {len(fm.encode(plan))} bytes"]
+             f"W(P) {fm.plan_work(plan)}  blob {len(fm.encode(plan))} bytes"]
     for t, tab in enumerate(plan.tables):
         kind = "COMPLEX" if tab.kind == fm.TAB_COMPLEX else "INDEX_U32"
         perm = " PERM" if tab.flags & fm.TAB_PERM else ""
@@ -324,7 +315,7 @@ def _test_verify_all(rep):
                 status, detail = fm.verify(blob)
                 plan = b.build()
                 want_work = n1 * n2 if variant == "scratch" else 0
-                facts = (len(plan.ops), plan.work_elems, work(plan))
+                facts = (len(plan.ops), plan.work_elems, fm.plan_work(plan))
                 if (status != "OK" or fm.encode(fm.decode(blob)) != blob
                         or facts != (2, want_work, predicted_work(n1, n2, variant))):
                     bad.append((n1, n2, inverse, status, detail, facts))
@@ -375,7 +366,7 @@ def _test_composition(rep):
                 if status != "OK":
                     bad.append((n1, p, q, inverse, in_place, status, detail))
                     continue
-                w = work(b.build())
+                w = fm.plan_work(b.build())
                 if w != predicted_work_gt_ct(n1, p, q):
                     bad.append((n1, p, q, inverse, in_place, "W(P)", w))
                 x = _vec(b.n, 0.5)
@@ -384,8 +375,8 @@ def _test_composition(rep):
                 if err >= 1e-12:
                     bad.append((n1, p, q, inverse, in_place, "rel_err", err))
         plan = lower_gt_ct(n1, p, q).build()
-        info.append(f"{n1}*{p * q}: {len(plan.ops)} ops, W {work(plan)} = "
-                    f"{work(plan) // plan.n}n")
+        info.append(f"{n1}*{p * q}: {len(plan.ops)} ops, W {fm.plan_work(plan)} = "
+                    f"{fm.plan_work(plan) // plan.n}n")
     rep.group("GT + CT sub-plan (factor > 64)", not bad,
               f"max rel err {worst:.1e}; {'; '.join(info)}{'' if not bad else '; ' + repr(bad)}")
 

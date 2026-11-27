@@ -241,13 +241,9 @@ def stockham(n, radices, inverse=False, in_place=False, tw="in", odd="inplace",
 
 def plan_stats(plan):
     """What a built plan costs, counted from its ops and tables."""
-    work = 0
-    for op in plan.ops:
-        e_dst, e_src, _, _ = fm.schema(op.opcode, op.radix, op.op_flags)
-        work += math.prod(op.counts) * max(e_dst, e_src)  # section 5's W(P)
     return {"passes": sum(op.opcode == fm.OP_DFT for op in plan.ops), "ops": len(plan.ops),
             "work_elems": plan.work_elems, "tables": len(plan.tables),
-            "entries": sum(t.len for t in plan.tables), "W": work,
+            "entries": sum(t.len for t in plan.tables), "W": fm.plan_work(plan),
             "bytes": len(fm.encode(plan))}
 
 

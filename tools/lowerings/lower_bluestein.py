@@ -278,16 +278,6 @@ def build_bluestein(n, inverse=False, M=None, choice="smooth", in_place=False, i
 # ---------------------------------------------------------------------------------------------
 # Inspection
 
-def work_of(plan):
-    """W(P) of format section 5: the sum over ops of (product of counts) x max(DST, SRC
-    elements per invocation)."""
-    total = 0
-    for op in plan.ops:
-        e_dst, e_src, _, _ = fm.schema(op.opcode, op.radix, op.op_flags)
-        total += math.prod(op.counts) * max(e_dst, e_src)
-    return total
-
-
 def _slot_text(s, ndims, table_target=False):
     """A slot as text; table_target: the target is a COMPLEX table (the AUX of DFT and CMUL)."""
     if s.kind == fm.SLOT_NONE:
@@ -345,7 +335,7 @@ def check_plan(n, inverse, **kw):
         problems.append("encode(decode(blob)) != blob")
     # The closed forms of bluestein.md section 6 against the plan itself.
     got = {"n_ops": len(plan.ops), "work_elems": plan.work_elems,
-           "n_buffers": len(plan.buffers), "n_tables": len(plan.tables), "W": work_of(plan),
+           "n_buffers": len(plan.buffers), "n_tables": len(plan.tables), "W": fm.plan_work(plan),
            "table_bytes": len(blob) - (64 + 16 * len(plan.buffers) + 24 * len(plan.tables)
                                        + 128 * len(plan.ops))}
     for name, value in got.items():
