@@ -29,7 +29,8 @@ add_executable(fcp_planner_tests planner_test.cpp)
 target_link_libraries(fcp_planner_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_compile_options(fcp_planner_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_planner_tests PRIVATE
-  FCP_PLANNER_CORPUS_DIR_DEFAULT="${FCP_PLANNER_CORPUS_DIR}")
+  FCP_PLANNER_CORPUS_DIR_DEFAULT="${FCP_PLANNER_CORPUS_DIR}"
+  FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
 gtest_discover_tests(fcp_planner_tests DISCOVERY_MODE PRE_TEST
   PROPERTIES FIXTURES_REQUIRED planner_corpus)
 

@@ -4,6 +4,7 @@
 #include "fcp/plan.hpp"
 #include "fcp/planner.hpp"
 #include "plan_runner.hpp"
+#include "prereg_lengths.hpp"
 #include "reference.hpp"
 #include "rng.hpp"
 
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <initializer_list>
 #include <numeric>
 #include <sstream>
 #include <string>
@@ -26,6 +28,16 @@ namespace {
 
 using namespace fcp;
 using fcp::planner::stockham_options;
+
+// The lengths a case uses on its own are never test lengths (docs/prereg.md section 2): each such
+// case passes its lengths through this first. The aggregate cases (the corpus, every 7-smooth n,
+// every root of n <= 512) do not.
+void require_non_test(std::initializer_list<std::uint64_t> ns)
+{
+    for (std::uint64_t n : ns) {
+        fcp::prereg::require_non_test(n);
+    }
+}
 
 std::string corpus_dir()
 {
@@ -210,6 +222,7 @@ TEST(Stockham, ResourcesMatchTheClosedForms)
 
 TEST(Stockham, InPlaceOddKChoosesInPlaceLastPassOrCopy)
 {
+    require_non_test({16});
     stockham_options opt;
     opt.in_place = true;
     const std::vector<unsigned> radices{4, 2, 2}; // k = 3
@@ -231,6 +244,7 @@ TEST(Stockham, InPlaceOddKChoosesInPlaceLastPassOrCopy)
 
 TEST(Stockham, RejectsWhatTheLoweringCannotExpress)
 {
+    require_non_test({0, (1u << 28) + 1, 12, 1, 256});
     const stockham_options opt;
     const std::vector<unsigned> none;
     EXPECT_THROW(planner::stockham(0, none, opt), std::invalid_argument);
@@ -244,29 +258,32 @@ TEST(Stockham, RejectsWhatTheLoweringCannotExpress)
 
 TEST(Stockham, GenericRadixOnlyOnTheTwiddleFreePass)
 {
+    require_non_test({36, 65});
     const stockham_options dit;
     stockham_options dif;
     dif.tw = planner::twiddles::dif;
     // 9 is not a fixed radix: first pass under DIT, last under DIF, and nowhere else.
-    EXPECT_NO_THROW(planner::stockham(18, std::vector<unsigned>{9, 2}, dit));
-    EXPECT_THROW(planner::stockham(18, std::vector<unsigned>{2, 9}, dit), std::invalid_argument);
-    EXPECT_NO_THROW(planner::stockham(18, std::vector<unsigned>{2, 9}, dif));
-    EXPECT_THROW(planner::stockham(18, std::vector<unsigned>{9, 2}, dif), std::invalid_argument);
+    EXPECT_NO_THROW(planner::stockham(36, std::vector<unsigned>{9, 4}, dit));
+    EXPECT_THROW(planner::stockham(36, std::vector<unsigned>{4, 9}, dit), std::invalid_argument);
+    EXPECT_NO_THROW(planner::stockham(36, std::vector<unsigned>{4, 9}, dif));
+    EXPECT_THROW(planner::stockham(36, std::vector<unsigned>{9, 4}, dif), std::invalid_argument);
     EXPECT_THROW(planner::stockham(65, std::vector<unsigned>{65}, dit), std::invalid_argument);
 }
 
 TEST(Planner, RejectsLengthsThatAreNotSevenSmooth)
 {
-    for (std::uint64_t n : {0u, 11u, 22u, 4097u, 1u << 29}) {
+    require_non_test({0, 11, 44, 4097, 1u << 29, 39});
+    for (std::uint64_t n : {0u, 11u, 44u, 4097u, 1u << 29}) {
         EXPECT_THROW(planner::plan(n, false, false), std::invalid_argument) << n;
     }
-    EXPECT_THROW(planner::greedy_desc(13), std::invalid_argument);
+    EXPECT_THROW(planner::greedy_desc(39), std::invalid_argument);
     EXPECT_THROW(planner::primes_asc(0), std::invalid_argument);
 }
 
 TEST(Planner, IsDeterministic)
 {
-    for (std::uint64_t n : {1u, 2u, 60u, 512u, 3000u, 4096u}) {
+    require_non_test({1, 2, 64, 1024, 3000, 4000});
+    for (std::uint64_t n : {1u, 2u, 64u, 1024u, 3000u, 4000u}) {
         EXPECT_EQ(planner::plan_blob(n, false, false), planner::plan_blob(n, false, false));
         EXPECT_EQ(planner::plan_blob(n, true, true), planner::plan_blob(n, true, true));
     }
@@ -274,6 +291,7 @@ TEST(Planner, IsDeterministic)
 
 TEST(Planner, InnermostStrideCheckRejectsAnOpWithoutAUnitStream)
 {
+    require_non_test({64});
     format::plan p = planner::plan(64, false, false);
     ASSERT_NO_THROW(planner::check_innermost_stride(p));
     for (format::op &o : p.ops) {
@@ -288,10 +306,13 @@ TEST(Planner, InnermostStrideCheckRejectsAnOpWithoutAUnitStream)
 
 TEST(Planner, AccuracyDepthIsCeilLog2)
 {
+    require_non_test({1, 2, 3, 1024, 1025, 2049, 4097});
     EXPECT_EQ(planner::accuracy_depth(1), 0u);
     EXPECT_EQ(planner::accuracy_depth(2), 1u);
     EXPECT_EQ(planner::accuracy_depth(3), 2u);
-    EXPECT_EQ(planner::accuracy_depth(4096), 12u);
+    EXPECT_EQ(planner::accuracy_depth(1024), 10u);
+    EXPECT_EQ(planner::accuracy_depth(1025), 11u);
+    EXPECT_EQ(planner::accuracy_depth(2049), 12u);
     EXPECT_EQ(planner::accuracy_depth(4097), 13u);
 }
 
@@ -302,7 +323,8 @@ TEST(Omega, ExactAtMultiplesOfAnEighthTurn)
     const double h = std::sqrt(0.5);
     const double want[8][2] = {{1, 0},  {h, h},   {0, 1},  {-h, h},
                                {-1, 0}, {-h, -h}, {0, -1}, {h, -h}};
-    for (std::uint64_t n : {8u, 16u, 24u, 4096u, 3000u}) {
+    require_non_test({16, 24, 40, 1024, 3000});
+    for (std::uint64_t n : {16u, 24u, 40u, 1024u, 3000u}) {
         for (unsigned o = 0; o < 8; ++o) {
             const std::uint64_t m = o * n / 8;
             const auto inv = planner::omega(n, m, true);
