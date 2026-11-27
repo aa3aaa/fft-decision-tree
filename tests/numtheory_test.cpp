@@ -54,10 +54,10 @@ bool smooth_by_division(std::uint64_t m)
     return m == 1;
 }
 
-// The smallest primitive root of every prime p < 2^16, and of 65537 and the primes of the B0 pin
-// lengths' chains (98129, 6133, 13619, 619), is the smallest g whose powers reach 1 only at the
-// (p - 1)-th: brute force, not the divisor test the planner uses. Failures are collected and
-// reported once.
+// The smallest primitive root of every prime p < 2^16, and of 65537 and the primes the M2 review
+// adds (98129, 6133, 13619, 619; 98129 is the large factor of 785032 = 785033 - 1, a B0 pin
+// length's Rader convolution), is the smallest g whose powers reach 1 only at the (p - 1)-th:
+// brute force, not the divisor test the planner uses. Failures are collected and reported once.
 TEST(NumberTheory, PrimitiveRootIsSmallestGenerator)
 {
     constexpr std::uint32_t kLimit = 1u << 16;
