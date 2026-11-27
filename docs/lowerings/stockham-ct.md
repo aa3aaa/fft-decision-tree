@@ -257,10 +257,15 @@ a buffer.
   g·n. W(P) = k·n, or (k − 1 + g)·n with a GENERIC pass, plus n with the COPY.
 - Since every radix is ≥ 2, k ≤ log₂ n ≤ 28. Without a GENERIC pass, W(P) ≤ 29·2^28 < 2^33,
   below the 2^34 cap for every legal n.
-- With one, k − 1 ≤ log₂(n/g) ≤ 27 and g ≤ 64, so W(P) ≤ 92·n. That is below 2^34 for
-  n ≤ 2^34/92 (about 1.9·10^8), which covers every prereg length (n ≤ 2^20: W(P) < 2^27). Above
-  it W1 can reject the plan: n = 2^28 with g = 64 and the other passes radix 16 (6 of them) has
-  W(P) = 70·2^28 > 2^34.
+- With one, k − 1 ≤ log₂(n/g) ≤ 27 and g ≤ 64, so W(P) ≤ 92·n, which passes 2^34 only for
+  n > 2^34/92 (about 1.87·10^8). W1 still never binds for a plan that gets to it. With k ≥ 2 the
+  twiddle table holds at least n COMPLEX entries of 16 bytes (§7: L_k = n for DIT, n/L_0 = n for
+  DIF), so a blob within `FCP_MAX_BLOB_BYTES` = 2^31 has n < 2^27 and W(P) < 92·2^27 < 2^34;
+  `fcp_load` rejects a larger blob with `FCP_E_BLOB_SIZE` before any rule runs
+  (`docs/known-gaps.md`, "Blob cap"). With k = 1, n = g ≤ 64. For example, n = 2^28 with
+  g = 64, five radix-16 passes and one radix-4 pass has W(P) = 70·2^28 > 2^34, but its blob is
+  over 2^32 bytes.
+- Every prereg length has n ≤ 2^20, so W(P) ≤ 92·2^20 < 2^27 with or without a GENERIC pass.
 
 ## 7. Resources
 
