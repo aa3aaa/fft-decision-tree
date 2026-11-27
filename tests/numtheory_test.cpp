@@ -171,23 +171,32 @@ TEST(NumberTheory, SmoothCandidateCounts)
         }
         EXPECT_EQ(m, brute);
     }
-    // The whole list up to 20000 against division, and the edges.
+    // The whole list up to 20000 against division, and the edges. The range holds test lengths,
+    // so the loops collect what disagrees and report it once, after the loop.
     std::vector<std::uint64_t> brute;
+    std::vector<std::uint64_t> wrong;
     for (std::uint64_t v = 0; v <= 20000; ++v) {
-        if (smooth_by_division(v)) {
+        const bool smooth = smooth_by_division(v);
+        if (smooth) {
             brute.push_back(v);
         }
-        EXPECT_EQ(is_smooth7(v), smooth_by_division(v));
+        if (is_smooth7(v) != smooth) {
+            wrong.push_back(v);
+        }
     }
+    EXPECT_EQ(wrong.size(), 0u) << "is_smooth7 disagrees with division, first at "
+                                << (wrong.empty() ? std::uint64_t{0} : wrong.front());
     EXPECT_EQ(smooth7_in(0, 20000), brute);
     EXPECT_EQ(smooth7_in(1, 4096).size(), 248u);
     EXPECT_TRUE(smooth7_in(0, 0).empty());
     EXPECT_TRUE(smooth7_in(5, 4).empty());
     EXPECT_EQ(smooth7_in(1, 1), std::vector<std::uint64_t>{1});
     const std::vector<std::uint64_t> top = smooth7_in(~std::uint64_t{0} - 1000, ~std::uint64_t{0});
+    std::size_t not_smooth = 0;
     for (std::uint64_t v : top) {
-        EXPECT_TRUE(smooth_by_division(v)) << v;
+        not_smooth += smooth_by_division(v) ? 0u : 1u;
     }
+    EXPECT_EQ(not_smooth, 0u) << "of " << top.size() << " values below 2^64";
 }
 
 TEST(NumberTheory, FactorModInverseAndNextPowerOfTwo)
@@ -247,10 +256,16 @@ TEST(NumberTheory, FactorModInverseAndNextPowerOfTwo)
     EXPECT_EQ(next_pow2(std::uint64_t{1} << 63), std::uint64_t{1} << 63);
     EXPECT_THROW(next_pow2(0), std::invalid_argument);
     EXPECT_THROW(next_pow2((std::uint64_t{1} << 63) + 1), std::invalid_argument);
+    // The range holds test lengths: collect what is wrong and report it once, after the loop.
+    std::vector<std::uint64_t> wrong;
     for (std::uint64_t n = 1; n <= 5000; ++n) {
         const std::uint64_t p = next_pow2(n);
-        ASSERT_TRUE((p & (p - 1)) == 0 && p >= n && p / 2 < n) << n;
+        if (!((p & (p - 1)) == 0 && p >= n && p / 2 < n)) {
+            wrong.push_back(n);
+        }
     }
+    EXPECT_EQ(wrong.size(), 0u) << "next_pow2 is wrong in [1, 5000], first at "
+                                << (wrong.empty() ? std::uint64_t{0} : wrong.front());
 }
 
 } // namespace
