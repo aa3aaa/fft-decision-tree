@@ -63,6 +63,12 @@ if(NOT FCP_SANITIZE AND NOT FCP_FUZZ AND NOT FCP_MSAN AND NOT FCP_BOUNDS_SAFETY)
   # 1 KiB without), and -O0 gives every temporary its own slot. Release and the RelWithDebInfo CI
   # builds enforce it.
   list(APPEND FCP_CORE_WARNINGS $<$<NOT:$<CONFIG:Debug>>:-Wframe-larger-than=1024>)
+else()
+  # The same instrumentation stops the vectoriser from honouring the codelets' loop hint
+  # (tools/gen_codelets.py), and clang reports each such loop as a failed transformation. The
+  # optimised builds keep that warning as an error, and tools/check_vectorised.sh checks the
+  # release core's codelets.
+  list(APPEND FCP_CORE_WARNINGS -Wno-pass-failed)
 endif()
 
 # ---- Sanitizers (global, so every linked object is instrumented alike) ---------
