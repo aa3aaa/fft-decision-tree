@@ -169,6 +169,23 @@ vec_dd dft_naive(const vec &x, int sign)
     return y;
 }
 
+// Stubs: the tests in tests/ref_test.cpp come first and must fail against these.
+std::vector<vec_dd> dft_naive_many(std::span<const vec> xs, int sign)
+{
+    (void)sign;
+    std::vector<vec_dd> out;
+    for (const vec &x : xs) {
+        out.push_back({std::vector<dd>(x.re.size()), std::vector<dd>(x.re.size())});
+    }
+    return out;
+}
+
+vec_dd dft_dd_fft(const vec &x, int sign)
+{
+    (void)sign;
+    return {std::vector<dd>(x.re.size()), std::vector<dd>(x.re.size())};
+}
+
 double rel_error(const vec &yhat, const vec_dd &y)
 {
     std::size_t n = y.re.size();
