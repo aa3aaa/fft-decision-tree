@@ -116,12 +116,11 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 ## The M1 review (27 Nov 2026)
 
 An adversarial review of M1 kept 58 findings. The ones that could happen by accident are fixed
-on the branch `m1/review-fixes`. These stay open, narrowed to what the code does:
+(`m1/review-fixes`, `m1/footprints`). These stay open, narrowed to what the code does:
 
-- **No footprint descriptors.** The plan's M1 row asks for a codelet generator with footprint
-  descriptors. The generator emits none: the verifier hard-codes each codelet's footprint
-  ({0, …, r−1}) and the radix list (now from `FCP_CODELET_RADICES`), and no monitor test checks
-  that a codelet touches exactly its footprint. `docs/format.md` §3 says so.
+- **Footprint monitor scope.** `Codelets.EachTouchesExactlyItsFootprint` sees an undeclared
+  read only when its value reaches an output, and an access past the arrays only in the
+  sanitizer builds, where the arrays end exactly at the declared span.
 - **W(P) undercounts a GENERIC DFT.** W1 charges r element-steps per invocation, but the generic
   direct DFT does r² multiply-adds, so for r = 64 the run-time bound W(P) ≤ 2^34 is off by up to
   64×. The bullet above, that the executor's loops are written from the counts W1 sums, does not

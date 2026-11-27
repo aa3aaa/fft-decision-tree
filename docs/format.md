@@ -166,11 +166,16 @@ Twiddle and root values come from the planner. The core never computes a transce
 function, so it needs no libm. A hostile plan can make the result numerically wrong, but never
 unsafe (§7).
 
-**Footprints.** Every fixed-radix codelet reads elements {0, …, r−1} of SRC (and of AUX, when
-twiddled) and writes {0, …, r−1} of DST, in units of `inner`, and the verifier assumes exactly
-that. Not yet built (an M1 deliverable left open, `docs/known-gaps.md`): a footprint table
-emitted by the generator (`tools/gen_codelets.py`) that the verifier reads instead of assuming,
-and a monitor test that every codelet touches exactly its declared footprint.
+**Footprints.** The generator (`tools/gen_codelets.py`) emits, for every codelet, the element
+offsets it reads from SRC and AUX and writes to DST, in units of `inner`, read off the index
+expressions of the code it generates (`FCP_CODELET_FOOTPRINTS` in `core/codelets/codelets.h`). For
+every fixed-radix codelet these are {0, …, r−1}. The verifier takes each DFT op's element counts
+from that table, and the core fails to compile unless every entry is {0, …, count−1}, the form the
+rules below are written for. `tools/fmt_model.py` verifies the differential corpus with the same
+table (`tools/load_corpus.py`). A monitor test (`Codelets.EachTouchesExactlyItsFootprint`) checks
+that every codelet touches exactly its declared footprint: undeclared elements filled with two
+different NaNs leave the outputs bit-identical and finite, every declared DST element is written,
+and no undeclared one is.
 
 ## 4. In-place ops and aliasing
 

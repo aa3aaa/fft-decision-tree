@@ -13,18 +13,17 @@ plan with no heap, no globals, no recursion and no libm.
 
 **Status: M1 (core and Cooley-Tukey) in progress.** In place and green in CI: plan format v1 with
 its executable specification (`tools/fmt_model.py`), the verifier and executor, the generated
-codelets, the Stockham Cooley-Tukey planner, the double-double reference, the property tests, the
-load-and-execute fuzz target and the benchmark harness. The evaluation was pre-registered first:
-the tag `prereg-v1` was pushed before the harness timed anything
-([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since, among them
-per-length test-runner durations of test lengths, are in
+codelets with their footprint table and its monitor test, the Stockham Cooley-Tukey planner, the
+double-double reference, the property tests, the load-and-execute fuzz target and the benchmark
+harness. The evaluation was pre-registered first: the tag `prereg-v1` was pushed before the harness
+timed anything ([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since,
+among them per-length test-runner durations of test lengths, are in
 [docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria: every 7-smooth N ≤ 4096
 within the hard error bound 8·u·L (met), every out-of-place codelet but one pair vectorised, with
 `fmla.2d` in the release core (met, checked in CI by `tools/check_vectorised.sh`), and the
 harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed, and the
-rerun waits for an idle machine on AC power). One M1 deliverable is still open: the codelet
-footprint descriptors ([docs/known-gaps.md](docs/known-gaps.md)). The other three algorithms and
-the cost model land in M2–M4; see [docs/plan.md](docs/plan.md).
+rerun waits for an idle machine on AC power). The other three algorithms and the cost model land in
+M2–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results
 
