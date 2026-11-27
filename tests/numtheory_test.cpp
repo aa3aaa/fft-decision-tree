@@ -16,16 +16,18 @@ namespace {
 using namespace fcp::planner;
 
 // The order of g in the multiplicative group modulo the prime p, by stepping through its powers.
-// p < 2^17 and g < 2^15 keep every product inside 32 bits.
-std::uint32_t order_by_steps(std::uint32_t g, std::uint32_t p)
+// The arithmetic is 64-bit, so x * g never wraps for p < 2^32, and the walk stops after p steps:
+// 0 means the powers of g never reached 1, so a wrong g fails instead of looping.
+std::uint64_t order_by_steps(std::uint64_t g, std::uint64_t p)
 {
-    std::uint32_t x = g % p;
-    std::uint32_t k = 1;
-    while (x != 1) {
+    std::uint64_t x = g % p;
+    for (std::uint64_t k = 1; k <= p; ++k) {
+        if (x == 1) {
+            return k;
+        }
         x = x * g % p;
-        ++k;
     }
-    return k;
+    return 0;
 }
 
 bool prime_by_trial(std::uint64_t n)
@@ -54,10 +56,16 @@ bool smooth_by_division(std::uint64_t m)
     return m == 1;
 }
 
-// The smallest primitive root of every prime p < 2^16, and of 65537 and the primes the M2 review
-// adds (98129, 6133, 13619, 619; 98129 is the large factor of 785032 = 785033 - 1, a B0 pin
-// length's Rader convolution), is the smallest g whose powers reach 1 only at the (p - 1)-th:
-// brute force, not the divisor test the planner uses. Failures are collected and reported once.
+// The smallest primitive root of every prime p < 2^16, of 65537 (a stress length), and of the B0
+// pin primes (docs/prereg.md section 2) above 2^16 and the pins' Rader chain primes, is the
+// smallest g whose powers reach 1 only at the (p - 1)-th: brute force, not the divisor test the
+// planner uses. Failures are collected and reported once. The chains, each prime the large factor
+// of the one before minus 1 (checked by script):
+//   - 785033 (pin, prime_rough): 785032 = 2^3 * 98129, 98128 = 2^4 * 6133, 6132 = 2^2 * 3 * 7 * 73;
+//   - 27239 (pin, prime_rough): 27238 = 2 * 13619, 13618 = 2 * 11 * 619, 618 = 2 * 3 * 103;
+//   - 604801 (pin, prime_smooth): 604800 = 2^7 * 3^3 * 5^2 * 7, so no chain.
+// No other pin or chain prime is above 2^16. 6133, 13619 and 619 are inside the sieve's range as
+// well; they are listed so that the chains are pinned by name.
 TEST(NumberTheory, PrimitiveRootIsSmallestGenerator)
 {
     constexpr std::uint32_t kLimit = 1u << 16;
@@ -73,7 +81,7 @@ TEST(NumberTheory, PrimitiveRootIsSmallestGenerator)
         }
     }
     ASSERT_EQ(primes.size(), 6542u); // pi(2^16)
-    for (std::uint32_t q : {65537u, 98129u, 6133u, 13619u, 619u}) {
+    for (std::uint32_t q : {65537u, 604801u, 785033u, 98129u, 6133u, 13619u, 619u}) {
         ASSERT_TRUE(prime_by_trial(q)) << q;
         primes.push_back(q);
     }
@@ -88,9 +96,8 @@ TEST(NumberTheory, PrimitiveRootIsSmallestGenerator)
     EXPECT_EQ(sieve_disagreements, 0u) << "is_prime disagrees with the sieve below 2^16";
     for (std::uint32_t p : primes) {
         const std::uint64_t g = primitive_root(p);
-        bool ok = g >= 1 && g < (p == 2 ? 2u : p) &&
-                  order_by_steps(static_cast<std::uint32_t>(g), p) == p - 1;
-        for (std::uint32_t h = 1; ok && h < g; ++h) {
+        bool ok = g >= 1 && g < (p == 2 ? 2u : p) && order_by_steps(g, p) == p - 1;
+        for (std::uint64_t h = 1; ok && h < g; ++h) {
             ok = order_by_steps(h, p) != p - 1;
         }
         if (!ok) {
@@ -106,6 +113,8 @@ TEST(NumberTheory, PrimitiveRootIsSmallestGenerator)
     EXPECT_EQ(primitive_root(7), 3u);
     EXPECT_EQ(primitive_root(65521), 17u);
     EXPECT_EQ(primitive_root(65537), 3u);
+    EXPECT_EQ(primitive_root(604801), 11u);
+    EXPECT_EQ(primitive_root(785033), 3u);
     EXPECT_EQ(primitive_root(98129), 3u);
     EXPECT_EQ(primitive_root(6133), 5u);
     EXPECT_EQ(primitive_root(13619), 2u);
