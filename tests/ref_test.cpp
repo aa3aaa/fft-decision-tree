@@ -588,6 +588,11 @@ TEST(DftDdFft, ChecksItsArguments)
     fcp::ref::vec ragged = random_vec(5, 7);
     ragged.im.pop_back();
     EXPECT_THROW(fcp::ref::dft_dd_fft(ragged, 1), std::invalid_argument);
+    // n = 2^21 + 1 (an unlisted length), one past the largest n it takes: it throws before
+    // allocating its working arrays, so this costs only the 34 MB of input.
+    const std::size_t too_long = (std::size_t{1} << 21) + 1;
+    const fcp::ref::vec big{std::vector<double>(too_long, 0.0), std::vector<double>(too_long, 0.0)};
+    EXPECT_THROW(fcp::ref::dft_dd_fft(big, -1), std::invalid_argument);
 }
 
 } // namespace
