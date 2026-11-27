@@ -1,6 +1,11 @@
 // Tests of the double-double reference (ref/). The reference decides every accuracy verdict, so
 // it is checked against exact identities, against an independent double-precision DFT, and
 // against the Python generator that docs/prereg.md freezes.
+//
+// Every transform length n in this file (a DFT's or accuracy_inputs' length) was checked against
+// results/prereg/lengths.tsv by a script: each is train, stress or unlisted, none testA or testB,
+// so no case here processes a test length (docs/prereg.md §2). The n of cis(k, n) and the bounds
+// passed to below() are angles and draws, not transform lengths.
 #include "dd.hpp"
 #include "reference.hpp"
 #include "rng.hpp"
@@ -75,8 +80,8 @@ TEST(AccuracyInputs, MatchThePreregRecipe)
         EXPECT_EQ(in[3].re[k], k == 1 ? 1.0 : 0.0);
         EXPECT_EQ(in[3].im[k], 0.0);
     }
-    auto big = fcp::ref::accuracy_inputs(4096);
-    EXPECT_EQ(big[3].re[2527], 1.0);
+    auto big = fcp::ref::accuracy_inputs(4050);
+    EXPECT_EQ(big[3].re[1935], 1.0);
 }
 
 TEST(DoubleDouble, ReferenceIsBuiltWithoutContraction)
@@ -198,7 +203,7 @@ fcp::ref::vec round_to_double(const fcp::ref::vec_dd &y)
 
 TEST(DftNaive, ImpulseGivesTheTwiddlesExactly)
 {
-    for (std::size_t n : {1u, 2u, 3u, 5u, 8u, 12u, 17u, 64u}) {
+    for (std::size_t n : {1u, 2u, 3u, 5u, 12u, 16u, 19u, 64u}) {
         for (std::size_t p = 0; p < n; p += 1 + n / 5) {
             fcp::ref::vec x{std::vector<double>(n, 0.0), std::vector<double>(n, 0.0)};
             x.re[p] = 1.0;
@@ -214,10 +219,10 @@ TEST(DftNaive, ImpulseGivesTheTwiddlesExactly)
 
 TEST(DftNaive, ConstantInputConcentratesAtZero)
 {
-    std::size_t n = 60;
+    std::size_t n = 70;
     fcp::ref::vec x{std::vector<double>(n, 1.0), std::vector<double>(n, 0.0)};
     auto y = fcp::ref::dft_naive(x, -1);
-    EXPECT_LT(mag(sub(y.re[0], dd{60.0, 0.0})), kTiny);
+    EXPECT_LT(mag(sub(y.re[0], dd{70.0, 0.0})), kTiny);
     for (std::size_t k = 1; k < n; ++k) {
         EXPECT_LT(mag(y.re[k]), 1e-28) << k;
         EXPECT_LT(mag(y.im[k]), 1e-28) << k;
@@ -226,7 +231,7 @@ TEST(DftNaive, ConstantInputConcentratesAtZero)
 
 TEST(DftNaive, InverseOfForwardIsNTimesTheInput)
 {
-    for (std::size_t n : {7u, 16u, 45u, 128u}) {
+    for (std::size_t n : {7u, 16u, 35u, 256u}) {
         auto x = random_vec(n, n);
         auto y = fcp::ref::dft_naive(x, -1);
         auto z = fcp::ref::dft_naive(round_to_double(y), +1);
@@ -241,7 +246,7 @@ TEST(DftNaive, InverseOfForwardIsNTimesTheInput)
 TEST(DftNaive, AgreesWithAnIndependentDoubleDft)
 {
     // A plain double DFT with libm twiddles shares no code with the reference.
-    for (std::size_t n : {2u, 9u, 31u, 64u, 100u}) {
+    for (std::size_t n : {2u, 25u, 31u, 64u, 100u}) {
         auto x = random_vec(n, 1000 + n);
         auto y = fcp::ref::dft_naive(x, -1);
         fcp::ref::vec yd{std::vector<double>(n), std::vector<double>(n)};
@@ -263,7 +268,7 @@ TEST(DftNaive, AgreesWithAnIndependentDoubleDft)
 
 TEST(DftNaive, ParsevalInDoubleDouble)
 {
-    std::size_t n = 81;
+    std::size_t n = 243;
     auto x = random_vec(n, 4);
     auto y = fcp::ref::dft_naive(x, -1);
     dd ex{};
@@ -279,7 +284,7 @@ TEST(DftNaive, ParsevalInDoubleDouble)
 
 TEST(RelError, ZeroForTheRoundedReferenceAndScalesWithAPerturbation)
 {
-    std::size_t n = 32;
+    std::size_t n = 64;
     auto y = fcp::ref::dft_naive(random_vec(n, 9), -1);
     auto yh = round_to_double(y);
     EXPECT_LT(fcp::ref::rel_error(yh, y), 0x1p-52);
