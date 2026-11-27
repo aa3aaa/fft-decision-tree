@@ -35,6 +35,17 @@ jobs:
       - run: cmake --preset ci-linux
       - run: cmake --build --preset ci-linux
       - run: ctest --preset ci-linux
+      - name: exit-full cases are registered under the exit-full preset only
+        # The routine presets exclude the label exit-full (CMakePresets.json). A broken split in
+        # tests/CMakeLists.txt would drop such a case from every run, or run it routinely, and
+        # leave ctest green; this lists both presets without running anything.
+        run: |
+          tools/require_tests.sh ci-linux-exit-full ScaffoldExitFull.IsRegisteredUnderExitFullOnly \
+            ExitM2Full.RegistryHoldsTheThreeModelV1Baselines
+          if ctest --preset ci-linux -N | grep -E 'Test +#[0-9]+: [A-Za-z0-9_]*(ExitFull|ExitM2Full)\.'; then
+            echo "::error::an exit-full case is registered under the routine preset ci-linux"
+            exit 1
+          fi
       - name: Core is freestanding
         run: tools/check_freestanding.sh build/ci-linux/core/libfcp_core.a
 

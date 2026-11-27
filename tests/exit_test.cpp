@@ -2,8 +2,10 @@
 // within the bound). M2 PR P12 fills this file. It is built twice, because ctest properties from
 // gtest_discover_tests apply to a whole binary:
 //   - fcp_exit_tests (FCP_EXIT_FULL 0, label exit-sample) runs in every test preset;
-//   - fcp_exit_full_tests (FCP_EXIT_FULL 1, label exit-full) holds the rest, and every test preset
-//     in CMakePresets.json excludes its label, so neither CI nor a local `ctest --preset` runs it.
+//   - fcp_exit_full_tests (FCP_EXIT_FULL 1, label exit-full) holds the rest. The routine test
+//     presets in CMakePresets.json exclude its label, so neither CI's routine jobs nor a local
+//     `ctest --preset dev` runs it; `ctest --preset dev-exit-full` (or ci-linux-exit-full) runs
+//     the label exit-full and nothing else.
 // Test lengths may appear only in one fixed aggregate case, which prints nothing per length
 // (docs/prereg.md section 2).
 //

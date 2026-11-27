@@ -91,8 +91,10 @@ target_compile_definitions(fcp_m2_tests PRIVATE
   FCP_CORPUS_RADER_DIR="${FCP_CORPUS_RADER_DIR}"
   FCP_CORPUS_BLUESTEIN_DIR="${FCP_CORPUS_BLUESTEIN_DIR}")
 # A case whose suite name ends in ExitFull (say TEST(B1primeExitFull, PlansEveryPreregLength)) is
-# too slow for routine runs: it gets the label exit-full, which every test preset excludes, so an
-# M2 PR can add one in its own file without touching this list.
+# too slow for routine runs: it gets the label exit-full, which the routine test presets exclude
+# and only dev-exit-full and ci-linux-exit-full run (CMakePresets.json), so an M2 PR can add one in
+# its own file without touching this list. CI's linux-clang job checks the split by listing both
+# presets (ci.yml).
 gtest_discover_tests(fcp_m2_tests DISCOVERY_MODE PRE_TEST
   TEST_FILTER "-*ExitFull.*"
   PROPERTIES FIXTURES_REQUIRED planner_corpus_m2)
@@ -101,7 +103,8 @@ gtest_discover_tests(fcp_m2_tests DISCOVERY_MODE PRE_TEST
   PROPERTIES FIXTURES_REQUIRED planner_corpus_m2 LABELS exit-full)
 
 # M2's exit criterion: one source, two binaries, because gtest_discover_tests properties apply
-# to a whole binary. Every test preset excludes the label exit-full (CMakePresets.json).
+# to a whole binary. The routine test presets exclude the label exit-full; dev-exit-full and
+# ci-linux-exit-full run only it (CMakePresets.json).
 add_executable(fcp_exit_tests exit_test.cpp)
 target_link_libraries(fcp_exit_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_compile_options(fcp_exit_tests PRIVATE ${FCP_WARNINGS})
