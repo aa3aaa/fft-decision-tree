@@ -15,7 +15,6 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace {
@@ -357,6 +356,14 @@ double rel_diff(const fcp::ref::vec_dd &a, const fcp::ref::vec_dd &b)
     return den > 0.0 ? std::sqrt(num / den) : std::nan("");
 }
 
+// The largest error a case saw, as log2, in the test's XML record (not printed).
+void record_worst(double worst)
+{
+    std::ostringstream v;
+    v << std::log2(worst);
+    ::testing::Test::RecordProperty("worst_log2", v.str());
+}
+
 TEST(DftNaive, ManyIsBitIdentical)
 {
     // n, inputs, sign: primes, 7-smooth and composite non-smooth n up to 2047 (all train or
@@ -473,7 +480,7 @@ TEST(DftDdFft, AgreesWithNaiveTo2ToTheMinus80)
         }
     }
     EXPECT_EQ(failed, 0u) << "above 2^-80:" << first.str();
-    RecordProperty("worst_rel_diff", std::to_string(worst));
+    record_worst(worst);
 }
 
 TEST(DftDdFft, ImpulseAt65537)
@@ -491,15 +498,19 @@ TEST(DftDdFft, ImpulseAt65537)
     ASSERT_EQ(y.re.size(), n);
     ASSERT_EQ(y.im.size(), n);
     std::size_t over = 0;
+    double worst = 0.0;
     for (std::size_t k = 0; k < n; ++k) {
         const auto w = cis((p * k) % n, n);
         const double er = mag(sub(y.re[k], w.c));
         const double ei = mag(add(y.im[k], w.s));
-        if (!(er < 0x1p-80) || !(ei < 0x1p-80)) {
+        if (er < 0x1p-80 && ei < 0x1p-80) {
+            worst = std::max({worst, er, ei});
+        } else {
             ++over;
         }
     }
     EXPECT_EQ(over, 0u) << "outputs off by 2^-80 or more, of " << n;
+    record_worst(worst);
 }
 
 TEST(DftDdFft, LegendreSymbolAt65537)
@@ -532,15 +543,19 @@ TEST(DftDdFft, LegendreSymbolAt65537)
     ASSERT_EQ(y.re.size(), p);
     ASSERT_EQ(y.im.size(), p);
     std::size_t over = 0;
+    double worst = 0.0;
     for (std::size_t k = 0; k < p; ++k) {
         const dd want = mul(root, static_cast<double>(chi[k]));
         const double er = mag(sub(y.re[k], want)) / root.hi;
         const double ei = mag(y.im[k]) / root.hi;
-        if (!(er < 0x1p-80) || !(ei < 0x1p-80)) {
+        if (er < 0x1p-80 && ei < 0x1p-80) {
+            worst = std::max({worst, er, ei});
+        } else {
             ++over;
         }
     }
     EXPECT_EQ(over, 0u) << "outputs off by 2^-80 * sqrt(p) or more, of " << p;
+    record_worst(worst);
 }
 
 TEST(DftDdFft, ChecksItsArguments)
