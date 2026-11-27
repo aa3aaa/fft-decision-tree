@@ -355,10 +355,9 @@ has
                 form (b)  2M + 1 (k = 1);  3M + 1 (k ≥ 2)             (+1 with IN_PLACE)
 
 For example p = 5, form (a) (the codelet 4): 3·4 + 5 = 17. p = 13, form (a), where N2 = 12 is one
-generic op (G = 11): (3 + 22)·12 + 13 = 313; form (b), M = 24 (G = 23): (3 + 46)·24 + 13 + 24 =
-1 213. The test
-checks the op count and W(P) of every plan against the recursive formula, and work_elems against
-the closed form for every plan without a nested block.
+generic op (G = 11): (3 + 22)·12 + 13 = 313; form (b), M = 24 (G = 23):
+(3 + 46)·24 + 13 + 24 = 1 213. The test checks the op count and W(P) of every plan against the
+recursive formula, and work_elems against the closed form for every plan without a nested block.
 
 Some plans (forward; INVERSE is identical in size):
 

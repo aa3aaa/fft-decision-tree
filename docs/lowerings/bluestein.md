@@ -303,9 +303,10 @@ verifier and the safety argument are untouched. The cost is small, and the cost 
 re-indexing feature already charges it. With Stockham passes the plan does W(P) = 2(k + 1)·M + n
 element-steps, at least (4k + 5)·n − 2(k + 1) since M ≥ 2n − 1, and only n of them are gathered
 reads. Their index stream (0, M − 1, M − 2, …) is a descending contiguous run. Rader already
-permutes its output, so it can fold the same reversal into that table at no cost. A per-op REVERSE flag changes values only, not addresses. It is deferred to M2: if M2's
-timings show the gather matters, it can be added before the freeze without touching any safety
-rule. The text for it is in §8 (G2b).
+permutes its output, so it can fold the same reversal into that table at no cost. A per-op
+REVERSE flag changes values only, not addresses. It is deferred to M2: if M2's timings show the
+gather matters, it can be added before the freeze without touching any safety rule. The text for
+it is in §8 (G2b).
 
 ## 8. Gaps against `docs/format.md`
 
