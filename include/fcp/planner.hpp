@@ -8,6 +8,21 @@
 #pragma once
 
 #include "fcp/plan.hpp"
+#include "fcp/planner/b0.hpp"
+#include "fcp/planner/b1.hpp"
+#include "fcp/planner/b1prime.hpp"
+#include "fcp/planner/baselines.hpp"
+#include "fcp/planner/bluestein.hpp"
+#include "fcp/planner/compose.hpp"
+#include "fcp/planner/counts.hpp"
+#include "fcp/planner/direct.hpp"
+#include "fcp/planner/errors.hpp"
+#include "fcp/planner/goodthomas.hpp"
+#include "fcp/planner/kernel_fft.hpp"
+#include "fcp/planner/numtheory.hpp"
+#include "fcp/planner/rader.hpp"
+#include "fcp/planner/tree.hpp"
+#include "fcp/planner/validate.hpp"
 
 #include <complex>
 #include <cstdint>

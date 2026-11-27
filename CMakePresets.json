@@ -224,6 +224,11 @@
         "noTestsAction": "error",
         "timeout": 120
       },
+      "filter": {
+        "exclude": {
+          "label": "^exit-full$"
+        }
+      },
       "environment": {
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
       }

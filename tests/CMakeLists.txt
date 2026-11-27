@@ -42,6 +42,75 @@ target_compile_definitions(fcp_accuracy_tests
   PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
 gtest_discover_tests(fcp_accuracy_tests DISCOVERY_MODE PRE_TEST)
 
+# ---- M2 ----------------------------------------------------------------------------------------
+set(FCP_LENGTHS_TSV ${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv)
+
+# The corpora of the M2 lowerings, written by their models at test time from tools/corpus/
+# (empty until each lowering's PR). The three setup tests share one fixture.
+set(FCP_CORPUS_GOODTHOMAS_DIR ${CMAKE_CURRENT_BINARY_DIR}/planner-corpus-goodthomas)
+add_test(NAME planner_corpus_goodthomas
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/planner_corpus.py
+          --family goodthomas ${FCP_CORPUS_GOODTHOMAS_DIR})
+set_tests_properties(planner_corpus_goodthomas PROPERTIES FIXTURES_SETUP planner_corpus_m2)
+set(FCP_CORPUS_RADER_DIR ${CMAKE_CURRENT_BINARY_DIR}/planner-corpus-rader)
+add_test(NAME planner_corpus_rader
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/planner_corpus.py
+          --family rader ${FCP_CORPUS_RADER_DIR})
+set_tests_properties(planner_corpus_rader PROPERTIES FIXTURES_SETUP planner_corpus_m2)
+set(FCP_CORPUS_BLUESTEIN_DIR ${CMAKE_CURRENT_BINARY_DIR}/planner-corpus-bluestein)
+add_test(NAME planner_corpus_bluestein
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/planner_corpus.py
+          --family bluestein ${FCP_CORPUS_BLUESTEIN_DIR})
+set_tests_properties(planner_corpus_bluestein PROPERTIES FIXTURES_SETUP planner_corpus_m2)
+
+# M2's tests in one binary, one source per area and one per line, so each M2 PR touches only its
+# own file. Each stub's file holds Scaffold.<Area>IsNotImplemented until its PR replaces it.
+add_executable(fcp_m2_tests
+  numtheory_test.cpp
+  prereg_lengths_test.cpp
+  baselines_test.cpp
+  kernel_fft_test.cpp
+  direct_test.cpp
+  tree_test.cpp
+  validate_test.cpp
+  goodthomas_test.cpp
+  rader_test.cpp
+  bluestein_test.cpp
+  compose_test.cpp
+  counts_test.cpp
+  b1prime_test.cpp
+  b1_test.cpp
+  b0_test.cpp
+)
+target_link_libraries(fcp_m2_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
+target_compile_options(fcp_m2_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_m2_tests PRIVATE
+  FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}"
+  FCP_CORPUS_GOODTHOMAS_DIR="${FCP_CORPUS_GOODTHOMAS_DIR}"
+  FCP_CORPUS_RADER_DIR="${FCP_CORPUS_RADER_DIR}"
+  FCP_CORPUS_BLUESTEIN_DIR="${FCP_CORPUS_BLUESTEIN_DIR}")
+gtest_discover_tests(fcp_m2_tests DISCOVERY_MODE PRE_TEST
+  PROPERTIES FIXTURES_REQUIRED planner_corpus_m2)
+
+# M2's exit criterion: one source, two binaries, because gtest_discover_tests properties apply
+# to a whole binary. Every test preset excludes the label exit-full (CMakePresets.json).
+add_executable(fcp_exit_tests exit_test.cpp)
+target_link_libraries(fcp_exit_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
+target_compile_options(fcp_exit_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_exit_tests PRIVATE
+  FCP_EXIT_FULL=0
+  FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_exit_tests DISCOVERY_MODE PRE_TEST
+  PROPERTIES LABELS exit-sample)
+add_executable(fcp_exit_full_tests exit_test.cpp)
+target_link_libraries(fcp_exit_full_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
+target_compile_options(fcp_exit_full_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_exit_full_tests PRIVATE
+  FCP_EXIT_FULL=1
+  FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
+  PROPERTIES LABELS exit-full)
+
 # The harness tests, macOS only like the harness.
 if(APPLE)
   add_executable(fcp_bench_tests bench_test.cpp)
