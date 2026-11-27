@@ -20,6 +20,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace {
@@ -362,13 +363,30 @@ double rel_diff(const fcp::ref::vec_dd &a, const fcp::ref::vec_dd &b)
     return den > 0.0 ? std::sqrt(num / den) : std::nan("");
 }
 
-// The largest error a case saw, as log2, in the test's XML record (not printed).
-void record_worst(double worst)
-{
-    std::ostringstream v;
-    v << std::log2(worst);
-    ::testing::Test::RecordProperty("worst_log2", v.str());
-}
+// The errors a case saw, passing or failing, for the test's XML record (not printed): the largest
+// one as log2 (-inf when every error is 0) and how many were NaN. A NaN is counted apart so that
+// it cannot hide a large finite error, which std::max would.
+struct worst_error {
+    double worst = 0.0;
+    std::size_t nans = 0;
+
+    void see(double e)
+    {
+        if (std::isnan(e)) {
+            ++nans;
+        } else {
+            worst = std::max(worst, e);
+        }
+    }
+
+    void record() const
+    {
+        std::ostringstream v;
+        v << std::log2(worst);
+        ::testing::Test::RecordProperty("worst_log2", v.str());
+        ::testing::Test::RecordProperty("nan_count", std::to_string(nans));
+    }
+};
 
 TEST(DftNaive, ManyIsBitIdentical)
 {
@@ -471,7 +489,7 @@ TEST(DftDdFft, AgreesWithNaiveTo2ToTheMinus80)
         {4095, 1},
     };
     std::size_t failed = 0;
-    double worst = 0.0;
+    worst_error worst;
     std::ostringstream first;
     for (const item &it : items) {
         const fcp::ref::vec x = fcp::ref::accuracy_inputs(it.n)[0];
@@ -479,14 +497,13 @@ TEST(DftDdFft, AgreesWithNaiveTo2ToTheMinus80)
             fcp::ref::dft_naive_many(std::span<const fcp::ref::vec>(&x, 1), it.sign);
         const double d =
             naive.size() == 1 ? rel_diff(fcp::ref::dft_dd_fft(x, it.sign), naive[0]) : std::nan("");
-        if (d <= 0x1p-80) {
-            worst = std::max(worst, d);
-        } else if (++failed <= 8) {
+        worst.see(d);
+        if (!(d <= 0x1p-80) && ++failed <= 8) {
             first << " [n=" << it.n << " sign " << it.sign << ": " << d << "]";
         }
     }
     EXPECT_EQ(failed, 0u) << "above 2^-80:" << first.str();
-    record_worst(worst);
+    worst.record();
 }
 
 TEST(DftDdFft, ImpulseAt65537)
@@ -504,19 +521,19 @@ TEST(DftDdFft, ImpulseAt65537)
     ASSERT_EQ(y.re.size(), n);
     ASSERT_EQ(y.im.size(), n);
     std::size_t over = 0;
-    double worst = 0.0;
+    worst_error worst;
     for (std::size_t k = 0; k < n; ++k) {
         const auto w = cis((p * k) % n, n);
         const double er = mag(sub(y.re[k], w.c));
         const double ei = mag(add(y.im[k], w.s));
-        if (er < 0x1p-80 && ei < 0x1p-80) {
-            worst = std::max({worst, er, ei});
-        } else {
+        worst.see(er);
+        worst.see(ei);
+        if (!(er < 0x1p-80 && ei < 0x1p-80)) {
             ++over;
         }
     }
     EXPECT_EQ(over, 0u) << "outputs off by 2^-80 or more, of " << n;
-    record_worst(worst);
+    worst.record();
 }
 
 TEST(DftDdFft, LegendreSymbolAt65537)
@@ -549,19 +566,19 @@ TEST(DftDdFft, LegendreSymbolAt65537)
     ASSERT_EQ(y.re.size(), p);
     ASSERT_EQ(y.im.size(), p);
     std::size_t over = 0;
-    double worst = 0.0;
+    worst_error worst;
     for (std::size_t k = 0; k < p; ++k) {
         const dd want = mul(root, static_cast<double>(chi[k]));
         const double er = mag(sub(y.re[k], want)) / root.hi;
         const double ei = mag(y.im[k]) / root.hi;
-        if (er < 0x1p-80 && ei < 0x1p-80) {
-            worst = std::max({worst, er, ei});
-        } else {
+        worst.see(er);
+        worst.see(ei);
+        if (!(er < 0x1p-80 && ei < 0x1p-80)) {
             ++over;
         }
     }
     EXPECT_EQ(over, 0u) << "outputs off by 2^-80 * sqrt(p) or more, of " << p;
-    record_worst(worst);
+    worst.record();
 }
 
 TEST(DftDdFft, ChecksItsArguments)
