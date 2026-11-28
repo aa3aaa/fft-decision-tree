@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=145
+expected=150
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -601,11 +601,21 @@ else setup_failed "gen_lengths: docs/prereg.md states another hash"; fi
 # ---- gen_codelets.py --check: the committed codelets are exactly what the generator writes --
 gc="$tmp/gc"
 gc_tree() { # gc_tree: a fresh copy of the generator and its committed output under $gc
-    rm -rf "$gc" && mkdir -p "$gc/tools" "$gc/core/codelets" &&
+    rm -rf "$gc" && mkdir -p "$gc/tools" "$gc/core/codelets" "$gc/planner" &&
         cp "$root/tools/gen_codelets.py" "$gc/tools/" &&
-        cp "$root/core/codelets/codelets.c" "$root/core/codelets/codelets.h" "$gc/core/codelets/"
+        cp "$root/core/codelets/codelets.c" "$root/core/codelets/codelets.h" "$gc/core/codelets/" &&
+        cp "$root/planner/codelet_counts.inc" "$gc/planner/"
 }
 gc_check() { python3 -I "$gc/tools/gen_codelets.py" --check; }
+gc_selftest() { python3 -I "$gc/tools/gen_codelets.py" --selftest; }
+# gc_edit <file> <old> <new>: replace the first <old> in a file of $gc, which must contain it.
+gc_edit() {
+    python3 -I -c 'import sys
+p, a, b = sys.argv[1], sys.argv[2].encode(), sys.argv[3].encode()
+t = open(p, "rb").read()
+assert a in t
+open(p, "wb").write(t.replace(a, b, 1))' "$gc/$1" "$2" "$3"
+}
 if gc_tree; then expect pass "gen_codelets: the committed codelets pass" gc_check; else setup_failed "gen_codelets: the committed codelets pass"; fi
 if gc_tree && python3 -I -c 'import sys
 p = sys.argv[1]
@@ -618,6 +628,20 @@ else setup_failed "gen_codelets: one operator changed in codelets.c"; fi
 if gc_tree && rm "$gc/core/codelets/codelets.h"; then
     expect fail "gen_codelets: codelets.h missing" gc_check
 else setup_failed "gen_codelets: codelets.h missing"; fi
+if gc_tree && gc_edit planner/codelet_counts.inc "X(2, 0, 0, 4, 0, 0)" "X(2, 0, 0, 4, 0, 1)"; then
+    expect fail "gen_codelets: one count changed in codelet_counts.inc" gc_check
+else setup_failed "gen_codelets: one count changed in codelet_counts.inc"; fi
+if gc_tree && rm "$gc/planner/codelet_counts.inc"; then
+    expect fail "gen_codelets: codelet_counts.inc missing" gc_check
+else setup_failed "gen_codelets: codelet_counts.inc missing"; fi
+# --selftest's recount reads the bodies of codelets.c, not the generator's graphs.
+if gc_tree; then expect pass "gen_codelets --selftest: the committed bodies recount to the table" gc_selftest; else setup_failed "gen_codelets --selftest: the committed bodies recount to the table"; fi
+if gc_tree && gc_edit core/codelets/codelets.c "= xr0 + xr1;" "= xr0 * xr1;"; then
+    expect fail "gen_codelets --selftest: an add made a mul in one body" gc_selftest
+else setup_failed "gen_codelets --selftest: an add made a mul in one body"; fi
+if gc_tree && gc_edit core/codelets/codelets.c "= xr0 + xr1;" "= xr0 / xr1;"; then
+    expect fail "gen_codelets --selftest: an operator the recount does not know" gc_selftest
+else setup_failed "gen_codelets --selftest: an operator the recount does not know"; fi
 
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
