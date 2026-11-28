@@ -976,7 +976,8 @@ double energy_delta(const energy_sample &a, const energy_sample &b, bool p = fal
     return p ? b.pnj - a.pnj : b.nj - a.nj;
 }
 
-// Cluster busy over [a, b] in cores: the P cluster less the bench thread, and the E cluster.
+} // namespace
+
 std::pair<double, double> cluster_busy(const cpu_sample &a, const cpu_sample &b,
                                        const std::string &map)
 {
@@ -995,8 +996,6 @@ std::pair<double, double> cluster_busy(const cpu_sample &a, const cpu_sample &b,
     const double one_core = static_cast<double>(b.agg.total - a.agg.total) / b.agg.ncpu;
     return {std::max(0.0, p - bench) / one_core, e / one_core};
 }
-
-} // namespace
 
 // ---- Batch builds -----------------------------------------------------------------------------
 
@@ -3283,11 +3282,12 @@ void summarise_proc(const config &cfg, const session_data &d, std::vector<summar
                 }
             }
             summary_key k = proc_key("proc_rounds", c, overall);
+            auto per = [&](double x) { return kept > 0 ? x / kept : kNaN; };
             out.stat(k, "rounds_kept", kept, tries);
-            out.stat(k, "round_reruns_per_round", reruns / kept, kept);
-            out.stat(k, "flag4_per_round", f4 / kept, kept);
-            out.stat(k, "flag6_time_per_round", f6t / kept, kept);
-            out.stat(k, "flag6_extra_per_round", f6x / kept, kept);
+            out.stat(k, "round_reruns_per_round", per(reruns), kept);
+            out.stat(k, "flag4_per_round", per(f4), kept);
+            out.stat(k, "flag6_time_per_round", per(f6t), kept);
+            out.stat(k, "flag6_extra_per_round", per(f6x), kept);
             out.stat(k, "round_wall_ms_mean", tries > 0 ? wall / tries / 1e3 : kNaN, tries);
             out.stat(k, "abandoned_subunits", abandoned);
             out.stat(k, "censored_subunits", censored);
@@ -3525,11 +3525,20 @@ void context_stats(sink &out, summary_key k, const std::vector<const context_row
 void summarise_context(const config &cfg, const session_data &d, std::vector<summary_row> &rows)
 {
     sink out(rows, cfg.bootstrap_reps);
-    std::map<std::string, std::vector<const context_row *>> by_phase;
+    // Phases in run order, then all samples.
+    std::vector<std::pair<std::string, std::vector<const context_row *>>> by_phase;
+    std::vector<const context_row *> all;
     for (const auto &r : d.context) {
-        by_phase[r.phase].push_back(&r);
-        by_phase["all"].push_back(&r);
+        auto it = std::find_if(by_phase.begin(), by_phase.end(),
+                               [&](const auto &kv) { return kv.first == r.phase; });
+        if (it == by_phase.end()) {
+            by_phase.push_back({r.phase, {}});
+            it = by_phase.end() - 1;
+        }
+        it->second.push_back(&r);
+        all.push_back(&r);
     }
+    by_phase.push_back({"all", all});
     for (const auto &kv : by_phase) {
         summary_key k = key("Q5", "context_phase");
         k.phase = kv.first;

@@ -193,6 +193,11 @@ struct cpu_sample {
     std::vector<std::uint64_t> busy, total;
 };
 
+// Cluster busy between two samples, in cores: the P cluster less the bench thread's own CPU
+// time, and the E cluster. NaN if either sample or the map is unusable.
+std::pair<double, double> cluster_busy(const cpu_sample &a, const cpu_sample &b,
+                                       const std::string &map);
+
 struct env {
     std::function<batch(const instance &, std::uint64_t)> time; // bench::time_batch
     std::function<void(double)> spin;                           // bench::warm_up(seconds)
