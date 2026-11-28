@@ -6,8 +6,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <map>
 #include <memory>
 #include <set>
@@ -380,6 +382,56 @@ TEST(ClockDiag, OutDirRules)
     std::string why;
     EXPECT_FALSE(out_dir_ok(run_mode::smoke, "/x/results/y", &why));
     EXPECT_FALSE(why.empty());
+    // The Mac's APFS volume is case-insensitive: RESULTS/PREREG is results/prereg there.
+    EXPECT_FALSE(out_dir_ok(run_mode::full, "RESULTS/PREREG"));
+    EXPECT_FALSE(out_dir_ok(run_mode::full, "Results/raw/x"));
+    EXPECT_FALSE(out_dir_ok(run_mode::full, "/a/results/Raw"));
+    EXPECT_FALSE(out_dir_ok(run_mode::smoke, "Results/dev"));
+    EXPECT_FALSE(out_dir_ok(run_mode::smoke, "/x/RESULTS/y"));
+    EXPECT_TRUE(out_dir_ok(run_mode::full, "Results/Dev/clock-diag-1"));
+    EXPECT_TRUE(out_dir_ok(run_mode::smoke, "/x/MyResults/y"));
+}
+
+TEST(ClockDiag, StartupChecksTheResolvedOutDir)
+{
+    const std::string home = "/Users/x";
+    // A link that resolves into results/prereg: exit 2 before the files hook.
+    startup_log a;
+    a.checks = all_checks(true);
+    startup_hooks h = a.hooks();
+    h.resolve = [&a](const std::string &p) {
+        a.calls.push_back("resolve");
+        return p == "/tmp/link" ? std::string("/repo/results/prereg") : p;
+    };
+    startup_result r = startup(length_table::builtin(), default_config(), "/tmp/link", home, h);
+    EXPECT_EQ(r.exit, 2);
+    EXPECT_EQ(a.calls, (std::vector<std::string>{"resolve"}));
+    // Smoke: a scratch path that resolves under results.
+    startup_log b;
+    b.checks = all_checks(true);
+    startup_hooks hb = b.hooks();
+    hb.resolve = [](const std::string &) { return std::string("/repo/results/dev/x"); };
+    r = startup(length_table::builtin(), smoke_config(), "/tmp/x/smoke", home, hb);
+    EXPECT_EQ(r.exit, 2);
+    EXPECT_TRUE(b.calls.empty());
+    // A path that does not resolve: the literal path alone decides, and the files hook reports.
+    startup_log c;
+    c.checks = all_checks(true);
+    startup_hooks hc = c.hooks();
+    hc.resolve = [](const std::string &) { return std::string(); };
+    r = startup(length_table::builtin(), smoke_config(), "/tmp/x/smoke", home, hc);
+    EXPECT_EQ(r.exit, 0);
+    EXPECT_EQ(c.calls, (std::vector<std::string>{"files", "preflight", "qos"}));
+    // A literal refusal comes before resolve is called.
+    startup_log e;
+    startup_hooks he = e.hooks();
+    he.resolve = [&e](const std::string &p) {
+        e.calls.push_back("resolve");
+        return p;
+    };
+    r = startup(length_table::builtin(), default_config(), "results/raw/x", home, he);
+    EXPECT_EQ(r.exit, 2);
+    EXPECT_TRUE(e.calls.empty());
 }
 
 TEST(ClockDiag, RedactHome)
@@ -484,6 +536,16 @@ TEST(ClockDiag, ScheduleBudget)
         sum += kv.second;
     }
     EXPECT_NEAR(sum, e.total_s, 1e-6);
+    // Band-3 plan and twin batches re-run three times in every condition: some 4-9 min more,
+    // still inside the guard.
+    EXPECT_GT(e.worst_s, e.total_s + 4 * 60.0);
+    EXPECT_LT(e.worst_s, e.total_s + 9 * 60.0);
+    EXPECT_LT(e.worst_s, d.guard_s);
+    bool worst_line = false;
+    for (const auto &kv : config_lines(d, build_schedule(d), e)) {
+        worst_line = worst_line || kv.first == "estimate_worst_s";
+    }
+    EXPECT_TRUE(worst_line);
     const config s = smoke_config();
     const estimate es = estimate_seconds(s, build_schedule(s));
     EXPECT_GT(es.total_s, 0.0);
@@ -711,6 +773,11 @@ TEST(ClockDiag, SubunitFlagSix)
         EXPECT_TRUE(x.rounds[0].flag6);
         EXPECT_EQ(x.rounds[0].f6_cause, "extra");
         EXPECT_TRUE(r.abandoned);
+        // As run_length counts: plan and twin were accepted, so nothing is flagged after
+        // re-runs; the sentinel that stayed flagged in each of the four round tries is counted
+        // apart.
+        EXPECT_EQ(r.flagged_after_reruns, 0);
+        EXPECT_EQ(r.sentinel_flagged, 4);
     }
     {
         // Flag 6 is judged only on a batch-clean sentinel: a flagged first try that is also off
@@ -1281,6 +1348,8 @@ TEST(ClockDiag, FormattersMatchHeaders)
         EXPECT_EQ(p.second.find('\n'), std::string::npos);
     }
     EXPECT_EQ(trial_row::header().substr(0, 11), "unit\tphase\t");
+    EXPECT_NE(subunit_row::header().find("\tflagged_after_reruns\tsentinel_flagged\t"),
+              std::string::npos);
     EXPECT_NE(context_row::header().find("instant_amperage_ma"), std::string::npos);
     EXPECT_EQ(fmt(kNaN), "NA");
     EXPECT_EQ(fmt(1.5, 2), "1.50");
@@ -1851,6 +1920,357 @@ TEST(ClockDiag, EveryInstanceIsReleased)
         ASSERT_EQ(ss.run(d).exit, 0);
         EXPECT_GT(ss.f.makes, 20);
         EXPECT_EQ(ss.f.makes, ss.f.releases);
+    }
+}
+
+// ---- 42-48: review fixes: the pick's reachable cells, cautions, cadence, sliced counts, output
+// files and the start line
+// ------------------------------------------------------------------------------------------------
+
+bool has_line(const std::vector<std::string> &lines, const std::string &needle)
+{
+    return std::any_of(lines.begin(), lines.end(),
+                       [&](const std::string &l) { return l.find(needle) != std::string::npos; });
+}
+
+const std::string *line_with(const std::vector<std::string> &lines, const std::string &a,
+                             const std::string &b)
+{
+    for (const auto &l : lines) {
+        if (l.find(a) != std::string::npos && l.find(b) != std::string::npos) {
+            return &l;
+        }
+    }
+    return nullptr;
+}
+
+TEST(ClockDiag, PickFloorShowsCellsThatCannotPass)
+{
+    EXPECT_NEAR(best_lo(pick_cell{10, 1.0, kNaN, 30, 30, 1}), wilson(30, 30).lo, 1e-12);
+    EXPECT_NEAR(best_lo(pick_cell{10, 0.2, kNaN, 18, 9, 2}), wilson(9, 9).lo, 1e-12);
+    EXPECT_NEAR(best_lo(pick_cell{10, 1.0, kNaN, 18}), wilson(18, 18).lo, 1e-12); // n_eff NaN: n
+    // 16 is the smallest whole n_eff whose perfect share clears 0.80.
+    EXPECT_LT(best_lo(pick_cell{0, 1, kNaN, 15, 15}), 0.80);
+    EXPECT_GE(best_lo(pick_cell{0, 1, kNaN, 16, 16}), 0.80);
+    std::vector<pick_cell> cells{{0, 0, 0, 30, 30},
+                                 {10, 1, 0.7, 12, 12},
+                                 {20, 1, 0.6, 6, 6},
+                                 {50, 1, 0.7, 12, 12},
+                                 {100, 1, 0.82, 18, 18}};
+    EXPECT_DOUBLE_EQ(pick_floor(cells, 0.80), 100.0);
+    cells.push_back({200, 1, 0.6, 6, 6}); // the longest cannot pass: no floor
+    EXPECT_TRUE(std::isnan(pick_floor(cells, 0.80)));
+    EXPECT_TRUE(std::isnan(pick_floor({}, 0.80)));
+
+    // Perfect data at the default rep counts: every paused first batch high, every P = 0 batch
+    // low, each trial in its own block (so no cell's deff exceeds 1).
+    config cfg = default_config();
+    cfg.bootstrap_reps = 0;
+    session_data d;
+    d.std_open = reference{4.4e9, 1750, 64};
+    long blk = 0;
+    for (const trace_cell &c : cfg.spin_traces) {
+        for (int r = 0; r < c.reps; ++r) {
+            trial_row t = first_trial(c.ms, c.ms > 0, pre_state::low, blk++);
+            t.n = c.n;
+            t.unit = static_cast<std::uint64_t>(d.trials.size());
+            d.trials.push_back(t);
+        }
+    }
+    const std::vector<pick_cell> c16 = pick_cells(d.trials, 16384, true, 0.02, 0, 1);
+    ASSERT_EQ(c16.size(), 10u);
+    for (const auto &c : c16) {
+        EXPECT_NEAR(c.n_eff, 8.0, 1e-9);
+        EXPECT_NEAR(c.deff, 1.0, 1e-9);
+    }
+    EXPECT_TRUE(std::isnan(pick_floor(c16, cfg.pick_min_lo)));
+    EXPECT_DOUBLE_EQ(pick_floor(pick_cells(d.trials, 1048576, true, 0.02, 0, 1), cfg.pick_min_lo),
+                     100.0);
+    EXPECT_DOUBLE_EQ(pick_floor(pick_cells(d.trials, 1024, true, 0.02, 0, 1), cfg.pick_min_lo),
+                     0.0);
+
+    std::vector<summary_row> rows;
+    summarise_traces(cfg, d, rows);
+    const summary_row *f1024 =
+        find_trace_row(rows, "pick", "pick_floor_ms", 1024, kNaN, "low", "pick");
+    const summary_row *f16 =
+        find_trace_row(rows, "pick", "pick_floor_ms", 16384, kNaN, "low", "labelled");
+    const summary_row *fb3 =
+        find_trace_row(rows, "band3_pick", "pick_floor_ms", 1048576, kNaN, "low", "labelled");
+    ASSERT_NE(f1024, nullptr);
+    ASSERT_NE(f16, nullptr);
+    ASSERT_NE(fb3, nullptr);
+    EXPECT_DOUBLE_EQ(f1024->value, 0.0);
+    EXPECT_TRUE(std::isnan(f16->value));
+    EXPECT_DOUBLE_EQ(fb3->value, 100.0);
+    const summary_row *deff =
+        find_trace_row(rows, "pick", "deff_median", 1024, kNaN, "low", "pick");
+    ASSERT_NE(deff, nullptr);
+    EXPECT_NEAR(deff->value, 1.0, 1e-9);
+
+    const std::vector<std::string> dg = digest(cfg, d, rows);
+    const std::string *main = line_with(dg, "Q1 pick", "): 2 ms");
+    ASSERT_NE(main, nullptr);
+    EXPECT_NE(main->find("median cell deff 1.00"), std::string::npos) << *main;
+    EXPECT_NE(main->find("every cell can reach the bound"), std::string::npos) << *main;
+    const std::string *l16 = line_with(dg, "labelled: workload 16384, pre-low", ":");
+    ASSERT_NE(l16, nullptr);
+    EXPECT_NE(l16->find("no pick is possible here whatever the data"), std::string::npos) << *l16;
+    const std::string *b3 = line_with(dg, "band-3 pick, labelled: workload 1048576, pre-low", ":");
+    ASSERT_NE(b3, nullptr);
+    EXPECT_NE(b3->find("100 ms"), std::string::npos) << *b3;
+    EXPECT_NE(b3->find("cannot be below 100 ms whatever the data"), std::string::npos) << *b3;
+}
+
+ref_row std_batch(double f)
+{
+    ref_row r;
+    r.ref = "std";
+    r.phase = "open";
+    r.rec.b.m = 64;
+    r.rec.b.frequency_hz = f;
+    r.accepted = true;
+    return r;
+}
+
+TEST(ClockDiag, DigestCautionsWhenRefMayBeLow)
+{
+    config cfg = default_config();
+    cfg.bootstrap_reps = 0;
+    const double hi = 4.415e9, lo = 4.043e9;
+    auto session = [&](double f_ref, int std_low, int std_high, pre_state pre, double first) {
+        session_data d;
+        d.std_open = reference{f_ref, 1750, 64};
+        for (int i = 0; i < std_low; ++i) {
+            d.refs.push_back(std_batch(lo));
+        }
+        for (int i = 0; i < std_high; ++i) {
+            d.refs.push_back(std_batch(hi));
+        }
+        for (int i = 0; i < 30; ++i) {
+            trial_row t = first_trial(1000, true, pre, i);
+            t.first_ratio = first;
+            t.unit = static_cast<std::uint64_t>(i);
+            d.trials.push_back(t);
+        }
+        return d;
+    };
+    {
+        // std_open on the low level: every tail batch reads within 2% of it, so no trial is
+        // pre-low and f_hi_emp is NA.
+        const session_data d = session(lo, 31, 0, pre_state::high, hi / lo);
+        const std::vector<std::string> dg = digest(cfg, d, summarise(cfg, d));
+        EXPECT_TRUE(has_line(dg, "CAUTION: f_hi_emp is NA"));
+        EXPECT_TRUE(has_line(dg, "CAUTION: only 0.000 of the phase-1 trials were pre-low"));
+    }
+    {
+        // std_open split between the levels, its median on the low one.
+        const session_data d = session(lo, 16, 15, pre_state::low, hi / lo);
+        std::vector<summary_row> rows = summarise(cfg, d);
+        const summary_row *p90 = find_trace_row(rows, "normalisers", "std_open_p90_hz", 0, kNaN);
+        ASSERT_NE(p90, nullptr);
+        EXPECT_DOUBLE_EQ(p90->value, hi);
+        const std::vector<std::string> dg = digest(cfg, d, rows);
+        EXPECT_TRUE(has_line(dg, "CAUTION: f_ref is below 0.98 of the 90th percentile"));
+        EXPECT_TRUE(has_line(dg, "CAUTION: f_ref is more than 1% off f_hi_emp"));
+    }
+    {
+        // A session as A/A runs 3-5 had it: no caution about f_ref.
+        const session_data d = session(hi, 0, 31, pre_state::low, 1.0);
+        const std::vector<std::string> dg = digest(cfg, d, summarise(cfg, d));
+        for (const char *c : {"CAUTION: f_hi_emp", "were pre-low", "90th percentile", "1% off"}) {
+            EXPECT_FALSE(has_line(dg, c)) << c;
+        }
+    }
+}
+
+TEST(ClockDiag, ProcCadenceSubsets)
+{
+    // Three sub-units of three rounds of sentinel, plan and twin; every first try is flagged
+    // except in round 0 of parts 1 and 2, which follow their sub-unit's opening spin, and part
+    // 0's round 1 has one round re-run (after a spin, as in fcp_aa). fcp_aa opens a length once,
+    // so its cadence leaves out only round 0 try 0 of parts 1 and 2.
+    config cfg = default_config();
+    cfg.bootstrap_reps = 0;
+    session_data d;
+    auto add = [&](int part, int round, int rt) {
+        const double fr = (part > 0 && round == 0) ? 1.0 : 0.9;
+        int k = 0;
+        for (const char *id : {"sentinel", "plan", "twin"}) {
+            proc_row p = prow("p10_make", 64, id, 0, fr, fr, fr == 1.0,
+                              static_cast<std::uint64_t>(part), (round * 2 + rt) * 3 + k++);
+            p.part = part;
+            p.round = round;
+            p.round_try = rt;
+            d.proc.push_back(p);
+        }
+    };
+    for (int part = 0; part < 3; ++part) {
+        for (int round = 0; round < 3; ++round) {
+            add(part, round, 0);
+        }
+    }
+    add(0, 1, 1);
+    std::vector<summary_row> rows;
+    summarise_proc(cfg, d, rows);
+    auto share = [&](const std::string &id) {
+        return find_row(rows, "proc_round_pos", "p10_make", "ref", 0.02, "flag2", -1, id);
+    };
+    const summary_row *first = share("first_round");
+    const summary_row *later = share("later_rounds");
+    const summary_row *no_spin = share("no_spin");
+    const summary_row *aa = share("aa_cadence");
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(later, nullptr);
+    ASSERT_NE(no_spin, nullptr);
+    ASSERT_NE(aa, nullptr);
+    EXPECT_DOUBLE_EQ(first->count, 9.0);
+    EXPECT_NEAR(first->value, 1.0 / 3.0, 1e-12);
+    EXPECT_DOUBLE_EQ(later->count, 21.0);
+    EXPECT_DOUBLE_EQ(no_spin->count, 18.0);
+    EXPECT_DOUBLE_EQ(no_spin->value, 1.0);
+    EXPECT_DOUBLE_EQ(aa->count, 24.0);
+    EXPECT_DOUBLE_EQ(aa->value, 1.0);
+    const std::vector<std::string> dg = digest(cfg, d, rows);
+    const std::string *cad = line_with(dg, "cadence:", "fcp_aa opens a length once");
+    ASSERT_NE(cad, nullptr);
+    EXPECT_NE(cad->find("as fcp_aa would see it 1.000 (24/24)"), std::string::npos) << *cad;
+    EXPECT_NE(cad->find("no spin just before 1.000 (18/18)"), std::string::npos) << *cad;
+}
+
+TEST(ClockDiag, SlicedSpinCountsOnlyTrialsThatEndWithin)
+{
+    // Three sliced 10 ms spins of ten 1 ms slices, low for the first 3 ms. Two stay within 2%
+    // from 3 ms on; the third reads low again in its last slice.
+    config cfg = default_config();
+    cfg.bootstrap_reps = 0;
+    const double f = 4.4e9;
+    session_data d;
+    d.std_open = reference{f, 1750, 64};
+    for (std::uint64_t u = 0; u < 3; ++u) {
+        trial_row t;
+        t.unit = u;
+        t.phase = 1;
+        t.kind = pause_kind::spin_sliced;
+        t.pause_ms = 10;
+        t.n = 1024;
+        t.pre = pre_state::low;
+        t.block = static_cast<long>(u);
+        d.trials.push_back(t);
+        for (int i = 0; i < 10; ++i) {
+            trace_row r;
+            r.unit = u;
+            r.part = trace_part::slice;
+            r.seg = i;
+            r.b.m = 1;
+            r.b.frequency_hz = (i < 3 || (u == 1 && i == 9)) ? 0.9 * f : f;
+            r.wall_us = 1000;
+            r.energy_nj = 1e6;
+            d.trace.push_back(r);
+        }
+    }
+    std::vector<summary_row> rows;
+    summarise_traces(cfg, d, rows);
+    const summary_row *stays =
+        find_trace_row(rows, "slices", "stays_within_from_ms_median", 1024, 10);
+    const summary_row *ends = find_trace_row(rows, "slices", "ends_within", 1024, 10);
+    ASSERT_NE(stays, nullptr);
+    ASSERT_NE(ends, nullptr);
+    EXPECT_DOUBLE_EQ(stays->value, 3.0);
+    EXPECT_DOUBLE_EQ(stays->count, 2.0);
+    EXPECT_NEAR(ends->value, 2.0 / 3.0, 1e-12);
+    EXPECT_DOUBLE_EQ(ends->count, 3.0);
+    const std::vector<std::string> dg = digest(cfg, d, rows);
+    EXPECT_TRUE(has_line(dg, "sliced spin 10 ms: within 2% from 3.0 ms on (median of the 2 of 3 "
+                             "trials that end within 2%)"));
+}
+
+// A FILE that keeps what it is given in memory, up to cap bytes; past that a write fails with
+// ENOSPC, as on a full disk.
+struct mem_sink {
+    std::string data;
+    std::size_t cap = 0;
+};
+
+int mem_write(void *cookie, const char *buf, int n)
+{
+    auto *m = static_cast<mem_sink *>(cookie);
+    if (m->data.size() + static_cast<std::size_t>(n) > m->cap) {
+        errno = ENOSPC;
+        return -1;
+    }
+    m->data.append(buf, static_cast<std::size_t>(n));
+    return n;
+}
+
+int mem_close(void *)
+{
+    return 0;
+}
+
+std::FILE *open_sink(mem_sink &m)
+{
+    return funopen(&m, nullptr, mem_write, nullptr, mem_close);
+}
+
+TEST(ClockDiag, TsvFileReportsWriteFailures)
+{
+    const std::vector<round_row> rows(50);
+    {
+        mem_sink m{"", 1 << 20};
+        tsv_file f(open_sink(m), "rounds.tsv");
+        EXPECT_TRUE(f.line(round_row::header()));
+        EXPECT_TRUE(f.rows(rows));
+        EXPECT_TRUE(f.rows(rows)); // nothing new
+        EXPECT_TRUE(f.close());
+        EXPECT_TRUE(f.ok());
+        EXPECT_EQ(f.error(), 0);
+        EXPECT_EQ(std::count(m.data.begin(), m.data.end(), '\n'), 51);
+        EXPECT_EQ(f.name(), "rounds.tsv");
+    }
+    {
+        // Room for the header and a few rows: the flush after the rows fails.
+        mem_sink m{"", 400};
+        tsv_file f(open_sink(m), "rounds.tsv");
+        f.line(round_row::header());
+        EXPECT_FALSE(f.rows(rows));
+        EXPECT_FALSE(f.ok());
+        EXPECT_EQ(f.error(), ENOSPC);
+        EXPECT_FALSE(f.line("more")); // skipped once failed
+        EXPECT_FALSE(f.close());
+        EXPECT_LE(m.data.size(), 400u);
+    }
+    {
+        // A failure only at close, when the buffered tail is written, is reported too.
+        mem_sink m{"", 100};
+        tsv_file f(open_sink(m), "config.tsv");
+        EXPECT_TRUE(f.line(std::string(150, 'x')));
+        EXPECT_FALSE(f.close());
+        EXPECT_FALSE(f.ok());
+        EXPECT_EQ(f.error(), ENOSPC);
+        EXPECT_FALSE(f.close()); // idempotent
+    }
+    EXPECT_EQ(final_exit(0, false), 0);
+    EXPECT_EQ(final_exit(0, true), 3);
+    EXPECT_EQ(final_exit(1, true), 1);
+    EXPECT_EQ(final_exit(2, false), 2);
+}
+
+TEST(ClockDiag, StartLineIsWhole)
+{
+    for (const config &cfg : {default_config(), smoke_config()}) {
+        const schedule s = build_schedule(cfg);
+        const estimate est = estimate_seconds(cfg, s);
+        const std::string sha(64, 'a');
+        const std::string line = start_line(cfg, timed_lengths(cfg), sha, est);
+        EXPECT_NE(line.find(" lengths table " + sha + " "), std::string::npos) << line;
+        for (std::uint64_t n : timed_lengths(cfg)) {
+            EXPECT_NE(line.find(std::to_string(n) + ":train"), std::string::npos) << n;
+        }
+        EXPECT_NE(line.find("estimate " + fmt(est.total_s, 0) + " s"), std::string::npos) << line;
+        EXPECT_NE(line.find("worst case " + fmt(est.worst_s, 0) + " s"), std::string::npos) << line;
+        ASSERT_GE(line.size(), 4u);
+        EXPECT_EQ(line.substr(line.size() - 4), "min)") << line;
     }
 }
 

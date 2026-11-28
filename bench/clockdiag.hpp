@@ -21,6 +21,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <limits>
 #include <string>
@@ -321,7 +322,8 @@ struct subunit_result {
     int rounds_done = 0;
     bool censored = false, abandoned = false;
     int logical_batches = 0, batches = 0, batch_reruns = 0, round_reruns = 0;
-    int flagged_after_reruns = 0;
+    int flagged_after_reruns = 0; // plan and twin batches still flagged, as run_length counts
+    int sentinel_flagged = 0;     // round tries whose sentinel stayed flagged after its re-runs
     double wall_s = 0;
     double energy_nj = kNaN;
     std::vector<double> plan_ns, twin_ns; // accepted, from kept rounds
@@ -460,6 +462,10 @@ schedule build_schedule(const config &cfg);
 struct estimate {
     double total_s = 0;
     std::vector<std::pair<std::string, double>> breakdown;
+    // The same schedule with every band-3 plan and twin batch re-run max_reruns times in every
+    // condition (each re-run repeating its pause): the case Q2 tests, if ms-long calls drop to
+    // the low clock.
+    double worst_s = 0;
 };
 double unit_estimate_s(const config &cfg, const unit &u);
 estimate estimate_seconds(const config &cfg, const schedule &s);
@@ -588,6 +594,9 @@ struct startup_hooks {
     std::function<bool()> qos;
     std::function<bool(std::string &why)> files_absent;
     std::function<void(const std::string &)> say;
+    // The output directory with symbolic links and '..' resolved (realpath); empty if it cannot
+    // be resolved. Optional.
+    std::function<std::string(const std::string &)> resolve;
 };
 
 struct startup_result {
@@ -596,15 +605,17 @@ struct startup_result {
     std::vector<check> checks;
 };
 
-// Order: startup_check (exit 2 before any hook is called), out_dir_ok (2), files_absent (1),
-// preflight and gate_ok (1), qos (1).
+// Order: startup_check (exit 2 before any hook is called), out_dir_ok on the path as given and,
+// when resolve gives one, on the resolved path (2), files_absent (1), preflight and gate_ok (1),
+// qos (1).
 startup_result startup(const length_table &table, const config &cfg, const std::string &out,
                        const std::string &home, const startup_hooks &h);
 
 // Full mode needs every check; smoke needs bench_lock and no_fuzz_processes.
 bool gate_ok(run_mode mode, const std::vector<check> &checks);
 // Refuses an empty path or any '..' component; full mode refuses results/raw and results/prereg,
-// smoke any component named results.
+// smoke any component named results. Names are compared without regard to case, as the Mac's
+// APFS volume resolves them.
 bool out_dir_ok(run_mode mode, const std::string &path, std::string *why = nullptr);
 // Every occurrence of home, as a whole path prefix, replaced by '~'.
 std::string redact_home(const std::string &text, const std::string &home);
@@ -677,10 +688,18 @@ struct pick_cell {
     double p = kNaN;
     double lo = kNaN;
     double n = 0;
+    double n_eff = kNaN; // the effective n behind lo
+    double deff = kNaN;
 };
 // The shortest ms whose cell, and every longer one, has p >= min_share and lo >= min_lo; NaN if
 // none. Cells need not be sorted.
 double shortest_reliable(std::vector<pick_cell> cells, double min_share, double min_lo);
+// The best lower bound a cell can reach whatever its data: the Wilson lower bound of a share of
+// 1 at its n_eff (at its n when n_eff is NaN).
+double best_lo(const pick_cell &c);
+// The shortest ms from which every cell, at that ms and every longer one, can reach min_lo
+// (best_lo >= min_lo); NaN if the longest cannot. shortest_reliable can never return less.
+double pick_floor(std::vector<pick_cell> cells, double min_lo);
 // The pick's first-batch cells, one per pause ms: phase-1 trials of workload n of kind none (at
 // 0 ms) or spin, pre-low only when pre_low_only. p is the share whose first segment is within
 // tol of f_ref (first_ratio), lo its effective-n Wilson lower bound with blocks as clusters.
@@ -745,6 +764,60 @@ std::vector<std::string> digest(const config &cfg, const session_data &d,
 // config.tsv's key/value lines that come from the configuration and schedule.
 std::vector<std::pair<std::string, std::string>> config_lines(const config &cfg, const schedule &s,
                                                               const estimate &est);
+
+// stdout's first line: mode, seed, the timed lengths with their splits, the lengths table's
+// SHA-256 and the estimate, never cut short.
+std::string start_line(const config &cfg, const std::vector<std::uint64_t> &lengths,
+                       const std::string &lengths_sha256, const estimate &est);
+
+// ---- Output files -----------------------------------------------------------------------------
+
+// One output file that the caller opened: lines are appended, and every write, flush and the
+// close are checked. After the first failure ok() is false, error() holds its errno, and later
+// writes are skipped. It opens nothing itself.
+class tsv_file {
+  public:
+    tsv_file() = default;
+    tsv_file(std::FILE *f, std::string name);
+    // s and a newline.
+    bool line(const std::string &s);
+    // The rows of v not yet written, then a flush.
+    template <class Row> bool rows(const std::vector<Row> &v)
+    {
+        for (; written_ < v.size(); ++written_) {
+            if (!line(v[written_].format())) {
+                return false;
+            }
+        }
+        return flush();
+    }
+    bool flush();
+    // fclose; false if it or any earlier write failed. Idempotent.
+    bool close();
+    bool ok() const
+    {
+        return ok_;
+    }
+    int error() const
+    {
+        return err_;
+    }
+    const std::string &name() const
+    {
+        return name_;
+    }
+
+  private:
+    bool fail();
+    std::FILE *f_ = nullptr;
+    std::string name_;
+    std::size_t written_ = 0;
+    bool ok_ = true;
+    int err_ = 0;
+};
+
+// The process's exit code: the session's when it is not 0, else 3 if an output write failed.
+int final_exit(int session_exit, bool write_failed);
 
 // Formats a double for a TSV field: NA when NaN, otherwise %.*f, or %.6g when decimals < 0.
 std::string fmt(double v, int decimals = -1);

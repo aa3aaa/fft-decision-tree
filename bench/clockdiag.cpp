@@ -661,6 +661,16 @@ double shortest_reliable(std::vector<pick_cell> cells, double min_share, double 
     return best;
 }
 
+double best_lo(const pick_cell &)
+{
+    return kNaN; // stub
+}
+
+double pick_floor(std::vector<pick_cell>, double)
+{
+    return kNaN; // stub
+}
+
 namespace {
 
 struct share_input {
@@ -4234,6 +4244,61 @@ std::vector<std::pair<std::string, std::string>> config_lines(const config &cfg,
         add("estimate_" + b.first + "_s", fmt(b.second, 1));
     }
     return kv;
+}
+
+std::string start_line(const config &cfg, const std::vector<std::uint64_t> &lengths,
+                       const std::string &lengths_sha256, const estimate &est)
+{
+    // Stub: the line as fcp_clockdiag_main.cpp builds it today.
+    std::string ls;
+    for (std::uint64_t n : lengths) {
+        ls += (ls.empty() ? "" : ",") + u64s(n) + ":train";
+    }
+    char start[256];
+    std::snprintf(start, sizeof start,
+                  "fcp_clockdiag mode %s seed 0x%016" PRIx64 " lengths %s lengths table %s "
+                  "estimate %.0f s (%.1f min)",
+                  cfg.mode == run_mode::smoke ? "smoke" : "full", cfg.seed, ls.c_str(),
+                  lengths_sha256.c_str(), est.total_s, est.total_s / 60);
+    return start;
+}
+
+// ---- Output files -----------------------------------------------------------------------------
+
+// Stub: writes as fcp_clockdiag_main.cpp's out_file does today, unchecked.
+tsv_file::tsv_file(std::FILE *f, std::string name) : f_(f), name_(std::move(name)) {}
+
+bool tsv_file::line(const std::string &s)
+{
+    std::fputs(s.c_str(), f_);
+    std::fputc('\n', f_);
+    return true;
+}
+
+bool tsv_file::flush()
+{
+    std::fflush(f_);
+    return true;
+}
+
+bool tsv_file::close()
+{
+    if (f_ != nullptr) {
+        std::fclose(f_);
+        f_ = nullptr;
+    }
+    return true;
+}
+
+bool tsv_file::fail()
+{
+    ok_ = false;
+    return false;
+}
+
+int final_exit(int session_exit, bool)
+{
+    return session_exit;
 }
 
 } // namespace fcp::bench::clockdiag
