@@ -451,7 +451,7 @@ TEST(ClockDiag, ScheduleCounts)
 {
     const config cfg = default_config();
     const schedule s = build_schedule(cfg);
-    EXPECT_EQ(s.phase1.size(), 776u);
+    EXPECT_EQ(s.phase1.size(), 1176u);
     EXPECT_EQ(s.phase2.size(), 124u);
     EXPECT_EQ(s.refs_open.size(), 5u);
     EXPECT_EQ(s.refs_close.size(), 5u);
@@ -478,7 +478,7 @@ TEST(ClockDiag, ScheduleCounts)
         ++traces;
         EXPECT_NE(u.kind, pause_kind::spin_sliced);
     }
-    EXPECT_EQ(traces, 768u);
+    EXPECT_EQ(traces, 1168u);
     EXPECT_EQ(subunits, 132u);
     EXPECT_EQ(sleeps1, 0u);
     EXPECT_EQ(sub_cells.size(), 44u);
@@ -487,10 +487,14 @@ TEST(ClockDiag, ScheduleCounts)
     }
     EXPECT_EQ((spin_reps[{1024, 0.0}]), 30);
     EXPECT_EQ((spin_reps[{1024, 1000.0}]), 30);
-    EXPECT_EQ((spin_reps[{16384, 50.0}]), 8);
-    EXPECT_EQ((spin_reps[{663552, 5.0}]), 6);
-    EXPECT_EQ((spin_reps[{663552, 10.0}]), 12);
-    EXPECT_EQ((spin_reps[{1048576, 500.0}]), 18);
+    EXPECT_EQ((spin_reps[{16384, 50.0}]), 24);
+    EXPECT_EQ((spin_reps[{663552, 5.0}]), 24);
+    EXPECT_EQ((spin_reps[{663552, 10.0}]), 24);
+    EXPECT_EQ((spin_reps[{1048576, 500.0}]), 24);
+    // 24 trials per pause, so a perfect share's effective-n Wilson bound can reach the pick's
+    // 0.80 floor for 16384 and band 3 too (at 8, 6 or 12 trials it never could).
+    EXPECT_EQ((spin_reps[{16384, 0.0}]), 24);
+    EXPECT_EQ((spin_reps[{1048576, 2.0}]), 24);
     int rounds = 0;
     for (const unit &u : s.phase1) {
         rounds += u.type == unit_type::subunit ? u.rounds : 0;
