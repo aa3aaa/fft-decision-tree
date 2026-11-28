@@ -1,11 +1,21 @@
 // The batched Stockham DIT pass, and the pass sequence of one transform built from it: the C++
 // form of dft_pass and _Lowerer.dft in tools/lowerings/lower_rader.py, derived in
-// docs/lowerings/rader.md section 6. The M2 lowerings share it (Rader's inner transforms,
-// Bluestein's length-M transforms, which are these passes with B = 1, and the mixed-radix
-// transform of the composer), so the batched layout is written once.
+// docs/lowerings/rader.md section 6. The M2 lowerings that need a batched transform share it, so
+// the batched layout is written once:
+//   - Rader (M2 PR P5): its inner transforms, as lower_rader.py's _Lowerer.dft emits them;
+//   - Bluestein (P6): its length-M transforms for M > 64, which are these passes with B = 1 (the
+//     same slots and twiddle layout as lower_bluestein.py's _InnerDFT). For M <= 64 the model
+//     always uses one GENERIC op, a codelet radix included, so P6 calls generic_dft_pass there,
+//     not batched_dft, which would pick the codelet;
+//   - the composer (P7): a mixed-radix child of a composed tree.
 //
-// M1's Stockham plans (stockham.cpp) keep their own emitter. Their twiddle table is laid out
-// T[j*l + b], this one tw[b*r + j] (rader.md section 6.2), so fcp_aa's plans do not change.
+// Two emitters stay outside it, because their models' bytes have other layouts:
+//   - M1's Stockham plans (stockham.cpp): their twiddle table is laid out T[j*l + b], this one
+//     tw[b*r + j] (rader.md section 6.2), so fcp_aa's plans do not change;
+//   - Good-Thomas with a Cooley-Tukey factor (P4, lower_goodthomas.py's lower_gt_ct,
+//     good-thomas.md section 7): its two passes are vector-major (S[n2*k1 + j2]), its first pass is
+//     in place on S, and its last pass scatters through the CRT table, so P4 builds those three
+//     or four ops from the builder's op wrappers directly, as the model does.
 //
 // Batched data is element-major: element j of vector c of a region of B vectors is element
 // off + j*B + c of its buffer, so the loop over the vectors has stride 1 on SRC and DST, and the
