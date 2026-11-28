@@ -604,6 +604,7 @@ TEST(ClockDiag, ReRunsRepeatThePause)
 TEST(ClockDiag, ProcReferenceMirrorsPreflight)
 {
     fake f;
+    f.high_work_ns = 0;
     env e = make_env(f);
     // Rejected tries have a wild frequency and time; the median must ignore them. Flag 2 is not
     // decided: accepted batches run at the low level and stay accepted.
@@ -644,11 +645,14 @@ struct sub_fixture {
     env e;
     std::vector<candidate> cands;
     candidate sentinel;
-    reference ref{4.4e9 * kLowLevelRatio, 1750.0, 64};
+    reference ref{4.4e9 * kLowLevelRatio, 1000.0, 64};
     std::vector<proc_row> proc;
     std::vector<round_row> rounds;
-    sub_fixture(double sentinel_ns = 1750.0) : e(make_env(f))
+    // The fake stays at the low level, which is the reference's frequency, and times are whole
+    // ns, so a sentinel of 1030 ns is exactly 3% off the reference's 1000 ns.
+    sub_fixture(double sentinel_ns = 1000.0) : e(make_env(f))
     {
+        f.high_work_ns = 0;
         cands.push_back(candidate{"plan", fake_factory(f, "plan", 500), 8});
         cands.push_back(candidate{"twin", fake_factory(f, "twin", 500), 8});
         sentinel = candidate{"sentinel", fake_factory(f, "sentinel", sentinel_ns), 64};
@@ -671,14 +675,14 @@ struct sub_fixture {
 TEST(ClockDiag, SubunitFlagSix)
 {
     {
-        sub_fixture x(1750.0 * 1.03); // exactly 3% off: not flagged (strict >)
+        sub_fixture x(1030.0); // exactly 3% off: not flagged (strict >)
         const subunit_result r = x.run(2);
         EXPECT_EQ(r.rounds_done, 2);
         EXPECT_EQ(r.round_reruns, 0);
         EXPECT_EQ(r.plan_ns.size(), 2u);
     }
     {
-        sub_fixture x(1750.0 * 1.0301); // just over 3%: every round try carries flag 6 (time)
+        sub_fixture x(1031.0); // over 3%: every round try carries flag 6 (time)
         const subunit_result r = x.run(1);
         EXPECT_TRUE(r.abandoned);
         EXPECT_EQ(r.rounds_done, 0);
@@ -953,10 +957,12 @@ TEST(ClockDiag, WithinMatchesBatchFlags)
         const bool flagged = (batch_flags(b, ref, th) & kFlagFrequency) != 0;
         EXPECT_EQ(within(b.frequency_hz, ref.frequency_hz, th.frequency_tol), !flagged) << r;
     }
-    EXPECT_TRUE(within(1.02, 1.0, 0.02));
-    EXPECT_FALSE(sentinel_off(1.03, 1.0, 0.03));
-    EXPECT_TRUE(sentinel_off(1.0301, 1.0, 0.03));
-    EXPECT_TRUE(sentinel_off(0.9699, 1.0, 0.03));
+    // Exactly on the tolerance (tol * r rounds to a whole number here): within, not off.
+    EXPECT_TRUE(within(102, 100, 0.02));
+    EXPECT_FALSE(within(102.01, 100, 0.02));
+    EXPECT_FALSE(sentinel_off(103, 100, 0.03));
+    EXPECT_TRUE(sentinel_off(103.01, 100, 0.03));
+    EXPECT_TRUE(sentinel_off(96.99, 100, 0.03));
 }
 
 TEST(ClockDiag, Wilson)
@@ -1214,7 +1220,7 @@ TEST(ClockDiag, ReplayLooser)
 {
     logical_batch lb;
     lb.tries = {{0.97, kFlagFrequency},
-                {0.975, kFlagFrequency},
+                {0.976, kFlagFrequency},
                 {0.96, kFlagFrequency},
                 {0.95, kFlagFrequency}};
     lb.accepted = false;
@@ -1225,9 +1231,9 @@ TEST(ClockDiag, ReplayLooser)
     // Another flag on a try is not rescued by a looser flag 2.
     logical_batch other;
     other.tries = {{0.97, kFlagFrequency | kFlagContext},
-                   {0.96, kFlagFrequency},
-                   {0.96, kFlagFrequency},
-                   {0.96, kFlagFrequency}};
+                   {0.961, kFlagFrequency},
+                   {0.961, kFlagFrequency},
+                   {0.961, kFlagFrequency}};
     EXPECT_EQ(replay_after_reruns(other, 0.03), 1);
     EXPECT_EQ(replay_after_reruns(other, 0.04), 0);
     logical_batch ok;

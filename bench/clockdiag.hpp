@@ -276,6 +276,7 @@ struct proc_row {
     int batch_try = 0;
     int logical = 0; // logical batch index within the unit (one per round try and id)
     batch_record rec;
+    double ns_per_call = kNaN;
     double t0_us = kNaN, since_prev_batch_us = kNaN;
     double f_ratio_ref = kNaN, f_ratio_std = kNaN, ns_ratio_ref = kNaN, ns_ratio_std = kNaN;
     unsigned flags_ref = 0, flags_std = 0;
@@ -480,6 +481,7 @@ struct ref_row {
     double pause_ms = 0;
     int idx = 0, t = 0;
     batch_record rec;
+    double ns_per_call = kNaN;
     bool stamps = false; // std refs come from run_sentinel_preflight: no stamps
     double t0_us = kNaN;
     unsigned flags = 0;
