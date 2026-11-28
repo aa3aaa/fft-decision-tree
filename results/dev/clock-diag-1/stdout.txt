@@ -1,0 +1,256 @@
+fcp_clockdiag --out results/dev/clock-diag-1 --max-load15 1.5 (dev, train lengths only; release build of 891f523, pinned copy)
+fcp_clockdiag mode full seed 0x464350434c4b4431 lengths 64:train,168:train,256:train,1024:train,2016:train,16384:train,54880:train,663552:train,1048576:train lengths table 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3 estimate 1523 s (25.4 min), worst case 1880 s (31.3 min)
+preflight ok   ac_power               AC Power
+preflight ok   battery_not_draining   InstantAmperage 0 mA
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.41 1.41 1.50 (15-min limit 1.50)
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+qos  user-interactive
+cpu cluster map EEEEEEPPPP (devicetree); per-CPU reader ok ncpu 10/10 dbusy 0 dtotal 0
+std_open  m 64 (A/A 64/64/64)  1742.8 ns/call  4.415 GHz  7721 cycles/call
+probe  n 64  try 0  m 2048 (A/A 2048/2048/2048)  f/f_ref 0.9994
+probe  n 168  try 0  m 512 (A/A 512/512/512)  f/f_ref 0.9988
+probe  n 256  try 0  m 512 (A/A 512/512/512)  f/f_ref 0.9995
+probe  n 2016  try 0  m 32 (A/A 32/32/32)  f/f_ref 0.9999
+probe  n 16384  try 0  m 4 (A/A 4/2/2)  f/f_ref 1.0000  warning: m differs from A/A
+probe  n 54880  try 0  m 1 (A/A 1/1/1)  f/f_ref 1.0001
+probe  n 663552  try 0  m 1 (A/A 1/1/1)  f/f_ref 1.0002
+probe  n 1048576  try 0  m 1 (A/A 1/1/1)  f/f_ref 1.0003
+ref p1000_timed  4.415 GHz  1729.8 ns/call  m 64  7666 cycles/call  f/std 1.0000  ns/std 0.9925  cycles/std 0.9928
+ref p100_make  4.415 GHz  1720.1 ns/call  m 64  7622 cycles/call  f/std 1.0000  ns/std 0.9869  cycles/std 0.9871
+ref p10_timed  4.415 GHz  1756.5 ns/call  m 64  7783 cycles/call  f/std 1.0002  ns/std 1.0078  cycles/std 1.0080
+ref p10_make  4.414 GHz  1749.3 ns/call  m 64  7746 cycles/call  f/std 0.9999  ns/std 1.0037  cycles/std 1.0032
+ref p100_timed  4.414 GHz  1750.7 ns/call  m 64  7757 cycles/call  f/std 1.0000  ns/std 1.0045  cycles/std 1.0046
+progress unit 50/1300  P1  elapsed 115 s  first-try flag 2 0/375  flag-6 round tries 31/125
+progress unit 100/1300  P1  elapsed 169 s  first-try flag 2 1/630  flag-6 round tries 48/210
+progress unit 150/1300  P1  elapsed 233 s  first-try flag 2 2/882  flag-6 round tries 69/294
+progress unit 200/1300  P1  elapsed 303 s  first-try flag 2 2/1041  flag-6 round tries 79/347
+progress unit 250/1300  P1  elapsed 344 s  first-try flag 2 36/1227  flag-6 round tries 91/409
+progress unit 300/1300  P1  elapsed 371 s  first-try flag 2 39/1359  flag-6 round tries 95/453
+progress unit 350/1300  P1  elapsed 467 s  first-try flag 2 50/1623  flag-6 round tries 116/541
+progress unit 400/1300  P1  elapsed 501 s  first-try flag 2 84/1794  flag-6 round tries 122/598
+progress unit 450/1300  P1  elapsed 541 s  first-try flag 2 164/1938  flag-6 round tries 138/646
+progress unit 500/1300  P1  elapsed 590 s  first-try flag 2 186/2139  flag-6 round tries 149/713
+progress unit 550/1300  P1  elapsed 789 s  first-try flag 2 215/2547  flag-6 round tries 198/849
+progress unit 600/1300  P1  elapsed 812 s  first-try flag 2 219/2688  flag-6 round tries 204/896
+progress unit 650/1300  P1  elapsed 861 s  first-try flag 2 238/2964  flag-6 round tries 215/988
+progress unit 700/1300  P1  elapsed 902 s  first-try flag 2 249/3126  flag-6 round tries 226/1042
+progress unit 750/1300  P1  elapsed 994 s  first-try flag 2 264/3330  flag-6 round tries 241/1110
+progress unit 800/1300  P1  elapsed 1033 s  first-try flag 2 269/3489  flag-6 round tries 252/1163
+progress unit 850/1300  P1  elapsed 1161 s  first-try flag 2 269/3681  flag-6 round tries 266/1227
+progress unit 900/1300  P1  elapsed 1220 s  first-try flag 2 276/3822  flag-6 round tries 273/1274
+progress unit 950/1300  P1  elapsed 1348 s  first-try flag 2 276/3978  flag-6 round tries 293/1326
+progress unit 1000/1300  P1  elapsed 1440 s  first-try flag 2 297/4188  flag-6 round tries 311/1396
+progress unit 1050/1300  P1  elapsed 1476 s  first-try flag 2 318/4383  flag-6 round tries 315/1461
+progress unit 1100/1300  P1  elapsed 1532 s  first-try flag 2 397/4725  flag-6 round tries 332/1575
+progress unit 1150/1300  P1  elapsed 1592 s  first-try flag 2 417/4836  flag-6 round tries 347/1612
+drift std close/open  f 0.9758  ns 1.0291  cycles 1.0030
+drift p1000_timed close/open  f 1.0000  ns 0.9951
+drift p10_timed close/open  f 0.9998  ns 0.9870
+drift p100_timed close/open  f 1.0000  ns 0.9937
+drift p100_make close/open  f 1.0000  ns 1.0136
+drift p10_make close/open  f 0.9998  ns 0.9955
+progress unit 1200/1300  P2  elapsed 1686 s  first-try flag 2 465/5007  flag-6 round tries 362/1669
+progress unit 1250/1300  P2  elapsed 1722 s  first-try flag 2 465/5007  flag-6 round tries 362/1669
+progress unit 1300/1300  P2  elapsed 1761 s  first-try flag 2 465/5007  flag-6 round tries 362/1669
+digest: diagnostic only, no pass/fail, no coverage verdict
+f_ref 4.4146 GHz (std_open), f_hi_emp 4.4140 GHz, std_open's accepted batches' 90th percentile 4.4162 GHz, phase-1 trials pre-low 0.799
+Q1 first batch after the pause; share within 2% of f_ref with naive, cluster and effective-n intervals:
+  P1 n 1024 none 0 ms: trials 30, pre-low 1.000; pre-low 0.000 (0/30) naive [0.000, 0.114] cluster [0.000, 0.000] eff [0.000, 0.149] clusters 22 deff 1.07 (pooled); all 0.000 (0/30) naive [0.000, 0.114] cluster [0.000, 0.000] eff [0.000, 0.149] clusters 22 deff 1.07 (pooled); ratio 0.9158, cycles/call 7752, onset median 0.00 ms, t50 0.00 ms
+  P1 n 1024 sliced 10 ms: trials 6, pre-low 1.000; pre-low 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.592, 1.000] clusters 6 deff 1.07 (pooled); all 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.592, 1.000] clusters 6 deff 1.07 (pooled); ratio 1.0107, cycles/call 7691, onset median 0.81 ms, t50 0.50 ms
+  P1 n 1024 sliced 50 ms: trials 6, pre-low 1.000; pre-low 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.592, 1.000] clusters 6 deff 1.07 (pooled); all 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.592, 1.000] clusters 6 deff 1.07 (pooled); ratio 1.0000, cycles/call 7904, onset median 1.30 ms, t50 1.00 ms
+  P1 n 1024 sliced 200 ms: trials 6, pre-low 1.000; pre-low 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.592, 1.000] clusters 6 deff 1.07 (pooled); all 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.592, 1.000] clusters 6 deff 1.07 (pooled); ratio 1.0000, cycles/call 7851, onset median 1.56 ms, t50 2.00 ms
+  P1 n 1024 sliced 1000 ms: trials 6, pre-low 1.000; pre-low 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.566, 1.000] clusters 5 deff 1.07 (pooled); all 1.000 (6/6) naive [0.610, 1.000] cluster [1.000, 1.000] eff [0.566, 1.000] clusters 5 deff 1.07 (pooled); ratio 0.9996, cycles/call 8004, onset median 2.34 ms, t50 2.00 ms
+  P1 n 1024 spin 2 ms: trials 30, pre-low 1.000; pre-low 0.900 (27/30) naive [0.744, 0.965] cluster [0.788, 1.000] eff [0.716, 0.970] clusters 23 deff 0.94; all 0.900 (27/30) naive [0.744, 0.965] cluster [0.800, 1.000] eff [0.716, 0.970] clusters 23 deff 0.94; ratio 1.0107, cycles/call 7743, onset median 0.23 ms, t50 0.25 ms
+  P1 n 1024 spin 5 ms: trials 30, pre-low 1.000; pre-low 0.967 (29/30) naive [0.833, 0.994] cluster [0.885, 1.000] eff [0.781, 0.996] clusters 19 deff 1.09; all 0.967 (29/30) naive [0.833, 0.994] cluster [0.889, 1.000] eff [0.781, 0.996] clusters 19 deff 1.09; ratio 1.0107, cycles/call 7751, onset median 0.34 ms, t50 0.25 ms
+  P1 n 1024 spin 10 ms: trials 30, pre-low 1.000; pre-low 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.857, 1.000] clusters 23 deff 1.07 (pooled); all 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.857, 1.000] clusters 23 deff 1.07 (pooled); ratio 1.0107, cycles/call 7815, onset median 0.45 ms, t50 0.25 ms
+  P1 n 1024 spin 20 ms: trials 30, pre-low 1.000; pre-low 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); all 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); ratio 1.0000, cycles/call 7828, onset median 0.66 ms, t50 0.50 ms
+  P1 n 1024 spin 50 ms: trials 30, pre-low 1.000; pre-low 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.857, 1.000] clusters 23 deff 1.07 (pooled); all 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.857, 1.000] clusters 23 deff 1.07 (pooled); ratio 0.9999, cycles/call 7779, onset median 1.33 ms, t50 2.00 ms
+  P1 n 1024 spin 100 ms: trials 30, pre-low 1.000; pre-low 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.857, 1.000] clusters 23 deff 1.07 (pooled); all 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.857, 1.000] clusters 23 deff 1.07 (pooled); ratio 0.9999, cycles/call 7831, onset median 1.77 ms, t50 2.00 ms
+  P1 n 1024 spin 200 ms: trials 30, pre-low 1.000; pre-low 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.867, 1.000] clusters 25 deff 1.07 (pooled); all 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.867, 1.000] clusters 25 deff 1.07 (pooled); ratio 0.9997, cycles/call 7818, onset median 2.01 ms, t50 2.00 ms
+  P1 n 1024 spin 500 ms: trials 30, pre-low 1.000; pre-low 0.967 (29/30) naive [0.833, 0.994] cluster [0.885, 1.000] eff [0.799, 0.995] clusters 22 deff 1.08; all 0.967 (29/30) naive [0.833, 0.994] cluster [0.885, 1.000] eff [0.799, 0.995] clusters 22 deff 1.08; ratio 0.9998, cycles/call 7914, onset median 2.11 ms, t50 2.00 ms
+  P1 n 1024 spin 1000 ms: trials 30, pre-low 1.000; pre-low 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.867, 1.000] clusters 25 deff 1.07 (pooled); all 1.000 (30/30) naive [0.886, 1.000] cluster [1.000, 1.000] eff [0.867, 1.000] clusters 25 deff 1.07 (pooled); ratio 0.9999, cycles/call 7943, onset median 2.35 ms, t50 4.00 ms
+  P1 n 16384 none 0 ms: trials 24, pre-low 1.000; pre-low 0.000 (0/24) naive [0.000, 0.138] cluster [0.000, 0.000] eff [0.000, 0.184] clusters 17 deff 1.07 (pooled); all 0.000 (0/24) naive [0.000, 0.138] cluster [0.000, 0.000] eff [0.000, 0.184] clusters 17 deff 1.07 (pooled); ratio 0.9157, cycles/call 229852, onset median 0.00 ms, t50 0.00 ms
+  P1 n 16384 spin 2 ms: trials 24, pre-low 1.000; pre-low 0.750 (18/24) naive [0.551, 0.880] cluster [0.583, 0.905] eff [0.519, 0.893] clusters 18 deff 0.91; all 0.750 (18/24) naive [0.551, 0.880] cluster [0.577, 0.909] eff [0.519, 0.893] clusters 18 deff 0.91; ratio 1.0000, cycles/call 226409, onset median 0.21 ms, t50 0.25 ms
+  P1 n 16384 spin 5 ms: trials 24, pre-low 1.000; pre-low 0.917 (22/24) naive [0.742, 0.977] cluster [0.778, 1.000] eff [0.706, 0.981] clusters 18 deff 1.12; all 0.917 (22/24) naive [0.742, 0.977] cluster [0.773, 1.000] eff [0.706, 0.981] clusters 18 deff 1.12; ratio 1.0105, cycles/call 227214, onset median 0.44 ms, t50 0.25 ms
+  P1 n 16384 spin 10 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); ratio 1.0000, cycles/call 229773, onset median 0.83 ms, t50 0.50 ms
+  P1 n 16384 spin 20 ms: trials 24, pre-low 0.958; pre-low 1.000 (23/23) naive [0.857, 1.000] cluster [1.000, 1.000] eff [0.839, 1.000] clusters 20 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); ratio 0.9999, cycles/call 226310, onset median 1.13 ms, t50 1.00 ms
+  P1 n 16384 spin 50 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.785, 1.000] clusters 14 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.785, 1.000] clusters 14 deff 1.07 (pooled); ratio 0.9999, cycles/call 228906, onset median 1.91 ms, t50 2.00 ms
+  P1 n 16384 spin 100 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.839, 1.000] clusters 20 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.839, 1.000] clusters 20 deff 1.07 (pooled); ratio 0.9999, cycles/call 228334, onset median 2.89 ms, t50 4.00 ms
+  P1 n 16384 spin 200 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.816, 1.000] clusters 17 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.816, 1.000] clusters 17 deff 1.07 (pooled); ratio 1.0000, cycles/call 231802, onset median 2.66 ms, t50 2.00 ms
+  P1 n 16384 spin 500 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.806, 1.000] clusters 16 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.806, 1.000] clusters 16 deff 1.07 (pooled); ratio 0.9999, cycles/call 239716, onset median 3.05 ms, t50 4.00 ms
+  P1 n 16384 spin 1000 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); ratio 1.0000, cycles/call 243223, onset median 3.76 ms, t50 4.00 ms
+  P1 n 663552 none 0 ms: trials 24, pre-low 1.000; pre-low 0.000 (0/24) naive [0.000, 0.138] cluster [0.000, 0.000] eff [0.000, 0.155] clusters 21 deff 1.07 (pooled); all 0.000 (0/24) naive [0.000, 0.138] cluster [0.000, 0.000] eff [0.000, 0.155] clusters 21 deff 1.07 (pooled); ratio 0.9184, cycles/call 15997340, onset median 0.00 ms, t50 0.00 ms
+  P1 n 663552 spin 2 ms: trials 24, pre-low 0.958; pre-low 0.000 (0/23) naive [0.000, 0.143] cluster [0.000, 0.000] eff [0.000, 0.176] clusters 18 deff 1.07 (pooled); all 0.000 (0/24) naive [0.000, 0.138] cluster [0.000, 0.000] eff [0.000, 0.168] clusters 19 deff 1.07 (pooled); ratio 0.9299, cycles/call 16333490, onset median 0.00 ms, t50 0.00 ms
+  P1 n 663552 spin 5 ms: trials 24, pre-low 1.000; pre-low 0.083 (2/24) naive [0.023, 0.258] cluster [0.000, 0.172] eff [0.019, 0.294] clusters 18 deff 0.74; all 0.083 (2/24) naive [0.023, 0.258] cluster [0.000, 0.161] eff [0.019, 0.294] clusters 18 deff 0.74; ratio 0.9422, cycles/call 15928184, onset median 0.00 ms, t50 0.00 ms
+  P1 n 663552 spin 10 ms: trials 24, pre-low 1.000; pre-low 0.042 (1/24) naive [0.007, 0.202] cluster [0.000, 0.125] eff [0.006, 0.231] clusters 19 deff 0.99; all 0.042 (1/24) naive [0.007, 0.202] cluster [0.000, 0.130] eff [0.006, 0.231] clusters 19 deff 0.99; ratio 0.9457, cycles/call 16114553, onset median 0.00 ms, t50 0.00 ms
+  P1 n 663552 spin 20 ms: trials 24, pre-low 1.000; pre-low 0.208 (5/24) naive [0.092, 0.405] cluster [0.040, 0.417] eff [0.079, 0.446] clusters 21 deff 1.43; all 0.208 (5/24) naive [0.092, 0.405] cluster [0.043, 0.417] eff [0.079, 0.446] clusters 21 deff 1.43; ratio 0.9622, cycles/call 15980411, onset median 0.00 ms, t50 0.00 ms
+  P1 n 663552 spin 50 ms: trials 24, pre-low 1.000; pre-low 0.417 (10/24) naive [0.245, 0.612] cluster [0.200, 0.640] eff [0.227, 0.634] clusters 20 deff 1.28; all 0.417 (10/24) naive [0.245, 0.612] cluster [0.208, 0.652] eff [0.227, 0.634] clusters 20 deff 1.28; ratio 0.9736, cycles/call 16099958, onset median 0.00 ms, t50 0.00 ms
+  P1 n 663552 spin 100 ms: trials 24, pre-low 1.000; pre-low 0.583 (14/24) naive [0.388, 0.755] cluster [0.375, 0.810] eff [0.363, 0.775] clusters 19 deff 1.31; all 0.583 (14/24) naive [0.388, 0.755] cluster [0.360, 0.810] eff [0.363, 0.775] clusters 19 deff 1.31; ratio 0.9889, cycles/call 16960569, onset median 3.65 ms, t50 2.00 ms
+  P1 n 663552 spin 200 ms: trials 24, pre-low 1.000; pre-low 0.958 (23/24) naive [0.798, 0.993] cluster [0.864, 1.000] eff [0.769, 0.994] clusters 19 deff 1.08; all 0.958 (23/24) naive [0.798, 0.993] cluster [0.857, 1.000] eff [0.769, 0.994] clusters 19 deff 1.08; ratio 0.9945, cycles/call 18782716, onset median 4.34 ms, t50 2.00 ms
+  P1 n 663552 spin 500 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.816, 1.000] clusters 17 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.816, 1.000] clusters 17 deff 1.07 (pooled); ratio 1.0000, cycles/call 22053011, onset median 5.11 ms, t50 2.00 ms
+  P1 n 663552 spin 1000 ms: trials 24, pre-low 1.000; pre-low 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.832, 1.000] clusters 19 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.832, 1.000] clusters 19 deff 1.07 (pooled); ratio 1.0001, cycles/call 21639814, onset median 5.46 ms, t50 4.00 ms
+  P1 n 1048576 none 0 ms: trials 24, pre-low 0.042; pre-low 0.000 (0/1) naive [0.000, 0.793] cluster [0.000, 0.000] eff [0.000, 0.805] clusters 1 deff 1.07 (pooled); all 0.208 (5/24) naive [0.092, 0.405] cluster [0.074, 0.409] eff [0.087, 0.419] clusters 21 deff 1.12; ratio 0.9676, cycles/call 55016412, onset median 0.00 ms, t50 0.00 ms
+  P1 n 1048576 spin 2 ms: trials 24, pre-low 0.125; pre-low 0.000 (0/3) naive [0.000, 0.561] cluster [0.000, 0.000] eff [0.000, 0.579] clusters 3 deff 1.07 (pooled); all 0.167 (4/24) naive [0.067, 0.359] cluster [0.040, 0.320] eff [0.057, 0.399] clusters 17 deff 0.90; ratio 0.9729, cycles/call 55039277, onset median 0.00 ms, t50 0.00 ms
+  P1 n 1048576 spin 5 ms: trials 24, pre-low 0.042; pre-low 0.000 (0/1) naive [0.000, 0.793] cluster [0.000, 0.000] eff [0.000, 0.805] clusters 1 deff 1.07 (pooled); all 0.667 (16/24) naive [0.467, 0.820] cluster [0.423, 0.917] eff [0.397, 0.859] clusters 18 deff 1.90; ratio 0.9849, cycles/call 55224473, onset median 12.67 ms, t50 8.00 ms
+  P1 n 1048576 spin 10 ms: trials 24, pre-low 0.125; pre-low 0.000 (0/3) naive [0.000, 0.561] cluster [0.000, 0.000] eff [0.000, 0.579] clusters 3 deff 1.07 (pooled); all 0.500 (12/24) naive [0.314, 0.686] cluster [0.273, 0.700] eff [0.280, 0.720] clusters 16 deff 1.16; ratio 0.9802, cycles/call 55298592, onset median 0.00 ms, t50 0.00 ms
+  P1 n 1048576 spin 20 ms: trials 24, pre-low 0.250; pre-low 0.667 (4/6) naive [0.300, 0.903] cluster [0.200, 1.000] eff [0.249, 0.923] clusters 5 deff 1.46; all 0.917 (22/24) naive [0.742, 0.977] cluster [0.808, 1.000] eff [0.690, 0.982] clusters 16 deff 0.88; ratio 0.9886, cycles/call 55250826, onset median 12.82 ms, t50 8.00 ms
+  P1 n 1048576 spin 50 ms: trials 24, pre-low 0.208; pre-low 1.000 (5/5) naive [0.566, 1.000] cluster [1.000, 1.000] eff [0.548, 1.000] clusters 5 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.824, 1.000] clusters 18 deff 1.07 (pooled); ratio 0.9966, cycles/call 55246380, onset median 19.00 ms, t50 16.00 ms
+  P1 n 1048576 spin 100 ms: trials 24, pre-low 0.125; pre-low 1.000 (3/3) naive [0.439, 1.000] cluster [1.000, 1.000] eff [0.421, 1.000] clusters 3 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.832, 1.000] clusters 19 deff 1.07 (pooled); ratio 1.0002, cycles/call 55682990, onset median 37.80 ms, t50 32.00 ms
+  P1 n 1048576 spin 200 ms: trials 24, pre-low 0.042; pre-low 1.000 (1/1) naive [0.207, 1.000] cluster [1.000, 1.000] eff [0.195, 1.000] clusters 1 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.845, 1.000] clusters 21 deff 1.07 (pooled); ratio 1.0002, cycles/call 57988548, onset median 41.34 ms, t50 32.00 ms
+  P1 n 1048576 spin 500 ms: trials 24, pre-low 0.167; pre-low 1.000 (4/4) naive [0.510, 1.000] cluster [1.000, 1.000] eff [0.342, 1.000] clusters 2 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.832, 1.000] clusters 19 deff 1.07 (pooled); ratio 1.0002, cycles/call 61464636, onset median 52.64 ms, t50 NA ms
+  P1 n 1048576 spin 1000 ms: trials 24, pre-low 0.208; pre-low 1.000 (5/5) naive [0.566, 1.000] cluster [1.000, 1.000] eff [0.548, 1.000] clusters 5 deff 1.07 (pooled); all 1.000 (24/24) naive [0.862, 1.000] cluster [1.000, 1.000] eff [0.832, 1.000] clusters 19 deff 1.07 (pooled); ratio 1.0002, cycles/call 60007250, onset median 63.51 ms, t50 NA ms
+  P2 n 1024 none 0 ms: trials 8, pre-low 1.000; pre-low 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.490] clusters 4 deff 1.07 (pooled); all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.490] clusters 4 deff 1.07 (pooled); ratio 0.9160, cycles/call 7644, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1024 sleep 2 ms: trials 8, pre-low 1.000; pre-low 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.561] clusters 3 deff 1.07 (pooled); all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.561] clusters 3 deff 1.07 (pooled); ratio 0.7252, cycles/call 7657, onset median 1.07 ms, t50 0.00 ms
+  P2 n 1024 sleep 10 ms: trials 8, pre-low 1.000; pre-low 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.434] clusters 5 deff 1.07 (pooled); all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.434] clusters 5 deff 1.07 (pooled); ratio 0.6964, cycles/call 7777, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1024 sleep 50 ms: trials 8, pre-low 1.000; pre-low 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.490] clusters 4 deff 1.07 (pooled); all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.490] clusters 4 deff 1.07 (pooled); ratio 0.6085, cycles/call 7719, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1024 sleep 200 ms: trials 8, pre-low 1.000; pre-low 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.561] clusters 3 deff 1.07 (pooled); all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.561] clusters 3 deff 1.07 (pooled); ratio 0.2445, cycles/call 13045, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1024 sleep 1000 ms: trials 8, pre-low 1.000; pre-low 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.434] clusters 5 deff 1.07 (pooled); all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.434] clusters 5 deff 1.07 (pooled); ratio 0.2446, cycles/call 13079, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1024 spin 10 ms: trials 8, pre-low 1.000; pre-low 1.000 (8/8) naive [0.676, 1.000] cluster [1.000, 1.000] eff [0.439, 1.000] clusters 3 deff 1.07 (pooled); all 1.000 (8/8) naive [0.676, 1.000] cluster [1.000, 1.000] eff [0.439, 1.000] clusters 3 deff 1.07 (pooled); ratio 1.0108, cycles/call 7765, onset median 0.76 ms, t50 0.50 ms
+  P2 n 1024 spin 200 ms: trials 8, pre-low 1.000; pre-low 1.000 (8/8) naive [0.676, 1.000] cluster [1.000, 1.000] eff [0.510, 1.000] clusters 4 deff 1.07 (pooled); all 1.000 (8/8) naive [0.676, 1.000] cluster [1.000, 1.000] eff [0.510, 1.000] clusters 4 deff 1.07 (pooled); ratio 1.0000, cycles/call 7701, onset median 1.79 ms, t50 2.00 ms
+  P2 n 1024 spin 1000 ms: trials 8, pre-low 1.000; pre-low 1.000 (8/8) naive [0.676, 1.000] cluster [1.000, 1.000] eff [0.510, 1.000] clusters 4 deff 1.07 (pooled); all 1.000 (8/8) naive [0.676, 1.000] cluster [1.000, 1.000] eff [0.510, 1.000] clusters 4 deff 1.07 (pooled); ratio 0.9997, cycles/call 7947, onset median 2.28 ms, t50 2.00 ms
+  P2 n 1048576 none 0 ms: trials 4, pre-low 0.000; pre-low NA; all 0.000 (0/4) naive [0.000, 0.490] cluster [0.000, 0.000] eff [0.000, 0.561] clusters 3 deff 1.07 (pooled); ratio 0.9617, cycles/call 54566130, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1048576 sleep 2 ms: trials 8, pre-low 0.000; pre-low NA; all 0.875 (7/8) naive [0.529, 0.978] cluster [0.700, 1.000] eff [0.396, 0.987] clusters 4 deff 0.86; ratio 0.9849, cycles/call 55629400, onset median 12.80 ms, t50 8.00 ms
+  P2 n 1048576 sleep 10 ms: trials 8, pre-low 0.000; pre-low NA; all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.561] clusters 3 deff 1.07 (pooled); ratio 0.9520, cycles/call 55455758, onset median 25.93 ms, t50 0.00 ms
+  P2 n 1048576 sleep 50 ms: trials 8, pre-low 0.000; pre-low NA; all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.434] clusters 5 deff 1.07 (pooled); ratio 0.7510, cycles/call 55157019, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1048576 sleep 200 ms: trials 8, pre-low 0.000; pre-low NA; all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.434] clusters 5 deff 1.07 (pooled); ratio 0.4602, cycles/call 62833825, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1048576 sleep 1000 ms: trials 8, pre-low 0.000; pre-low NA; all 0.000 (0/8) naive [0.000, 0.324] cluster [0.000, 0.000] eff [0.000, 0.561] clusters 3 deff 1.07 (pooled); ratio 0.5047, cycles/call 63291155, onset median 0.00 ms, t50 0.00 ms
+  P2 n 1048576 spin 200 ms: trials 4, pre-low 0.000; pre-low NA; all 1.000 (4/4) naive [0.510, 1.000] cluster [1.000, 1.000] eff [0.342, 1.000] clusters 2 deff 1.07 (pooled); ratio 1.0002, cycles/call 58187226, onset median 51.25 ms, t50 64.00 ms
+  P2 n 1048576 spin 1000 ms: trials 4, pre-low 0.000; pre-low NA; all 1.000 (4/4) naive [0.510, 1.000] cluster [1.000, 1.000] eff [0.439, 1.000] clusters 3 deff 1.07 (pooled); ratio 1.0002, cycles/call 62654079, onset median 65.08 ms, t50 NA ms
+Q1 pick (rule fixed in advance: workload 1024, pre-low trials, the shortest spin P whose first-batch share within 2% is at least 0.95 with an effective-n Wilson lower bound of at least 0.80, at that P and every longer P): 1000 ms; median cell deff 1.08; every cell can reach the bound
+  labelled: workload 1024, all trials: 1000 ms; median cell deff 1.08; every cell can reach the bound
+  labelled: workload 16384, pre-low: 100 ms; median cell deff 1.02; cells below 100 ms cannot reach the 0.80 bound at their n_eff (at most 21.0), so this pick cannot be below 100 ms whatever the data
+  labelled: workload 16384, all trials: 100 ms; median cell deff 1.02; cells below 100 ms cannot reach the 0.80 bound at their n_eff (at most 21.0), so this pick cannot be below 100 ms whatever the data
+  labelled: workload 663552, pre-low: 500 ms; median cell deff 1.18; every cell can reach the bound
+  labelled: workload 663552, all trials: 500 ms; median cell deff 1.18; every cell can reach the bound
+  labelled: workload 1048576, pre-low: none on the grid; median cell deff 1.46; no pick is possible here whatever the data: the longest P's cell cannot reach the 0.80 bound at its n_eff (largest n_eff 4.1)
+  labelled: workload 1048576, all trials: 50 ms; median cell deff 1.12; cells below 10 ms cannot reach the 0.80 bound at their n_eff (at most 21.0), so this pick cannot be below 10 ms whatever the data
+  beside: Q4 as-built first-try flag-2 share at 2%, p10_make: 0.115 (101/876) naive [0.096, 0.138] cluster [0.031, 0.204] eff [0.038, 0.298] clusters 24 deff 16.87
+  beside: Q4 as-built first-try flag-2 share at 2%, p10_timed: 0.056 (50/885) naive [0.043, 0.074] cluster [0.001, 0.125] eff [0.012, 0.223] clusters 24 deff 16.72
+  beside: Q4 as-built first-try flag-2 share at 2%, p100_make: 0.054 (48/885) naive [0.041, 0.071] cluster [0.005, 0.123] eff [0.012, 0.220] clusters 24 deff 17.39
+  beside: Q4 as-built first-try flag-2 share at 2%, p100_timed: 0.001 (1/891) naive [0.000, 0.006] cluster [0.000, 0.004] eff [0.000, 0.140] clusters 24 deff 1.01
+  beside: Q4 as-built first-try flag-2 share at 2%, p1000_timed: 0.002 (1/492) naive [0.000, 0.011] cluster [0.000, 0.006] eff [0.000, 0.246] clusters 12 deff 0.95
+Q2 band-3 workloads (m = 1): call 0 and call 1 against f_ref, call 0's high-clock ms by the two-level model:
+  P1 n 663552 none 0 ms: call0 ratio 0.9184, within 2% 0.000, call1 ratio 0.9178, call0 high 0.12 of 3.91 ms
+  P1 n 663552 spin 2 ms: call0 ratio 0.9299, within 2% 0.000, call1 ratio 0.9190, call0 high 0.68 of 3.95 ms
+  P1 n 663552 spin 5 ms: call0 ratio 0.9422, within 2% 0.083, call1 ratio 0.9222, call0 high 1.19 of 3.79 ms
+  P1 n 663552 spin 10 ms: call0 ratio 0.9457, within 2% 0.042, call1 ratio 0.9230, call0 high 1.42 of 3.82 ms
+  P1 n 663552 spin 20 ms: call0 ratio 0.9622, within 2% 0.208, call1 ratio 0.9352, call0 high 2.09 of 3.75 ms
+  P1 n 663552 spin 50 ms: call0 ratio 0.9736, within 2% 0.417, call1 ratio 0.9441, call0 high 2.58 of 3.76 ms
+  P1 n 663552 spin 100 ms: call0 ratio 0.9889, within 2% 0.583, call1 ratio 0.9552, call0 high 3.33 of 3.95 ms
+  P1 n 663552 spin 200 ms: call0 ratio 0.9945, within 2% 0.958, call1 ratio 0.9536, call0 high 3.94 of 4.30 ms
+  P1 n 663552 spin 500 ms: call0 ratio 1.0000, within 2% 1.000, call1 ratio 0.9610, call0 high 4.89 of 5.01 ms
+  P1 n 663552 spin 1000 ms: call0 ratio 1.0001, within 2% 1.000, call1 ratio 0.9708, call0 high 4.90 of 4.90 ms
+  P1 n 1048576 none 0 ms: call0 ratio 0.9676, within 2% 0.208, call1 ratio 0.9679, call0 high 7.91 of 12.86 ms
+  P1 n 1048576 spin 2 ms: call0 ratio 0.9729, within 2% 0.167, call1 ratio 0.9634, call0 high 8.66 of 12.86 ms
+  P1 n 1048576 spin 5 ms: call0 ratio 0.9849, within 2% 0.667, call1 ratio 0.9757, call0 high 10.56 of 12.72 ms
+  P1 n 1048576 spin 10 ms: call0 ratio 0.9802, within 2% 0.500, call1 ratio 0.9607, call0 high 9.71 of 12.83 ms
+  P1 n 1048576 spin 20 ms: call0 ratio 0.9886, within 2% 0.917, call1 ratio 0.9736, call0 high 11.18 of 12.72 ms
+  P1 n 1048576 spin 50 ms: call0 ratio 0.9966, within 2% 1.000, call1 ratio 0.9832, call0 high 12.04 of 12.59 ms
+  P1 n 1048576 spin 100 ms: call0 ratio 1.0002, within 2% 1.000, call1 ratio 0.9894, call0 high 12.49 of 12.63 ms
+  P1 n 1048576 spin 200 ms: call0 ratio 1.0002, within 2% 1.000, call1 ratio 0.9943, call0 high 13.13 of 13.13 ms
+  P1 n 1048576 spin 500 ms: call0 ratio 1.0002, within 2% 1.000, call1 ratio 0.9949, call0 high 13.86 of 13.93 ms
+  P1 n 1048576 spin 1000 ms: call0 ratio 1.0002, within 2% 1.000, call1 ratio 0.9961, call0 high 13.59 of 13.59 ms
+  P2 n 1048576 none 0 ms: call0 ratio 0.9617, within 2% 0.000, call1 ratio 0.9619, call0 high 7.01 of 12.91 ms
+  P2 n 1048576 sleep 2 ms: call0 ratio 0.9849, within 2% 0.875, call1 ratio 0.9745, call0 high 10.51 of 12.78 ms
+  P2 n 1048576 sleep 10 ms: call0 ratio 0.9520, within 2% 0.000, call1 ratio 0.9856, call0 high 5.66 of 13.18 ms
+  P2 n 1048576 sleep 50 ms: call0 ratio 0.7510, within 2% 0.000, call1 ratio 0.8565, call0 high 0.00 of 16.66 ms
+  P2 n 1048576 sleep 200 ms: call0 ratio 0.4602, within 2% 0.000, call1 ratio 0.7139, call0 high 0.00 of 31.43 ms
+  P2 n 1048576 sleep 1000 ms: call0 ratio 0.5047, within 2% 0.000, call1 ratio 0.7494, call0 high 0.00 of 28.41 ms
+  P2 n 1048576 spin 200 ms: call0 ratio 1.0002, within 2% 1.000, call1 ratio 0.9946, call0 high 13.18 of 13.18 ms
+  P2 n 1048576 spin 1000 ms: call0 ratio 1.0002, within 2% 1.000, call1 ratio 0.9948, call0 high 14.19 of 14.19 ms
+  the pause's own clock: P1 spin 2 ms ratio 0.9951
+  the pause's own clock: P1 spin 5 ms ratio 1.0056
+  the pause's own clock: P1 spin 10 ms ratio 1.0083
+  the pause's own clock: P1 spin 20 ms ratio 1.0051
+  the pause's own clock: P1 spin 50 ms ratio 1.0024
+  the pause's own clock: P1 spin 100 ms ratio 1.0013
+  the pause's own clock: P1 spin 200 ms ratio 1.0008
+  the pause's own clock: P1 spin 500 ms ratio 1.0005
+  the pause's own clock: P1 spin 1000 ms ratio 1.0004
+  the pause's own clock: P1 sliced 10 ms ratio 1.0097
+  the pause's own clock: P1 sliced 50 ms ratio 1.0025
+  the pause's own clock: P1 sliced 200 ms ratio 1.0008
+  the pause's own clock: P1 sliced 1000 ms ratio 1.0004
+  the pause's own clock: P2 spin 10 ms ratio 1.0099
+  the pause's own clock: P2 spin 200 ms ratio 1.0009
+  the pause's own clock: P2 spin 1000 ms ratio 1.0004
+  the pause's own clock: P2 sleep 2 ms ratio 0.0016
+  the pause's own clock: P2 sleep 10 ms ratio 0.0003
+  the pause's own clock: P2 sleep 50 ms ratio 0.0001
+  the pause's own clock: P2 sleep 200 ms ratio 0.0000
+  the pause's own clock: P2 sleep 1000 ms ratio 0.0000
+  band-3 pick, labelled: workload 663552, pre-low: 500 ms; median cell deff 1.18; every cell can reach the bound
+  band-3 pick, labelled: workload 663552, all trials: 500 ms; median cell deff 1.18; every cell can reach the bound
+  band-3 pick, labelled: workload 1048576, pre-low: none on the grid; median cell deff 1.46; no pick is possible here whatever the data: the longest P's cell cannot reach the 0.80 bound at its n_eff (largest n_eff 4.1)
+  band-3 pick, labelled: workload 1048576, all trials: 50 ms; median cell deff 1.12; cells below 10 ms cannot reach the 0.80 bound at their n_eff (at most 21.0), so this pick cannot be below 10 ms whatever the data
+  sliced spin 10 ms: within 2% from 0.0 ms on (median of the 6 of 6 trials that end within 2%)
+  sliced spin 50 ms: within 2% from 1.0 ms on (median of the 6 of 6 trials that end within 2%)
+  sliced spin 200 ms: within 2% from 1.0 ms on (median of the 6 of 6 trials that end within 2%)
+  sliced spin 1000 ms: within 2% from 0.0 ms on (median of the 6 of 6 trials that end within 2%)
+Q3 sentinel workload (1024, constant m) by time since the pause: cycles and ns per call, all segments:
+  P1 0 ms: [0.00,0.25) 7714/1901.0 [0.25,0.50) 7758/1909.5 [0.50,1.00) 7743/1907.6 [1.00,2.00) 7746/1903.3 [2.00,4.00) 7753/1905.6 [4.00,8.00) 7744/1905.6 [8.00,16.00) 7745/1906.9
+  P1 10 ms: [0.00,0.25) 7758/1735.7 [0.25,0.50) 7777/1811.5 [0.50,1.00) 7756/1867.8 [1.00,2.00) 7756/1869.1 [2.00,4.00) 7736/1884.1 [4.00,8.00) 7736/1897.8 [8.00,16.00) 7743/1897.8
+  P1 100 ms: [0.00,0.25) 7798/1759.8 [0.25,0.50) 7793/1758.8 [0.50,1.00) 7805/1765.0 [1.00,2.00) 7806/1778.6 [2.00,4.00) 7808/1867.8 [4.00,8.00) 7800/1891.3 [8.00,16.00) 7798/1910.8
+  P1 1000 ms: [0.00,0.25) 7770/1753.9 [0.25,0.50) 7704/1738.9 [0.50,1.00) 7689/1736.0 [1.00,2.00) 7736/1749.3 [2.00,4.00) 7742/1784.2 [4.00,8.00) 7731/1862.6 [8.00,16.00) 7730/1877.6
+  ref p10_make / std_open: f 0.9999, ns 1.0037, cycles 1.0032
+  ref p10_timed / std_open: f 1.0002, ns 1.0078, cycles 1.0080
+  ref p100_make / std_open: f 1.0000, ns 0.9869, cycles 0.9871
+  ref p100_timed / std_open: f 1.0000, ns 1.0045, cycles 1.0046
+  ref p1000_timed / std_open: f 1.0000, ns 0.9925, cycles 0.9928
+Q4 the candidate procedure, one row per condition (control first); shares of first tries against the condition's own reference:
+  control (ref 4.4146 GHz): flag 2 0.270 (264/978) naive [0.243, 0.299] cluster [0.159, 0.392] eff [0.134, 0.470] clusters 24 deff 19.07
+    by id: sentinel 0.147 plan 0.337 twin 0.325; by band: 0 0.089 1 0.099 2 0.190 3 0.587
+    cadence: first-try flag 2 at 2%, no spin just before 0.318 (214/672); as fcp_aa would see it 0.280 (260/930); first rounds 0.077 (6/78), later rounds 0.287 (258/900); flag 6 at 3%, no spin just before 0.141 (26/184), as fcp_aa would see it 0.133 (36/270); each length runs 3 sub-units here, each opening with a 1 s spin, where fcp_aa opens a length once
+    flag 6 (clean round sentinels, 3%) against ref 0.133, against std 0.133; void-(b) 0.230; rescue 0.157
+    round re-runs per kept round 0.315 (flag 4 0.000, flag-6 time 0.153, flag-6 extra 0.161); lengths with no missing cell 1 of 8 (a plain count, not a verdict); mean |a| 0.00697; ms per batch 5.67
+    a per length: 64 -0.00901 168 -0.00414 256 0.00011 2016 0.00099 16384 -0.03138 54880 0.00291 663552 -0.00565 1048576 0.00158
+  p10_make (ref 4.4142 GHz): flag 2 0.115 (101/876) naive [0.096, 0.138] cluster [0.031, 0.204] eff [0.038, 0.298] clusters 24 deff 16.87
+    by id: sentinel 0.003 plan 0.164 twin 0.178; by band: 0 0.004 1 0.005 2 0.000 3 0.452
+    cadence: first-try flag 2 at 2%, no spin just before 0.153 (92/603); as fcp_aa would see it 0.118 (98/828); first rounds 0.039 (4/102), later rounds 0.125 (97/774); flag 6 at 3%, no spin just before 0.189 (38/201), as fcp_aa would see it 0.246 (68/276); each length runs 3 sub-units here, each opening with a 1 s spin, where fcp_aa opens a length once
+    flag 6 (clean round sentinels, 3%) against ref 0.240, against std 0.212; void-(b) 0.100; rescue 0.137
+    round re-runs per kept round 0.303 (flag 4 0.009, flag-6 time 0.317, flag-6 extra 0.000); lengths with no missing cell 3 of 8 (a plain count, not a verdict); mean |a| 0.00536; ms per batch 16.56
+    a per length: 64 -0.00769 168 0.00225 256 -0.00242 2016 0.00014 16384 -0.01536 54880 -0.00326 663552 0.00158 1048576 -0.01020
+  p10_timed (ref 4.4153 GHz): flag 2 0.056 (50/885) naive [0.043, 0.074] cluster [0.001, 0.125] eff [0.012, 0.223] clusters 24 deff 16.72
+    by id: sentinel 0.000 plan 0.088 twin 0.081; by band: 0 0.000 1 0.000 2 0.000 3 0.225
+    cadence: first-try flag 2 at 2%, no spin just before 0.068 (45/657); as fcp_aa would see it 0.059 (49/837); first rounds 0.013 (1/78), later rounds 0.061 (49/807); flag 6 at 3%, no spin just before 0.164 (36/219), as fcp_aa would see it 0.183 (51/279); each length runs 3 sub-units here, each opening with a 1 s spin, where fcp_aa opens a length once
+    flag 6 (clean round sentinels, 3%) against ref 0.176, against std 0.108; void-(b) 0.052; rescue 0.179
+    round re-runs per kept round 0.216 (flag 4 0.008, flag-6 time 0.216, flag-6 extra 0.000); lengths with no missing cell 5 of 8 (a plain count, not a verdict); mean |a| 0.00670; ms per batch 14.16
+    a per length: 64 0.00426 168 0.00000 256 0.00265 2016 0.00156 16384 -0.00385 54880 0.00070 663552 -0.03804 1048576 0.00256
+  p100_make (ref 4.4146 GHz): flag 2 0.054 (48/885) naive [0.041, 0.071] cluster [0.005, 0.123] eff [0.012, 0.220] clusters 24 deff 17.39
+    by id: sentinel 0.003 plan 0.081 twin 0.078; by band: 0 0.000 1 0.004 2 0.005 3 0.219
+    cadence: first-try flag 2 at 2%, no spin just before 0.052 (35/672); as fcp_aa would see it 0.055 (46/837); first rounds 0.044 (4/90), later rounds 0.055 (44/795); flag 6 at 3%, no spin just before 0.156 (35/224), as fcp_aa would see it 0.158 (44/279); each length runs 3 sub-units here, each opening with a 1 s spin, where fcp_aa opens a length once
+    flag 6 (clean round sentinels, 3%) against ref 0.156, against std 0.156; void-(b) 0.034; rescue 0.412
+    round re-runs per kept round 0.190 (flag 4 0.004, flag-6 time 0.185, flag-6 extra 0.000); lengths with no missing cell 7 of 8 (a plain count, not a verdict); mean |a| 0.00269; ms per batch 103.69
+    a per length: 64 -0.00181 168 0.00173 256 0.00310 2016 0.00028 16384 0.00930 54880 0.00350 663552 -0.00025 1048576 0.00152
+  p100_timed (ref 4.4144 GHz): flag 2 0.001 (1/891) naive [0.000, 0.006] cluster [0.000, 0.004] eff [0.000, 0.140] clusters 24 deff 1.01
+    by id: sentinel 0.000 plan 0.000 twin 0.003; by band: 0 0.000 1 0.000 2 0.004 3 0.000
+    cadence: first-try flag 2 at 2%, no spin just before 0.002 (1/645); as fcp_aa would see it 0.001 (1/843); first rounds 0.000 (0/87), later rounds 0.001 (1/804); flag 6 at 3%, no spin just before 0.181 (39/215), as fcp_aa would see it 0.203 (57/281); each length runs 3 sub-units here, each opening with a 1 s spin, where fcp_aa opens a length once
+    flag 6 (clean round sentinels, 3%) against ref 0.195, against std 0.145; void-(b) 0.000; rescue 1.000
+    round re-runs per kept round 0.245 (flag 4 0.013, flag-6 time 0.245, flag-6 extra 0.000); lengths with no missing cell 6 of 8 (a plain count, not a verdict); mean |a| 0.00837; ms per batch 103.02
+    a per length: 64 0.00114 168 0.00432 256 -0.00155 2016 0.00057 16384 -0.00793 54880 -0.00771 663552 -0.03044 1048576 -0.01328
+  p1000_timed (ref 4.4148 GHz): flag 2 0.002 (1/492) naive [0.000, 0.011] cluster [0.000, 0.006] eff [0.000, 0.246] clusters 12 deff 0.95
+    by id: sentinel 0.006 plan 0.000 twin 0.000; by band: 0 0.000 1 0.000 2 0.008 3 0.000
+    cadence: first-try flag 2 at 2%, no spin just before 0.000 (0/282); as fcp_aa would see it 0.002 (1/468); first rounds 0.017 (1/60), later rounds 0.000 (0/432); flag 6 at 3%, no spin just before 0.298 (28/94), as fcp_aa would see it 0.353 (55/156); each length runs 3 sub-units here, each opening with a 1 s spin, where fcp_aa opens a length once
+    flag 6 (clean round sentinels, 3%) against ref 0.354, against std 0.433; void-(b) 0.000; rescue 1.000
+    round re-runs per kept round 0.569 (flag 4 0.049, flag-6 time 0.569, flag-6 extra 0.000); lengths with no missing cell 2 of 4 (a plain count, not a verdict); mean |a| 0.02912; ms per batch 1003.64
+    a per length: 64 -0.00251 2016 0.01392 54880 -0.08000 1048576 0.02005
+Q5 power and load context (min/median/max):
+  S: InstantAmperage 0.0/0.0/0.0 mA; adapter W 35.0/35.0/35.0; average SystemLoad NA/NA/NA; thermal level max 0.0; host load max NA
+  P1: InstantAmperage 0.0/0.0/0.0 mA; adapter W 35.0/35.0/35.0; average SystemLoad 1884.2/6820.8/8059.1; thermal level max 0.0; host load max 9.5
+  R2: InstantAmperage 0.0/0.0/0.0 mA; adapter W 35.0/35.0/35.0; average SystemLoad NA/NA/NA; thermal level max 0.0; host load max 0.1
+  P2: InstantAmperage 0.0/0.0/0.0 mA; adapter W 35.0/35.0/35.0; average SystemLoad 6064.6/6516.5/6968.4; thermal level max 0.0; host load max 0.2
+  E: InstantAmperage 0.0/0.0/0.0 mA; adapter W 35.0/35.0/35.0; average SystemLoad 6718.3/6718.3/6718.3; thermal level max 0.0; host load max 0.1
+  all: InstantAmperage 0.0/0.0/0.0 mA; adapter W 35.0/35.0/35.0; average SystemLoad 1884.2/6790.6/8059.1; thermal level max 0.0; host load max 9.5
+Q6 cost added to a full A/A (6417 batches, before re-runs), measured pause: P2 13 s P5 32 s P10 64 s P20 128 s P50 321 s P100 642 s P200 1284 s P500 3209 s P1000 6417 s
+  as built, control: 693 s (0.19 h) with re-runs (x1.756 batches per logical batch, plus round re-runs)
+  as built, p10_make: 777 s (0.22 h) with re-runs (x1.331 batches per logical batch, plus round re-runs)
+  as built, p10_timed: 560 s (0.16 h) with re-runs (x1.173 batches per logical batch, plus round re-runs)
+  as built, p100_make: 1284 s (0.36 h) with re-runs (x1.145 batches per logical batch, plus round re-runs)
+  as built, p100_timed: 1330 s (0.37 h) with re-runs (x1.003 batches per logical batch, plus round re-runs)
+  as built, p1000_timed: 11377 s (3.16 h) with re-runs (x1.008 batches per logical batch, plus round re-runs)
+as-built data exist only for P10 under A and B, P100 under A and B, and P1000 under B on 64, 2016, 54880 and 1048576
+diagnostic only, no pass/fail, no coverage verdict

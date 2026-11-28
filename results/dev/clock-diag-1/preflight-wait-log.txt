@@ -1,0 +1,82 @@
+2026-11-28T14:37:03Z
+FAIL load_average           1/5/15 min 1.85 3.86 3.71 (15-min limit 1.50)
+2026-11-28T14:39:05Z
+FAIL load_average           1/5/15 min 1.59 3.07 3.41 (15-min limit 1.50)
+2026-11-28T14:41:07Z
+FAIL load_average           1/5/15 min 1.55 2.55 3.15 (15-min limit 1.50)
+2026-11-28T14:43:09Z
+FAIL load_average           1/5/15 min 1.80 2.36 3.00 (15-min limit 1.50)
+2026-11-28T14:45:11Z
+FAIL load_average           1/5/15 min 1.65 2.08 2.80 (15-min limit 1.50)
+2026-11-28T14:47:13Z
+FAIL load_average           1/5/15 min 1.86 2.04 2.68 (15-min limit 1.50)
+2026-11-28T14:49:16Z
+FAIL load_average           1/5/15 min 1.86 1.96 2.56 (15-min limit 1.50)
+2026-11-28T14:51:18Z
+FAIL load_average           1/5/15 min 1.74 1.86 2.44 (15-min limit 1.50)
+2026-11-28T14:53:20Z
+FAIL load_average           1/5/15 min 1.52 1.75 2.31 (15-min limit 1.50)
+2026-11-28T14:55:22Z
+FAIL load_average           1/5/15 min 1.43 1.63 2.19 (15-min limit 1.50)
+2026-11-28T14:57:24Z
+FAIL load_average           1/5/15 min 1.93 1.72 2.14 (15-min limit 1.50)
+2026-11-28T14:59:26Z
+FAIL load_average           1/5/15 min 2.26 2.07 2.23 (15-min limit 1.50)
+2026-11-28T15:01:28Z
+FAIL load_average           1/5/15 min 1.75 1.91 2.15 (15-min limit 1.50)
+2026-11-28T15:03:30Z
+FAIL load_average           1/5/15 min 1.61 1.82 2.08 (15-min limit 1.50)
+2026-11-28T15:05:32Z
+FAIL load_average           1/5/15 min 1.50 1.71 1.99 (15-min limit 1.50)
+2026-11-28T15:07:34Z
+FAIL load_average           1/5/15 min 1.60 1.68 1.94 (15-min limit 1.50)
+2026-11-28T15:09:36Z
+FAIL load_average           1/5/15 min 1.56 1.65 1.89 (15-min limit 1.50)
+2026-11-28T15:11:38Z
+FAIL load_average           1/5/15 min 1.49 1.57 1.82 (15-min limit 1.50)
+2026-11-28T15:13:40Z
+FAIL load_average           1/5/15 min 1.88 1.69 1.83 (15-min limit 1.50)
+2026-11-28T15:15:42Z
+FAIL load_average           1/5/15 min 1.58 1.65 1.80 (15-min limit 1.50)
+2026-11-28T15:17:45Z
+FAIL load_average           1/5/15 min 1.65 1.66 1.78 (15-min limit 1.50)
+2026-11-28T15:19:47Z
+FAIL load_average           1/5/15 min 3.12 1.92 1.85 (15-min limit 1.50)
+2026-11-28T15:21:49Z
+FAIL load_average           1/5/15 min 1.80 1.84 1.83 (15-min limit 1.50)
+2026-11-28T15:23:51Z
+FAIL load_average           1/5/15 min 1.51 1.79 1.81 (15-min limit 1.50)
+2026-11-28T15:25:53Z
+FAIL load_average           1/5/15 min 1.38 1.65 1.75 (15-min limit 1.50)
+2026-11-28T15:27:55Z
+FAIL load_average           1/5/15 min 1.25 1.53 1.69 (15-min limit 1.50)
+2026-11-28T15:29:57Z
+FAIL load_average           1/5/15 min 1.63 1.56 1.67 (15-min limit 1.50)
+2026-11-28T15:31:59Z
+FAIL load_average           1/5/15 min 1.93 1.69 1.70 (15-min limit 1.50)
+2026-11-28T15:34:01Z
+FAIL load_average           1/5/15 min 1.76 1.73 1.71 (15-min limit 1.50)
+2026-11-28T15:36:03Z
+FAIL load_average           1/5/15 min 1.42 1.59 1.66 (15-min limit 1.50)
+2026-11-28T15:38:05Z
+FAIL load_average           1/5/15 min 1.61 1.56 1.63 (15-min limit 1.50)
+2026-11-28T15:40:07Z
+FAIL load_average           1/5/15 min 1.58 1.59 1.63 (15-min limit 1.50)
+2026-11-28T15:42:09Z
+FAIL load_average           1/5/15 min 1.59 1.64 1.65 (15-min limit 1.50)
+2026-11-28T15:44:11Z
+FAIL load_average           1/5/15 min 1.93 1.73 1.68 (15-min limit 1.50)
+2026-11-28T15:46:13Z
+FAIL load_average           1/5/15 min 2.06 1.78 1.70 (15-min limit 1.50)
+2026-11-28T15:48:16Z
+FAIL load_average           1/5/15 min 1.45 1.62 1.64 (15-min limit 1.50)
+2026-11-28T15:50:18Z
+FAIL load_average           1/5/15 min 1.33 1.56 1.61 (15-min limit 1.50)
+2026-11-28T15:52:20Z
+FAIL load_average           1/5/15 min 1.29 1.49 1.57 (15-min limit 1.50)
+2026-11-28T15:54:22Z
+FAIL load_average           1/5/15 min 1.31 1.44 1.54 (15-min limit 1.50)
+2026-11-28T15:56:24Z
+FAIL load_average           1/5/15 min 1.33 1.41 1.51 (15-min limit 1.50)
+2026-11-28T15:58:26Z preflight passed after 41 tries; fcp_clockdiag starts
+2026-11-28T16:27:47Z fcp_clockdiag exited 0
