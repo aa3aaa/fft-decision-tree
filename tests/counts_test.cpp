@@ -4,7 +4,7 @@
 // textbook convention, a radix-2 FFT run on a counting type.
 //
 // Lengths (docs/prereg.md section 2): the planned lengths are 1, 16, 256 and 1024, and the
-// hand-built plans have n = 4 and 33, all train or unlisted (require_non_test checks each). The
+// hand-built plans have n = 4, 33 and 72, all train or unlisted (require_non_test checks each). The
 // textbook FFT runs every power of two in [4, 4096], test lengths among them, in one fixed
 // aggregate case that uses no planner and prints nothing per length.
 #include "fcp/fcp.h"
@@ -373,6 +373,21 @@ TEST(Counts, GenericAndElementwiseOps)
         EXPECT_EQ(op_counts(p), (op_count{24, 16, 0}));
     }
 
+    // An op with all four loops: CMUL OUT = IN x T at n = 72 (train) over loops (2, 3, 4, 3),
+    // strides (1, 2, 6, 24), 72 x (2 add, 4 mul) = (144, 288, 0). Leaving out any one loop count
+    // would give 24, 18 or 36 invocations instead.
+    prereg::require_non_test(72);
+    {
+        plan p = make_plan(72, false, {});
+        const std::uint8_t t = add_complex(p, 72);
+        p.ops.push_back(make_op(kOpCmul, 1, 0, {2, 3, 4, 3}, affine(kOutId, 0, 0, {1, 2, 6, 24}),
+                                affine(kInId, 0, 0, {1, 2, 6, 24}),
+                                affine(t, 0, 0, {1, 2, 6, 24})));
+        ASSERT_EQ(load_status(p), FCP_OK);
+        EXPECT_EQ(op_counts(p.ops[0], false), (op_count{144, 288, 0}));
+        EXPECT_EQ(op_counts(p), (op_count{144, 288, 0}));
+    }
+
     // Codelets behind INDEXED slots, which the executor stages: the same codelet runs, so the
     // same counts. n = 4, inverse: an untwiddled r = 4 DFT gathering IN through a PERM table,
     // then a TW_IN one scattering to OUT through it: (16, 0, 0) + (16, 8, 8) = (32, 8, 8).
@@ -444,12 +459,16 @@ TEST(Counts, RefusesWhatO1RejectsAndOverflow)
     EXPECT_THROW(codelet_counts(6, kNone, false), std::invalid_argument);
     EXPECT_THROW(codelet_counts(4, kDftTwIn | kDftTwOut, false), std::invalid_argument);
 
-    // Past 2^64 - 1: an op whose loops multiply past it, one whose invocations times its
-    // per-invocation count does, and sums.
+    // Past 2^64 - 1. COPY over loops (2^28)^4: the loop product passes it. GENERIC r = 64 over
+    // (2^28)^2: its 2^56 invocations fit (CMUL over the same loops counts (2^57, 2^58, 0)), but
+    // times its 2^14 add and 2^14 mul per invocation they pass it, so only the last product
+    // throws. Then the sums and the objective.
     const std::uint32_t big = 1u << 28;
     EXPECT_THROW(op_counts(make_op(kOpCopy, 1, 0, {big, big, big, big}, {}), false),
                  std::overflow_error);
-    EXPECT_THROW(op_counts(make_op(kOpDft, 64, kDftGeneric, {big, big, big}, {}), false),
+    EXPECT_EQ(op_counts(make_op(kOpCmul, 1, 0, {big, big}, {}), false),
+              (op_count{std::uint64_t{1} << 57, std::uint64_t{1} << 58, 0}));
+    EXPECT_THROW(op_counts(make_op(kOpDft, 64, kDftGeneric, {big, big}, {}), false),
                  std::overflow_error);
     const std::uint64_t max = std::numeric_limits<std::uint64_t>::max();
     EXPECT_THROW((op_count{max, 0, 0} + op_count{1, 0, 0}), std::overflow_error);
