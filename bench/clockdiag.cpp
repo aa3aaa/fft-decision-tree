@@ -167,14 +167,13 @@ config default_config()
         c.spin_traces.push_back(spin_cell(ms, kSentinelN, 30));
     }
     for (double ms : kSpinGrid) {
-        c.spin_traces.push_back(spin_cell(ms, 16384, 8));
+        c.spin_traces.push_back(spin_cell(ms, 16384, 24));
     }
+    // 24 trials per pause: with fewer, a perfect share's effective-n Wilson lower bound cannot
+    // reach the pick's 0.80 floor, so these workloads' picks could never pass.
     for (std::uint64_t n : {std::uint64_t{663552}, std::uint64_t{1048576}}) {
         for (double ms : kSpinGrid) {
-            const int reps = (ms == 0 || ms == 2 || ms == 5 || ms == 20) ? 6
-                             : (ms == 10 || ms == 50)                    ? 12
-                                                                         : 18;
-            c.spin_traces.push_back(spin_cell(ms, n, reps));
+            c.spin_traces.push_back(spin_cell(ms, n, 24));
         }
     }
     for (double ms : {10.0, 50.0, 200.0, 1000.0}) {

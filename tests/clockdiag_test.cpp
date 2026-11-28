@@ -1966,64 +1966,120 @@ TEST(ClockDiag, PickFloorShowsCellsThatCannotPass)
     EXPECT_TRUE(std::isnan(pick_floor(cells, 0.80)));
     EXPECT_TRUE(std::isnan(pick_floor({}, 0.80)));
 
-    // Perfect data at the default rep counts: every paused first batch high, every P = 0 batch
-    // low, each trial in its own block (so no cell's deff exceeds 1).
-    config cfg = default_config();
-    cfg.bootstrap_reps = 0;
-    session_data d;
-    d.std_open = reference{4.4e9, 1750, 64};
-    long blk = 0;
-    for (const trace_cell &c : cfg.spin_traces) {
-        for (int r = 0; r < c.reps; ++r) {
-            trial_row t = first_trial(c.ms, c.ms > 0, pre_state::low, blk++);
-            t.n = c.n;
-            t.unit = static_cast<std::uint64_t>(d.trials.size());
-            d.trials.push_back(t);
+    // Perfect data: every paused first batch high, every P = 0 batch low, each trial in its own
+    // block (so no cell's deff exceeds 1).
+    auto perfect = [](const config &cfg) {
+        session_data d;
+        d.std_open = reference{4.4e9, 1750, 64};
+        long blk = 0;
+        for (const trace_cell &c : cfg.spin_traces) {
+            for (int r = 0; r < c.reps; ++r) {
+                trial_row t = first_trial(c.ms, c.ms > 0, pre_state::low, blk++);
+                t.n = c.n;
+                t.unit = static_cast<std::uint64_t>(d.trials.size());
+                d.trials.push_back(t);
+            }
         }
-    }
-    const std::vector<pick_cell> c16 = pick_cells(d.trials, 16384, true, 0.02, 0, 1);
-    ASSERT_EQ(c16.size(), 10u);
-    for (const auto &c : c16) {
-        EXPECT_NEAR(c.n_eff, 8.0, 1e-9);
-        EXPECT_NEAR(c.deff, 1.0, 1e-9);
-    }
-    EXPECT_TRUE(std::isnan(pick_floor(c16, cfg.pick_min_lo)));
-    EXPECT_DOUBLE_EQ(pick_floor(pick_cells(d.trials, 1048576, true, 0.02, 0, 1), cfg.pick_min_lo),
-                     100.0);
-    EXPECT_DOUBLE_EQ(pick_floor(pick_cells(d.trials, 1024, true, 0.02, 0, 1), cfg.pick_min_lo),
-                     0.0);
+        return d;
+    };
 
-    std::vector<summary_row> rows;
-    summarise_traces(cfg, d, rows);
-    const summary_row *f1024 =
-        find_trace_row(rows, "pick", "pick_floor_ms", 1024, kNaN, "low", "pick");
-    const summary_row *f16 =
-        find_trace_row(rows, "pick", "pick_floor_ms", 16384, kNaN, "low", "labelled");
-    const summary_row *fb3 =
-        find_trace_row(rows, "band3_pick", "pick_floor_ms", 1048576, kNaN, "low", "labelled");
-    ASSERT_NE(f1024, nullptr);
-    ASSERT_NE(f16, nullptr);
-    ASSERT_NE(fb3, nullptr);
-    EXPECT_DOUBLE_EQ(f1024->value, 0.0);
-    EXPECT_TRUE(std::isnan(f16->value));
-    EXPECT_DOUBLE_EQ(fb3->value, 100.0);
-    const summary_row *deff =
-        find_trace_row(rows, "pick", "deff_median", 1024, kNaN, "low", "pick");
-    ASSERT_NE(deff, nullptr);
-    EXPECT_NEAR(deff->value, 1.0, 1e-9);
+    // At the default rep counts (24 trials per pause for 16384 and band 3) every workload's pick
+    // can reach the bound, so perfect data gives each the same floor as 1024.
+    {
+        config cfg = default_config();
+        cfg.bootstrap_reps = 0;
+        const session_data d = perfect(cfg);
+        const std::vector<pick_cell> c16 = pick_cells(d.trials, 16384, true, 0.02, 0, 1);
+        ASSERT_EQ(c16.size(), 10u);
+        for (const auto &c : c16) {
+            EXPECT_NEAR(c.n_eff, 24.0, 1e-9);
+            EXPECT_NEAR(c.deff, 1.0, 1e-9);
+        }
+        const double p1024 =
+            pick_floor(pick_cells(d.trials, 1024, true, 0.02, 0, 1), cfg.pick_min_lo);
+        EXPECT_DOUBLE_EQ(p1024, 0.0);
+        EXPECT_DOUBLE_EQ(pick_floor(c16, cfg.pick_min_lo), p1024);
+        EXPECT_DOUBLE_EQ(
+            pick_floor(pick_cells(d.trials, 1048576, true, 0.02, 0, 1), cfg.pick_min_lo), p1024);
 
-    const std::vector<std::string> dg = digest(cfg, d, rows);
-    const std::string *main = line_with(dg, "Q1 pick", "): 2 ms");
-    ASSERT_NE(main, nullptr);
-    EXPECT_NE(main->find("median cell deff 1.00"), std::string::npos) << *main;
-    EXPECT_NE(main->find("every cell can reach the bound"), std::string::npos) << *main;
-    const std::string *l16 = line_with(dg, "labelled: workload 16384, pre-low", ":");
-    ASSERT_NE(l16, nullptr);
-    EXPECT_NE(l16->find("no pick is possible here whatever the data"), std::string::npos) << *l16;
-    const std::string *b3 = line_with(dg, "band-3 pick, labelled: workload 1048576, pre-low", ":");
-    ASSERT_NE(b3, nullptr);
-    EXPECT_NE(b3->find("100 ms"), std::string::npos) << *b3;
-    EXPECT_NE(b3->find("cannot be below 100 ms whatever the data"), std::string::npos) << *b3;
+        std::vector<summary_row> rows;
+        summarise_traces(cfg, d, rows);
+        const summary_row *f1024 =
+            find_trace_row(rows, "pick", "pick_floor_ms", 1024, kNaN, "low", "pick");
+        const summary_row *f16 =
+            find_trace_row(rows, "pick", "pick_floor_ms", 16384, kNaN, "low", "labelled");
+        const summary_row *fb3 =
+            find_trace_row(rows, "band3_pick", "pick_floor_ms", 1048576, kNaN, "low", "labelled");
+        ASSERT_NE(f1024, nullptr);
+        ASSERT_NE(f16, nullptr);
+        ASSERT_NE(fb3, nullptr);
+        EXPECT_DOUBLE_EQ(f1024->value, 0.0);
+        EXPECT_DOUBLE_EQ(f16->value, f1024->value);
+        EXPECT_DOUBLE_EQ(fb3->value, f1024->value);
+        const summary_row *deff =
+            find_trace_row(rows, "pick", "deff_median", 1024, kNaN, "low", "pick");
+        ASSERT_NE(deff, nullptr);
+        EXPECT_NEAR(deff->value, 1.0, 1e-9);
+
+        const std::vector<std::string> dg = digest(cfg, d, rows);
+        const std::string *main = line_with(dg, "Q1 pick", "): 2 ms");
+        ASSERT_NE(main, nullptr);
+        EXPECT_NE(main->find("median cell deff 1.00"), std::string::npos) << *main;
+        EXPECT_NE(main->find("every cell can reach the bound"), std::string::npos) << *main;
+        const std::string *l16 = line_with(dg, "labelled: workload 16384, pre-low", ":");
+        ASSERT_NE(l16, nullptr);
+        EXPECT_EQ(l16->find("whatever the data"), std::string::npos) << *l16;
+        const std::string *b3 =
+            line_with(dg, "band-3 pick, labelled: workload 1048576, pre-low", ":");
+        ASSERT_NE(b3, nullptr);
+        EXPECT_EQ(b3->find("whatever the data"), std::string::npos) << *b3;
+    }
+
+    // With too few trials (8 per pause for 16384; 6, 12 or 18 for band 3) the digest says so.
+    {
+        config cfg = default_config();
+        cfg.bootstrap_reps = 0;
+        for (trace_cell &c : cfg.spin_traces) {
+            if (c.n == 16384) {
+                c.reps = 8;
+            } else if (c.n == 663552 || c.n == 1048576) {
+                c.reps = (c.ms == 0 || c.ms == 2 || c.ms == 5 || c.ms == 20) ? 6
+                         : (c.ms == 10 || c.ms == 50)                        ? 12
+                                                                             : 18;
+            }
+        }
+        const session_data d = perfect(cfg);
+        const std::vector<pick_cell> c16 = pick_cells(d.trials, 16384, true, 0.02, 0, 1);
+        ASSERT_EQ(c16.size(), 10u);
+        for (const auto &c : c16) {
+            EXPECT_NEAR(c.n_eff, 8.0, 1e-9);
+        }
+        EXPECT_TRUE(std::isnan(pick_floor(c16, cfg.pick_min_lo)));
+        EXPECT_DOUBLE_EQ(
+            pick_floor(pick_cells(d.trials, 1048576, true, 0.02, 0, 1), cfg.pick_min_lo), 100.0);
+
+        std::vector<summary_row> rows;
+        summarise_traces(cfg, d, rows);
+        const summary_row *f16 =
+            find_trace_row(rows, "pick", "pick_floor_ms", 16384, kNaN, "low", "labelled");
+        const summary_row *fb3 =
+            find_trace_row(rows, "band3_pick", "pick_floor_ms", 1048576, kNaN, "low", "labelled");
+        ASSERT_NE(f16, nullptr);
+        ASSERT_NE(fb3, nullptr);
+        EXPECT_TRUE(std::isnan(f16->value));
+        EXPECT_DOUBLE_EQ(fb3->value, 100.0);
+
+        const std::vector<std::string> dg = digest(cfg, d, rows);
+        const std::string *l16 = line_with(dg, "labelled: workload 16384, pre-low", ":");
+        ASSERT_NE(l16, nullptr);
+        EXPECT_NE(l16->find("no pick is possible here whatever the data"), std::string::npos)
+            << *l16;
+        const std::string *b3 =
+            line_with(dg, "band-3 pick, labelled: workload 1048576, pre-low", ":");
+        ASSERT_NE(b3, nullptr);
+        EXPECT_NE(b3->find("100 ms"), std::string::npos) << *b3;
+        EXPECT_NE(b3->find("cannot be below 100 ms whatever the data"), std::string::npos) << *b3;
+    }
 }
 
 ref_row std_batch(double f)
