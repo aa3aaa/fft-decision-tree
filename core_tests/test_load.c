@@ -2,11 +2,13 @@
  *
  * load_corpus_matches_model is the differential test against tools/fmt_model.py: for every blob
  * of the corpus that tools/load_corpus.py writes (a CTest fixture), fcp_load must name the same
- * first failing rule as the model, and on OK fcp_execute must reproduce the model's output.
+ * first failing rule as the model, and on OK fcp_plan_work must equal the model's W(P) and
+ * fcp_execute must reproduce the model's output.
  * Blobs, arenas and buffers are allocated at their exact sizes, so the sanitizer and
  * -fbounds-safety builds catch any access past them, and the work and output arrays start as
- * NaN, so a read of an element no op wrote shows up in the result. The other cases cover the
- * argument checks, which no blob can reach.
+ * NaN, so a read of an element no op wrote shows up in the result. The hand-built plans check
+ * W(P) against sums worked out by hand. The other cases cover the argument checks, which no blob
+ * can reach.
  */
 #include <math.h>
 #include <stdint.h>
@@ -20,6 +22,10 @@
 #ifndef FCP_CORPUS_DIR_DEFAULT
 #define FCP_CORPUS_DIR_DEFAULT "load-corpus"
 #endif
+
+/* An OK corpus blob is executed only up to this W(P), as in tools/load_corpus.py
+   (EXECUTE_MAX_WORK); the case fails if any OK blob is above it. */
+#define CORPUS_MAX_EXEC_WORK (UINT64_C(1) << 20)
 
 static const char *corpus_dir(void)
 {
@@ -168,9 +174,12 @@ FCPT_CASE(load_corpus_matches_model)
         return;
     char name[256];
     char want[32];
+    char first_work_mismatch[256] = "";
     unsigned long long n = 0;
+    unsigned long long want_work = 0;
     int blobs = 0, compared = 0, overflowing = 0, mismatches = 0;
-    while (fscanf(index, "%255s %31s %llu", name, want, &n) == 3) {
+    int work_mismatches = 0, too_large = 0;
+    while (fscanf(index, "%255s %31s %llu %llu", name, want, &n, &want_work) == 4) {
         ++blobs;
         snprintf(path, sizeof path, "%s/%s.blob", dir, name);
         size_t len = 0;
@@ -190,8 +199,15 @@ FCPT_CASE(load_corpus_matches_model)
             fprintf(stderr, "%s: fcp_load says %s, the model %s\n", name, fcp_status_name(s), want);
         } else if (s == FCP_OK) {
             FCPT_CHECK(t, plan != NULL && fcp_plan_n(plan) == n);
-            if (plan != NULL)
-                run_and_compare(t, plan, dir, name, n, &compared, &overflowing);
+            if (plan != NULL) {
+                const uint64_t w = fcp_plan_work(plan);
+                if (w != want_work && work_mismatches++ == 0)
+                    snprintf(first_work_mismatch, sizeof first_work_mismatch, "%s", name);
+                if (w > CORPUS_MAX_EXEC_WORK || want_work > CORPUS_MAX_EXEC_WORK)
+                    ++too_large;
+                else
+                    run_and_compare(t, plan, dir, name, n, &compared, &overflowing);
+            }
         } else {
             FCPT_CHECK(t, plan == NULL);
         }
@@ -201,10 +217,217 @@ FCPT_CASE(load_corpus_matches_model)
     fclose(index);
     printf("# %d blobs, %d executed and compared, %d with overflowing values\n", blobs, compared,
            overflowing);
+    if (work_mismatches != 0)
+        fprintf(stderr, "%d OK blobs: fcp_plan_work differs from the model's W(P) (first: %s)\n",
+                work_mismatches, first_work_mismatch);
+    if (too_large != 0)
+        fprintf(stderr, "%d OK blobs not executed: W(P) above 2^20\n", too_large);
     FCPT_CHECK(t, mismatches == 0);
+    FCPT_CHECK(t, work_mismatches == 0);
+    FCPT_CHECK(t, too_large == 0);
     FCPT_CHECK(t, blobs > 1000);
     FCPT_CHECK(t, compared > 500);
     FCPT_CHECK(t, overflowing < compared / 20 + 1);
+}
+
+/* ---- Plans built field by field (docs/format.md section 2) ------------------------------ */
+
+enum { HB_DFT = 1, HB_ZERO = 4, HB_GENERIC = 4, HB_AFFINE = 1 };
+
+/* v, little-endian, in the width bytes at p. */
+static void put_le(uint8_t *p, uint64_t v, unsigned width)
+{
+    for (unsigned k = 0; k < width; ++k)
+        p[k] = (uint8_t)(v >> (8u * k));
+}
+
+/* A slot of an op with at most one loop: stride is strides[0]. Kind 0 is NONE. */
+typedef struct hand_slot {
+    uint8_t kind;
+    uint8_t target;
+    uint32_t off;
+    uint32_t inner;
+    uint32_t stride;
+} hand_slot;
+
+/* An op with one loop of count >= 2 (ndims 1). */
+typedef struct hand_op {
+    uint8_t opcode;
+    uint8_t radix;
+    uint8_t flags;
+    uint32_t count;
+    hand_slot dst;
+    hand_slot src;
+    hand_slot aux;
+} hand_op;
+
+/* The blob of a plan with IN and OUT of length n, one SCRATCH (buffer 2) of scratch_len >= 1
+ * elements at work_off 0, one COMPLEX table (table 0) of table_len >= 1 zero values (the verifier
+ * never reads table values), and the ops; malloc'd at its exact size, which goes to *len. */
+static uint8_t *hand_blob(uint32_t n, uint32_t scratch_len, uint32_t table_len, const hand_op *ops,
+                          unsigned n_ops, size_t *len)
+{
+    const size_t off_tables = 64u + 3u * 16u;
+    const size_t off_ops = off_tables + 24u;
+    const size_t off_data = off_ops + 128u * n_ops;
+    const size_t total = off_data + 16u * (size_t)table_len;
+    uint8_t *b = calloc(total, 1);
+    if (b == NULL)
+        return NULL;
+    memcpy(b, "FCP1", 4);
+    put_le(b + 4, 1, 2);            /* version */
+    put_le(b + 6, 64, 2);           /* header_size */
+    put_le(b + 8, total, 8);        /* total_size */
+    put_le(b + 16, n, 4);           /* n */
+    put_le(b + 24, scratch_len, 4); /* work_elems: just the SCRATCH */
+    b[28] = 3;                      /* n_buffers */
+    b[29] = 1;                      /* n_tables */
+    put_le(b + 30, n_ops, 2);
+    put_le(b + 32, 64, 4);
+    put_le(b + 36, off_tables, 4);
+    put_le(b + 40, off_ops, 4);
+    put_le(b + 44, off_data, 4);
+    put_le(b + 64 + 4, n, 4); /* buffer 0: IN */
+    b[80] = 1;                /* buffer 1: OUT */
+    put_le(b + 80 + 4, n, 4);
+    b[96] = 2; /* buffer 2: SCRATCH at work_off 0 */
+    put_le(b + 96 + 4, scratch_len, 4);
+    b[off_tables] = 1; /* table 0: COMPLEX */
+    put_le(b + off_tables + 4, table_len, 4);
+    put_le(b + off_tables + 16, off_data, 8);
+    for (unsigned k = 0; k < n_ops; ++k) {
+        const hand_op *o = &ops[k];
+        uint8_t *r = b + off_ops + 128u * k;
+        r[0] = o->opcode;
+        r[1] = o->radix;
+        r[2] = o->flags;
+        r[3] = 1; /* ndims */
+        put_le(r + 4, o->count, 4);
+        put_le(r + 8, 1, 4);
+        put_le(r + 12, 1, 4);
+        put_le(r + 16, 1, 4);
+        const hand_slot *slots[3] = {&o->dst, &o->src, &o->aux};
+        for (unsigned j = 0; j < 3; ++j) {
+            const hand_slot *s = slots[j];
+            uint8_t *q = r + 32u + 32u * j;
+            if (s->kind == 0)
+                continue;
+            q[0] = s->kind;
+            q[1] = s->target;
+            put_le(q + 4, s->off, 4);
+            put_le(q + 8, s->inner, 4);
+            put_le(q + 12, s->stride, 4);
+        }
+    }
+    *len = total;
+    return b;
+}
+
+/* fcp_load's status for a blob, with fcp_plan_work and fcp_plan_work_elems on FCP_OK. */
+static fcp_status hand_load(const uint8_t *blob, size_t len, uint64_t *work, uint64_t *work_elems)
+{
+    *work = 0;
+    *work_elems = 0;
+    if (blob == NULL)
+        return FCP_E_NULL;
+    const uint64_t asize = fcp_arena_size(len);
+    void *arena = asize != 0 ? aligned_alloc(FCP_ARENA_ALIGN, asize) : NULL;
+    if (arena == NULL)
+        return FCP_E_NULL;
+    const fcp_plan *plan = NULL;
+    const fcp_status s = fcp_load(len, blob, asize, arena, &plan);
+    if (s == FCP_OK && plan != NULL) {
+        *work = fcp_plan_work(plan);
+        *work_elems = fcp_plan_work_elems(plan);
+    }
+    free(arena);
+    return s;
+}
+
+/* W1 charges a GENERIC DFT r^2 element-steps per invocation (docs/format.md section 5): its
+ * direct sum does r multiply-adds for each of its r outputs. D1 tiles DST densely, so one op has
+ * r * prod(counts) <= 2^28 and r^2 * prod(counts) <= 2^34: a single op cannot pass the cap, and
+ * the first plan needs two. Every plan here has n = 64, a SCRATCH of 2^28 elements and a table of
+ * 64 roots. Op g is a GENERIC r = 64 DFT with 2^22 invocations that writes the whole SCRATCH from
+ * IN[0, 64) (SRC stride 0): 2^34 element-steps (2^28 at r per invocation). Op z zeroes OUT: 64.
+ * Nothing is executed. */
+FCPT_CASE(load_w1_charges_generic_r_squared)
+{
+    const hand_op g = {
+        .opcode = HB_DFT,
+        .radix = 64,
+        .flags = HB_GENERIC,
+        .count = UINT32_C(1) << 22,
+        .dst = {.kind = HB_AFFINE, .target = 2, .off = 0, .inner = 1, .stride = 64},
+        .src = {.kind = HB_AFFINE, .target = 0, .off = 0, .inner = 1, .stride = 0},
+        .aux = {.kind = HB_AFFINE, .target = 0, .off = 0, .inner = 1, .stride = 0},
+    };
+    const hand_op z = {
+        .opcode = HB_ZERO,
+        .radix = 1,
+        .count = 64,
+        .dst = {.kind = HB_AFFINE, .target = 1, .off = 0, .inner = 0, .stride = 1},
+    };
+    const struct {
+        hand_op ops[3];
+        unsigned n_ops;
+        fcp_status want;
+        const char *what;
+    } cases[] = {
+        {{g, g, z}, 3, FCP_E_W1_WORK, "g, g, z: W = 2^35 + 64 (2^29 + 64 at r per invocation)"},
+        {{g, z}, 2, FCP_E_W1_WORK, "g, z: W = 2^34 + 64"},
+        {{g}, 1, FCP_E_F1_OUT, "g: W = 2^34 passes W1, OUT is never written"},
+    };
+    for (size_t c = 0; c < sizeof cases / sizeof cases[0]; ++c) {
+        size_t len = 0;
+        uint8_t *blob = hand_blob(64, UINT32_C(1) << 28, 64, cases[c].ops, cases[c].n_ops, &len);
+        uint64_t work = 0;
+        uint64_t work_elems = 0;
+        const fcp_status s = hand_load(blob, len, &work, &work_elems);
+        if (s != cases[c].want)
+            fprintf(stderr, "%s: fcp_load says %s, want %s\n", cases[c].what, fcp_status_name(s),
+                    fcp_status_name(cases[c].want));
+        FCPT_CHECK(t, s == cases[c].want);
+        free(blob);
+    }
+}
+
+/* fcp_plan_work of a small plan with a GENERIC op, against the sum by hand. n = 12, SCRATCH S of
+ * 12 elements. Op 0: GENERIC r = 3 DFT, 4 invocations, IN[4j + b] -> S[4k + b]: 4 * 3^2 = 36.
+ * Op 1: radix-4 codelet, 3 invocations, S[4a + j] -> OUT[4a + k]: 3 * 4 = 12. W(P) = 48 (it was
+ * 24 with r per GENERIC invocation). The GENERIC op is staged past S: work_elems 12 + 128. */
+FCPT_CASE(load_work_counts_generic_r_squared)
+{
+    const hand_op ops[2] = {
+        {
+            .opcode = HB_DFT,
+            .radix = 3,
+            .flags = HB_GENERIC,
+            .count = 4,
+            .dst = {.kind = HB_AFFINE, .target = 2, .off = 0, .inner = 4, .stride = 1},
+            .src = {.kind = HB_AFFINE, .target = 0, .off = 0, .inner = 4, .stride = 1},
+            .aux = {.kind = HB_AFFINE, .target = 0, .off = 0, .inner = 1, .stride = 0},
+        },
+        {
+            .opcode = HB_DFT,
+            .radix = 4,
+            .count = 3,
+            .dst = {.kind = HB_AFFINE, .target = 1, .off = 0, .inner = 1, .stride = 4},
+            .src = {.kind = HB_AFFINE, .target = 2, .off = 0, .inner = 1, .stride = 4},
+        },
+    };
+    size_t len = 0;
+    uint8_t *blob = hand_blob(12, 12, 3, ops, 2, &len);
+    uint64_t work = 0;
+    uint64_t work_elems = 0;
+    const fcp_status s = hand_load(blob, len, &work, &work_elems);
+    if (s != FCP_OK || work != 48)
+        fprintf(stderr, "fcp_load says %s, fcp_plan_work %llu, want FCP_OK and 48\n",
+                fcp_status_name(s), (unsigned long long)work);
+    FCPT_CHECK(t, s == FCP_OK);
+    FCPT_CHECK(t, work == 4 * 3 * 3 + 3 * 4);
+    FCPT_CHECK(t, work_elems == 12 + 128);
+    free(blob);
 }
 
 /* The smallest valid plan: one radix-2 DFT, IN -> OUT (n = 2), built by hand. */

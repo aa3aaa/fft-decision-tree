@@ -241,22 +241,25 @@ n ≥ 2:
 - **ops:** 2k + 4 (for n = 1: 3, with no ZERO and no DFT);
 - **buffers:** 4, with **work_elems = 2M**;
 - **tables:** 4 (generic) or k + 2 (Stockham);
-- **work** (format §5, Π counts × max(DST, SRC elements)):
+- **work** (format §5, Π counts × max(DST, SRC elements), and M² per invocation of a generic
+  DFT):
 
-  W(P) = n (op 0) + (M − n) (op 1) + k·M (first transform) + M (op k+2) + k·M (second) + n (last)
-       = 2(k + 1)·M + n.
+  W(P) = n (op 0) + (M − n) (op 1) + T (first transform) + M (op k+2) + T (second) + n (last)
+       = 2(T + M) + n,
 
-  Each pass contributes (M/r)·r = M, and a generic DFT contributes 1·M. W1 never binds: with
-  M ≤ 2^27 (§8) and at most 27 passes, W(P) ≤ 56·2^27 + 2^26 < 2^33.
+  where T = k·M for Stockham, since each pass contributes (M/r)·r = M, and T = M² for the generic
+  DFT (one invocation of M² element-steps). So W(P) = 2(k + 1)·M + n with Stockham passes and
+  2(M² + M) + n with the generic DFT. W1 never binds: with M ≤ 2^27 (§8) and at most 27 passes,
+  W(P) ≤ 56·2^27 + 2^26 < 2^33, and the generic DFT has M ≤ 64, so W(P) < 2^14 there.
 
 The test checks ops, buffers, tables, work_elems, W(P) and the table bytes against these closed
 forms for every plan it builds. Some sizes (radices largest first):
 
 | n | M choice | M | length-M DFT | ops | work_elems | tables | table bytes | W(P) |
 |---|---|---|---|---|---|---|---|---|
-| 2 | smooth | 3 | generic 3 | 6 | 6 | 4 | 136 | 14 |
-| 17 | smooth | 35 | generic 35 | 6 | 70 | 4 | 1464 | 157 |
-| 17 | pow2 | 64 | generic 64 | 6 | 128 | 4 | 2392 | 273 |
+| 2 | smooth | 3 | generic 3 | 6 | 6 | 4 | 136 | 26 |
+| 17 | smooth | 35 | generic 35 | 6 | 70 | 4 | 1464 | 2537 |
+| 17 | pow2 | 64 | generic 64 | 6 | 128 | 4 | 2392 | 8337 |
 | 33 | smooth | 70 | 7·5·2 | 10 | 140 | 5 | 3464 | 593 |
 | 33 | pow2 | 128 | 16·8 | 8 | 256 | 4 | 4760 | 801 |
 | 100 | smooth | 200 | 8·5·5 | 10 | 400 | 5 | 9040 | 1700 |
@@ -297,12 +300,13 @@ per-op flag. Here is what v1 can and cannot express:
 
 **Recommendation: no format change for v1.** The reversal uses only existing ops, so the
 verifier and the safety argument are untouched. The cost is small, and the cost model's
-re-indexing feature already charges it. The plan does W(P) = 2(k + 1)·M + n element-steps, at
-least (4k + 5)·n − 2(k + 1) since M ≥ 2n − 1, and only n of them are gathered reads. Their index
-stream (0, M − 1, M − 2, …) is a descending contiguous run. Rader already permutes its output, so it can fold the same reversal into that table at no
-cost. A per-op REVERSE flag changes values only, not addresses. It is deferred to M2: if M2's
-timings show the gather matters, it can be added before the freeze without touching any safety
-rule. The text for it is in §8 (G2b).
+re-indexing feature already charges it. With Stockham passes the plan does W(P) = 2(k + 1)·M + n
+element-steps, at least (4k + 5)·n − 2(k + 1) since M ≥ 2n − 1, and only n of them are gathered
+reads. Their index stream (0, M − 1, M − 2, …) is a descending contiguous run. Rader already
+permutes its output, so it can fold the same reversal into that table at no cost. A per-op
+REVERSE flag changes values only, not addresses. It is deferred to M2: if M2's timings show the
+gather matters, it can be added before the freeze without touching any safety rule. The text for
+it is in §8 (G2b).
 
 ## 8. Gaps against `docs/format.md`
 

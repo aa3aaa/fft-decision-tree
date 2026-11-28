@@ -3,7 +3,8 @@
  * The blob is copied into the arena once, byte by byte, and every check reads only that copy.
  * The rules run in docs/format.md's order, rule-major: each rule is checked over every entry or
  * op before the next rule starts, and the first failure is returned. tools/fmt_model.py is the
- * executable reading of the same rules; tests/load_diff_test.cpp checks the two agree.
+ * executable reading of the same rules; core_tests/test_load.c checks the two agree on every blob
+ * of tools/load_corpus.py's corpus: the status, and W(P) for a plan that loads.
  *
  * Every product and sum of plan-controlled values is computed in u64 with
  * __builtin_*_overflow, and an overflow fails the rule that computes it.
@@ -888,7 +889,16 @@ static fcp_status load_ops(load_ctx *c)
                 return FCP_E_W1_WORK;
             }
         }
+        /* Element-steps per invocation (docs/format.md section 5): the larger of the DST and SRC
+           element counts, but r^2 for a GENERIC DFT, whose direct sum does r multiply-adds for
+           each of its r outputs (exec.c, exec_generic). */
         uint64_t per = sh.e[0] > sh.e[1] ? sh.e[0] : sh.e[1];
+        if (op->opcode == FCP_OP_DFT && (op->op_flags & FCP_DFT_GENERIC) != 0u) {
+            /* per is r here (r DST and SRC elements), and O1 bounds r by 64. */
+            if (__builtin_mul_overflow(per, per, &per)) {
+                return FCP_E_W1_WORK;
+            }
+        }
         uint64_t steps = 0;
         if (__builtin_mul_overflow(inv, per, &steps) ||
             __builtin_add_overflow(work, steps, &work)) {

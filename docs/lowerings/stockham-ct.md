@@ -252,9 +252,20 @@ a buffer.
 
 **W1.**
 
-- W(P) = Σ_ops (Π counts)·r = k·n, plus n with the COPY.
-- Since every radix is ≥ 2, k ≤ log₂ n ≤ 28. So W(P) ≤ 29·2^28 < 2^33, below the 2^34 cap for
-  every legal n.
+- W(P) = Σ_ops (Π counts)·s (format §5): a pass of radix r has n/r invocations, and s = r for a
+  codelet, so every fixed-radix pass costs n. The GENERIC pass of radix g has s = g², so it costs
+  g·n. W(P) = k·n, or (k − 1 + g)·n with a GENERIC pass, plus n with the COPY.
+- Since every radix is ≥ 2, k ≤ log₂ n ≤ 28. Without a GENERIC pass, W(P) ≤ 29·2^28 < 2^33,
+  below the 2^34 cap for every legal n.
+- With one, k − 1 ≤ log₂(n/g) ≤ 27 and g ≤ 64, so W(P) ≤ 92·n, which passes 2^34 only for
+  n > 2^34/92 (about 1.87·10^8). W1 still never binds for a plan that gets to it. With k ≥ 2 the
+  twiddle table holds at least n COMPLEX entries of 16 bytes (§7: L_k = n for DIT, n/L_0 = n for
+  DIF), so a blob within `FCP_MAX_BLOB_BYTES` = 2^31 has n < 2^27 and W(P) < 92·2^27 < 2^34;
+  `fcp_load` rejects a larger blob with `FCP_E_BLOB_SIZE` before any rule runs
+  (`docs/known-gaps.md`, "Blob cap"). With k = 1, n = g ≤ 64. For example, n = 2^28 with
+  g = 64, five radix-16 passes and one radix-4 pass has W(P) = 70·2^28 > 2^34, but its blob is
+  over 2^32 bytes.
+- Every prereg length has n ≤ 2^20, so W(P) ≤ 92·2^20 < 2^27 with or without a GENERIC pass.
 
 ## 7. Resources
 
@@ -266,7 +277,7 @@ a buffer.
 | n_tables | [k ≥ 2] + [a GENERIC pass] |
 | twiddle entries, DIT | Σ_{p=2}^{k} L_p = n·(1 + 1/r_k + 1/(r_k·r_{k−1}) + …) < 2n |
 | twiddle entries, DIF | Σ_{p=1}^{k−1} n/L_{p−1} = n·(1 + 1/r₁ + 1/(r₁·r₂) + …) < 2n |
-| W(P) | k·n (+ n with the COPY) |
+| W(P) | k·n, or (k − 1 + g)·n with a GENERIC pass of radix g (+ n with the COPY) |
 | blob bytes | 64 + 16·n_buffers + 24·n_tables + 128·n_ops + 16·entries |
 
 These numbers come from `python3 -I tools/lowerings/lower_stockham.py --stats`. They are for

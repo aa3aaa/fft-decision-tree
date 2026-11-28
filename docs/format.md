@@ -213,8 +213,11 @@ every opcode run in place). So the order in which invocations run is not observa
 - Every address is computed in u64 with `__builtin_*_overflow`. O1 bounds every count, stride and
   inner by 2^28, and off is a u32, so a max corner is below 2^32 + 4·2^28·2^28 + 63·2^28 < 2^59.
   Table len is not capped: it enters only as O3's limit, and the blob size bounds it.
-- **Work.** W(P) = Σ over ops of Π counts × max(elements per invocation of DST, SRC). The
-  verifier rejects W(P) > 2^34 (rule W1), so the executor's run time is bounded by the blob.
+- **Work.** W(P) = Σ over ops of Π counts × s, where s, the element-steps of one invocation, is
+  max(elements per invocation of DST, SRC) for every op except a GENERIC DFT, where it is r²: its
+  direct sum does r multiply-adds for each of its r outputs. The verifier rejects W(P) > 2^34
+  (rule W1), so the executor's run time is bounded by the blob. D1 keeps one op's Π counts × s
+  within 64 × its DST target's length, so a single op never passes 2^34 on its own.
 
 ## 6. Verifier rules
 
@@ -243,7 +246,7 @@ failure is returned with its own status code.
 | **D3** | DST is OUT or SCRATCH, never IN; with IN_PLACE, no slot of any op (DST, SRC or buffer AUX) targets buffer 0 |
 | **A1, A2** | aliasing (§4) |
 | **I1** | definite initialisation: every element an op reads (SRC and buffer AUX) is already written, at that op. IN starts fully written and SCRATCH and OUT start empty (with IN_PLACE, buffer 1 starts full). D1 and D2 make every write one interval [lo, hi). Each buffer's written set is kept as sorted, disjoint, non-adjacent half-open intervals: a write [lo, hi) is merged with every interval [a, b) that overlaps or touches it (a ≤ hi and lo ≤ b), so writing [0, n) and then [n, M) leaves the single interval [0, M). A read's hull must lie inside one interval of that set (for INDEXED, [0, bound)). A plan holds at most 2·n_ops + 1 intervals in all. |
-| **W1** | W(P) ≤ 2^34 |
+| **W1** | W(P) ≤ 2^34, with r² element-steps per GENERIC DFT invocation (§5) |
 | **F1** | after the last op, the elements of OUT written by ops cover [0, n); with IN_PLACE the initial contents do not count |
 
 `fcp_load` copies the blob into the caller's arena once and checks only that copy, so a blob that

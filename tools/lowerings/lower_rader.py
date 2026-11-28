@@ -66,7 +66,6 @@ second DFT's first pass as TW_IN, when that pass is fixed-radix), m (form (b)'s 
 smallest 7-smooth length >= 2p - 3) and child (the form of nested blocks, 'a' or 'b').
 """
 
-import math
 import os
 import random
 import sys
@@ -438,15 +437,6 @@ def fusable(n):
     return n > RADIX_MAX and stockham_passes(n)[0][0] == "fixed"
 
 
-def plan_work(plan):
-    """W(P) of format section 5: sum over ops of prod(counts) x max(DST, SRC elements)."""
-    total = 0
-    for op in plan.ops:
-        e_dst, e_src, _, _ = fm.schema(op.opcode, op.radix, op.op_flags)
-        total += math.prod(op.counts) * max(e_dst, e_src)
-    return total
-
-
 def predict(q, form="a", M=None, fuse=False, in_place=False, child="a", B=1, virtual=False):
     """(ops, W(P)) of a Rader block for B vectors of the prime q, by rader.md section 8.
     virtual: the block's input is a gather through a table (then x0 is copied first)."""
@@ -463,8 +453,10 @@ def predict(q, form="a", M=None, fuse=False, in_place=False, child="a", B=1, vir
 
 
 def _predict_dft(n, B, virtual, fuse, child):
+    # A pass of radix r has (n / r) B invocations: n B element-steps for a codelet, n r B for a
+    # generic DFT (r^2 per invocation, format section 5). n <= 64 is one such pass.
     if n <= RADIX_MAX:
-        return 1, n * B
+        return 1, n * B if n in fm.FIXED_RADICES else n * n * B
     ops = work = 0
     l = 1
     for kind, r in stockham_passes(n):
@@ -473,7 +465,7 @@ def _predict_dft(n, B, virtual, fuse, child):
             o, w = predict(r, child, M, fuse, False, child, B * (n // r), virtual)
             ops, work = ops + o, work + w
         else:
-            ops, work = ops + 1, work + n * B
+            ops, work = ops + 1, work + (n * r * B if kind == "generic" else n * B)
             if kind == "generic" and l > 1:
                 ops, work = ops + 1, work + n * B  # the twiddle CMUL
         l *= r
@@ -533,7 +525,7 @@ def check_plan(p, form, inverse=False, in_place=False, fuse=False, m=None, child
         return res
     x, want = _reference(p, inverse)
     res["err"] = fm.rel_err(fm.execute(plan, x), want)
-    res["ops"], res["work"], res["scratch"] = len(plan.ops), plan_work(plan), plan.work_elems
+    res["ops"], res["work"], res["scratch"] = len(plan.ops), fm.plan_work(plan), plan.work_elems
     res["buffers"], res["tables"] = len(plan.buffers), len(plan.tables)
     res["nested"] = has_nested_block(p - 1 if form == "a" else M)
     want_ops, want_work = predict(p, form, M, fuse, in_place, child)
@@ -689,7 +681,7 @@ def _selftest():
         n2 = p - 1 if form == "a" else padded_length(p)
         extra = " fused" if kw.get("fuse") else " child (b)" if kw.get("child") else ""
         tag = f"p = {p} form ({form}){extra}, N2 = {n2}"
-        print(f"      {tag:<38} {len(plan.ops):>3} / {plan_work(plan):>6} / "
+        print(f"      {tag:<38} {len(plan.ops):>3} / {fm.plan_work(plan):>6} / "
               f"{plan.work_elems:>5} / {len(plan.buffers):>2} / {len(plan.tables):>2} / "
               f"{_table_bytes(plan):>6}")
     print(f"{'PASS' if ok else 'FAIL'}  lower_rader")
@@ -700,7 +692,7 @@ def _show(p, form, inverse):
     builder = lower_rader(p, form, inverse=inverse)
     plan = builder.build()
     print(f"p = {p}, form ({form}), {'inverse' if inverse else 'forward'}, g = "
-          f"{primitive_root(p)}, work_elems {plan.work_elems}, W(P) {plan_work(plan)}")
+          f"{primitive_root(p)}, work_elems {plan.work_elems}, W(P) {fm.plan_work(plan)}")
     for i, b in enumerate(plan.buffers[2:], start=2):
         print(f"  buffer {i}: SCRATCH [{b.work_off}, {b.work_off + b.len})")
     for i, t in enumerate(plan.tables):

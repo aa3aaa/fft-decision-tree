@@ -21,7 +21,9 @@ indexed by the same address q = n2 a + b (a < n1, b < n2):
     R[q] = (n2 a + n1 b) mod n      INDEX_U32, bound n (a gather table: PERM is not needed)
     C[q] = CRT(a, b)                INDEX_U32, PERM (D2 needs PERM for an INDEXED DST)
 
-Three lowerings, each two ops with W(P) = 2n:
+Three lowerings, each two ops with W(P) = n (c(n1) + c(n2)), where c(r) = 1 for a codelet and
+r for a generic DFT (r^2 element-steps per invocation, format section 5), so 2n when both
+factors are codelets (good-thomas.md section 5):
 
     scratch  op 0 gathers through R into a SCRATCH of n elements, op 1 scatters through C into
              OUT. Valid with and without IN_PLACE. Fixed-radix codelets where they exist.
@@ -194,13 +196,24 @@ def lower_gt_ct(n1, p, q, inverse=False, in_place=False):
 # ---------------------------------------------------------------------------------------------
 # Plan facts (format section 5 and the doc's tables)
 
-def work(plan):
-    """W(P) = sum over ops of (product of counts) x max(DST, SRC elements per invocation)."""
-    total = 0
-    for op in plan.ops:
-        e_dst, e_src, _, _ = fm.schema(op.opcode, op.radix, op.op_flags)
-        total += math.prod(op.counts) * max(e_dst, e_src)
-    return total
+def op_cost(r, rotation=1):
+    """good-thomas.md section 5: a stage of r-point DFTs has n / r invocations, so it costs n
+    element-steps as a codelet and n r as a generic DFT (r^2 per invocation, format section 5).
+    Returns that multiple of n; a codelet is used only for an unrotated DFT, as in _dft."""
+    return 1 if r in fm.FIXED_RADICES and rotation % r == 1 else r
+
+
+def predicted_work(n1, n2, variant):
+    """W(P) of a flat lowering, by good-thomas.md section 5: n (c(n1) + c(n2))."""
+    u1, u2 = (pow(n2, -1, n1), pow(n1, -1, n2)) if variant == "rotated" else (1, 1)
+    return n1 * n2 * (op_cost(n1, u1) + op_cost(n2, u2))
+
+
+def predicted_work_gt_ct(n1, p, q):
+    """W(P) of lower_gt_ct, by good-thomas.md section 7: the three DFT stages, plus the twiddle
+    CMUL (n) when q has no codelet."""
+    fused = q in fm.FIXED_RADICES
+    return n1 * p * q * (op_cost(n1) + op_cost(p) + op_cost(q) + (0 if fused else 1))
 
 
 def _slot_text(s, aux_is_table):
@@ -218,7 +231,7 @@ def describe(plan):
     """The op list and table list, one line each, as the doc writes them."""
     lines = [f"n {plan.n}  flags {plan.flags}  work_elems {plan.work_elems}  "
              f"buffers {len(plan.buffers)}  tables {len(plan.tables)}  ops {len(plan.ops)}  "
-             f"W(P) {work(plan)}  blob {len(fm.encode(plan))} bytes"]
+             f"W(P) {fm.plan_work(plan)}  blob {len(fm.encode(plan))} bytes"]
     for t, tab in enumerate(plan.tables):
         kind = "COMPLEX" if tab.kind == fm.TAB_COMPLEX else "INDEX_U32"
         perm = " PERM" if tab.flags & fm.TAB_PERM else ""
@@ -304,9 +317,9 @@ def _test_verify_all(rep):
                 status, detail = fm.verify(blob)
                 plan = b.build()
                 want_work = n1 * n2 if variant == "scratch" else 0
-                facts = (len(plan.ops), plan.work_elems, work(plan))
+                facts = (len(plan.ops), plan.work_elems, fm.plan_work(plan))
                 if (status != "OK" or fm.encode(fm.decode(blob)) != blob
-                        or facts != (2, want_work, 2 * n1 * n2)):
+                        or facts != (2, want_work, predicted_work(n1, n2, variant))):
                     bad.append((n1, n2, inverse, status, detail, facts))
                 plans += 1
         rep.group(f"verify all splits, {_mode_name(variant, in_place)}", not bad,
@@ -355,14 +368,17 @@ def _test_composition(rep):
                 if status != "OK":
                     bad.append((n1, p, q, inverse, in_place, status, detail))
                     continue
+                w = fm.plan_work(b.build())
+                if w != predicted_work_gt_ct(n1, p, q):
+                    bad.append((n1, p, q, inverse, in_place, "W(P)", w))
                 x = _vec(b.n, 0.5)
                 err = fm.rel_err(fm.execute(fm.decode(blob), x), fm.dft_naive(x, inverse))
                 worst = max(worst, err)
                 if err >= 1e-12:
                     bad.append((n1, p, q, inverse, in_place, "rel_err", err))
         plan = lower_gt_ct(n1, p, q).build()
-        info.append(f"{n1}*{p * q}: {len(plan.ops)} ops, W {work(plan)} = "
-                    f"{work(plan) // plan.n}n")
+        info.append(f"{n1}*{p * q}: {len(plan.ops)} ops, W {fm.plan_work(plan)} = "
+                    f"{fm.plan_work(plan) // plan.n}n")
     rep.group("GT + CT sub-plan (factor > 64)", not bad,
               f"max rel err {worst:.1e}; {'; '.join(info)}{'' if not bad else '; ' + repr(bad)}")
 

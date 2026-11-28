@@ -241,13 +241,9 @@ def stockham(n, radices, inverse=False, in_place=False, tw="in", odd="inplace",
 
 def plan_stats(plan):
     """What a built plan costs, counted from its ops and tables."""
-    work = 0
-    for op in plan.ops:
-        e_dst, e_src, _, _ = fm.schema(op.opcode, op.radix, op.op_flags)
-        work += math.prod(op.counts) * max(e_dst, e_src)  # section 5's W(P)
     return {"passes": sum(op.opcode == fm.OP_DFT for op in plan.ops), "ops": len(plan.ops),
             "work_elems": plan.work_elems, "tables": len(plan.tables),
-            "entries": sum(t.len for t in plan.tables), "W": work,
+            "entries": sum(t.len for t in plan.tables), "W": fm.plan_work(plan),
             "bytes": len(fm.encode(plan))}
 
 
@@ -274,8 +270,14 @@ def expected_stats(n, radices, in_place=False, tw="in", odd="inplace", generic_p
     buffers = 2 + int(scratch)
     size = (fm.HEADER_SIZE + fm.BUFFER_ENTRY_SIZE * buffers + fm.TABLE_ENTRY_SIZE * tables
             + fm.OP_RECORD_SIZE * ops + 16 * entries)  # COMPLEX data needs no padding
+    # A pass of radix r has n / r invocations, so a codelet pass costs n element-steps and the
+    # GENERIC pass of radix g = generic_entries costs n g (g^2 per invocation, format section 5).
+    if n == 1:
+        work = 1  # the COPY
+    else:
+        work = n * (k + copy) + (n * (generic_entries - 1) if generic_entries else 0)
     return {"passes": k, "ops": ops, "work_elems": n if scratch else 0, "tables": tables,
-            "entries": entries, "W": n * (k + copy) if n > 1 else 1, "bytes": size}
+            "entries": entries, "W": work, "bytes": size}
 
 
 # ---------------------------------------------------------------------------------------------
