@@ -21,6 +21,11 @@ target_compile_definitions(fcp_bench PRIVATE FCP_LENGTHS_SHA256="${FCP_LENGTHS_S
 target_compile_options(fcp_bench PRIVATE ${FCP_WARNINGS})
 target_link_libraries(fcp_bench PUBLIC fcp_ref fcp_core "-framework CoreFoundation" "-framework IOKit")
 
+# fcp_clockdiag's logic and runners, behind an injected environment so its tests time nothing.
+add_library(fcp_clockdiag_lib STATIC clockdiag.cpp)
+target_link_libraries(fcp_clockdiag_lib PUBLIC fcp_bench)
+target_compile_options(fcp_clockdiag_lib PRIVATE ${FCP_WARNINGS})
+
 add_executable(fcp_preflight preflight_main.cpp)
 target_link_libraries(fcp_preflight PRIVATE fcp_bench)
 target_compile_options(fcp_preflight PRIVATE ${FCP_WARNINGS})
