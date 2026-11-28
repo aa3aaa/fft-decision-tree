@@ -128,6 +128,8 @@ class builder {
   private:
     std::uint8_t add_buffer(std::uint32_t len, bool deferred);
     std::uint8_t add_table(format::table t, std::uint64_t data_bytes);
+    // Each throws unlowerable unless one more table of data_bytes (or `more` bytes) fits.
+    void require_table(std::uint64_t data_bytes) const;
     void require_blob(std::uint64_t more) const;
 
     format::plan plan_;
