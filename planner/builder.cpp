@@ -1,6 +1,7 @@
 #include "builder.hpp"
 
 #include "fcp/planner.hpp"
+#include "fcp/planner/errors.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -55,7 +56,8 @@ bool op_schema(std::uint8_t opcode, unsigned r, std::uint8_t op_flags, unsigned 
     }
 }
 
-builder::builder(std::uint32_t n, bool inverse, bool in_place) : inverse_(inverse)
+builder::builder(std::uint32_t n, bool inverse, bool in_place, const builder_limits &limits)
+    : inverse_(inverse), limits_(limits)
 {
     plan_.n = n;
     plan_.flags = (inverse ? kFlagInverse : 0u) | (in_place ? kFlagInPlace : 0u);
@@ -88,13 +90,56 @@ std::uint8_t builder::complex_table(const std::vector<std::complex<double>> &val
     return static_cast<std::uint8_t>(plan_.tables.size() - 1);
 }
 
-std::uint8_t builder::roots(unsigned r)
+std::uint8_t builder::roots(unsigned r, std::uint64_t rotation)
 {
+    if (rotation != 1) {
+        throw not_implemented("fcp::planner::builder::roots: rotation, not implemented yet");
+    }
     std::vector<std::complex<double>> v;
     for (unsigned m = 0; m < r; ++m) {
         v.push_back(omega(r, m, inverse_));
     }
     return complex_table(v);
+}
+
+std::uint8_t builder::deferred_scratch()
+{
+    throw not_implemented("fcp::planner::builder::deferred_scratch: not implemented yet");
+}
+
+void builder::reserve(std::uint8_t, std::uint32_t)
+{
+    throw not_implemented("fcp::planner::builder::reserve: not implemented yet");
+}
+
+void builder::lay_out_scratch()
+{
+    throw not_implemented("fcp::planner::builder::lay_out_scratch: not implemented yet");
+}
+
+std::uint8_t builder::index_table(std::vector<std::uint32_t>)
+{
+    throw not_implemented("fcp::planner::builder::index_table: not implemented yet");
+}
+
+std::uint8_t builder::index_table(std::vector<std::uint32_t>, std::uint32_t)
+{
+    throw not_implemented("fcp::planner::builder::index_table: not implemented yet");
+}
+
+std::uint8_t builder::index_table(std::vector<std::uint32_t>, perm_t)
+{
+    throw not_implemented("fcp::planner::builder::index_table: not implemented yet");
+}
+
+std::uint64_t builder::blob_bytes() const
+{
+    throw not_implemented("fcp::planner::builder::blob_bytes: not implemented yet");
+}
+
+format::plan builder::take()
+{
+    return std::move(plan_);
 }
 
 void builder::op(std::uint8_t opcode, unsigned radix, std::uint8_t op_flags,
@@ -175,6 +220,29 @@ void builder::copy(const slot_spec &dst, const slot_spec &src,
                    const std::vector<std::uint32_t> &counts)
 {
     op(kOpCopy, 1, 0, counts, dst, src);
+}
+
+void builder::cmul(const slot_spec &, const slot_spec &, const slot_spec &,
+                   const std::vector<std::uint32_t> &)
+{
+    throw not_implemented("fcp::planner::builder::cmul: not implemented yet");
+}
+
+void builder::zero(const slot_spec &, const std::vector<std::uint32_t> &)
+{
+    throw not_implemented("fcp::planner::builder::zero: not implemented yet");
+}
+
+void builder::sum(unsigned, const slot_spec &, const slot_spec &,
+                  const std::vector<std::uint32_t> &)
+{
+    throw not_implemented("fcp::planner::builder::sum: not implemented yet");
+}
+
+void builder::addb(unsigned, const slot_spec &, const slot_spec &, const slot_spec &,
+                   const std::vector<std::uint32_t> &)
+{
+    throw not_implemented("fcp::planner::builder::addb: not implemented yet");
 }
 
 } // namespace fcp::planner

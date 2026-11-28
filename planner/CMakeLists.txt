@@ -3,6 +3,7 @@
 add_library(fcp_planner STATIC
   serialize.cpp
   builder.cpp
+  passes.cpp
   twiddle.cpp
   stockham.cpp
   numtheory.cpp

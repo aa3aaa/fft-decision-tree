@@ -70,6 +70,8 @@ add_executable(fcp_m2_tests
   numtheory_test.cpp
   prereg_lengths_test.cpp
   baselines_test.cpp
+  builder_test.cpp
+  passes_test.cpp
   kernel_fft_test.cpp
   direct_test.cpp
   tree_test.cpp
@@ -85,6 +87,9 @@ add_executable(fcp_m2_tests
   scaffold_test.cpp
 )
 target_link_libraries(fcp_m2_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
+# The planner's internal headers (planner/builder.hpp, planner/passes.hpp), for the builder and
+# pass-emitter tests.
+target_include_directories(fcp_m2_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
 target_compile_options(fcp_m2_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_m2_tests PRIVATE
   FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}"
