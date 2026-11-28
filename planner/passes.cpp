@@ -25,6 +25,18 @@ std::uint32_t u32(std::uint64_t v, const char *what)
     return static_cast<std::uint32_t>(v);
 }
 
+// A pass reads src, real or virtual, and writes dst, real.
+void check_regions(const region &src, const region &dst)
+{
+    if (dst.table) {
+        throw std::invalid_argument("fcp::planner::passes: a pass writes a real region");
+    }
+    if (src.table && src.off != 0) {
+        throw std::invalid_argument(
+            "fcp::planner::passes: a virtual region has no offset (INDEXED addresses start at 0)");
+    }
+}
+
 // The (c, b, a) slots of rader.md section 6.2's table.
 struct pass_slots {
     std::vector<std::uint32_t> counts;
@@ -37,13 +49,7 @@ pass_slots slots_of(const pass_shape &s, const region &src, const region &dst)
     if (s.r < 2 || s.l < 1 || s.m < 1 || s.B < 1) {
         throw std::invalid_argument("fcp::planner::passes: a pass needs r >= 2 and l, m, B >= 1");
     }
-    if (dst.table) {
-        throw std::invalid_argument("fcp::planner::passes: a pass writes a real region");
-    }
-    if (src.table && src.off != 0) {
-        throw std::invalid_argument(
-            "fcp::planner::passes: a virtual region has no offset (INDEXED addresses start at 0)");
-    }
+    check_regions(src, dst);
     const std::uint64_t B = s.B;
     const std::uint64_t l = s.l;
     const std::uint64_t m = s.m;
@@ -168,10 +174,20 @@ void pass_twiddle_cmul(builder &b, const pass_shape &s, const region &x, std::ui
 void batched_dft(builder &b, std::uint64_t n64, std::uint32_t B, const region &src,
                  const region &dst, const pass_hooks &hooks, std::optional<std::uint8_t> kernel)
 {
+    // Every refusal is decided here, from n, B, the regions and the hooks present, before a hook
+    // is called or an op emitted, so a refused call leaves the builder as it was.
     if (n64 < 2) {
         throw std::invalid_argument("fcp::planner::batched_dft: n must be >= 2");
     }
+    if (B < 1) {
+        throw std::invalid_argument("fcp::planner::batched_dft: B must be >= 1");
+    }
     const std::uint32_t n = u32(n64, "n");
+    // No slot offset, inner or stride of a pass passes n*B, so slots_of cannot throw later.
+    if (n64 * B > 0xFFFFFFFFu) {
+        throw std::invalid_argument("fcp::planner::batched_dft: n*B passes 2^32");
+    }
+    check_regions(src, dst);
     auto need = [](const auto &hook, const char *name) {
         if (!hook) {
             throw std::invalid_argument(std::string("fcp::planner::batched_dft: no ") + name +
@@ -201,6 +217,29 @@ void batched_dft(builder &b, std::uint64_t n64, std::uint32_t B, const region &s
         throw std::invalid_argument(
             "fcp::planner::batched_dft: a kernel folds only into a fixed-radix pass 1");
     }
+    // rader.md section 6.3: only pass 1 (l = 1, no twiddles) can be a nested block, and
+    // dit_passes puts a prime factor above 64 first, so a second one would come after it.
+    const auto count = [&](pass_kind k) {
+        return std::count_if(passes.begin(), passes.end(),
+                             [k](const pass_step &p) { return p.kind == k; });
+    };
+    if (count(pass_kind::nested) > 1) {
+        throw unlowerable(v1_limit::scope, "fcp::planner::batched_dft: " + std::to_string(n) +
+                                               " has two prime factors above 64; only pass 1 "
+                                               "can be a nested block");
+    }
+    if (count(pass_kind::nested) == 1 && !hooks.nested) {
+        throw unlowerable(v1_limit::scope, "fcp::planner::batched_dft: " + std::to_string(n) +
+                                               " needs a nested block for its prime factor " +
+                                               std::to_string(passes.front().r));
+    }
+    // Two passes or more: pass 1 writes an intermediate, and pass 2 has l > 1, so twiddles.
+    need(hooks.intermediate, "intermediate");
+    need(hooks.twiddles, "twiddles");
+    if (count(pass_kind::generic) > 0) {
+        need(hooks.roots, "roots");
+    }
+
     region cur = src;
     std::uint32_t l = 1;
     for (std::size_t i = 0; i < passes.size(); ++i) {
@@ -208,7 +247,6 @@ void batched_dft(builder &b, std::uint64_t n64, std::uint32_t B, const region &s
         const std::uint32_t m = n / (l * step.r);
         region out = dst;
         if (i + 1 < passes.size()) {
-            need(hooks.intermediate, "intermediate");
             out = hooks.intermediate(cur);
             if (out.table) {
                 throw std::logic_error(
@@ -218,21 +256,8 @@ void batched_dft(builder &b, std::uint64_t n64, std::uint32_t B, const region &s
         const pass_shape shape{step.r, l, m, B};
         switch (step.kind) {
         case pass_kind::nested: {
-            // rader.md section 6.3: only pass 1 (l = 1, no twiddles) can be a nested block, and
-            // its scatter writes the whole of its output buffer from element 0.
-            if (l != 1) {
-                throw unlowerable(v1_limit::scope,
-                                  "fcp::planner::batched_dft: " + std::to_string(n) +
-                                      " has two prime factors above 64; only pass 1 can be a "
-                                      "nested block");
-            }
-            if (!hooks.nested) {
-                throw unlowerable(v1_limit::scope,
-                                  "fcp::planner::batched_dft: " + std::to_string(n) +
-                                      " needs a nested block for its prime "
-                                      "factor " +
-                                      std::to_string(step.r));
-            }
+            // Pass 1 (checked above): its scatter writes the whole of its output buffer from
+            // element 0.
             if (out.off != 0) {
                 throw std::logic_error("fcp::planner::batched_dft: a nested block writes its "
                                        "output buffer from element 0");
@@ -250,18 +275,15 @@ void batched_dft(builder &b, std::uint64_t n64, std::uint32_t B, const region &s
             if (l > 1) {
                 // The GENERIC DFT takes no TW flag: its twiddles are a CMUL in place on its input,
                 // which the pass before wrote whole.
-                need(hooks.twiddles, "twiddles");
                 const std::uint8_t tw = hooks.twiddles(l, step.r);
                 pass_twiddle_cmul(b, shape, cur, tw);
             }
-            need(hooks.roots, "roots");
             generic_dft_pass(b, shape, cur, out, hooks.roots(step.r));
             break;
         }
         case pass_kind::fixed: {
             std::optional<slot_spec> aux;
             if (l > 1) {
-                need(hooks.twiddles, "twiddles");
                 aux = twiddle_aux(hooks.twiddles(l, step.r), step.r);
             } else if (kernel) {
                 aux = kernel_aux(*kernel, m);

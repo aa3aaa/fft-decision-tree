@@ -142,9 +142,14 @@ struct pass_hooks {
 // kernel: a COMPLEX table of n values multiplied into the input by pass 1 (TW_IN), the fused
 // kernel of rader.md section 6.4. It needs n > 64 and a fixed-radix pass 1.
 //
-// Throws std::invalid_argument for n < 2, a kernel it cannot fold, or a prime n above 64 (a block
-// of its own, not a pass sequence), and unlowerable (scope) for a nested pass after pass 1 (two
-// prime factors above 64, rader.md section 6.3) or with no nested hook.
+// Throws std::invalid_argument for n < 2, B = 0, n*B past 2^32 - 1, a virtual dst or a virtual src
+// with an offset, a kernel it cannot fold, a prime n above 64 (a block of its own, not a pass
+// sequence), or a hook that a pass needs and `hooks` lacks; and unlowerable (scope) for a nested
+// pass after pass 1 (two prime factors above 64, rader.md section 6.3) or with no nested hook.
+// It decides all of these from its arguments before it calls a hook or emits an op, so when it
+// throws one the builder is as it was. Only a builder cap (unlowerable, from the builder) or an
+// exception from a hook can stop it part way; the builder then holds part of a plan, and a caller
+// that catches unlowerable drops that builder.
 void batched_dft(builder &b, std::uint64_t n, std::uint32_t B, const region &src, const region &dst,
                  const pass_hooks &hooks, std::optional<std::uint8_t> kernel = std::nullopt);
 
