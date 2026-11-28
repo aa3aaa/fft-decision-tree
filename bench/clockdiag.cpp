@@ -2052,94 +2052,2179 @@ session_result run_session(const env &e, const config &cfg, const schedule &s, c
     return res;
 }
 
-// ---- Not implemented yet: rows, summaries, digest and config lines -----------------------------
+// ---- Helpers of the rows and summaries ----------------------------------------------------------
+
+namespace {
+
+double mean(const std::vector<double> &v)
+{
+    double s = 0;
+    std::size_t n = 0;
+    for (double x : v) {
+        if (!std::isnan(x)) {
+            s += x;
+            ++n;
+        }
+    }
+    return n == 0 ? kNaN : s / static_cast<double>(n);
+}
+
+std::string hex64(std::uint64_t v)
+{
+    char buf[24];
+    std::snprintf(buf, sizeof buf, "0x%016" PRIx64, v);
+    return buf;
+}
+
+// One TSV line, field by field.
+class tsv {
+  public:
+    tsv &s(const std::string &v)
+    {
+        add(v.empty() ? std::string("NA") : v);
+        return *this;
+    }
+    tsv &u(std::uint64_t v)
+    {
+        add(std::to_string(v));
+        return *this;
+    }
+    tsv &i(long long v)
+    {
+        add(std::to_string(v));
+        return *this;
+    }
+    tsv &d(double v, int decimals = -1)
+    {
+        add(fmt(v, decimals));
+        return *this;
+    }
+    tsv &b(bool v)
+    {
+        add(v ? "1" : "0");
+        return *this;
+    }
+    const std::string &str() const
+    {
+        return out_;
+    }
+
+  private:
+    void add(const std::string &v)
+    {
+        if (!first_) {
+            out_ += '\t';
+        }
+        out_ += v;
+        first_ = false;
+    }
+    std::string out_;
+    bool first_ = true;
+};
+
+} // namespace
+
+// ---- Rows -------------------------------------------------------------------------------------
+
+namespace {
+
+std::string join(std::initializer_list<const char *> names)
+{
+    std::string out;
+    for (const char *n : names) {
+        if (!out.empty()) {
+            out += '\t';
+        }
+        out += n;
+    }
+    return out;
+}
+
+// The batch's own fields, as the ledger writes them.
+void batch_fields(tsv &t, const batch &b, double ns_per_call)
+{
+    t.u(b.ticks)
+        .d(ns_per_call, 3)
+        .u(b.cycles)
+        .u(b.pcycles)
+        .u(b.instructions)
+        .u(b.csw)
+        .u(b.pageouts)
+        .d(b.frequency_hz, 0)
+        .b(b.counters_ok);
+}
+
+double d_or_na(bool ok, double v)
+{
+    return ok ? v : kNaN;
+}
+
+} // namespace
 
 std::string proc_row::header()
 {
-    return "";
-}
-std::string proc_row::format() const
-{
-    return "";
-}
-std::string round_row::header()
-{
-    return "";
-}
-std::string round_row::format() const
-{
-    return "";
-}
-std::string trace_row::header()
-{
-    return "";
-}
-std::string trace_row::format() const
-{
-    return "";
-}
-std::string trial_row::header()
-{
-    return "";
-}
-std::string trial_row::format() const
-{
-    return "";
-}
-std::string ref_row::header()
-{
-    return "";
-}
-std::string ref_row::format() const
-{
-    return "";
-}
-std::string subunit_row::header()
-{
-    return "";
-}
-std::string subunit_row::format() const
-{
-    return "";
-}
-std::string context_row::header()
-{
-    return "";
-}
-std::string context_row::format() const
-{
-    return "";
-}
-std::string summary_row::header()
-{
-    return "";
-}
-std::string summary_row::format() const
-{
-    return "";
+    return join({"unit",
+                 "cond",
+                 "placement",
+                 "pause_ms",
+                 "n",
+                 "band",
+                 "round",
+                 "round_try",
+                 "id",
+                 "batch_try",
+                 "logical",
+                 "m",
+                 "t0_us",
+                 "pause_actual_us",
+                 "make_us",
+                 "untimed_us",
+                 "gap_est_us",
+                 "since_prev_batch_us",
+                 "ticks",
+                 "ns_per_call",
+                 "cycles",
+                 "pcycles",
+                 "instructions",
+                 "csw",
+                 "pageouts",
+                 "frequency_hz",
+                 "counters_ok",
+                 "build_wall_us",
+                 "energy_nj",
+                 "penergy_nj",
+                 "f_ratio_ref",
+                 "f_ratio_std",
+                 "ns_ratio_ref",
+                 "ns_ratio_std",
+                 "flags_ref",
+                 "flags_std",
+                 "accepted",
+                 "f6_cause"});
 }
 
-void summarise_traces(const config &, const session_data &, std::vector<summary_row> &) {}
-void summarise_proc(const config &, const session_data &, std::vector<summary_row> &) {}
-void summarise_refs(const config &, const session_data &, std::vector<summary_row> &) {}
-void summarise_context(const config &, const session_data &, std::vector<summary_row> &) {}
-void summarise_cost(const config &, const session_data &, std::vector<summary_row> &) {}
-std::vector<summary_row> summarise(const config &, const session_data &)
+std::string proc_row::format() const
 {
-    return {};
+    tsv t;
+    t.u(unit)
+        .s(cond)
+        .s(name(where))
+        .d(pause_ms)
+        .u(n)
+        .i(band)
+        .i(round)
+        .i(round_try)
+        .s(id)
+        .i(batch_try);
+    t.i(logical).u(rec.b.m).d(t0_us, 3).d(rec.pause_actual_us, 3).d(rec.make_us, 3);
+    t.d(rec.untimed_us, 3).d(rec.gap_est_us, 3).d(since_prev_batch_us, 3);
+    batch_fields(t, rec.b, ns_per_call);
+    t.d(rec.build_wall_us, 3).d(energy_delta(rec.e0, rec.e1)).d(energy_delta(rec.e0, rec.e1, true));
+    t.d(f_ratio_ref, 6).d(f_ratio_std, 6).d(ns_ratio_ref, 6).d(ns_ratio_std, 6);
+    t.u(flags_ref).u(flags_std).b(accepted).s(f6_cause);
+    return t.str();
 }
-double f_hi_emp(const config &, const session_data &)
+
+std::string round_row::header()
 {
-    return kNaN;
+    return join({"unit", "cond", "n", "round", "round_try", "t_start_us", "wall_us", "host_load",
+                 "flag4", "flag6", "f6_cause", "round_ok", "p_other_busy", "e_busy"});
 }
-std::vector<std::string> digest(const config &, const session_data &,
-                                const std::vector<summary_row> &)
+
+std::string round_row::format() const
 {
-    return {};
+    tsv t;
+    t.u(unit).s(cond).u(n).i(round).i(round_try).d(t_start_us, 3).d(wall_us, 3).d(host_load, 4);
+    t.b(flag4).b(flag6).s(f6_cause).b(round_ok).d(p_other_busy, 4).d(e_busy, 4);
+    return t.str();
 }
-std::vector<std::pair<std::string, std::string>> config_lines(const config &, const schedule &,
-                                                              const estimate &)
+
+std::string trace_row::header()
 {
-    return {};
+    return join({"unit", "part", "seg", "m", "t_start_us", "since_pause_us", "work_since_pause_us",
+                 "wall_us", "ticks", "ns_per_call", "cycles", "pcycles", "instructions", "csw",
+                 "pageouts", "frequency_hz", "counters_ok", "energy_nj"});
 }
+
+std::string trace_row::format() const
+{
+    tsv t;
+    t.u(unit).s(name(part)).i(seg).u(b.m).d(t_start_us, 3).d(since_pause_us, 3);
+    t.d(work_since_pause_us, 3).d(wall_us, 3);
+    batch_fields(t, b, ns_per_call);
+    t.d(energy_nj, 0);
+    return t.str();
+}
+
+std::string trial_row::header()
+{
+    return join({"unit",
+                 "phase",
+                 "kind",
+                 "pause_ms",
+                 "n",
+                 "rep",
+                 "block",
+                 "t_start_us",
+                 "reset_s",
+                 "reset_ok",
+                 "m_probe",
+                 "make_us",
+                 "untimed_us",
+                 "null_cycles_pre",
+                 "null_cycles_post",
+                 "null_span_ns",
+                 "cond_ms",
+                 "cond_capped",
+                 "tail_rows",
+                 "tail_ratio1",
+                 "tail_ratio2",
+                 "tail_offp",
+                 "pre_state",
+                 "pause_actual_us",
+                 "pause_cycles",
+                 "pause_frequency_hz",
+                 "pause_csw",
+                 "pause_offp",
+                 "segments",
+                 "trace_wall_us",
+                 "trace_work_us",
+                 "first_m",
+                 "first_ratio",
+                 "first_cycles_per_call",
+                 "first_cycles_per_call_corr",
+                 "first_ns_per_call",
+                 "first_offp",
+                 "onset_us",
+                 "onset_work_us",
+                 "censored",
+                 "call0_ratio",
+                 "call1_ratio",
+                 "call0_high_ms_est",
+                 "energy_tail_nj",
+                 "energy_trace_0_4_nj",
+                 "energy_trace_4_16_nj",
+                 "energy_trace_16_end_nj",
+                 "p_other_busy",
+                 "e_busy",
+                 "context"});
+}
+
+std::string trial_row::format() const
+{
+    tsv t;
+    t.u(unit).i(phase).s(name(kind)).d(pause_ms).u(n).i(rep).i(block).d(t_start_us, 3);
+    t.d(reset_s, 4);
+    if (reset_ok < 0) {
+        t.s("NA");
+    } else {
+        t.i(reset_ok);
+    }
+    t.u(m_probe).d(make_us, 3).d(untimed_us, 3).d(null_cycles_pre, 0).d(null_cycles_post, 0);
+    t.d(null_span_ns, 1).d(cond_ms, 3).b(cond_capped).i(tail_rows).d(tail_ratio1, 6);
+    t.d(tail_ratio2, 6).b(tail_offp).s(name(pre)).d(pause_actual_us, 3).d(pause_cycles, 0);
+    t.d(pause_frequency_hz, 0).d(pause_csw, 0).b(pause_offp).i(segments).d(trace_wall_us, 3);
+    t.d(trace_work_us, 3).u(first_m).d(first_ratio, 6).d(first_cycles_per_call, 2);
+    t.d(first_cycles_per_call_corr, 2).d(first_ns_per_call, 3).b(first_offp).d(onset_us, 3);
+    t.d(onset_work_us, 3).b(censored).d(call0_ratio, 6).d(call1_ratio, 6);
+    t.d(call0_high_ms_est, 4).d(energy_tail_nj, 0).d(energy_trace_0_4_nj, 0);
+    t.d(energy_trace_4_16_nj, 0).d(energy_trace_16_end_nj, 0).d(p_other_busy, 4).d(e_busy, 4);
+    t.i(context);
+    return t.str();
+}
+
+std::string ref_row::header()
+{
+    return join({"ref",         "phase",         "placement", "pause_kind",  "pause_ms",
+                 "idx",         "try",           "m",         "t0_us",       "pause_actual_us",
+                 "make_us",     "untimed_us",    "ticks",     "ns_per_call", "cycles",
+                 "pcycles",     "instructions",  "csw",       "pageouts",    "frequency_hz",
+                 "counters_ok", "build_wall_us", "energy_nj", "penergy_nj",  "flags",
+                 "accepted"});
+}
+
+std::string ref_row::format() const
+{
+    tsv w;
+    w.s(ref).s(phase).s(name(where)).s(name(kind)).d(pause_ms).i(idx).i(t).u(rec.b.m);
+    w.d(d_or_na(stamps, t0_us), 3).d(d_or_na(stamps, rec.pause_actual_us), 3);
+    w.d(d_or_na(stamps, rec.make_us), 3).d(d_or_na(stamps, rec.untimed_us), 3);
+    batch_fields(w, rec.b, ns_per_call);
+    w.d(d_or_na(stamps, rec.build_wall_us), 3);
+    w.d(d_or_na(stamps, energy_delta(rec.e0, rec.e1)));
+    w.d(d_or_na(stamps, energy_delta(rec.e0, rec.e1, true)));
+    w.u(flags).b(accepted);
+    return w.str();
+}
+
+std::string subunit_row::header()
+{
+    return join({"unit",         "sub",
+                 "cond",         "placement",
+                 "pause_ms",     "n",
+                 "band",         "rounds_planned",
+                 "rounds_done",  "censored",
+                 "abandoned",    "logical_batches",
+                 "batches",      "batch_reruns",
+                 "round_reruns", "flagged_after_reruns",
+                 "wall_s",       "energy_nj",
+                 "ctx_before",   "ctx_after",
+                 "rng_seed"});
+}
+
+std::string subunit_row::format() const
+{
+    tsv t;
+    t.u(unit).i(sub).s(cond).s(name(where)).d(pause_ms).u(n).i(band).i(rounds_planned);
+    t.i(r.rounds_done).b(r.censored).b(r.abandoned).i(r.logical_batches).i(r.batches);
+    t.i(r.batch_reruns).i(r.round_reruns).i(r.flagged_after_reruns).d(r.wall_s, 3);
+    t.d(r.energy_nj, 0).i(ctx_before).i(ctx_after).s(hex64(rng_seed));
+    return t.str();
+}
+
+std::string context_row::header()
+{
+    return join({"sample",
+                 "t_s",
+                 "phase",
+                 "before_unit",
+                 "after_unit",
+                 "instant_amperage_ma",
+                 "amperage_ma",
+                 "voltage_mv",
+                 "battery_temp_c",
+                 "external_connected",
+                 "is_charging",
+                 "adapter_watts_ips",
+                 "adapter_watts_battery",
+                 "system_load",
+                 "system_power_in",
+                 "battery_power",
+                 "acc_system_load",
+                 "acc_count",
+                 "acc_system_energy",
+                 "acc_system_power_in",
+                 "acc_battery_power",
+                 "acc_adapter_eff_loss",
+                 "avg_system_load_interval",
+                 "thermal_level",
+                 "load1",
+                 "load5",
+                 "load15",
+                 "host_load",
+                 "p_other_busy",
+                 "e_busy",
+                 "pageouts_delta",
+                 "bench_cpu_s"});
+}
+
+std::string context_row::format() const
+{
+    tsv t;
+    t.i(sample).d(t_s, 3).s(phase).s(before_unit).s(after_unit);
+    for (double v : {instant_amperage_ma,
+                     amperage_ma,
+                     voltage_mv,
+                     battery_temp_c,
+                     external_connected,
+                     is_charging,
+                     adapter_watts_ips,
+                     adapter_watts_battery,
+                     system_load,
+                     system_power_in,
+                     battery_power,
+                     acc_system_load,
+                     acc_count,
+                     acc_system_energy,
+                     acc_system_power_in,
+                     acc_battery_power,
+                     acc_adapter_eff_loss,
+                     avg_system_load_interval,
+                     thermal_level,
+                     load1,
+                     load5,
+                     load15,
+                     host_load,
+                     p_other_busy,
+                     e_busy,
+                     pageouts_delta,
+                     bench_cpu_s}) {
+        t.d(v);
+    }
+    return t.str();
+}
+
+std::string summary_row::header()
+{
+    return join({"q",         "table",      "phase",      "cond",      "kind",      "pause_ms",
+                 "placement", "n",          "band",       "id",        "pre_state", "normaliser",
+                 "threshold", "bin_basis",  "bin_lo_ms",  "bin_hi_ms", "stat",      "value",
+                 "k",         "count",      "clusters",   "deff",      "n_eff",     "lo_naive",
+                 "hi_naive",  "lo_cluster", "hi_cluster", "lo_eff",    "hi_eff"});
+}
+
+std::string summary_row::format() const
+{
+    tsv t;
+    const summary_key &k_ = key;
+    t.s(k_.q).s(k_.table).s(k_.phase).s(k_.cond).s(k_.kind).d(k_.pause_ms).s(k_.where);
+    if (k_.n == 0) {
+        t.s("NA");
+    } else {
+        t.u(k_.n);
+    }
+    if (k_.band < 0) {
+        t.s("NA");
+    } else {
+        t.i(k_.band);
+    }
+    t.s(k_.id).s(k_.pre).s(k_.normaliser).d(k_.threshold).s(k_.bin_basis).d(k_.bin_lo_ms);
+    t.d(k_.bin_hi_ms).s(stat).d(value).d(k).d(count);
+    if (is_share) {
+        t.i(s.clusters).d(s.deff, 4).d(s.n_eff, 3).d(s.naive.lo, 6).d(s.naive.hi, 6);
+        t.d(s.cluster.lo, 6).d(s.cluster.hi, 6).d(s.eff.lo, 6).d(s.eff.hi, 6);
+    } else {
+        for (int i = 0; i < 9; ++i) {
+            t.s("NA");
+        }
+    }
+    return t.str();
+}
+
+// ---- Summaries --------------------------------------------------------------------------------
+
+namespace {
+
+std::uint64_t name_hash(const std::string &s)
+{
+    std::uint64_t h = 0xcbf29ce484222325ULL; // FNV-1a
+    for (char c : s) {
+        h = (h ^ static_cast<unsigned char>(c)) * 0x100000001b3ULL;
+    }
+    return h;
+}
+
+// Collects summary rows. Shares are finished per table, so that a cell whose own design effect
+// is undefined (a share of 0 or 1) takes the table's pooled median one.
+class sink {
+  public:
+    sink(std::vector<summary_row> &rows, int reps) : rows_(rows), reps_(reps) {}
+    void stat(const summary_key &k, const std::string &st, double v, double count = kNaN)
+    {
+        summary_row r;
+        r.key = k;
+        r.stat = st;
+        r.value = v;
+        r.count = count;
+        rows_.push_back(r);
+    }
+    void share(const summary_key &k, const std::string &st, std::vector<int> v,
+               std::vector<std::uint64_t> c)
+    {
+        if (v.empty()) {
+            return;
+        }
+        pend_.push_back(pending{rows_.size(), share_input{std::move(v), std::move(c)}});
+        summary_row r;
+        r.key = k;
+        r.stat = st;
+        r.is_share = true;
+        rows_.push_back(r);
+    }
+    void finish()
+    {
+        std::map<std::string, std::vector<std::size_t>> by_table;
+        for (std::size_t i = 0; i < pend_.size(); ++i) {
+            by_table[rows_[pend_[i].row].key.table].push_back(i);
+        }
+        for (const auto &kv : by_table) {
+            std::vector<share_input> cells;
+            for (std::size_t i : kv.second) {
+                cells.push_back(pend_[i].in);
+            }
+            const std::vector<share_stat> st =
+                table_shares(cells, reps_, kBootstrapSeed ^ name_hash(kv.first));
+            for (std::size_t j = 0; j < kv.second.size(); ++j) {
+                summary_row &r = rows_[pend_[kv.second[j]].row];
+                r.s = st[j];
+                r.value = st[j].p;
+                r.k = st[j].k;
+                r.count = st[j].n;
+            }
+        }
+        pend_.clear();
+    }
+
+  private:
+    struct pending {
+        std::size_t row;
+        share_input in;
+    };
+    std::vector<summary_row> &rows_;
+    int reps_;
+    std::vector<pending> pend_;
+};
+
+summary_key key(const char *q, const char *table)
+{
+    summary_key k;
+    k.q = q;
+    k.table = table;
+    return k;
+}
+
+std::uint64_t clus(const trial_row &t)
+{
+    return static_cast<std::uint64_t>(t.block + 1);
+}
+
+std::string phase_name(int phase)
+{
+    return "P" + std::to_string(phase);
+}
+
+void quantile_stats(sink &out, const summary_key &k, const std::string &prefix,
+                    const std::vector<double> &v)
+{
+    for (double q : kQuantiles) {
+        out.stat(k, prefix + "_q" + fmt(q * 100, 0), quantile_nr(v, q),
+                 static_cast<double>(v.size()));
+    }
+}
+
+std::vector<double> finite(const std::vector<double> &v)
+{
+    std::vector<double> out;
+    for (double x : v) {
+        if (std::isfinite(x)) {
+            out.push_back(x);
+        }
+    }
+    return out;
+}
+
+// Trace rows of one unit, by part.
+struct unit_rows {
+    std::vector<const trace_row *> trace, tail, slice;
+};
+
+std::map<std::uint64_t, unit_rows> index_trace(const session_data &d)
+{
+    std::map<std::uint64_t, unit_rows> m;
+    for (const auto &r : d.trace) {
+        switch (r.part) {
+        case trace_part::trace:
+            m[r.unit].trace.push_back(&r);
+            break;
+        case trace_part::tail:
+            m[r.unit].tail.push_back(&r);
+            break;
+        case trace_part::slice:
+            m[r.unit].slice.push_back(&r);
+            break;
+        case trace_part::null_pre:
+        case trace_part::pause:
+        case trace_part::null_post:
+            break;
+        }
+    }
+    return m;
+}
+
+double slice_start_ms(int idx, const config &cfg)
+{
+    const double fine_n = cfg.slice_switch_ms / cfg.slice_fine_ms;
+    return idx < fine_n ? idx * cfg.slice_fine_ms
+                        : cfg.slice_switch_ms + (idx - fine_n) * cfg.slice_coarse_ms;
+}
+
+} // namespace
+
+double f_hi_emp(const config &cfg, const session_data &d)
+{
+    std::vector<double> f;
+    for (const auto &t : d.trials) {
+        if (t.n == kSentinelN && t.kind == pause_kind::spin && t.pause_ms >= cfg.f_hi_emp_min_ms &&
+            t.pre == pre_state::low && !t.first_offp) {
+            f.push_back(t.first_ratio * d.std_open.frequency_hz);
+        }
+    }
+    return med(f);
+}
+
+void summarise_traces(const config &cfg, const session_data &d, std::vector<summary_row> &rows)
+{
+    sink out(rows, cfg.bootstrap_reps);
+    const double f_ref = d.std_open.frequency_hz;
+    const double f_hi = f_hi_emp(cfg, d);
+    const double tol = cfg.session.th.frequency_tol;
+    const std::map<std::uint64_t, unit_rows> idx = index_trace(d);
+    const unit_rows none_rows;
+    auto rows_of = [&](const trial_row &t) -> const unit_rows & {
+        const auto it = idx.find(t.unit);
+        return it == idx.end() ? none_rows : it->second;
+    };
+    std::map<std::tuple<int, int, double, std::uint64_t>, std::vector<const trial_row *>> groups;
+    for (const auto &t : d.trials) {
+        groups[{t.phase, static_cast<int>(t.kind), t.pause_ms, t.n}].push_back(&t);
+    }
+    {
+        summary_key k = key("Q1", "normalisers");
+        out.stat(k, "f_ref_hz", f_ref);
+        out.stat(k, "f_hi_emp_hz", f_hi);
+        out.stat(k, "f_ref_over_f_hi_emp", f_ref / f_hi);
+    }
+    for (const auto &g : groups) {
+        const trial_row &t0 = *g.second.front();
+        auto base = [&](const char *q, const char *table) {
+            summary_key k = key(q, table);
+            k.phase = phase_name(t0.phase);
+            k.kind = name(t0.kind);
+            k.pause_ms = t0.pause_ms;
+            k.n = t0.n;
+            k.band = band(t0.n);
+            return k;
+        };
+        for (const char *pre : {"low", "all", "high"}) {
+            std::vector<const trial_row *> ts;
+            for (const trial_row *t : g.second) {
+                if (std::string(pre) == "all" || std::string(name(t->pre)) == pre) {
+                    ts.push_back(t);
+                }
+            }
+            summary_key k = base("Q1", "first_batch");
+            k.pre = pre;
+            out.stat(k, "trials", static_cast<double>(ts.size()), static_cast<double>(ts.size()));
+            if (std::string(pre) == "all") {
+                std::vector<int> v;
+                std::vector<std::uint64_t> c;
+                for (const trial_row *t : ts) {
+                    v.push_back(t->pre == pre_state::low ? 1 : 0);
+                    c.push_back(clus(*t));
+                }
+                out.share(k, "pre_low", v, c);
+            }
+            for (int norm = 0; norm < 2; ++norm) {
+                summary_key kn = k;
+                kn.normaliser = norm == 0 ? "f_ref" : "f_hi_emp";
+                const double scale = norm == 0 ? 1.0 : f_ref / f_hi;
+                for (double thr : kFlag2Grid) {
+                    std::vector<int> v;
+                    std::vector<std::uint64_t> c;
+                    for (const trial_row *t : ts) {
+                        if (!std::isnan(t->first_ratio) && std::isfinite(scale)) {
+                            v.push_back(within(t->first_ratio * scale, 1.0, thr) ? 1 : 0);
+                            c.push_back(clus(*t));
+                        }
+                    }
+                    kn.threshold = thr;
+                    out.share(kn, "within", v, c);
+                }
+            }
+            std::vector<double> ratio, cpc, cpc_corr, ns;
+            for (const trial_row *t : ts) {
+                ratio.push_back(t->first_ratio);
+                cpc.push_back(t->first_cycles_per_call);
+                cpc_corr.push_back(t->first_cycles_per_call_corr);
+                ns.push_back(t->first_ns_per_call);
+            }
+            k.normaliser = "f_ref";
+            out.stat(k, "ratio_median", med(ratio));
+            out.stat(k, "cycles_per_call_median", med(cpc));
+            out.stat(k, "cycles_per_call_corr_median", med(cpc_corr));
+            out.stat(k, "ns_per_call_median", med(ns));
+        }
+
+        for (const char *pre : {"low", "all"}) {
+            std::vector<const trial_row *> ts;
+            for (const trial_row *t : g.second) {
+                if (std::string(pre) == "all" || t->pre == pre_state::low) {
+                    ts.push_back(t);
+                }
+            }
+            // Onset: the first of two consecutive segments outside 2%.
+            summary_key ko = base("Q1", "onset");
+            ko.pre = pre;
+            ko.threshold = tol;
+            std::vector<double> on, on_work;
+            std::vector<int> cens;
+            std::vector<std::uint64_t> cc;
+            for (const trial_row *t : ts) {
+                if (!t->censored) {
+                    on.push_back(t->onset_us / 1e3);
+                    on_work.push_back(t->onset_work_us / 1e3);
+                }
+                cens.push_back(t->censored ? 1 : 0);
+                cc.push_back(clus(*t));
+            }
+            out.stat(ko, "onset_ms_median", med(on), static_cast<double>(on.size()));
+            out.stat(ko, "onset_ms_q25", quantile_nr(on, 0.25));
+            out.stat(ko, "onset_ms_q75", quantile_nr(on, 0.75));
+            out.stat(ko, "onset_work_ms_median", med(on_work));
+            out.share(ko, "censored", cens, cc);
+
+            // Bins of time since the pause (wall time at segment start, and work done).
+            for (int basis = 0; basis < 2; ++basis) {
+                const int nb = static_cast<int>(kBinEdgesMs.size()) - 1;
+                std::vector<std::vector<int>> in(static_cast<std::size_t>(nb)),
+                    below(static_cast<std::size_t>(nb));
+                std::vector<std::vector<std::uint64_t>> cl(static_cast<std::size_t>(nb));
+                std::vector<std::vector<double>> ratio(static_cast<std::size_t>(nb)),
+                    cpc(static_cast<std::size_t>(nb)), ipc(static_cast<std::size_t>(nb));
+                for (const trial_row *t : ts) {
+                    for (const trace_row *r : rows_of(*t).trace) {
+                        const int b = time_bin(basis == 0 ? r->since_pause_us / 1e3
+                                                          : r->work_since_pause_us / 1e3);
+                        if (b < 0 || r->b.m == 0) {
+                            continue;
+                        }
+                        const std::size_t bi = static_cast<std::size_t>(b);
+                        const double rr = r->b.frequency_hz / f_ref;
+                        in[bi].push_back(within(rr, 1.0, tol) ? 1 : 0);
+                        below[bi].push_back(rr < kLowCut ? 1 : 0);
+                        cl[bi].push_back(clus(*t));
+                        ratio[bi].push_back(rr);
+                        cpc[bi].push_back(static_cast<double>(r->b.cycles) /
+                                          static_cast<double>(r->b.m));
+                        ipc[bi].push_back(r->b.cycles > 0 ? static_cast<double>(r->b.instructions) /
+                                                                static_cast<double>(r->b.cycles)
+                                                          : kNaN);
+                    }
+                }
+                summary_key kb = base("Q1", "bins");
+                kb.pre = pre;
+                kb.bin_basis = basis == 0 ? "wall" : "work";
+                kb.normaliser = "f_ref";
+                double t50 = kNaN;
+                for (int b = 0; b < nb; ++b) {
+                    const std::size_t bi = static_cast<std::size_t>(b);
+                    if (in[bi].empty()) {
+                        continue;
+                    }
+                    kb.bin_lo_ms = kBinEdgesMs[bi];
+                    kb.bin_hi_ms = kBinEdgesMs[bi + 1];
+                    kb.threshold = tol;
+                    out.share(kb, "within", in[bi], cl[bi]);
+                    kb.threshold = kLowCut;
+                    out.share(kb, "below_low_cut", below[bi], cl[bi]);
+                    kb.threshold = kNaN;
+                    out.stat(kb, "ratio_median", med(ratio[bi]),
+                             static_cast<double>(ratio[bi].size()));
+                    out.stat(kb, "cycles_per_call_median", med(cpc[bi]));
+                    out.stat(kb, "ipc_median", med(ipc[bi]));
+                    double outside = 0;
+                    for (int x : in[bi]) {
+                        outside += x == 0 ? 1 : 0;
+                    }
+                    if (std::isnan(t50) && outside / static_cast<double>(in[bi].size()) >= 0.5) {
+                        t50 = kBinEdgesMs[bi];
+                    }
+                }
+                summary_key kt = base("Q1", "t50");
+                kt.pre = pre;
+                kt.bin_basis = kb.bin_basis;
+                kt.threshold = tol;
+                out.stat(kt, "t50_bin_lo_ms", t50, static_cast<double>(ts.size()));
+            }
+        }
+
+        // The pause's own clock.
+        if (t0.kind != pause_kind::none) {
+            summary_key k = base("Q1", "spin_clock");
+            std::vector<double> ratio, actual;
+            std::vector<int> off;
+            std::vector<std::uint64_t> c;
+            for (const trial_row *t : g.second) {
+                ratio.push_back(t->pause_frequency_hz / f_ref);
+                actual.push_back(t->pause_actual_us / 1e3);
+                off.push_back(t->pause_offp ? 1 : 0);
+                c.push_back(clus(*t));
+            }
+            out.stat(k, "pause_ratio_median", med(ratio), static_cast<double>(ratio.size()));
+            out.stat(k, "pause_actual_ms_median", med(actual));
+            out.share(k, "pause_offp", off, c);
+        }
+
+        // Q3: the sentinel workload's cycles and time per call at constant m over 0-16 ms.
+        if (t0.n == kSentinelN) {
+            for (int subset = 0; subset < 2; ++subset) {
+                const int nb = time_bin(cfg.segment_switch_ms - 1e-9) + 1;
+                std::vector<std::vector<double>> cpc(static_cast<std::size_t>(nb)),
+                    corr(static_cast<std::size_t>(nb)), ns(static_cast<std::size_t>(nb)),
+                    cpc_tail(static_cast<std::size_t>(nb)), ns_tail(static_cast<std::size_t>(nb));
+                for (const trial_row *t : g.second) {
+                    const unit_rows &ur = rows_of(*t);
+                    std::vector<double> tc, tn;
+                    for (const trace_row *r : ur.tail) {
+                        if (r->b.m == t->m_probe && r->b.m > 0) {
+                            tc.push_back(static_cast<double>(r->b.cycles) /
+                                         static_cast<double>(r->b.m));
+                            tn.push_back(r->ns_per_call);
+                        }
+                    }
+                    const double tail_c = med(tc), tail_n = med(tn);
+                    const double null_med = med({t->null_cycles_pre, t->null_cycles_post});
+                    for (const trace_row *r : ur.trace) {
+                        if (r->b.m != t->m_probe || r->b.m == 0) {
+                            continue;
+                        }
+                        const int b = time_bin(r->since_pause_us / 1e3);
+                        if (b < 0 || b >= nb) {
+                            continue;
+                        }
+                        if (subset == 1 && !within(r->b.frequency_hz, f_ref, tol)) {
+                            continue;
+                        }
+                        const std::size_t bi = static_cast<std::size_t>(b);
+                        const double m = static_cast<double>(r->b.m);
+                        const double c = static_cast<double>(r->b.cycles) / m;
+                        cpc[bi].push_back(c);
+                        corr[bi].push_back((static_cast<double>(r->b.cycles) - null_med) / m);
+                        ns[bi].push_back(r->ns_per_call);
+                        cpc_tail[bi].push_back(c / tail_c);
+                        ns_tail[bi].push_back(r->ns_per_call / tail_n);
+                    }
+                }
+                for (int b = 0; b < nb; ++b) {
+                    const std::size_t bi = static_cast<std::size_t>(b);
+                    if (cpc[bi].empty()) {
+                        continue;
+                    }
+                    summary_key k = base("Q3", "sentinel_bins");
+                    k.id = subset == 0 ? "all" : "high";
+                    k.bin_basis = "wall";
+                    k.bin_lo_ms = kBinEdgesMs[bi];
+                    k.bin_hi_ms = kBinEdgesMs[bi + 1];
+                    const double cnt = static_cast<double>(cpc[bi].size());
+                    out.stat(k, "cycles_per_call_median", med(cpc[bi]), cnt);
+                    out.stat(k, "cycles_per_call_corr_median", med(corr[bi]), cnt);
+                    out.stat(k, "ns_per_call_median", med(ns[bi]), cnt);
+                    out.stat(k, "cycles_over_ref", med(cpc[bi]) / d.cycles_ref, cnt);
+                    out.stat(k, "ns_over_ref", med(ns[bi]) / d.std_open.sentinel_ns, cnt);
+                    summary_key kt = k;
+                    kt.table = "sentinel_bins_tail";
+                    out.stat(kt, "cycles_over_own_tail", med(cpc_tail[bi]), cnt);
+                    out.stat(kt, "ns_over_own_tail", med(ns_tail[bi]), cnt);
+                }
+            }
+        }
+
+        // Q2: per-call clock of the m = 1 workloads in band 3.
+        if (band(t0.n) == 3 && t0.m_probe == 1) {
+            for (int c = 0; c < 16; ++c) {
+                std::vector<double> ratio;
+                std::vector<int> w05, w1, w2;
+                std::vector<std::uint64_t> cl;
+                for (const trial_row *t : g.second) {
+                    const unit_rows &ur = rows_of(*t);
+                    if (static_cast<std::size_t>(c) >= ur.trace.size()) {
+                        continue;
+                    }
+                    const double r = ur.trace[static_cast<std::size_t>(c)]->b.frequency_hz / f_ref;
+                    ratio.push_back(r);
+                    w05.push_back(within(r, 1.0, 0.005) ? 1 : 0);
+                    w1.push_back(within(r, 1.0, 0.01) ? 1 : 0);
+                    w2.push_back(within(r, 1.0, 0.02) ? 1 : 0);
+                    cl.push_back(clus(*t));
+                }
+                if (ratio.empty()) {
+                    continue;
+                }
+                summary_key k = base("Q2", "call_index");
+                k.id = "call" + std::to_string(c);
+                k.normaliser = "f_ref";
+                out.stat(k, "ratio_median", med(ratio), static_cast<double>(ratio.size()));
+                k.threshold = 0.005;
+                out.share(k, "within", w05, cl);
+                k.threshold = 0.01;
+                out.share(k, "within", w1, cl);
+                k.threshold = 0.02;
+                out.share(k, "within", w2, cl);
+            }
+            for (int norm = 0; norm < 2; ++norm) {
+                std::vector<double> hm, tm;
+                for (const trial_row *t : g.second) {
+                    const unit_rows &ur = rows_of(*t);
+                    if (ur.trace.empty()) {
+                        continue;
+                    }
+                    const trace_row &r0 = *ur.trace.front();
+                    const double fh = norm == 0 ? f_ref : f_hi;
+                    hm.push_back(high_ms_two_level(r0.ns_per_call / 1e6, r0.b.frequency_hz, fh,
+                                                   kLowLevelRatio * fh));
+                    tm.push_back(r0.ns_per_call / 1e6);
+                }
+                summary_key k = base("Q2", "call0_high_ms");
+                k.normaliser = norm == 0 ? "f_ref" : "f_hi_emp";
+                out.stat(k, "high_ms_median", med(hm), static_cast<double>(hm.size()));
+                out.stat(k, "high_ms_q25", quantile_nr(hm, 0.25));
+                out.stat(k, "high_ms_q75", quantile_nr(hm, 0.75));
+                out.stat(k, "call_ms_median", med(tm));
+            }
+        }
+    }
+
+    // The pick (rule fixed in advance) and the labelled per-workload lines.
+    std::set<std::uint64_t> workloads{cfg.pick_workload};
+    for (const auto &c : cfg.spin_traces) {
+        workloads.insert(c.n);
+    }
+    for (std::uint64_t n : workloads) {
+        for (int low = 1; low >= 0; --low) {
+            const std::vector<pick_cell> cells =
+                pick_cells(d.trials, n, low == 1, tol, cfg.bootstrap_reps, kBootstrapSeed ^ n);
+            for (const char *table : {"pick", "band3_pick"}) {
+                const bool b3 = std::string(table) == "band3_pick";
+                if (b3 && band(n) != 3) {
+                    continue;
+                }
+                summary_key k = key(b3 ? "Q2" : "Q1", table);
+                k.phase = "P1";
+                k.kind = "spin";
+                k.n = n;
+                k.band = band(n);
+                k.pre = low == 1 ? "low" : "all";
+                k.threshold = tol;
+                k.normaliser = "f_ref";
+                k.id = (n == cfg.pick_workload && low == 1 && !b3) ? "pick" : "labelled";
+                double trials = 0;
+                for (const auto &pc : cells) {
+                    trials += pc.n;
+                    summary_key kc = k;
+                    kc.pause_ms = pc.ms;
+                    out.stat(kc, "cell_share", pc.p, pc.n);
+                    out.stat(kc, "cell_lo_eff", pc.lo, pc.n);
+                }
+                out.stat(k, "pick_ms",
+                         shortest_reliable(cells, cfg.pick_min_share, cfg.pick_min_lo), trials);
+            }
+        }
+    }
+
+    // Sliced spins: the spin's own clock over time.
+    std::map<double, std::vector<const trial_row *>> sliced;
+    for (const auto &t : d.trials) {
+        if (t.kind == pause_kind::spin_sliced) {
+            sliced[t.pause_ms].push_back(&t);
+        }
+    }
+    for (const auto &kv : sliced) {
+        std::map<double, std::vector<double>> ratio, power;
+        std::vector<double> stays;
+        for (const trial_row *t : kv.second) {
+            const unit_rows &ur = rows_of(*t);
+            double from = kNaN;
+            for (std::size_t i = ur.slice.size(); i-- > 0;) {
+                if (!within(ur.slice[i]->b.frequency_hz, f_ref, tol)) {
+                    break;
+                }
+                from = slice_start_ms(ur.slice[i]->seg, cfg);
+            }
+            stays.push_back(from);
+            for (const trace_row *r : ur.slice) {
+                const double st = slice_start_ms(r->seg, cfg);
+                ratio[st].push_back(r->b.frequency_hz / f_ref);
+                power[st].push_back(r->wall_us > 0 ? r->energy_nj / (r->wall_us * 1e3) : kNaN);
+            }
+        }
+        summary_key k = key("Q1", "slices");
+        k.kind = "sliced";
+        k.pause_ms = kv.first;
+        k.n = kSentinelN;
+        k.band = band(kSentinelN);
+        k.threshold = tol;
+        out.stat(k, "stays_within_from_ms_median", med(stays), static_cast<double>(stays.size()));
+        k.threshold = kNaN;
+        for (const auto &r : ratio) {
+            summary_key ks = k;
+            ks.bin_basis = "slice_start";
+            ks.bin_lo_ms = r.first;
+            out.stat(ks, "ratio_median", med(r.second), static_cast<double>(r.second.size()));
+            out.stat(ks, "power_w_median", med(power[r.first]));
+        }
+    }
+    out.finish();
+}
+
+namespace {
+
+struct lb_view {
+    const proc_row *first = nullptr, *last = nullptr;
+    logical_batch lb;
+};
+
+std::map<std::pair<std::uint64_t, int>, lb_view> logical_batches(const session_data &d,
+                                                                 const std::string &cond)
+{
+    std::map<std::pair<std::uint64_t, int>, lb_view> m;
+    for (const auto &p : d.proc) {
+        if (p.cond != cond) {
+            continue;
+        }
+        lb_view &v = m[{p.unit, p.logical}];
+        if (v.first == nullptr) {
+            v.first = &p;
+        }
+        v.last = &p;
+        v.lb.tries.push_back(try_outcome{p.f_ratio_ref, p.flags_ref});
+        v.lb.accepted = p.accepted;
+    }
+    return m;
+}
+
+// The subsets a proc row belongs to: overall, its band, its id and its length.
+struct subset {
+    int band;
+    std::string id;
+    std::uint64_t n;
+    bool operator<(const subset &o) const
+    {
+        return std::tie(band, id, n) < std::tie(o.band, o.id, o.n);
+    }
+};
+
+std::vector<subset> subsets_of(const proc_row &p)
+{
+    return {{-1, "NA", 0}, {p.band, "NA", 0}, {-1, p.id, 0}, {p.band, "NA", p.n}};
+}
+
+summary_key proc_key(const char *table, const cond_spec &c, const subset &s)
+{
+    summary_key k = key("Q4", table);
+    k.phase = "P1";
+    k.cond = c.id;
+    k.kind = name(c.kind);
+    k.pause_ms = c.ms;
+    k.where = name(c.where);
+    k.band = s.band;
+    k.id = s.id;
+    k.n = s.n;
+    return k;
+}
+
+// Accumulates one share per (stat, normaliser, threshold, subset).
+class share_acc {
+  public:
+    void add(const std::string &stat, const std::string &norm, double thr, const proc_row &p,
+             bool v)
+    {
+        // NaN is unordered, so it never goes into a map key: -1 stands for "no threshold".
+        const double key_thr = std::isnan(thr) ? -1.0 : thr;
+        for (const subset &s : subsets_of(p)) {
+            auto &c = m_[{stat, norm, key_thr, s}];
+            c.v.push_back(v ? 1 : 0);
+            c.c.push_back(p.unit);
+        }
+    }
+    void emit(sink &out, const char *table, const cond_spec &c) const
+    {
+        for (const auto &kv : m_) {
+            summary_key k = proc_key(table, c, std::get<3>(kv.first));
+            k.normaliser = std::get<1>(kv.first);
+            k.threshold = std::get<2>(kv.first) < 0 ? kNaN : std::get<2>(kv.first);
+            out.share(k, std::get<0>(kv.first), kv.second.v, kv.second.c);
+        }
+    }
+
+  private:
+    std::map<std::tuple<std::string, std::string, double, subset>, share_input> m_;
+};
+
+} // namespace
+
+void summarise_proc(const config &cfg, const session_data &d, std::vector<summary_row> &rows)
+{
+    sink out(rows, cfg.bootstrap_reps);
+    const double tol = cfg.session.th.frequency_tol;
+    const double stol = cfg.session.th.sentinel_tol;
+    double t_lo = kInf, t_hi = -kInf;
+    for (const auto &p : d.proc) {
+        if (std::isfinite(p.t0_us)) {
+            t_lo = std::min(t_lo, p.t0_us);
+            t_hi = std::max(t_hi, p.t0_us);
+        }
+    }
+    for (std::size_t ci = 0; ci < cfg.conds.size(); ++ci) {
+        const cond_spec &c = cfg.conds[ci];
+        std::vector<const proc_row *> rs;
+        for (const auto &p : d.proc) {
+            if (p.cond == c.id) {
+                rs.push_back(&p);
+            }
+        }
+        if (rs.empty()) {
+            continue;
+        }
+        const auto lbs = logical_batches(d, c.id);
+        const subset overall{-1, "NA", 0};
+
+        // First tries.
+        share_acc first, bimodal, pos, thirds;
+        std::map<subset, std::vector<double>> dev_f, dev_fs, dev_ns;
+        for (const proc_row *p : rs) {
+            if (p->batch_try != 0) {
+                continue;
+            }
+            for (double thr : kFlag2Grid) {
+                first.add("flag2", "ref", thr, *p, !within(p->f_ratio_ref, 1.0, thr));
+                first.add("flag2", "std", thr, *p, !within(p->f_ratio_std, 1.0, thr));
+            }
+            first.add("flag1", "NA", kNaN, *p, (p->flags_ref & kFlagOffPCore) != 0);
+            first.add("flag3", "NA", kNaN, *p, (p->flags_ref & kFlagContext) != 0);
+            first.add("flag5", "NA", kNaN, *p, (p->flags_ref & kFlagPageout) != 0);
+            const bool hi = within(p->f_ratio_ref, 1.0, tol);
+            const bool lo = within(p->f_ratio_ref, kLowLevelRatio, tol);
+            bimodal.add("near_high", "ref", tol, *p, hi);
+            bimodal.add("near_low", "ref", tol, *p, lo);
+            bimodal.add("between", "ref", tol, *p, !hi && !lo);
+            proc_row q = *p;
+            q.id = p->round == 0 ? "first_round" : "later_rounds";
+            pos.add("flag2", "ref", tol, q, !within(p->f_ratio_ref, 1.0, tol));
+            const double th =
+                t_hi > t_lo ? std::floor(3 * (p->t0_us - t_lo) / (t_hi - t_lo)) : kNaN;
+            if (std::isfinite(th)) {
+                q.id = "third" + std::to_string(static_cast<int>(std::min(2.0, th)) + 1);
+                thirds.add("flag2", "ref", tol, q, !within(p->f_ratio_ref, 1.0, tol));
+            }
+            for (const subset &s : subsets_of(*p)) {
+                dev_f[s].push_back(std::fabs(p->f_ratio_ref - 1));
+                dev_fs[s].push_back(std::fabs(p->f_ratio_std - 1));
+                if (p->id == "sentinel") {
+                    dev_ns[s].push_back(std::fabs(p->ns_ratio_ref - 1));
+                }
+            }
+        }
+        first.emit(out, "proc_first_try", c);
+        bimodal.emit(out, "proc_bimodal", c);
+        pos.emit(out, "proc_round_pos", c);
+        thirds.emit(out, "proc_thirds", c);
+        for (const auto &kv : dev_f) {
+            summary_key k = proc_key("proc_dev_quantiles", c, kv.first);
+            k.normaliser = "ref";
+            quantile_stats(out, k, "dev_f", kv.second);
+            k.normaliser = "std";
+            quantile_stats(out, k, "dev_f", dev_fs[kv.first]);
+            if (!dev_ns[kv.first].empty()) {
+                k.normaliser = "ref";
+                quantile_stats(out, k, "dev_ns_sentinel", dev_ns[kv.first]);
+            }
+        }
+
+        // Logical batches: after re-runs, replays, void-(b) and rescues.
+        share_acc after, replay, voidb, rescue;
+        for (const auto &kv : lbs) {
+            const proc_row &p0 = *kv.second.first;
+            const bool flagged = !kv.second.lb.accepted;
+            after.add("flagged_after_reruns", "ref", tol, p0, flagged);
+            voidb.add("void_b", "NA", kNaN, p0, flagged);
+            if (!p0.accepted) {
+                rescue.add("rescue", "NA", kNaN, p0, kv.second.lb.accepted);
+            }
+            if (p0.id == "sentinel") {
+                const std::string &cause = kv.second.last->f6_cause;
+                after.add("flag6", "ref", stol, p0, cause == "time" || cause == "extra");
+            }
+            for (double thr : kFlag2Grid) {
+                const int r = replay_after_reruns(kv.second.lb, thr, tol);
+                if (r >= 0) {
+                    replay.add("flagged_after_reruns", "ref_replay", thr, p0, r == 1);
+                }
+            }
+        }
+        after.emit(out, "proc_after_reruns", c);
+        replay.emit(out, "proc_replay", c);
+        voidb.emit(out, "proc_void_b", c);
+        rescue.emit(out, "proc_rescue", c);
+
+        // Q3: round sentinels, judged on batch-clean tries.
+        {
+            share_acc f6;
+            std::vector<double> ratio, ratio_std;
+            for (const proc_row *p : rs) {
+                if (p->id != "sentinel" || (p->flags_ref & kBatchFlags) != 0) {
+                    continue;
+                }
+                ratio.push_back(p->ns_ratio_ref);
+                ratio_std.push_back(p->ns_ratio_std);
+                for (double thr : kFlag6Grid) {
+                    f6.add("flag6", "ref", thr, *p, sentinel_off(p->ns_ratio_ref, 1.0, thr));
+                    f6.add("flag6", "std", thr, *p, sentinel_off(p->ns_ratio_std, 1.0, thr));
+                }
+            }
+            summary_key k = proc_key("round_sentinels", c, overall);
+            k.q = "Q3";
+            k.normaliser = "ref";
+            quantile_stats(out, k, "ns_ratio", ratio);
+            k.normaliser = "std";
+            quantile_stats(out, k, "ns_ratio", ratio_std);
+            f6.emit(out, "round_sentinels", c);
+        }
+
+        // Rounds and sub-units.
+        {
+            double kept = 0, reruns = 0, f4 = 0, f6t = 0, f6x = 0, wall = 0, tries = 0;
+            for (const auto &r : d.rounds) {
+                if (r.cond != c.id) {
+                    continue;
+                }
+                ++tries;
+                kept += r.round_ok ? 1 : 0;
+                reruns += r.round_try > 0 ? 1 : 0;
+                f4 += r.flag4 ? 1 : 0;
+                f6t += r.flag6 && r.f6_cause == "time" ? 1 : 0;
+                f6x += r.flag6 && r.f6_cause == "extra" ? 1 : 0;
+                wall += r.wall_us;
+            }
+            int abandoned = 0, censored = 0;
+            for (const auto &su : d.subunits) {
+                if (su.cond == c.id) {
+                    abandoned += su.r.abandoned ? 1 : 0;
+                    censored += su.r.censored ? 1 : 0;
+                }
+            }
+            summary_key k = proc_key("proc_rounds", c, overall);
+            out.stat(k, "rounds_kept", kept, tries);
+            out.stat(k, "round_reruns_per_round", reruns / kept, kept);
+            out.stat(k, "flag4_per_round", f4 / kept, kept);
+            out.stat(k, "flag6_time_per_round", f6t / kept, kept);
+            out.stat(k, "flag6_extra_per_round", f6x / kept, kept);
+            out.stat(k, "round_wall_ms_mean", tries > 0 ? wall / tries / 1e3 : kNaN, tries);
+            out.stat(k, "abandoned_subunits", abandoned);
+            out.stat(k, "censored_subunits", censored);
+        }
+
+        // Lengths with no missing cell, and a per length.
+        {
+            std::map<std::uint64_t, bool> clean;
+            for (std::uint64_t n : c.lengths) {
+                clean[n] = false;
+            }
+            std::map<std::uint64_t, int> parts;
+            std::map<std::uint64_t, bool> bad;
+            for (const auto &su : d.subunits) {
+                if (su.cond != c.id) {
+                    continue;
+                }
+                ++parts[su.n];
+                if (su.r.censored || su.r.abandoned || su.r.rounds_done != su.rounds_planned) {
+                    bad[su.n] = true;
+                }
+            }
+            for (const auto &kv : lbs) {
+                const proc_row &p0 = *kv.second.first;
+                if (p0.id != "sentinel" && kv.second.last->round_ok && !kv.second.lb.accepted) {
+                    bad[p0.n] = true;
+                }
+            }
+            double n_clean = 0, n_any = 0;
+            const int want_parts = static_cast<int>(cfg.subunit_rounds.size());
+            for (auto &kv : clean) {
+                if (parts[kv.first] == 0) {
+                    continue;
+                }
+                ++n_any;
+                kv.second = parts[kv.first] == want_parts && !bad[kv.first];
+                n_clean += kv.second ? 1 : 0;
+            }
+            out.stat(proc_key("proc_lengths_clean", c, overall), "lengths_no_missing_cell", n_clean,
+                     n_any);
+            std::vector<double> abs_a;
+            for (std::uint64_t n : c.lengths) {
+                std::vector<double> plan_k, twin_k, plan_a, twin_a;
+                for (const proc_row *p : rs) {
+                    if (p->n != n || !p->accepted || p->id == "sentinel") {
+                        continue;
+                    }
+                    (p->id == "twin" ? twin_a : plan_a).push_back(p->ns_per_call);
+                    if (p->round_ok) {
+                        (p->id == "twin" ? twin_k : plan_k).push_back(p->ns_per_call);
+                    }
+                }
+                if (plan_a.empty() && twin_a.empty()) {
+                    continue;
+                }
+                const subset s{band(n), "NA", n};
+                const double a = log_ratio_of_medians(twin_k, plan_k);
+                out.stat(proc_key("proc_a", c, s), "a_rounds", a,
+                         static_cast<double>(std::min(plan_k.size(), twin_k.size())));
+                out.stat(proc_key("proc_a", c, s), "a_all", log_ratio_of_medians(twin_a, plan_a),
+                         static_cast<double>(std::min(plan_a.size(), twin_a.size())));
+                if (std::isfinite(a)) {
+                    abs_a.push_back(std::fabs(a));
+                }
+            }
+            out.stat(proc_key("proc_a", c, overall), "mean_abs_a", mean(abs_a),
+                     static_cast<double>(abs_a.size()));
+        }
+
+        // Lag-1 persistence of first-try flag 2, within each sub-unit in run order.
+        {
+            std::map<std::uint64_t, std::vector<bool>> seq;
+            for (const proc_row *p : rs) {
+                if (p->batch_try == 0) {
+                    seq[p->unit].push_back(!within(p->f_ratio_ref, 1.0, tol));
+                }
+            }
+            double af = 0, ac = 0, hf = 0, hc = 0;
+            for (const auto &kv : seq) {
+                const lag1_result l = lag1_shares(kv.second);
+                af += l.n_after_flag;
+                ac += l.n_after_clean;
+                hf += std::isnan(l.after_flag) ? 0 : l.after_flag * l.n_after_flag;
+                hc += std::isnan(l.after_clean) ? 0 : l.after_clean * l.n_after_clean;
+            }
+            summary_key k = proc_key("proc_lag1", c, overall);
+            k.threshold = tol;
+            out.stat(k, "p_flag_after_flag", af > 0 ? hf / af : kNaN, af);
+            out.stat(k, "p_flag_after_clean", ac > 0 ? hc / ac : kNaN, ac);
+        }
+
+        // Wall time per batch.
+        {
+            std::vector<double> wall, pause;
+            for (const proc_row *p : rs) {
+                wall.push_back(p->rec.build_wall_us / 1e3);
+                pause.push_back(p->rec.pause_actual_us / 1e3);
+            }
+            double total = 0;
+            for (double w : wall) {
+                total += std::isnan(w) ? 0 : w;
+            }
+            summary_key k = proc_key("proc_wall", c, overall);
+            out.stat(k, "ms_per_batch", mean(wall), static_cast<double>(wall.size()));
+            out.stat(k, "ms_per_logical_batch",
+                     lbs.empty() ? kNaN : total / static_cast<double>(lbs.size()),
+                     static_cast<double>(lbs.size()));
+            out.stat(k, "pause_ms_mean", mean(pause));
+            out.stat(k, "batches_per_logical",
+                     lbs.empty()
+                         ? kNaN
+                         : static_cast<double>(rs.size()) / static_cast<double>(lbs.size()));
+        }
+
+        // Q2: the as-built band-3 timed batches.
+        {
+            share_acc w;
+            std::map<subset, std::vector<double>> gap, ratio;
+            for (const proc_row *p : rs) {
+                if (p->band != 3 || p->id == "sentinel" || p->batch_try != 0) {
+                    continue;
+                }
+                proc_row q = *p;
+                const subset s{p->band, p->id, p->n};
+                w.add("within", "ref", tol, q, within(p->f_ratio_ref, 1.0, tol));
+                gap[s].push_back(p->rec.gap_est_us);
+                ratio[s].push_back(p->f_ratio_ref);
+            }
+            w.emit(out, "asbuilt_band3", c);
+            for (const auto &kv : gap) {
+                summary_key k = proc_key("asbuilt_band3", c, kv.first);
+                k.q = "Q2";
+                out.stat(k, "gap_est_us_median", med(kv.second),
+                         static_cast<double>(kv.second.size()));
+                out.stat(k, "f_ratio_median", med(ratio[kv.first]));
+            }
+        }
+    }
+    // Q2's and Q3's tables share this function: fix their q.
+    for (auto &r : rows) {
+        if (r.key.table == "asbuilt_band3") {
+            r.key.q = "Q2";
+        } else if (r.key.table == "round_sentinels") {
+            r.key.q = "Q3";
+        }
+    }
+    out.finish();
+}
+
+void summarise_refs(const config &cfg, const session_data &d, std::vector<summary_row> &rows)
+{
+    sink out(rows, cfg.bootstrap_reps);
+    auto find_ref = [&](const std::string &id, const std::string &phase) -> const ref_summary * {
+        for (const auto &r : d.ref_summaries) {
+            if (r.id == id && r.phase == phase) {
+                return &r;
+            }
+        }
+        return nullptr;
+    };
+    const ref_summary *std_open = find_ref("std", "open");
+    std::vector<std::string> ids{"std"};
+    for (const auto &c : cfg.conds) {
+        if (c.kind != pause_kind::none && c.where != placement::none) {
+            ids.push_back(c.id);
+        }
+    }
+    for (const std::string &id : ids) {
+        const ref_summary *o = find_ref(id, "open");
+        const ref_summary *cl = find_ref(id, "close");
+        summary_key k = key("Q3", "refs");
+        k.cond = id;
+        k.phase = "open";
+        if (o != nullptr) {
+            out.stat(k, "frequency_hz", o->frequency_hz, o->accepted);
+            out.stat(k, "sentinel_ns", o->sentinel_ns, o->accepted);
+            out.stat(k, "cycles_per_call", o->cycles_per_call, o->accepted);
+            out.stat(k, "tries", o->tries);
+            if (std_open != nullptr) {
+                out.stat(k, "f_over_std", o->frequency_hz / std_open->frequency_hz);
+                out.stat(k, "ns_over_std", o->sentinel_ns / std_open->sentinel_ns);
+                out.stat(k, "cycles_over_std", o->cycles_per_call / std_open->cycles_per_call);
+            }
+        }
+        if (o != nullptr && cl != nullptr) {
+            summary_key kd = key("Q3", "refs_drift");
+            kd.cond = id;
+            kd.phase = "close";
+            out.stat(kd, "f_close_over_open", cl->frequency_hz / o->frequency_hz);
+            out.stat(kd, "ns_close_over_open", cl->sentinel_ns / o->sentinel_ns);
+            out.stat(kd, "cycles_close_over_open", cl->cycles_per_call / o->cycles_per_call);
+            out.stat(kd, "close_ok", cl->ok ? 1.0 : 0.0);
+        }
+    }
+    out.finish();
+}
+
+namespace {
+
+double adapter_w(const context_row &r)
+{
+    return std::isnan(r.adapter_watts_ips) ? r.adapter_watts_battery : r.adapter_watts_ips;
+}
+
+void context_stats(sink &out, summary_key k, const std::vector<const context_row *> &cs)
+{
+    std::vector<double> amps, watts, load, thermal, host;
+    for (const context_row *r : cs) {
+        amps.push_back(r->instant_amperage_ma);
+        watts.push_back(adapter_w(*r));
+        load.push_back(r->avg_system_load_interval);
+        thermal.push_back(r->thermal_level);
+        host.push_back(r->host_load);
+    }
+    const double n = static_cast<double>(cs.size());
+    for (const auto &v :
+         {std::make_pair("instant_amperage_ma", &amps), std::make_pair("adapter_w", &watts),
+          std::make_pair("avg_system_load", &load)}) {
+        const std::vector<double> f = finite(*v.second);
+        out.stat(k, std::string(v.first) + "_min", quantile_nr(f, 0), n);
+        out.stat(k, std::string(v.first) + "_median", med(f), n);
+        out.stat(k, std::string(v.first) + "_max", quantile_nr(f, 1), n);
+    }
+    out.stat(k, "thermal_level_max", quantile_nr(finite(thermal), 1), n);
+    out.stat(k, "host_load_max", quantile_nr(finite(host), 1), n);
+    double negative = 0;
+    for (double a : amps) {
+        negative += a < 0 ? 1 : 0;
+    }
+    out.stat(k, "instant_amperage_negative", negative, n);
+}
+
+} // namespace
+
+void summarise_context(const config &cfg, const session_data &d, std::vector<summary_row> &rows)
+{
+    sink out(rows, cfg.bootstrap_reps);
+    std::map<std::string, std::vector<const context_row *>> by_phase;
+    for (const auto &r : d.context) {
+        by_phase[r.phase].push_back(&r);
+        by_phase["all"].push_back(&r);
+    }
+    for (const auto &kv : by_phase) {
+        summary_key k = key("Q5", "context_phase");
+        k.phase = kv.first;
+        context_stats(out, k, kv.second);
+    }
+    for (const auto &c : cfg.conds) {
+        std::vector<const context_row *> cs;
+        for (const auto &su : d.subunits) {
+            if (su.cond != c.id) {
+                continue;
+            }
+            for (int i : {su.ctx_before, su.ctx_after}) {
+                if (i >= 0 && static_cast<std::size_t>(i) < d.context.size()) {
+                    cs.push_back(&d.context[static_cast<std::size_t>(i)]);
+                }
+            }
+        }
+        if (cs.empty()) {
+            continue;
+        }
+        summary_key k = key("Q5", "context_cond");
+        k.cond = c.id;
+        context_stats(out, k, cs);
+    }
+    // Energy per trial phase and per batch build.
+    std::map<std::pair<int, std::uint64_t>, std::vector<const trial_row *>> tg;
+    for (const auto &t : d.trials) {
+        tg[{static_cast<int>(t.kind), t.n}].push_back(&t);
+    }
+    for (const auto &kv : tg) {
+        summary_key k = key("Q5", "energy_groups");
+        k.kind = name(static_cast<pause_kind>(kv.first.first));
+        k.n = kv.first.second;
+        k.band = band(k.n);
+        auto emit = [&](const char *part, double trial_row::*field) {
+            std::vector<double> v;
+            double zero = 0;
+            for (const trial_row *t : kv.second) {
+                v.push_back(t->*field);
+                zero += t->*field == 0 ? 1 : 0;
+            }
+            summary_key kp = k;
+            kp.id = part;
+            out.stat(kp, "energy_nj_median", med(v), static_cast<double>(v.size()));
+            out.stat(kp, "zero_delta", zero, static_cast<double>(v.size()));
+        };
+        emit("tail", &trial_row::energy_tail_nj);
+        emit("trace_0_4", &trial_row::energy_trace_0_4_nj);
+        emit("trace_4_16", &trial_row::energy_trace_4_16_nj);
+        emit("trace_16_end", &trial_row::energy_trace_16_end_nj);
+    }
+    for (const auto &c : cfg.conds) {
+        std::vector<double> v;
+        double zero = 0;
+        for (const auto &p : d.proc) {
+            if (p.cond == c.id) {
+                const double en = energy_delta(p.rec.e0, p.rec.e1);
+                v.push_back(en);
+                zero += en == 0 ? 1 : 0;
+            }
+        }
+        if (v.empty()) {
+            continue;
+        }
+        summary_key k = key("Q5", "energy_groups");
+        k.cond = c.id;
+        k.id = "batch_build";
+        out.stat(k, "energy_nj_median", med(v), static_cast<double>(v.size()));
+        out.stat(k, "zero_delta", zero, static_cast<double>(v.size()));
+    }
+    // Per-cluster activity.
+    for (int phase : {1, 2}) {
+        std::vector<double> p, e;
+        for (const auto &t : d.trials) {
+            if (t.phase == phase) {
+                p.push_back(t.p_other_busy);
+                e.push_back(t.e_busy);
+            }
+        }
+        if (p.empty()) {
+            continue;
+        }
+        summary_key k = key("Q5", "percpu");
+        k.phase = phase_name(phase);
+        k.id = "trials";
+        out.stat(k, "p_other_busy_median", med(p), static_cast<double>(p.size()));
+        out.stat(k, "e_busy_median", med(e), static_cast<double>(e.size()));
+        out.stat(k, "p_other_busy_max", quantile_nr(finite(p), 1));
+    }
+    for (const auto &c : cfg.conds) {
+        std::vector<double> p, e;
+        for (const auto &r : d.rounds) {
+            if (r.cond == c.id) {
+                p.push_back(r.p_other_busy);
+                e.push_back(r.e_busy);
+            }
+        }
+        if (p.empty()) {
+            continue;
+        }
+        summary_key k = key("Q5", "percpu");
+        k.cond = c.id;
+        k.id = "rounds";
+        out.stat(k, "p_other_busy_median", med(p), static_cast<double>(p.size()));
+        out.stat(k, "e_busy_median", med(e), static_cast<double>(e.size()));
+        out.stat(k, "p_other_busy_max", quantile_nr(finite(p), 1));
+    }
+    out.finish();
+}
+
+void summarise_cost(const config &cfg, const session_data &d, std::vector<summary_row> &rows)
+{
+    sink out(rows, cfg.bootstrap_reps);
+    const double tol = cfg.session.th.frequency_tol;
+    const double rounds_aa = static_cast<double>(kAaBatches) / 3.0;
+    std::set<double> grid;
+    for (const auto &c : cfg.spin_traces) {
+        if (c.kind == pause_kind::spin) {
+            grid.insert(c.ms);
+        }
+    }
+    for (double ms : grid) {
+        std::vector<double> actual;
+        double outside = 0, n = 0;
+        for (const auto &t : d.trials) {
+            if (t.phase == 1 && t.kind == pause_kind::spin && t.pause_ms == ms) {
+                actual.push_back(t.pause_actual_us / 1e3);
+                if (!std::isnan(t.first_ratio)) {
+                    ++n;
+                    outside += within(t.first_ratio, 1.0, tol) ? 0 : 1;
+                }
+            }
+        }
+        summary_key k = key("Q6", "cost");
+        k.kind = "spin";
+        k.pause_ms = ms;
+        const double pause = mean(actual);
+        const double added = added_seconds(pause);
+        out.stat(k, "mean_pause_ms", pause, static_cast<double>(actual.size()));
+        out.stat(k, "added_s", added);
+        out.stat(k, "added_h", added / 3600);
+        out.stat(k, "added_s_nominal", added_seconds(ms));
+        // Untested P: first-try shares under an assumption of independent re-runs.
+        const double q = n > 0 ? outside / n : kNaN;
+        const double mult = 1 + q + q * q + q * q * q;
+        out.stat(k, "rerun_multiplier_independence", mult, n);
+        out.stat(k, "added_s_independence", added * mult, n);
+    }
+    for (const auto &c : cfg.conds) {
+        double batches = 0, pause_sum = 0, pause_n = 0, kept = 0, reruns = 0, wall = 0, tries = 0;
+        std::set<std::pair<std::uint64_t, int>> logical;
+        for (const auto &p : d.proc) {
+            if (p.cond != c.id) {
+                continue;
+            }
+            ++batches;
+            logical.insert({p.unit, p.logical});
+            if (!std::isnan(p.rec.pause_actual_us)) {
+                pause_sum += p.rec.pause_actual_us / 1e3;
+                ++pause_n;
+            }
+        }
+        for (const auto &r : d.rounds) {
+            if (r.cond == c.id) {
+                ++tries;
+                kept += r.round_ok ? 1 : 0;
+                reruns += r.round_try > 0 ? 1 : 0;
+                wall += r.wall_us;
+            }
+        }
+        if (batches == 0) {
+            continue;
+        }
+        summary_key k = key("Q6", "cost");
+        k.cond = c.id;
+        k.kind = name(c.kind);
+        k.pause_ms = c.ms;
+        k.where = name(c.where);
+        const double mult = batches / static_cast<double>(logical.size());
+        const double rr = kept > 0 ? reruns / kept : kNaN;
+        const double round_wall_s = tries > 0 ? wall / tries / 1e6 : kNaN;
+        const double pause = pause_n > 0 ? pause_sum / pause_n : 0.0;
+        const double round_cost = rr * rounds_aa * (cfg.session.round_pause_s + round_wall_s);
+        out.stat(k, "rerun_multiplier", mult, static_cast<double>(logical.size()));
+        out.stat(k, "round_reruns_per_round", rr, kept);
+        out.stat(k, "added_s_asbuilt", added_seconds(pause) * mult + round_cost);
+        out.stat(k, "round_rerun_s", round_cost);
+    }
+    out.finish();
+}
+
+std::vector<summary_row> summarise(const config &cfg, const session_data &d)
+{
+    std::vector<summary_row> rows;
+    summarise_traces(cfg, d, rows);
+    summarise_refs(cfg, d, rows);
+    summarise_proc(cfg, d, rows);
+    summarise_context(cfg, d, rows);
+    summarise_cost(cfg, d, rows);
+    return rows;
+}
+
+// ---- The digest -------------------------------------------------------------------------------
+
+namespace {
+
+struct finder {
+    const std::vector<summary_row> &rows;
+    template <class Pred> const summary_row *operator()(Pred p) const
+    {
+        for (const auto &r : rows) {
+            if (p(r)) {
+                return &r;
+            }
+        }
+        return nullptr;
+    }
+};
+
+std::string share_text(const summary_row *r)
+{
+    if (r == nullptr) {
+        return "NA";
+    }
+    return fmt(r->value, 3) + " (" + fmt(r->k, 0) + "/" + fmt(r->count, 0) + ") naive [" +
+           fmt(r->s.naive.lo, 3) + ", " + fmt(r->s.naive.hi, 3) + "] cluster [" +
+           fmt(r->s.cluster.lo, 3) + ", " + fmt(r->s.cluster.hi, 3) + "] eff [" +
+           fmt(r->s.eff.lo, 3) + ", " + fmt(r->s.eff.hi, 3) + "] clusters " +
+           std::to_string(r->s.clusters) + " deff " + fmt(r->s.deff, 2) +
+           (r->s.deff_pooled ? " (pooled)" : "");
+}
+
+std::string val(const summary_row *r, int decimals = 4)
+{
+    return r == nullptr ? "NA" : fmt(r->value, decimals);
+}
+
+std::string ms_text(double ms)
+{
+    return std::isnan(ms) ? "none on the grid" : fmt(ms, 0) + " ms";
+}
+
+std::string lengths_text(const std::vector<std::uint64_t> &ns)
+{
+    std::string out;
+    for (std::size_t i = 0; i < ns.size(); ++i) {
+        out += (i == 0 ? "" : i + 1 == ns.size() ? " and " : ", ") + u64s(ns[i]);
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<std::string> digest(const config &cfg, const session_data &d,
+                                const std::vector<summary_row> &rows)
+{
+    std::vector<std::string> out;
+    const finder find{rows};
+    const double tol = cfg.session.th.frequency_tol;
+    out.push_back("digest: diagnostic only, no pass/fail, no coverage verdict");
+    out.push_back("f_ref " + fmt(d.std_open.frequency_hz / 1e9, 4) + " GHz (std_open), f_hi_emp " +
+                  fmt(f_hi_emp(cfg, d) / 1e9, 4) + " GHz");
+
+    // Q1.
+    out.push_back("Q1 first batch after the pause; share within 2% of f_ref with naive, cluster "
+                  "and effective-n intervals:");
+    std::set<std::tuple<int, std::uint64_t, std::string, double>> groups;
+    for (const auto &t : d.trials) {
+        groups.insert({t.phase, t.n, name(t.kind), t.pause_ms});
+    }
+    for (const auto &g : groups) {
+        const std::string ph = phase_name(std::get<0>(g));
+        auto is = [&](const summary_row &r, const char *table, const char *pre) {
+            return r.key.table == table && r.key.phase == ph && r.key.n == std::get<1>(g) &&
+                   r.key.kind == std::get<2>(g) && r.key.pause_ms == std::get<3>(g) &&
+                   r.key.pre == pre;
+        };
+        const summary_row *trials = find([&](const summary_row &r) {
+            return is(r, "first_batch", "all") && r.stat == "trials";
+        });
+        const summary_row *prelow = find([&](const summary_row &r) {
+            return is(r, "first_batch", "all") && r.stat == "pre_low";
+        });
+        const summary_row *low = find([&](const summary_row &r) {
+            return is(r, "first_batch", "low") && r.stat == "within" &&
+                   r.key.normaliser == "f_ref" && r.key.threshold == tol;
+        });
+        const summary_row *all = find([&](const summary_row &r) {
+            return is(r, "first_batch", "all") && r.stat == "within" &&
+                   r.key.normaliser == "f_ref" && r.key.threshold == tol;
+        });
+        const summary_row *ratio = find([&](const summary_row &r) {
+            return is(r, "first_batch", "all") && r.stat == "ratio_median";
+        });
+        const summary_row *cpc = find([&](const summary_row &r) {
+            return is(r, "first_batch", "all") && r.stat == "cycles_per_call_median";
+        });
+        const summary_row *onset = find([&](const summary_row &r) {
+            return is(r, "onset", "all") && r.stat == "onset_ms_median";
+        });
+        const summary_row *t50 = find(
+            [&](const summary_row &r) { return is(r, "t50", "all") && r.key.bin_basis == "wall"; });
+        out.push_back("  " + ph + " n " + u64s(std::get<1>(g)) + " " + std::get<2>(g) + " " +
+                      fmt(std::get<3>(g), 0) + " ms: trials " + val(trials, 0) + ", pre-low " +
+                      val(prelow, 3) + "; pre-low " + share_text(low) + "; all " + share_text(all) +
+                      "; ratio " + val(ratio) + ", cycles/call " + val(cpc, 0) + ", onset median " +
+                      val(onset, 2) + " ms, t50 " + val(t50, 2) + " ms");
+    }
+    const summary_row *pick = find([&](const summary_row &r) {
+        return r.key.table == "pick" && r.key.id == "pick" && r.stat == "pick_ms";
+    });
+    out.push_back("Q1 pick (rule fixed in advance: workload " + u64s(cfg.pick_workload) +
+                  ", pre-low trials, the shortest spin P whose first-batch share within 2% is at "
+                  "least " +
+                  fmt(cfg.pick_min_share, 2) +
+                  " with an effective-n Wilson lower bound of at "
+                  "least " +
+                  fmt(cfg.pick_min_lo, 2) + ", at that P and every longer P): " +
+                  ms_text(pick != nullptr ? pick->value : kNaN));
+    for (const auto &r : rows) {
+        if (r.key.table == "pick" && r.key.id == "labelled" && r.stat == "pick_ms") {
+            out.push_back("  labelled: workload " + u64s(r.key.n) + ", " +
+                          (r.key.pre == "low" ? "pre-low" : "all trials") + ": " +
+                          ms_text(r.value));
+        }
+    }
+    for (const auto &c : cfg.conds) {
+        if (c.kind == pause_kind::none) {
+            continue;
+        }
+        const summary_row *s = find([&](const summary_row &r) {
+            return r.key.table == "proc_first_try" && r.key.cond == c.id && r.stat == "flag2" &&
+                   r.key.normaliser == "ref" && r.key.threshold == tol && r.key.band < 0 &&
+                   r.key.id == "NA" && r.key.n == 0;
+        });
+        out.push_back("  beside: Q4 as-built first-try flag-2 share at 2%, " + c.id + ": " +
+                      share_text(s));
+    }
+
+    // Q2.
+    out.push_back("Q2 band-3 workloads (m = 1): call 0 and call 1 against f_ref, call 0's "
+                  "high-clock ms by the two-level model:");
+    for (const auto &g : groups) {
+        if (band(std::get<1>(g)) != 3) {
+            continue;
+        }
+        const std::string ph = phase_name(std::get<0>(g));
+        auto is = [&](const summary_row &r, const char *table) {
+            return r.key.table == table && r.key.phase == ph && r.key.n == std::get<1>(g) &&
+                   r.key.kind == std::get<2>(g) && r.key.pause_ms == std::get<3>(g);
+        };
+        const summary_row *c0 = find([&](const summary_row &r) {
+            return is(r, "call_index") && r.key.id == "call0" && r.stat == "ratio_median";
+        });
+        const summary_row *c0w = find([&](const summary_row &r) {
+            return is(r, "call_index") && r.key.id == "call0" && r.stat == "within" &&
+                   r.key.threshold == tol;
+        });
+        const summary_row *c1 = find([&](const summary_row &r) {
+            return is(r, "call_index") && r.key.id == "call1" && r.stat == "ratio_median";
+        });
+        const summary_row *hm = find([&](const summary_row &r) {
+            return is(r, "call0_high_ms") && r.key.normaliser == "f_ref" &&
+                   r.stat == "high_ms_median";
+        });
+        const summary_row *cm = find([&](const summary_row &r) {
+            return is(r, "call0_high_ms") && r.key.normaliser == "f_ref" &&
+                   r.stat == "call_ms_median";
+        });
+        out.push_back("  " + ph + " n " + u64s(std::get<1>(g)) + " " + std::get<2>(g) + " " +
+                      fmt(std::get<3>(g), 0) + " ms: call0 ratio " + val(c0) + ", within 2% " +
+                      val(c0w, 3) + ", call1 ratio " + val(c1) + ", call0 high " + val(hm, 2) +
+                      " of " + val(cm, 2) + " ms");
+    }
+    for (const auto &r : rows) {
+        if (r.key.table == "spin_clock" && r.stat == "pause_ratio_median" &&
+            r.key.n == kSentinelN) {
+            out.push_back("  the pause's own clock: " + r.key.phase + " " + r.key.kind + " " +
+                          fmt(r.key.pause_ms, 0) + " ms ratio " + fmt(r.value, 4));
+        }
+        if (r.key.table == "slices" && r.stat == "stays_within_from_ms_median") {
+            out.push_back("  sliced spin " + fmt(r.key.pause_ms, 0) + " ms: within 2% from " +
+                          fmt(r.value, 1) + " ms on (median of " + fmt(r.count, 0) + ")");
+        }
+        if (r.key.table == "band3_pick" && r.stat == "pick_ms") {
+            out.push_back("  band-3 pick, labelled: workload " + u64s(r.key.n) + ", " +
+                          (r.key.pre == "low" ? "pre-low" : "all trials") + ": " +
+                          ms_text(r.value));
+        }
+    }
+
+    // Q3.
+    out.push_back("Q3 sentinel workload (1024, constant m) by time since the pause: cycles and "
+                  "ns per call, all segments:");
+    for (double p : {0.0, 10.0, 100.0, 1000.0}) {
+        std::string line = "  P1 " + fmt(p, 0) + " ms:";
+        bool any = false;
+        for (const auto &r : rows) {
+            if (r.key.table == "sentinel_bins" && r.key.phase == "P1" && r.key.pause_ms == p &&
+                r.key.id == "all" && r.stat == "cycles_per_call_median" &&
+                (r.key.kind == "spin" || r.key.kind == "none")) {
+                const summary_row *ns = find([&](const summary_row &x) {
+                    return x.key.table == "sentinel_bins" && x.key.phase == "P1" &&
+                           x.key.pause_ms == p && x.key.id == "all" &&
+                           x.key.bin_lo_ms == r.key.bin_lo_ms && x.stat == "ns_per_call_median";
+                });
+                line += " [" + fmt(r.key.bin_lo_ms, 2) + "," + fmt(r.key.bin_hi_ms, 2) + ") " +
+                        fmt(r.value, 0) + "/" + val(ns, 1);
+                any = true;
+            }
+        }
+        if (any) {
+            out.push_back(line);
+        }
+    }
+    for (const auto &r : rows) {
+        if (r.key.table == "refs" && r.stat == "f_over_std" && r.key.cond != "std") {
+            const summary_row *ns = find([&](const summary_row &x) {
+                return x.key.table == "refs" && x.key.cond == r.key.cond && x.stat == "ns_over_std";
+            });
+            const summary_row *cy = find([&](const summary_row &x) {
+                return x.key.table == "refs" && x.key.cond == r.key.cond &&
+                       x.stat == "cycles_over_std";
+            });
+            out.push_back("  ref " + r.key.cond + " / std_open: f " + fmt(r.value, 4) + ", ns " +
+                          val(ns) + ", cycles " + val(cy));
+        }
+    }
+
+    // Q4.
+    out.push_back("Q4 the candidate procedure, one row per condition (control first); shares "
+                  "of first tries against the condition's own reference:");
+    for (const auto &c : cfg.conds) {
+        auto one = [&](const char *table, const char *stat, const char *norm, double thr, int b,
+                       const std::string &id) {
+            return find([&](const summary_row &r) {
+                return r.key.table == table && r.key.cond == c.id && r.stat == stat &&
+                       r.key.normaliser == norm &&
+                       (std::isnan(thr) ? std::isnan(r.key.threshold) : r.key.threshold == thr) &&
+                       r.key.band == b && r.key.id == id && r.key.n == 0;
+            });
+        };
+        if (one("proc_first_try", "flag2", "ref", tol, -1, "NA") == nullptr) {
+            continue;
+        }
+        const reference &ref = d.cond_refs.size() == cfg.conds.size()
+                                   ? d.cond_refs[static_cast<std::size_t>(&c - cfg.conds.data())]
+                                   : d.std_open;
+        std::string line = "  " + c.id + " (ref " + fmt(ref.frequency_hz / 1e9, 4) +
+                           " GHz): flag 2 " +
+                           share_text(one("proc_first_try", "flag2", "ref", tol, -1, "NA"));
+        out.push_back(line);
+        std::string ids = "    by id:";
+        for (const char *id : {"sentinel", "plan", "twin"}) {
+            ids += std::string(" ") + id + " " +
+                   val(one("proc_first_try", "flag2", "ref", tol, -1, id), 3);
+        }
+        ids += "; by band:";
+        for (int b = 0; b < 4; ++b) {
+            ids += " " + std::to_string(b) + " " +
+                   val(one("proc_first_try", "flag2", "ref", tol, b, "NA"), 3);
+        }
+        out.push_back(ids);
+        const summary_row *f6r =
+            one("round_sentinels", "flag6", "ref", cfg.session.th.sentinel_tol, -1, "NA");
+        const summary_row *f6s =
+            one("round_sentinels", "flag6", "std", cfg.session.th.sentinel_tol, -1, "NA");
+        out.push_back("    flag 6 (clean round sentinels, 3%) against ref " + val(f6r, 3) +
+                      ", against std " + val(f6s, 3) + "; void-(b) " +
+                      val(one("proc_void_b", "void_b", "NA", kNaN, -1, "NA"), 3) + "; rescue " +
+                      val(one("proc_rescue", "rescue", "NA", kNaN, -1, "NA"), 3));
+        out.push_back(
+            "    round re-runs per kept round " +
+            val(one("proc_rounds", "round_reruns_per_round", "NA", kNaN, -1, "NA"), 3) +
+            " (flag 4 " + val(one("proc_rounds", "flag4_per_round", "NA", kNaN, -1, "NA"), 3) +
+            ", flag-6 time " +
+            val(one("proc_rounds", "flag6_time_per_round", "NA", kNaN, -1, "NA"), 3) +
+            ", flag-6 extra " +
+            val(one("proc_rounds", "flag6_extra_per_round", "NA", kNaN, -1, "NA"), 3) +
+            "); lengths with no missing cell " +
+            val(one("proc_lengths_clean", "lengths_no_missing_cell", "NA", kNaN, -1, "NA"), 0) +
+            " of " + std::to_string(c.lengths.size()) +
+            " (a plain count, not a verdict); mean |a| " +
+            val(one("proc_a", "mean_abs_a", "NA", kNaN, -1, "NA"), 5) + "; ms per batch " +
+            val(one("proc_wall", "ms_per_batch", "NA", kNaN, -1, "NA"), 2));
+        std::string a = "    a per length:";
+        for (std::uint64_t n : c.lengths) {
+            const summary_row *r = find([&](const summary_row &x) {
+                return x.key.table == "proc_a" && x.key.cond == c.id && x.key.n == n &&
+                       x.stat == "a_rounds";
+            });
+            a += " " + u64s(n) + " " + val(r, 5);
+        }
+        out.push_back(a);
+    }
+
+    // Q5.
+    out.push_back("Q5 power and load context (min/median/max):");
+    bool negative = false;
+    for (const auto &r : rows) {
+        if (r.key.table != "context_phase" || r.stat != "instant_amperage_ma_median") {
+            continue;
+        }
+        auto st = [&](const char *s) {
+            return val(find([&](const summary_row &x) {
+                           return x.key.table == "context_phase" && x.key.phase == r.key.phase &&
+                                  x.stat == s;
+                       }),
+                       1);
+        };
+        out.push_back("  " + r.key.phase + ": InstantAmperage " + st("instant_amperage_ma_min") +
+                      "/" + st("instant_amperage_ma_median") + "/" + st("instant_amperage_ma_max") +
+                      " mA; adapter W " + st("adapter_w_min") + "/" + st("adapter_w_median") + "/" +
+                      st("adapter_w_max") + "; average SystemLoad " + st("avg_system_load_min") +
+                      "/" + st("avg_system_load_median") + "/" + st("avg_system_load_max") +
+                      "; thermal level max " + st("thermal_level_max") + "; host load max " +
+                      st("host_load_max"));
+        const summary_row *neg = find([&](const summary_row &x) {
+            return x.key.table == "context_phase" && x.key.phase == r.key.phase &&
+                   x.stat == "instant_amperage_negative";
+        });
+        negative = negative || (neg != nullptr && neg->value > 0);
+    }
+    if (negative) {
+        out.push_back("  CAUTION: InstantAmperage was below 0 at least once (the battery drained)");
+    }
+    const double fh = f_hi_emp(cfg, d);
+    if (std::isfinite(fh) && std::fabs(d.std_open.frequency_hz / fh - 1) > 0.01) {
+        out.push_back("  CAUTION: f_ref is more than 1% off f_hi_emp");
+    }
+    if (d.failed_resets > 0) {
+        out.push_back("  CAUTION: " + std::to_string(d.failed_resets) + " phase-2 resets failed");
+    }
+    if (d.censored_subunits > 0) {
+        out.push_back("  CAUTION: " + std::to_string(d.censored_subunits) +
+                      " sub-units were censored by their cap");
+    }
+    if (d.stopped_early) {
+        out.push_back("  CAUTION: the guard stopped scheduling early");
+    }
+
+    // Q6.
+    std::string cost = "Q6 cost added to a full A/A (" + u64s(kAaBatches) +
+                       " batches, before re-runs), measured pause:";
+    for (const auto &r : rows) {
+        if (r.key.table == "cost" && r.stat == "added_s" && r.key.cond == "NA") {
+            cost += " P" + fmt(r.key.pause_ms, 0) + " " + fmt(r.value, 0) + " s";
+        }
+    }
+    out.push_back(cost);
+    for (const auto &r : rows) {
+        if (r.key.table == "cost" && r.stat == "added_s_asbuilt") {
+            const summary_row *m = find([&](const summary_row &x) {
+                return x.key.table == "cost" && x.key.cond == r.key.cond &&
+                       x.stat == "rerun_multiplier";
+            });
+            out.push_back("  as built, " + r.key.cond + ": " + fmt(r.value, 0) + " s (" +
+                          fmt(r.value / 3600, 2) + " h) with re-runs (x" + val(m, 3) +
+                          " batches per logical batch, plus round re-runs)");
+        }
+    }
+
+    // What has as-built data.
+    std::map<double, std::pair<std::set<std::string>, std::vector<std::uint64_t>>> asbuilt;
+    std::vector<std::uint64_t> control_lengths;
+    for (const auto &c : cfg.conds) {
+        if (c.kind == pause_kind::none) {
+            control_lengths = c.lengths;
+            continue;
+        }
+        auto &a = asbuilt[c.ms];
+        a.first.insert(c.where == placement::before_make ? "A" : "B");
+        if (a.second.empty() || c.lengths.size() < a.second.size()) {
+            a.second = c.lengths;
+        }
+    }
+    std::string ab = "as-built data exist only for ";
+    std::size_t i = 0;
+    for (const auto &kv : asbuilt) {
+        std::string pl;
+        for (const auto &s : kv.second.first) {
+            pl += (pl.empty() ? "" : " and ") + s;
+        }
+        ab += (i == 0                    ? ""
+               : i + 1 == asbuilt.size() ? ", and "
+                                         : ", ") +
+              std::string("P") + fmt(kv.first, 0) + " under " + pl;
+        if (kv.second.second != control_lengths) {
+            ab += " on " + lengths_text(kv.second.second);
+        }
+        ++i;
+    }
+    out.push_back(ab);
+    out.push_back("diagnostic only, no pass/fail, no coverage verdict");
+    return out;
+}
+
+// ---- config.tsv -------------------------------------------------------------------------------
+
+std::vector<std::pair<std::string, std::string>> config_lines(const config &cfg, const schedule &s,
+                                                              const estimate &est)
+{
+    std::vector<std::pair<std::string, std::string>> kv;
+    auto add = [&](const std::string &k, const std::string &v) { kv.emplace_back(k, v); };
+    auto list = [](const auto &xs, int decimals = -1) {
+        std::string out;
+        for (const auto &x : xs) {
+            out += (out.empty() ? "" : ",") + fmt(static_cast<double>(x), decimals);
+        }
+        return out;
+    };
+    auto cells = [](const std::vector<trace_cell> &cs) {
+        std::string out;
+        for (const auto &c : cs) {
+            out += (out.empty() ? "" : ",") + u64s(c.n) + ":" + name(c.kind) + ":" + fmt(c.ms, 0) +
+                   "x" + std::to_string(c.reps);
+        }
+        return out;
+    };
+    add("tool", "fcp_clockdiag");
+    add("mode", cfg.mode == run_mode::smoke ? "smoke" : "full");
+    add("seed", hex64(cfg.seed));
+    add("schedule_seed", hex64(cfg.seed ^ kScheduleSalt));
+    add("unit_salt", hex64(kUnitSalt));
+    add("bootstrap_seed", hex64(kBootstrapSeed));
+    add("lengths_sha256", std::string(builtin_lengths_sha256()));
+    const length_table &table = length_table::builtin();
+    std::string ls, em;
+    for (std::uint64_t n : timed_lengths(cfg)) {
+        ls += (ls.empty() ? "" : ",") + u64s(n) + ":" + split_name(table.of(n));
+        const length_info *l = find_length(n);
+        em += (em.empty() ? "" : ",") + u64s(n) + ":" +
+              (l == nullptr ? std::string("NA")
+                            : u64s(l->m_r3) + "/" + u64s(l->m_r4) + "/" + u64s(l->m_r5));
+    }
+    add("lengths", ls);
+    add("expected_m", em);
+    add("frequency_tol", fmt(cfg.session.th.frequency_tol));
+    add("sentinel_tol", fmt(cfg.session.th.sentinel_tol));
+    add("max_csw", u64s(cfg.session.th.max_csw));
+    add("max_host_load", fmt(cfg.session.th.max_host_load));
+    add("rounds", std::to_string(cfg.session.rounds));
+    add("subunit_rounds", list(cfg.subunit_rounds, 0));
+    add("max_reruns", std::to_string(cfg.session.max_reruns));
+    add("round_pause_s", fmt(cfg.session.round_pause_s));
+    add("load_window_s", fmt(cfg.session.load_window_s));
+    add("low_level_ratio", fmt(kLowLevelRatio));
+    add("low_cut", fmt(kLowCut));
+    add("flag2_grid", list(kFlag2Grid));
+    add("flag6_grid", list(kFlag6Grid));
+    add("quantiles", list(kQuantiles));
+    add("bins_ms", list(kBinEdgesMs));
+    add("block_s", fmt(cfg.block_s));
+    add("bootstrap_reps", std::to_string(cfg.bootstrap_reps));
+    add("pick_rule", "workload " + u64s(cfg.pick_workload) +
+                         ", pre_state low, first segment within frequency_tol of f_ref, "
+                         "min_share " +
+                         fmt(cfg.pick_min_share) + ", min_lo " + fmt(cfg.pick_min_lo) +
+                         " (effective-n Wilson), at that P and every longer spin P");
+    add("spin_grid", cells(cfg.spin_traces));
+    add("sliced", cells(cfg.sliced_traces));
+    add("sleep", cells(cfg.sleep_traces));
+    add("anchors", cells(cfg.anchor_traces));
+    std::string conds;
+    for (const auto &c : cfg.conds) {
+        conds += (conds.empty() ? "" : ";") + c.id + ":" + name(c.where) + ":" + fmt(c.ms, 0) +
+                 ":" + list(c.lengths, 0);
+    }
+    add("conds", conds);
+    add("ref_batches", std::to_string(cfg.ref_batches));
+    add("cond_ms", fmt(cfg.cond_min_ms) + "/" + fmt(cfg.cond_step_ms) + "/" + fmt(cfg.cond_max_ms) +
+                       " (min/step/max)");
+    add("tail_check", std::to_string(cfg.tail_check));
+    add("horizon_work_ms", fmt(cfg.horizon_work_ms));
+    add("segment_rule", "m_probe calls until " + fmt(cfg.segment_switch_ms) + " ms of work, then " +
+                            u64s(cfg.segment_mult) + " x m_probe; 1 call when m_probe is 1");
+    add("slice_rule", fmt(cfg.slice_fine_ms) + " ms slices until " + fmt(cfg.slice_switch_ms) +
+                          " ms, then " + fmt(cfg.slice_coarse_ms) + " ms");
+    add("nulls", std::to_string(cfg.nulls) + "+" + std::to_string(cfg.nulls));
+    add("ref_warm_s", fmt(cfg.ref_warm_s));
+    add("probe_warm_s", fmt(cfg.probe_warm_s));
+    add("reset", fmt(cfg.reset_warm_s) + "/" + fmt(cfg.reset_step_s) + "/" + fmt(cfg.reset_max_s) +
+                     " (warm/step/max s)");
+    add("context_every_s", fmt(cfg.context_every_s));
+    add("subunit_cap",
+        fmt(cfg.subunit_cap_mult) + " x planned + " + fmt(cfg.subunit_cap_extra_s) + " s");
+    add("guard_s", fmt(cfg.guard_s));
+    add("units_phase1", std::to_string(s.phase1.size()));
+    add("units_phase2", std::to_string(s.phase2.size()));
+    add("refs", std::to_string(s.refs_open.size()) + "+" + std::to_string(s.refs_close.size()));
+    add("estimate_s", fmt(est.total_s, 1));
+    for (const auto &b : est.breakdown) {
+        add("estimate_" + b.first + "_s", fmt(b.second, 1));
+    }
+    return kv;
+}
+
 } // namespace fcp::bench::clockdiag
