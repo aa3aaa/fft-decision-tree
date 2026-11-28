@@ -63,7 +63,7 @@ unsigned ceil_log2(std::uint64_t n)
 
 TEST(Passes, PassListFollowsRaderSectionSix)
 {
-    for (std::uint64_t n : {96u, 858u, 1024u, 1030u, 3000u, 12118u}) {
+    for (std::uint64_t n : {1u, 96u, 858u, 1024u, 1030u, 3000u, 12118u}) {
         fcp::prereg::require_non_test(n);
     }
     // rader.md section 6.2's examples, and lower_rader.py's order: nested, generic, fixed.
@@ -81,6 +81,7 @@ TEST(Passes, PassListFollowsRaderSectionSix)
 
 TEST(Passes, TwiddlesAreLaidOutBTimesRPlusJ)
 {
+    fcp::prereg::require_non_test(12);
     for (bool inverse : {false, true}) {
         const std::vector<std::complex<double>> tw = pass_twiddles(3, 4, inverse);
         ASSERT_EQ(tw.size(), 12u);
@@ -92,27 +93,31 @@ TEST(Passes, TwiddlesAreLaidOutBTimesRPlusJ)
     }
 }
 
-// rader.md section 6.2's table of one pass, field by field.
+// rader.md section 6.2's table of one pass, field by field. The plan length, and each pass's
+// transform length r*l*m and element count r*l*m*B, are non-test lengths.
 TEST(Passes, OnePassHasTheBatchedLayout)
 {
+    for (std::uint64_t n : {64u, 108u, 216u, 24u, 48u, 66u, 132u}) {
+        fcp::prereg::require_non_test(n);
+    }
     builder b(64, false, false);
     const std::uint8_t s = b.scratch(256);
     const std::uint8_t t = b.scratch(256);
     const std::uint8_t tw = b.complex_table(pass_twiddles(3, 4, false));
 
-    // Fixed radix 4, l = 3, m = 5, B = 2, with TW_IN twiddles.
-    codelet_pass(b, {4, 3, 5, 2}, real_region(s, 7), real_region(t, 11), twiddle_aux(tw, 4));
+    // Fixed radix 4, l = 3, m = 9, B = 2, with TW_IN twiddles.
+    codelet_pass(b, {4, 3, 9, 2}, real_region(s, 7), real_region(t, 11), twiddle_aux(tw, 4));
     {
         const format::op &o = b.peek().ops.back();
         EXPECT_EQ(o.opcode, format::kOpDft);
         EXPECT_EQ(o.radix, 4u);
         EXPECT_EQ(o.op_flags, format::kDftTwIn);
         EXPECT_EQ(o.ndims, 3u);
-        EXPECT_EQ(o.counts, (std::array<std::uint32_t, 4>{2, 3, 5, 1}));
+        EXPECT_EQ(o.counts, (std::array<std::uint32_t, 4>{2, 3, 9, 1}));
         EXPECT_EQ(o.src.kind, format::kSlotAffine);
         EXPECT_EQ(o.src.target, s);
         EXPECT_EQ(o.src.off, 7u);
-        EXPECT_EQ(o.src.inner, 30u); // l*m*B
+        EXPECT_EQ(o.src.inner, 54u); // l*m*B
         EXPECT_EQ(o.src.strides, st(1, 2, 6));
         EXPECT_EQ(o.dst.kind, format::kSlotAffine);
         EXPECT_EQ(o.dst.target, t);
@@ -150,14 +155,14 @@ TEST(Passes, OnePassHasTheBatchedLayout)
                  std::invalid_argument);
 
     // The fused kernel on pass 1: K at a + m*j.
-    const std::uint8_t k = b.complex_table(std::vector<std::complex<double>>(20, {1.0, 0.0}));
-    codelet_pass(b, {4, 1, 5, 2}, real_region(s), real_region(t), kernel_aux(k, 5));
+    const std::uint8_t k = b.complex_table(std::vector<std::complex<double>>(24, {1.0, 0.0}));
+    codelet_pass(b, {4, 1, 6, 2}, real_region(s), real_region(t), kernel_aux(k, 6));
     {
         const format::op &o = b.peek().ops.back();
         EXPECT_EQ(o.op_flags, format::kDftTwIn);
-        EXPECT_EQ(o.counts, (std::array<std::uint32_t, 4>{2, 5, 1, 1}));
+        EXPECT_EQ(o.counts, (std::array<std::uint32_t, 4>{2, 6, 1, 1}));
         EXPECT_EQ(o.aux.target, k);
-        EXPECT_EQ(o.aux.inner, 5u);
+        EXPECT_EQ(o.aux.inner, 6u);
         EXPECT_EQ(o.aux.strides, st(0, 1));
     }
 
@@ -347,6 +352,7 @@ TEST(Passes, BatchedPlansLoadAndMatchTheReference)
     std::size_t plans = 0;
     for (const batched_case &c : cases) {
         const std::uint32_t n = c.len * c.B;
+        fcp::prereg::require_non_test(c.len);
         fcp::prereg::require_non_test(n);
         const double bound = ref::error_bound(ceil_log2(n));
         const std::vector<ref::vec> inputs = ref::accuracy_inputs(n);
@@ -415,7 +421,7 @@ TEST(Passes, BatchedPlansLoadAndMatchTheReference)
 // rader.md section 6.3 says it cannot lower.
 TEST(Passes, NestedPassGoesToItsHook)
 {
-    for (std::uint64_t n : {146u, 127u, 66u, 12118u}) {
+    for (std::uint64_t n : {146u, 438u, 127u, 66u, 12u, 1u, 12118u}) {
         fcp::prereg::require_non_test(n);
     }
     builder b(146, false, false);

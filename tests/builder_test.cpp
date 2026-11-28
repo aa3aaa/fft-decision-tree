@@ -2,13 +2,15 @@
 // element-wise ops in canonical form, the deferred SCRATCH layout, and the format v1 caps it
 // refuses as it goes. The plans here are hand-built fragments, not transforms of any length, and
 // every one that should load is loaded with fcp_load, the judge of canonical form and of the
-// layout rules.
+// layout rules. Even so, every plan length n and every radix here is a non-test length
+// (docs/prereg.md section 2), checked with require_non_test at the top of each case.
 #include "builder.hpp"
 #include "fcp/fcp.h"
 #include "fcp/plan.hpp"
 #include "fcp/planner.hpp"
 #include "fcp/planner/errors.hpp"
 #include "plan_runner.hpp"
+#include "prereg_lengths.hpp"
 #include "reference.hpp"
 
 #include <gtest/gtest.h>
@@ -16,6 +18,7 @@
 #include <array>
 #include <complex>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -50,8 +53,16 @@ fcp_status load_status(const format::plan &p)
     return test::loaded_plan(format::serialize(p)).status();
 }
 
+void require_non_test(std::initializer_list<std::uint64_t> ns)
+{
+    for (std::uint64_t n : ns) {
+        fcp::prereg::require_non_test(n);
+    }
+}
+
 TEST(Builder, IndexTableBoundsAndPerm)
 {
+    require_non_test({4});
     builder b(4, false, false);
     const std::uint8_t plain = b.index_table({3, 1, 4, 1});
     const std::uint8_t bounded = b.index_table({3, 1, 4, 1}, 10);
@@ -102,6 +113,7 @@ TEST(Builder, IndexTableBoundsAndPerm)
 
 TEST(Builder, RootsTakeARotation)
 {
+    require_non_test({1, 5});
     for (bool inverse : {false, true}) {
         builder b(1, inverse, false);
         const std::uint8_t plain = b.roots(5);
@@ -136,6 +148,7 @@ TEST(Builder, RootsTakeARotation)
 // loads, and it computes what the ops say.
 TEST(Builder, ElementwiseOpsAreCanonical)
 {
+    require_non_test({4, 6});
     builder b(4, false, false);
     const std::uint8_t s = b.scratch(6);
     const std::uint8_t total = b.scratch(1);
@@ -227,7 +240,8 @@ TEST(Builder, ElementwiseOpsAreCanonical)
 // fcp_load's S1 and S2 accept the result.
 TEST(Builder, LateScratchLayoutContiguousDisjoint)
 {
-    builder b(8, false, false);
+    require_non_test({6});
+    builder b(6, false, false);
     const std::uint8_t fixed_a = b.scratch(5);
     const std::uint8_t d1 = b.deferred_scratch();
     const std::uint8_t d2 = b.deferred_scratch();
@@ -240,9 +254,9 @@ TEST(Builder, LateScratchLayoutContiguousDisjoint)
     b.reserve(d2, 10);
     b.reserve(d1, 8);
     b.reserve(d1, 2); // smaller than before: no change
-    b.copy(aff(d1, 0, 0, {1}), aff(kInId, 0, 0, {1}), {8});
-    b.copy(aff(d2, 2, 0, {1}), aff(d1, 0, 0, {1}), {8});
-    b.copy(aff(kOutId, 0, 0, {1}), aff(d2, 2, 0, {1}), {8});
+    b.copy(aff(d1, 0, 0, {1}), aff(kInId, 0, 0, {1}), {6});
+    b.copy(aff(d2, 2, 0, {1}), aff(d1, 0, 0, {1}), {6});
+    b.copy(aff(kOutId, 0, 0, {1}), aff(d2, 2, 0, {1}), {6});
     EXPECT_THROW(b.take(), std::logic_error);
 
     auto expect_layout = [&](const std::vector<std::uint32_t> &lens) {
@@ -269,14 +283,14 @@ TEST(Builder, LateScratchLayoutContiguousDisjoint)
     const format::plan p = b.take();
     test::loaded_plan lp(format::serialize(p));
     ASSERT_EQ(lp.status(), FCP_OK) << fcp_status_name(lp.status());
-    const ref::vec x{{1, 2, 3, 4, 5, 6, 7, 8}, {-1, -2, -3, -4, -5, -6, -7, -8}};
+    const ref::vec x{{1, 2, 3, 4, 5, 6}, {-1, -2, -3, -4, -5, -6}};
     const ref::vec y = lp.run(x, test::nan_fill(0x52));
     EXPECT_EQ(y.re, x.re);
     EXPECT_EQ(y.im, x.im);
 
     // A deferred buffer that was never reserved has no length; reserve() takes deferred
     // buffers only.
-    builder bad(8, false, false);
+    builder bad(6, false, false);
     const std::uint8_t lone = bad.deferred_scratch();
     const std::uint8_t plain = bad.scratch(4);
     EXPECT_THROW(bad.lay_out_scratch(), std::logic_error);
@@ -288,7 +302,7 @@ TEST(Builder, LateScratchLayoutContiguousDisjoint)
     EXPECT_THROW(bad.lay_out_scratch(), std::logic_error);
 
     // Without a deferred buffer the layout is the one scratch() gave, and take() needs none.
-    builder fixed(8, false, false);
+    builder fixed(6, false, false);
     fixed.scratch(3);
     fixed.scratch(6);
     const format::plan before = fixed.peek();
@@ -300,6 +314,7 @@ TEST(Builder, LateScratchLayoutContiguousDisjoint)
 // is refused before it is appended.
 TEST(Builder, RefusesMoreThan4096Ops)
 {
+    require_non_test({1});
     builder b(1, false, false);
     for (int i = 0; i < 4096; ++i) {
         b.copy(aff(kOutId), aff(kInId), {});
@@ -316,6 +331,7 @@ TEST(Builder, RefusesAWorkAreaPast2To28)
 {
     constexpr std::uint32_t kMax = std::uint32_t{1} << 28;
     EXPECT_EQ(builder_limits{}.work_elems, kMax);
+    require_non_test({1});
 
     builder b(1, false, false);
     b.scratch(kMax - 1);
@@ -344,6 +360,7 @@ TEST(Builder, RefusesAWorkAreaPast2To28)
 TEST(Builder, RefusesABlobPastItsCap)
 {
     EXPECT_EQ(builder_limits{}.blob_bytes, FCP_MAX_BLOB_BYTES);
+    require_non_test({4});
 
     builder probe(4, false, false);
     auto same_as_serialize = [&] {
@@ -386,6 +403,7 @@ TEST(Builder, RefusesABlobPastItsCap)
 // 14 SCRATCH buffers, 64 tables and 4 loops of count above 1 are the most v1 has.
 TEST(Builder, RefusesMoreBuffersTablesAndLoopsThanV1Has)
 {
+    require_non_test({1, 3, 36});
     builder b(1, false, false);
     for (int i = 0; i < 13; ++i) {
         b.scratch(1);
@@ -404,7 +422,8 @@ TEST(Builder, RefusesMoreBuffersTablesAndLoopsThanV1Has)
     EXPECT_EQ(limit_of([&] { b.roots(3); }), v1_limit::tables);
     EXPECT_EQ(b.peek().tables.size(), 64u);
 
-    builder loops(32, false, false);
+    // n = 36 covers the five-loop slot's reach, 1 + 2 + 4 + 8 + 16 = 31.
+    builder loops(36, false, false);
     const slot_spec five = aff(kOutId, 0, 0, {1, 2, 4, 8, 16});
     EXPECT_EQ(limit_of([&] { loops.zero(five, {2, 2, 2, 2, 2}); }), v1_limit::dims);
     loops.zero(five, {2, 2, 2, 2, 1}); // a fifth loop of count 1 is dropped

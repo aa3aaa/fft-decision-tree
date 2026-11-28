@@ -156,7 +156,7 @@ TEST(Direct, EveryNonTestLengthUpTo64WithinTheBound)
 
 TEST(Direct, RefusesLengthsOutsideOneTo64)
 {
-    for (std::uint64_t n : {65u}) {
+    for (std::uint64_t n : {0u, 65u}) {
         fcp::prereg::require_non_test(n);
     }
     EXPECT_THROW(planner::direct(0, false, false), std::invalid_argument);

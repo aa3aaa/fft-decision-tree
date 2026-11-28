@@ -253,6 +253,7 @@ TEST(KernelFft, DepthFollowsTheRule)
 
 TEST(KernelFft, RefusesAnEmptyInput)
 {
+    fcp::prereg::require_non_test(1);
     EXPECT_THROW(planner::kernel_fft(std::vector<cd>{}, false), std::invalid_argument);
     const std::vector<cd> one = {{2.5, -1.0}};
     EXPECT_EQ(planner::kernel_fft(one, true), one);
