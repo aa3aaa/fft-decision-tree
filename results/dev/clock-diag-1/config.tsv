@@ -1,0 +1,107 @@
+key	value
+tool	fcp_clockdiag
+mode	full
+seed	0x464350434c4b4431
+schedule_seed	0x15001806081e0874
+unit_salt	0x554e4954524e4731
+bootstrap_seed	0x464350434c4b4253
+lengths_sha256	0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3
+lengths	64:train,168:train,256:train,1024:train,2016:train,16384:train,54880:train,663552:train,1048576:train
+expected_m	64:2048/2048/2048,168:512/512/512,256:512/512/512,1024:64/64/64,2016:32/32/32,16384:4/2/2,54880:1/1/1,663552:1/1/1,1048576:1/1/1
+frequency_tol	0.02
+sentinel_tol	0.03
+max_csw	0
+max_host_load	0.5
+rounds	31
+subunit_rounds	11,10,10
+max_reruns	3
+round_pause_s	1
+load_window_s	1
+low_level_ratio	0.9157
+low_cut	0.95
+flag2_grid	0.01,0.015,0.02,0.03,0.04,0.05,0.06,0.08
+flag6_grid	0.02,0.03,0.04,0.05,0.06
+quantiles	0.5,0.75,0.9,0.95,0.99
+bins_ms	0,0.25,0.5,1,2,4,8,16,32,64,inf
+block_s	20
+bootstrap_reps	2000
+ref_cautions	phase-1 pre-low share < 0.5, f_ref / std_open accepted p90 < 0.98, f_hi_emp NA, |f_ref / f_hi_emp - 1| > 0.01 (digest only)
+pick_rule	workload 1024, pre_state low, first segment within frequency_tol of f_ref, min_share 0.95, min_lo 0.8 (effective-n Wilson), at that P and every longer spin P
+spin_grid	1024:none:0x30,1024:spin:2x30,1024:spin:5x30,1024:spin:10x30,1024:spin:20x30,1024:spin:50x30,1024:spin:100x30,1024:spin:200x30,1024:spin:500x30,1024:spin:1000x30,16384:none:0x24,16384:spin:2x24,16384:spin:5x24,16384:spin:10x24,16384:spin:20x24,16384:spin:50x24,16384:spin:100x24,16384:spin:200x24,16384:spin:500x24,16384:spin:1000x24,663552:none:0x24,663552:spin:2x24,663552:spin:5x24,663552:spin:10x24,663552:spin:20x24,663552:spin:50x24,663552:spin:100x24,663552:spin:200x24,663552:spin:500x24,663552:spin:1000x24,1048576:none:0x24,1048576:spin:2x24,1048576:spin:5x24,1048576:spin:10x24,1048576:spin:20x24,1048576:spin:50x24,1048576:spin:100x24,1048576:spin:200x24,1048576:spin:500x24,1048576:spin:1000x24
+sliced	1024:sliced:10x6,1024:sliced:50x6,1024:sliced:200x6,1024:sliced:1000x6
+sleep	1024:sleep:2x8,1024:sleep:10x8,1024:sleep:50x8,1024:sleep:200x8,1024:sleep:1000x8,1048576:sleep:2x8,1048576:sleep:10x8,1048576:sleep:50x8,1048576:sleep:200x8,1048576:sleep:1000x8
+anchors	1024:none:0x8,1024:spin:10x8,1024:spin:200x8,1024:spin:1000x8,1048576:none:0x4,1048576:spin:200x4,1048576:spin:1000x4
+conds	control:none:0:64,168,256,2016,16384,54880,663552,1048576;p10_make:make:10:64,168,256,2016,16384,54880,663552,1048576;p10_timed:timed:10:64,168,256,2016,16384,54880,663552,1048576;p100_make:make:100:64,168,256,2016,16384,54880,663552,1048576;p100_timed:timed:100:64,168,256,2016,16384,54880,663552,1048576;p1000_timed:timed:1000:64,2016,54880,1048576
+ref_batches	31
+cond_ms	48/10/150 (min/step/max)
+tail_check	2
+horizon_work_ms	64
+segment_rule	m_probe calls until 16 ms of work, then 16 x m_probe; 1 call when m_probe is 1
+slice_rule	1 ms slices until 20 ms, then 10 ms
+nulls	2+2
+ref_warm_s	0.3
+probe_warm_s	0.3
+reset	0.3/0.1/2 (warm/step/max s)
+context_every_s	10
+subunit_cap	3 x planned + 30 s
+guard_s	2400
+units_phase1	1176
+units_phase2	124
+refs	5+5
+estimate_s	1522.7
+estimate_worst_s	1880.0
+estimate_setup_r0_probes_s	5.3
+estimate_r1_s	39.3
+estimate_phase1_traces_s	364.8
+estimate_phase1_subunits_s	949.8
+estimate_context_s	6.3
+estimate_r2_s	39.7
+estimate_phase2_s	117.5
+macos_version	26.6.2
+macos_build	25G83
+hw_model	Mac16,13
+cpu_brand	Apple M4
+p_cores	4
+e_cores	6
+cpu_cluster_map	EEEEEEPPPP
+cpu_cluster_map_source	devicetree
+percpu_reader_check	ok ncpu 10/10 dbusy 0 dtotal 0
+build_type	Release
+native	1
+qos	user-interactive
+max_load15	1.5
+preflight.ac_power	ok AC Power
+preflight.battery_not_draining	ok InstantAmperage 0 mA
+preflight.low_power_mode_off	ok lowpowermode         0
+preflight.thermal_nominal	ok pressure level 0
+preflight.no_fuzz_processes	ok none
+preflight.load_average	ok 1/5/15 min 1.41 1.41 1.50 (15-min limit 1.50)
+preflight.bench_lock	ok held ~/.fcp-bench.lock
+preflight.no_pageouts	ok 0 pageouts in 2.000000 s
+started_utc	2026-11-28T15:58:28Z
+probe	n=64 try=0 m=2048 ticks=4317 frequency_hz=4411996303 offp=0 ratio_fref=0.999413 expected_m=2048/2048/2048 match=1
+probe	n=168 try=0 m=512 ticks=2904 frequency_hz=4409285102 offp=0 ratio_fref=0.998799 expected_m=512/512/512 match=1
+probe	n=256 try=0 m=512 ticks=4366 frequency_hz=4412229276 offp=0 ratio_fref=0.999466 expected_m=512/512/512 match=1
+probe	n=2016 try=0 m=32 ticks=3512 frequency_hz=4414262351 offp=0 ratio_fref=0.999926 expected_m=32/32/32 match=1
+probe	n=16384 try=0 m=4 ticks=4782 frequency_hz=4414547579 offp=0 ratio_fref=0.999991 expected_m=4/2/2 match=0
+probe	n=54880 try=0 m=1 ticks=4367 frequency_hz=4415249058 offp=0 ratio_fref=1.000150 expected_m=1/1/1 match=1
+probe	n=663552 try=0 m=1 ticks=100908 frequency_hz=4415289999 offp=0 ratio_fref=1.000159 expected_m=1/1/1 match=1
+probe	n=1048576 try=0 m=1 ticks=333606 frequency_hz=4415718952 offp=0 ratio_fref=1.000256 expected_m=1/1/1 match=1
+ref	id=std phase=open ok=1 frequency_hz=4414587209 sentinel_ns=1742.839 m=64 cycles_per_call=7721.41 accepted=31 tries=31
+ref	id=p1000_timed phase=open ok=1 frequency_hz=4414796810 sentinel_ns=1729.818 m=64 cycles_per_call=7665.81 accepted=31 tries=31
+ref	id=p100_make phase=open ok=1 frequency_hz=4414563908 sentinel_ns=1720.052 m=64 cycles_per_call=7621.75 accepted=31 tries=31
+ref	id=p10_timed phase=open ok=1 frequency_hz=4415277516 sentinel_ns=1756.510 m=64 cycles_per_call=7783.33 accepted=31 tries=31
+ref	id=p10_make phase=open ok=1 frequency_hz=4414196429 sentinel_ns=1749.349 m=64 cycles_per_call=7745.88 accepted=31 tries=31
+ref	id=p100_timed phase=open ok=1 frequency_hz=4414443052 sentinel_ns=1750.651 m=64 cycles_per_call=7756.55 accepted=31 tries=31
+ref	id=std phase=close ok=1 frequency_hz=4307961109 sentinel_ns=1793.620 m=64 cycles_per_call=7744.59 accepted=31 tries=31
+ref	id=p1000_timed phase=close ok=1 frequency_hz=4414930465 sentinel_ns=1721.354 m=64 cycles_per_call=7629.27 accepted=31 tries=31
+ref	id=p10_timed phase=close ok=1 frequency_hz=4414327742 sentinel_ns=1733.724 m=64 cycles_per_call=7681.39 accepted=31 tries=31
+ref	id=p100_timed phase=close ok=1 frequency_hz=4414370593 sentinel_ns=1739.583 m=64 cycles_per_call=7705.42 accepted=31 tries=31
+ref	id=p100_make phase=close ok=1 frequency_hz=4414581022 sentinel_ns=1743.490 m=64 cycles_per_call=7726.58 accepted=31 tries=32
+ref	id=p10_make phase=close ok=1 frequency_hz=4413469091 sentinel_ns=1741.536 m=64 cycles_per_call=7715.41 accepted=31 tries=31
+ended_utc	2026-11-28T16:27:47Z
+wall_s	1761.522
+stopped_early	0
+censored_subunits	0
+failed_resets	0
+exit	0
