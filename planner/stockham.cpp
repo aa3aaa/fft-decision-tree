@@ -238,18 +238,7 @@ format::plan stockham(std::uint64_t n64, std::span<const unsigned> radices,
 
 void check_innermost_stride(const format::plan &p)
 {
-    for (std::size_t i = 0; i < p.ops.size(); ++i) {
-        const format::op &o = p.ops[i];
-        if (o.ndims == 0) {
-            continue;
-        }
-        const bool src_unit = o.src.kind != kSlotNone && o.src.strides[0] == 1;
-        const bool dst_unit = o.dst.kind != kSlotNone && o.dst.strides[0] == 1;
-        if (!src_unit && !dst_unit) {
-            throw std::logic_error("fcp::planner: op " + std::to_string(i) +
-                                   " has no unit stride along its innermost loop");
-        }
-    }
+    check_unit_streams(p); // the IR validator's rule (validate.hpp), shared with validate()
 }
 
 format::plan plan(std::uint64_t n, bool inverse, bool in_place)

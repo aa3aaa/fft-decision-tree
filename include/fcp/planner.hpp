@@ -80,8 +80,11 @@ format::plan stockham(std::uint64_t n, std::span<const unsigned> radices,
 // ---- What the IR validator asserts (docs/plan.md section 3) ----------------------------------
 
 // Every op with a loop has stride 1 along its innermost loop (dimension 0) on SRC or on DST,
-// so a codelet vectorised over that loop has one unit-stride stream. Throws std::logic_error
-// naming the op otherwise. It is a planner invariant, not a safety check: fcp_load does those.
+// so a codelet vectorised over that loop has one unit-stride stream; a DFT op the executor
+// stages (GENERIC, or an INDEXED DST or SRC) is exempt, since no codelet runs on its strides
+// (decision D15). Throws ir_violation, a std::logic_error, naming the op otherwise. It is the IR
+// validator's rule, check_unit_streams (fcp/planner/validate.hpp), and a planner invariant, not
+// a safety check: fcp_load does those.
 void check_innermost_stride(const format::plan &p);
 
 // ---- M1's planner ----------------------------------------------------------------------------
