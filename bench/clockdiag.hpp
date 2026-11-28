@@ -778,7 +778,15 @@ std::string start_line(const config &cfg, const std::vector<std::uint64_t> &leng
 class tsv_file {
   public:
     tsv_file() = default;
+    // f may be nullptr (an fopen that failed): every write then fails with EBADF.
     tsv_file(std::FILE *f, std::string name);
+    // Moves hand the FILE over (the target must hold none open); a tsv_file is never copied, so
+    // its file is closed once.
+    tsv_file(tsv_file &&o) noexcept;
+    tsv_file &operator=(tsv_file &&o) noexcept;
+    tsv_file(const tsv_file &) = delete;
+    tsv_file &operator=(const tsv_file &) = delete;
+    ~tsv_file() = default;
     // s and a newline.
     bool line(const std::string &s);
     // The rows of v not yet written, then a flush.

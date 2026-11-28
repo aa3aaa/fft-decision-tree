@@ -2078,7 +2078,8 @@ TEST(ClockDiag, DigestCautionsWhenRefMayBeLow)
         // A session as A/A runs 3-5 had it: no caution about f_ref.
         const session_data d = session(hi, 0, 31, pre_state::low, 1.0);
         const std::vector<std::string> dg = digest(cfg, d, summarise(cfg, d));
-        for (const char *c : {"CAUTION: f_hi_emp", "were pre-low", "90th percentile", "1% off"}) {
+        for (const char *c :
+             {"CAUTION: f_hi_emp", "were pre-low", "CAUTION: f_ref is below", "1% off"}) {
             EXPECT_FALSE(has_line(dg, c)) << c;
         }
     }

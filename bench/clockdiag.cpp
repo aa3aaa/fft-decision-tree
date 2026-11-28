@@ -4,6 +4,7 @@
 #include "clockdiag.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
@@ -26,6 +27,16 @@ double med(std::vector<double> v)
 std::string u64s(std::uint64_t v)
 {
     return std::to_string(v);
+}
+
+std::string lower(std::string s)
+{
+    for (char &ch : s) {
+        if (ch >= 'A' && ch <= 'Z') {
+            ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+    return s;
 }
 
 } // namespace
@@ -339,15 +350,17 @@ bool out_dir_ok(run_mode mode, const std::string &path, std::string *why)
         }
         pos = slash + 1;
     }
+    // The Mac's APFS volume is case-insensitive, so RESULTS/PREREG is results/prereg there.
     for (std::size_t i = 0; i < comps.size(); ++i) {
-        if (comps[i] != "results") {
+        if (lower(comps[i]) != "results") {
             continue;
         }
         if (mode == run_mode::smoke) {
             return refuse("smoke output may not go under results/");
         }
-        if (i + 1 < comps.size() && (comps[i + 1] == "raw" || comps[i + 1] == "prereg")) {
-            return refuse("results/" + comps[i + 1] + " holds pre-registered data only");
+        const std::string next = i + 1 < comps.size() ? lower(comps[i + 1]) : std::string();
+        if (next == "raw" || next == "prereg") {
+            return refuse("results/" + next + " holds pre-registered data only");
         }
     }
     return true;
@@ -402,6 +415,15 @@ startup_result startup(const length_table &table, const config &cfg, const std::
         say("fcp_clockdiag: refusing --out " + out + ": " + why);
         r.exit = 2;
         return r;
+    }
+    // A symbolic link could still lead into results/prereg: check where the path really goes.
+    if (h.resolve) {
+        const std::string real = h.resolve(out);
+        if (!real.empty() && !out_dir_ok(cfg.mode, real, &why)) {
+            say("fcp_clockdiag: refusing --out " + out + " (it resolves to " + real + "): " + why);
+            r.exit = 2;
+            return r;
+        }
     }
     if (!h.files_absent(why)) {
         say("fcp_clockdiag: " + why + " (results are never overwritten); nothing timed");
@@ -661,14 +683,24 @@ double shortest_reliable(std::vector<pick_cell> cells, double min_share, double 
     return best;
 }
 
-double best_lo(const pick_cell &)
+double best_lo(const pick_cell &c)
 {
-    return kNaN; // stub
+    const double n = std::isfinite(c.n_eff) ? c.n_eff : c.n;
+    return wilson(n, n).lo;
 }
 
-double pick_floor(std::vector<pick_cell>, double)
+double pick_floor(std::vector<pick_cell> cells, double min_lo)
 {
-    return kNaN; // stub
+    std::sort(cells.begin(), cells.end(),
+              [](const pick_cell &a, const pick_cell &b) { return a.ms < b.ms; });
+    double floor = kNaN;
+    for (std::size_t i = cells.size(); i-- > 0;) {
+        if (!(best_lo(cells[i]) >= min_lo)) {
+            break;
+        }
+        floor = cells[i].ms;
+    }
+    return floor;
 }
 
 namespace {
@@ -724,7 +756,7 @@ std::vector<pick_cell> pick_cells(const std::vector<trial_row> &trials, std::uin
     const std::vector<share_stat> st = table_shares(cells, reps, seed);
     std::vector<pick_cell> out;
     for (std::size_t i = 0; i < st.size(); ++i) {
-        out.push_back(pick_cell{ms[i], st[i].p, st[i].eff.lo, st[i].n});
+        out.push_back(pick_cell{ms[i], st[i].p, st[i].eff.lo, st[i].n, st[i].n_eff, st[i].deff});
     }
     return out;
 }
@@ -881,9 +913,9 @@ double pause_s(const unit &u)
     return u.kind == pause_kind::none ? 0.0 : u.ms / 1000.0;
 }
 
-} // namespace
-
-double unit_estimate_s(const config &cfg, const unit &u)
+// worst: band-3 plan and twin batches take 1 + max_reruns tries each (every one repeating the
+// pause), as when ms-long calls fall to the low clock and stay flag-2 on every try.
+double unit_estimate(const config &cfg, const unit &u, bool worst)
 {
     switch (u.type) {
     case unit_type::trace: {
@@ -903,7 +935,9 @@ double unit_estimate_s(const config &cfg, const unit &u)
         const double p = pause_s(u);
         const double sentinel = p + build_s(kSentinelN);
         const double batch = p + build_s(u.n);
-        const double round = (sentinel + 2 * batch) * (1 + kBatchRerunRate);
+        const double tries =
+            worst && band(u.n) == 3 ? 1.0 + cfg.session.max_reruns : 1 + kBatchRerunRate;
+        const double round = sentinel * (1 + kBatchRerunRate) + 2 * batch * tries;
         const double rr = round_rerun_rate(c);
         return cfg.session.load_window_s +
                u.rounds * (round * (1 + rr) + rr * cfg.session.round_pause_s);
@@ -912,6 +946,13 @@ double unit_estimate_s(const config &cfg, const unit &u)
         return cfg.ref_warm_s + cfg.ref_batches * (pause_s(u) + build_s(kSentinelN));
     }
     return 0;
+}
+
+} // namespace
+
+double unit_estimate_s(const config &cfg, const unit &u)
+{
+    return unit_estimate(cfg, u, false);
 }
 
 estimate estimate_seconds(const config &cfg, const schedule &s)
@@ -955,6 +996,11 @@ estimate estimate_seconds(const config &cfg, const schedule &s)
     for (const auto &kv : e.breakdown) {
         e.total_s += kv.second;
     }
+    double worst_sub = 0;
+    for (const auto &u : s.phase1) {
+        worst_sub += u.type == unit_type::subunit ? unit_estimate(cfg, u, true) : 0.0;
+    }
+    e.worst_s = e.total_s - p1_sub + worst_sub;
     return e;
 }
 
@@ -1294,7 +1340,8 @@ subunit_result run_proc_subunit(const env &e, std::vector<candidate> &cands, can
                 round_flags |= kFlagSentinel;
                 cause = "extra";
                 proc_rows.back().f6_cause = "extra";
-                ++res.flagged_after_reruns;
+                ++res.sentinel_flagged; // run_length counts candidates only as flagged after
+                                        // re-runs
             }
 
             std::vector<std::size_t> order(cands.size());
@@ -2368,16 +2415,27 @@ std::string ref_row::format() const
 
 std::string subunit_row::header()
 {
-    return join({"unit",         "sub",
-                 "cond",         "placement",
-                 "pause_ms",     "n",
-                 "band",         "rounds_planned",
-                 "rounds_done",  "censored",
-                 "abandoned",    "logical_batches",
-                 "batches",      "batch_reruns",
-                 "round_reruns", "flagged_after_reruns",
-                 "wall_s",       "energy_nj",
-                 "ctx_before",   "ctx_after",
+    return join({"unit",
+                 "sub",
+                 "cond",
+                 "placement",
+                 "pause_ms",
+                 "n",
+                 "band",
+                 "rounds_planned",
+                 "rounds_done",
+                 "censored",
+                 "abandoned",
+                 "logical_batches",
+                 "batches",
+                 "batch_reruns",
+                 "round_reruns",
+                 "flagged_after_reruns",
+                 "sentinel_flagged",
+                 "wall_s",
+                 "energy_nj",
+                 "ctx_before",
+                 "ctx_after",
                  "rng_seed"});
 }
 
@@ -2386,7 +2444,8 @@ std::string subunit_row::format() const
     tsv t;
     t.u(unit).i(sub).s(cond).s(name(where)).d(pause_ms).u(n).i(band).i(rounds_planned);
     t.i(r.rounds_done).b(r.censored).b(r.abandoned).i(r.logical_batches).i(r.batches);
-    t.i(r.batch_reruns).i(r.round_reruns).i(r.flagged_after_reruns).d(r.wall_s, 3);
+    t.i(r.batch_reruns).i(r.round_reruns).i(r.flagged_after_reruns).i(r.sentinel_flagged);
+    t.d(r.wall_s, 3);
     t.d(r.energy_nj, 0).i(ctx_before).i(ctx_after).s(hex64(rng_seed));
     return t.str();
 }
@@ -2682,6 +2741,25 @@ void summarise_traces(const config &cfg, const session_data &d, std::vector<summ
         out.stat(k, "f_ref_hz", f_ref);
         out.stat(k, "f_hi_emp_hz", f_hi);
         out.stat(k, "f_ref_over_f_hi_emp", f_ref / f_hi);
+        // Checks that f_ref is the high level, for when f_hi_emp cannot be had: std_open's
+        // upper batches, and how many phase-1 trials conditioning brought below kLowCut f_ref.
+        std::vector<double> std_f;
+        for (const auto &r : d.refs) {
+            if (r.ref == "std" && r.phase == "open" && r.accepted) {
+                std_f.push_back(r.rec.b.frequency_hz);
+            }
+        }
+        const double p90 = quantile_nr(std_f, 0.9);
+        out.stat(k, "std_open_p90_hz", p90, static_cast<double>(std_f.size()));
+        out.stat(k, "f_ref_over_std_open_p90", f_ref / p90);
+        double n1 = 0, low1 = 0;
+        for (const auto &t : d.trials) {
+            if (t.phase == 1) {
+                ++n1;
+                low1 += t.pre == pre_state::low ? 1 : 0;
+            }
+        }
+        out.stat(k, "phase1_pre_low_share", n1 > 0 ? low1 / n1 : kNaN, n1);
     }
     for (const auto &g : groups) {
         const trial_row &t0 = *g.second.front();
@@ -2996,16 +3074,35 @@ void summarise_traces(const config &cfg, const session_data &d, std::vector<summ
                 k.threshold = tol;
                 k.normaliser = "f_ref";
                 k.id = (n == cfg.pick_workload && low == 1 && !b3) ? "pick" : "labelled";
-                double trials = 0;
+                double trials = 0, grid_min = kNaN;
+                std::vector<double> deffs;
                 for (const auto &pc : cells) {
                     trials += pc.n;
+                    grid_min = std::isnan(grid_min) ? pc.ms : std::min(grid_min, pc.ms);
+                    deffs.push_back(pc.deff);
                     summary_key kc = k;
                     kc.pause_ms = pc.ms;
                     out.stat(kc, "cell_share", pc.p, pc.n);
                     out.stat(kc, "cell_lo_eff", pc.lo, pc.n);
+                    out.stat(kc, "cell_n_eff", pc.n_eff, pc.n);
+                    out.stat(kc, "cell_best_lo", best_lo(pc), pc.n);
                 }
                 out.stat(k, "pick_ms",
                          shortest_reliable(cells, cfg.pick_min_share, cfg.pick_min_lo), trials);
+                // No data can put the pick below the floor: cells under it cannot reach min_lo
+                // at their n_eff even with a share of 1.
+                const double floor = pick_floor(cells, cfg.pick_min_lo);
+                double n_eff_short = kNaN;
+                for (const auto &pc : cells) {
+                    if ((std::isnan(floor) || pc.ms < floor) && std::isfinite(pc.n_eff)) {
+                        n_eff_short =
+                            std::isnan(n_eff_short) ? pc.n_eff : std::max(n_eff_short, pc.n_eff);
+                    }
+                }
+                out.stat(k, "pick_floor_ms", floor, trials);
+                out.stat(k, "grid_min_ms", grid_min, static_cast<double>(cells.size()));
+                out.stat(k, "n_eff_max_below_floor", n_eff_short);
+                out.stat(k, "deff_median", med(deffs), static_cast<double>(cells.size()));
             }
         }
     }
@@ -3020,6 +3117,8 @@ void summarise_traces(const config &cfg, const session_data &d, std::vector<summ
     for (const auto &kv : sliced) {
         std::map<double, std::vector<double>> ratio, power;
         std::vector<double> stays;
+        std::vector<int> ends;
+        std::vector<std::uint64_t> ends_c;
         for (const trial_row *t : kv.second) {
             const unit_rows &ur = rows_of(*t);
             double from = kNaN;
@@ -3029,7 +3128,9 @@ void summarise_traces(const config &cfg, const session_data &d, std::vector<summ
                 }
                 from = slice_start_ms(ur.slice[i]->seg, cfg);
             }
-            stays.push_back(from);
+            stays.push_back(from); // NaN when the last slice is outside
+            ends.push_back(std::isnan(from) ? 0 : 1);
+            ends_c.push_back(clus(*t));
             for (const trace_row *r : ur.slice) {
                 const double st = slice_start_ms(r->seg, cfg);
                 ratio[st].push_back(r->b.frequency_hz / f_ref);
@@ -3042,7 +3143,11 @@ void summarise_traces(const config &cfg, const session_data &d, std::vector<summ
         k.n = kSentinelN;
         k.band = band(kSentinelN);
         k.threshold = tol;
-        out.stat(k, "stays_within_from_ms_median", med(stays), static_cast<double>(stays.size()));
+        // Over the trials that end within 2% only; ends_within gives their share of all.
+        const std::vector<double> stays_f = finite(stays);
+        out.stat(k, "stays_within_from_ms_median", med(stays_f),
+                 static_cast<double>(stays_f.size()));
+        out.share(k, "ends_within", ends, ends_c);
         k.threshold = kNaN;
         for (const auto &r : ratio) {
             summary_key ks = k;
@@ -3117,13 +3222,19 @@ class share_acc {
     void add(const std::string &stat, const std::string &norm, double thr, const proc_row &p,
              bool v)
     {
+        for (const subset &s : subsets_of(p)) {
+            add_to(stat, norm, thr, s, p.unit, v);
+        }
+    }
+    // One subset only, clustered by unit.
+    void add_to(const std::string &stat, const std::string &norm, double thr, const subset &s,
+                std::uint64_t unit, bool v)
+    {
         // NaN is unordered, so it never goes into a map key: -1 stands for "no threshold".
         const double key_thr = std::isnan(thr) ? -1.0 : thr;
-        for (const subset &s : subsets_of(p)) {
-            auto &c = m_[{stat, norm, key_thr, s}];
-            c.v.push_back(v ? 1 : 0);
-            c.c.push_back(p.unit);
-        }
+        auto &c = m_[{stat, norm, key_thr, s}];
+        c.v.push_back(v ? 1 : 0);
+        c.c.push_back(unit);
     }
     void emit(sink &out, const char *table, const cond_spec &c) const
     {
@@ -3167,8 +3278,23 @@ void summarise_proc(const config &cfg, const session_data &d, std::vector<summar
         const auto lbs = logical_batches(d, c.id);
         const subset overall{-1, "NA", 0};
 
+        // Where a row stands against the spins: each sub-unit opens with a spin of
+        // load_window_s, so round 0 try 0 of every part follows one, where fcp_aa opens a length
+        // once (part 0). Round re-runs follow a spin in both. no_spin: rounds after another
+        // round; aa_cadence: everything but the extra opening rounds of parts 1 and later.
+        auto cadence_ids = [](const proc_row &p) {
+            std::vector<std::string> ids;
+            if (p.round > 0 && p.round_try == 0) {
+                ids.push_back("no_spin");
+            }
+            if (!(p.part > 0 && p.round == 0 && p.round_try == 0)) {
+                ids.push_back("aa_cadence");
+            }
+            return ids;
+        };
+
         // First tries.
-        share_acc first, bimodal, pos, thirds;
+        share_acc first, bimodal, pos, thirds, cadence;
         std::map<subset, std::vector<double>> dev_f, dev_fs, dev_ns;
         for (const proc_row *p : rs) {
             if (p->batch_try != 0) {
@@ -3189,6 +3315,12 @@ void summarise_proc(const config &cfg, const session_data &d, std::vector<summar
             proc_row q = *p;
             q.id = p->round == 0 ? "first_round" : "later_rounds";
             pos.add("flag2", "ref", tol, q, !within(p->f_ratio_ref, 1.0, tol));
+            for (const std::string &id : cadence_ids(*p)) {
+                for (int b : {-1, p->band}) {
+                    cadence.add_to("flag2", "ref", tol, subset{b, id, 0}, p->unit,
+                                   !within(p->f_ratio_ref, 1.0, tol));
+                }
+            }
             const double th =
                 t_hi > t_lo ? std::floor(3 * (p->t0_us - t_lo) / (t_hi - t_lo)) : kNaN;
             if (std::isfinite(th)) {
@@ -3203,9 +3335,22 @@ void summarise_proc(const config &cfg, const session_data &d, std::vector<summar
                 }
             }
         }
+        // Flag 6 on batch-clean round sentinels by the same positions.
+        for (const proc_row *p : rs) {
+            if (p->id != "sentinel" || (p->flags_ref & kBatchFlags) != 0) {
+                continue;
+            }
+            std::vector<std::string> ids = cadence_ids(*p);
+            ids.push_back(p->round == 0 ? "first_round" : "later_rounds");
+            for (const std::string &id : ids) {
+                cadence.add_to("flag6", "ref", stol, subset{-1, id, 0}, p->unit,
+                               sentinel_off(p->ns_ratio_ref, 1.0, stol));
+            }
+        }
         first.emit(out, "proc_first_try", c);
         bimodal.emit(out, "proc_bimodal", c);
         pos.emit(out, "proc_round_pos", c);
+        cadence.emit(out, "proc_round_pos", c);
         thirds.emit(out, "proc_thirds", c);
         for (const auto &kv : dev_f) {
             summary_key k = proc_key("proc_dev_quantiles", c, kv.first);
@@ -3786,6 +3931,10 @@ std::string val(const summary_row *r, int decimals = 4)
     return r == nullptr ? "NA" : fmt(r->value, decimals);
 }
 
+// The digest's cautions about f_ref (descriptive only).
+constexpr double kRefCautionPreLow = 0.5; // phase-1 pre-low share below this
+constexpr double kRefCautionP90 = 0.98;   // f_ref over std_open's 90th percentile below this
+
 std::string ms_text(double ms)
 {
     return std::isnan(ms) ? "none on the grid" : fmt(ms, 0) + " ms";
@@ -3800,6 +3949,45 @@ std::string lengths_text(const std::vector<std::uint64_t> &ns)
     return out;
 }
 
+std::string share_short(const summary_row *r)
+{
+    return r == nullptr ? "NA"
+                        : fmt(r->value, 3) + " (" + fmt(r->k, 0) + "/" + fmt(r->count, 0) + ")";
+}
+
+// What the cells let a pick be whatever the data: its floor, and the cells' median deff.
+std::string reach_text(const finder &find, const summary_row &pick, double min_lo)
+{
+    auto same = [&](const char *stat) {
+        return find([&](const summary_row &r) {
+            return r.key.table == pick.key.table && r.key.n == pick.key.n &&
+                   r.key.pre == pick.key.pre && r.key.id == pick.key.id &&
+                   std::isnan(r.key.pause_ms) && r.stat == stat;
+        });
+    };
+    const summary_row *floor = same("pick_floor_ms");
+    const summary_row *grid_min = same("grid_min_ms");
+    const summary_row *n_eff = same("n_eff_max_below_floor");
+    const summary_row *deff = same("deff_median");
+    std::string t = "; median cell deff " + val(deff, 2);
+    if (floor == nullptr || grid_min == nullptr || std::isnan(grid_min->value)) {
+        return t; // no cells
+    }
+    const std::string bound = fmt(min_lo, 2);
+    if (std::isnan(floor->value)) {
+        t += "; no pick is possible here whatever the data: the longest P's cell cannot reach "
+             "the " +
+             bound + " bound at its n_eff (largest n_eff " + val(n_eff, 1) + ")";
+    } else if (floor->value > grid_min->value) {
+        t += "; cells below " + fmt(floor->value, 0) + " ms cannot reach the " + bound +
+             " bound at their n_eff (at most " + val(n_eff, 1) +
+             "), so this pick cannot be below " + fmt(floor->value, 0) + " ms whatever the data";
+    } else {
+        t += "; every cell can reach the bound";
+    }
+    return t;
+}
+
 } // namespace
 
 std::vector<std::string> digest(const config &cfg, const session_data &d,
@@ -3809,8 +3997,18 @@ std::vector<std::string> digest(const config &cfg, const session_data &d,
     const finder find{rows};
     const double tol = cfg.session.th.frequency_tol;
     out.push_back("digest: diagnostic only, no pass/fail, no coverage verdict");
+    auto normaliser = [&](const char *stat) {
+        return find(
+            [&](const summary_row &r) { return r.key.table == "normalisers" && r.stat == stat; });
+    };
+    const summary_row *p90 = normaliser("std_open_p90_hz");
+    const summary_row *pre_low = normaliser("phase1_pre_low_share");
     out.push_back("f_ref " + fmt(d.std_open.frequency_hz / 1e9, 4) + " GHz (std_open), f_hi_emp " +
-                  fmt(f_hi_emp(cfg, d) / 1e9, 4) + " GHz");
+                  fmt(f_hi_emp(cfg, d) / 1e9, 4) +
+                  " GHz, std_open's accepted batches' 90th "
+                  "percentile " +
+                  (p90 == nullptr ? std::string("NA") : fmt(p90->value / 1e9, 4)) +
+                  " GHz, phase-1 trials pre-low " + val(pre_low, 3));
 
     // Q1.
     out.push_back("Q1 first batch after the pause; share within 2% of f_ref with naive, cluster "
@@ -3867,12 +4065,13 @@ std::vector<std::string> digest(const config &cfg, const session_data &d,
                   " with an effective-n Wilson lower bound of at "
                   "least " +
                   fmt(cfg.pick_min_lo, 2) + ", at that P and every longer P): " +
-                  ms_text(pick != nullptr ? pick->value : kNaN));
+                  ms_text(pick != nullptr ? pick->value : kNaN) +
+                  (pick != nullptr ? reach_text(find, *pick, cfg.pick_min_lo) : std::string()));
     for (const auto &r : rows) {
         if (r.key.table == "pick" && r.key.id == "labelled" && r.stat == "pick_ms") {
             out.push_back("  labelled: workload " + u64s(r.key.n) + ", " +
                           (r.key.pre == "low" ? "pre-low" : "all trials") + ": " +
-                          ms_text(r.value));
+                          ms_text(r.value) + reach_text(find, r, cfg.pick_min_lo));
         }
     }
     for (const auto &c : cfg.conds) {
@@ -3930,13 +4129,19 @@ std::vector<std::string> digest(const config &cfg, const session_data &d,
                           fmt(r.key.pause_ms, 0) + " ms ratio " + fmt(r.value, 4));
         }
         if (r.key.table == "slices" && r.stat == "stays_within_from_ms_median") {
+            const summary_row *ends = find([&](const summary_row &x) {
+                return x.key.table == "slices" && x.stat == "ends_within" &&
+                       x.key.pause_ms == r.key.pause_ms;
+            });
             out.push_back("  sliced spin " + fmt(r.key.pause_ms, 0) + " ms: within 2% from " +
-                          fmt(r.value, 1) + " ms on (median of " + fmt(r.count, 0) + ")");
+                          fmt(r.value, 1) + " ms on (median of the " + fmt(r.count, 0) + " of " +
+                          (ends == nullptr ? std::string("NA") : fmt(ends->count, 0)) +
+                          " trials that end within 2%)");
         }
         if (r.key.table == "band3_pick" && r.stat == "pick_ms") {
             out.push_back("  band-3 pick, labelled: workload " + u64s(r.key.n) + ", " +
                           (r.key.pre == "low" ? "pre-low" : "all trials") + ": " +
-                          ms_text(r.value));
+                          ms_text(r.value) + reach_text(find, r, cfg.pick_min_lo));
         }
     }
 
@@ -4012,6 +4217,22 @@ std::vector<std::string> digest(const config &cfg, const session_data &d,
                    val(one("proc_first_try", "flag2", "ref", tol, b, "NA"), 3);
         }
         out.push_back(ids);
+        {
+            const double stol = cfg.session.th.sentinel_tol;
+            auto at = [&](const char *stat, double thr, const char *id) {
+                return share_short(one("proc_round_pos", stat, "ref", thr, -1, id));
+            };
+            out.push_back("    cadence: first-try flag 2 at 2%, no spin just before " +
+                          at("flag2", tol, "no_spin") + "; as fcp_aa would see it " +
+                          at("flag2", tol, "aa_cadence") + "; first rounds " +
+                          at("flag2", tol, "first_round") + ", later rounds " +
+                          at("flag2", tol, "later_rounds") +
+                          "; flag 6 at 3%, no spin just before " + at("flag6", stol, "no_spin") +
+                          ", as fcp_aa would see it " + at("flag6", stol, "aa_cadence") +
+                          "; each length runs " + std::to_string(cfg.subunit_rounds.size()) +
+                          " sub-units here, each opening with a " + fmt(cfg.session.load_window_s) +
+                          " s spin, where fcp_aa opens a length once");
+        }
         const summary_row *f6r =
             one("round_sentinels", "flag6", "ref", cfg.session.th.sentinel_tol, -1, "NA");
         const summary_row *f6s =
@@ -4078,6 +4299,25 @@ std::vector<std::string> digest(const config &cfg, const session_data &d,
     const double fh = f_hi_emp(cfg, d);
     if (std::isfinite(fh) && std::fabs(d.std_open.frequency_hz / fh - 1) > 0.01) {
         out.push_back("  CAUTION: f_ref is more than 1% off f_hi_emp");
+    }
+    // f_ref on the low level would leave f_hi_emp NA (no trial reads pre-low), so it is checked
+    // two more ways.
+    if (!std::isfinite(fh)) {
+        out.push_back("  CAUTION: f_hi_emp is NA (no pre-low " + u64s(kSentinelN) +
+                      " trial after a spin of " + fmt(cfg.f_hi_emp_min_ms, 0) +
+                      " ms or more), so f_ref was not checked against the high level");
+    }
+    if (pre_low != nullptr && pre_low->value < kRefCautionPreLow) {
+        out.push_back("  CAUTION: only " + fmt(pre_low->value, 3) +
+                      " of the phase-1 trials were pre-low (fewer than half): f_ref may sit on "
+                      "the low level, and the shares within 2% of f_ref would then count "
+                      "high-clock batches as off");
+    }
+    const summary_row *over_p90 = normaliser("f_ref_over_std_open_p90");
+    if (over_p90 != nullptr && over_p90->value < kRefCautionP90) {
+        out.push_back("  CAUTION: f_ref is below " + fmt(kRefCautionP90, 2) +
+                      " of the 90th percentile of std_open's accepted batch frequencies (" +
+                      fmt(p90->value / 1e9, 4) + " GHz): std_open's median may be the low level");
     }
     if (d.failed_resets > 0) {
         out.push_back("  CAUTION: " + std::to_string(d.failed_resets) + " phase-2 resets failed");
@@ -4203,6 +4443,9 @@ std::vector<std::pair<std::string, std::string>> config_lines(const config &cfg,
     add("bins_ms", list(kBinEdgesMs));
     add("block_s", fmt(cfg.block_s));
     add("bootstrap_reps", std::to_string(cfg.bootstrap_reps));
+    add("ref_cautions", "phase-1 pre-low share < " + fmt(kRefCautionPreLow) +
+                            ", f_ref / std_open accepted p90 < " + fmt(kRefCautionP90) +
+                            ", f_hi_emp NA, |f_ref / f_hi_emp - 1| > 0.01 (digest only)");
     add("pick_rule", "workload " + u64s(cfg.pick_workload) +
                          ", pre_state low, first segment within frequency_tol of f_ref, "
                          "min_share " +
@@ -4240,6 +4483,7 @@ std::vector<std::pair<std::string, std::string>> config_lines(const config &cfg,
     add("units_phase2", std::to_string(s.phase2.size()));
     add("refs", std::to_string(s.refs_open.size()) + "+" + std::to_string(s.refs_close.size()));
     add("estimate_s", fmt(est.total_s, 1));
+    add("estimate_worst_s", fmt(est.worst_s, 1));
     for (const auto &b : est.breakdown) {
         add("estimate_" + b.first + "_s", fmt(b.second, 1));
     }
@@ -4249,56 +4493,102 @@ std::vector<std::pair<std::string, std::string>> config_lines(const config &cfg,
 std::string start_line(const config &cfg, const std::vector<std::uint64_t> &lengths,
                        const std::string &lengths_sha256, const estimate &est)
 {
-    // Stub: the line as fcp_clockdiag_main.cpp builds it today.
+    const length_table &table = length_table::builtin();
     std::string ls;
     for (std::uint64_t n : lengths) {
-        ls += (ls.empty() ? "" : ",") + u64s(n) + ":train";
+        ls += (ls.empty() ? "" : ",") + u64s(n) + ":" + split_name(table.of(n));
     }
-    char start[256];
-    std::snprintf(start, sizeof start,
-                  "fcp_clockdiag mode %s seed 0x%016" PRIx64 " lengths %s lengths table %s "
-                  "estimate %.0f s (%.1f min)",
-                  cfg.mode == run_mode::smoke ? "smoke" : "full", cfg.seed, ls.c_str(),
-                  lengths_sha256.c_str(), est.total_s, est.total_s / 60);
-    return start;
+    return std::string("fcp_clockdiag mode ") + (cfg.mode == run_mode::smoke ? "smoke" : "full") +
+           " seed " + hex64(cfg.seed) + " lengths " + ls + " lengths table " + lengths_sha256 +
+           " estimate " + fmt(est.total_s, 0) + " s (" + fmt(est.total_s / 60, 1) +
+           " min), worst case " + fmt(est.worst_s, 0) + " s (" + fmt(est.worst_s / 60, 1) + " min)";
 }
 
 // ---- Output files -----------------------------------------------------------------------------
 
-// Stub: writes as fcp_clockdiag_main.cpp's out_file does today, unchecked.
-tsv_file::tsv_file(std::FILE *f, std::string name) : f_(f), name_(std::move(name)) {}
+tsv_file::tsv_file(std::FILE *f, std::string name) : f_(f), name_(std::move(name))
+{
+    if (f_ == nullptr) {
+        ok_ = false;
+        err_ = EBADF;
+    }
+}
+
+tsv_file::tsv_file(tsv_file &&o) noexcept
+    : f_(o.f_), name_(std::move(o.name_)), written_(o.written_), ok_(o.ok_), err_(o.err_)
+{
+    o.f_ = nullptr;
+}
+
+tsv_file &tsv_file::operator=(tsv_file &&o) noexcept
+{
+    if (this != &o) {
+        f_ = o.f_;
+        name_ = std::move(o.name_);
+        written_ = o.written_;
+        ok_ = o.ok_;
+        err_ = o.err_;
+        o.f_ = nullptr;
+    }
+    return *this;
+}
+
+bool tsv_file::fail()
+{
+    if (ok_) {
+        ok_ = false;
+        err_ = errno != 0 ? errno : EIO;
+    }
+    return false;
+}
 
 bool tsv_file::line(const std::string &s)
 {
-    std::fputs(s.c_str(), f_);
-    std::fputc('\n', f_);
+    if (!ok_ || f_ == nullptr) {
+        errno = EBADF;
+        return fail();
+    }
+    errno = 0;
+    if (std::fputs(s.c_str(), f_) == EOF || std::fputc('\n', f_) == EOF) {
+        return fail();
+    }
     return true;
 }
 
 bool tsv_file::flush()
 {
-    std::fflush(f_);
+    if (!ok_ || f_ == nullptr) {
+        errno = EBADF;
+        return fail();
+    }
+    errno = 0;
+    if (std::fflush(f_) != 0) {
+        return fail();
+    }
     return true;
 }
 
 bool tsv_file::close()
 {
-    if (f_ != nullptr) {
-        std::fclose(f_);
-        f_ = nullptr;
+    if (f_ == nullptr) {
+        return ok_;
     }
-    return true;
+    errno = 0;
+    const bool had_error = std::ferror(f_) != 0;
+    const int rc = std::fclose(f_);
+    f_ = nullptr;
+    if (rc != 0 || had_error) {
+        fail();
+    }
+    return ok_;
 }
 
-bool tsv_file::fail()
+int final_exit(int session_exit, bool write_failed)
 {
-    ok_ = false;
-    return false;
-}
-
-int final_exit(int session_exit, bool)
-{
-    return session_exit;
+    if (session_exit != 0) {
+        return session_exit;
+    }
+    return write_failed ? 3 : 0;
 }
 
 } // namespace fcp::bench::clockdiag
