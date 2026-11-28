@@ -1,0 +1,53 @@
+2026-11-27T22:56:40Z wait loop started on the author's word ("Yes, after wave 0"; wave 0 agents done; AA_WAIT_HOURS=6, caffeinate -s; pinned release build of 0f83a50, aa-bin-0f83a50 SHA256SUMS)
+2026-11-27T22:56:43Z
+FAIL ac_power               not on AC power
+FAIL battery_not_draining   InstantAmperage -277 mA
+FAIL load_average           1/5/15 min 1.94 2.00 2.46 (15-min limit 1.50)
+FAIL no_pageouts            8 pageouts in 2.000000 s
+2026-11-27T22:58:45Z
+FAIL load_average           1/5/15 min 2.63 2.17 2.45 (15-min limit 1.50)
+2026-11-27T23:00:47Z
+FAIL load_average           1/5/15 min 3.12 2.55 2.57 (15-min limit 1.50)
+2026-11-27T23:02:49Z
+FAIL load_average           1/5/15 min 2.79 2.65 2.60 (15-min limit 1.50)
+2026-11-27T23:04:51Z
+FAIL load_average           1/5/15 min 2.21 2.51 2.56 (15-min limit 1.50)
+2026-11-27T23:06:53Z
+FAIL load_average           1/5/15 min 3.06 2.76 2.65 (15-min limit 1.50)
+2026-11-27T23:08:55Z
+FAIL load_average           1/5/15 min 3.54 3.07 2.79 (15-min limit 1.50)
+2026-11-27T23:10:57Z
+FAIL load_average           1/5/15 min 2.94 3.10 2.84 (15-min limit 1.50)
+2026-11-27T23:12:59Z
+FAIL load_average           1/5/15 min 3.99 3.62 3.09 (15-min limit 1.50)
+FAIL no_pageouts            11 pageouts in 2.000000 s
+2026-11-27T23:15:01Z
+FAIL load_average           1/5/15 min 2.81 3.35 3.05 (15-min limit 1.50)
+2026-11-27T23:17:04Z
+FAIL load_average           1/5/15 min 2.78 3.08 2.97 (15-min limit 1.50)
+2026-11-27T23:19:06Z
+FAIL load_average           1/5/15 min 1.46 2.55 2.78 (15-min limit 1.50)
+2026-11-27T23:21:08Z
+FAIL load_average           1/5/15 min 1.24 2.10 2.57 (15-min limit 1.50)
+2026-11-27T23:23:10Z
+FAIL load_average           1/5/15 min 1.14 1.80 2.38 (15-min limit 1.50)
+2026-11-27T23:25:12Z
+FAIL load_average           1/5/15 min 1.03 1.56 2.21 (15-min limit 1.50)
+2026-11-27T23:27:14Z
+FAIL load_average           1/5/15 min 1.25 1.48 2.09 (15-min limit 1.50)
+2026-11-27T23:29:16Z
+FAIL load_average           1/5/15 min 1.52 1.44 1.99 (15-min limit 1.50)
+2026-11-27T23:31:18Z
+FAIL load_average           1/5/15 min 1.27 1.38 1.89 (15-min limit 1.50)
+2026-11-27T23:33:20Z
+FAIL load_average           1/5/15 min 1.43 1.42 1.83 (15-min limit 1.50)
+2026-11-27T23:35:22Z
+FAIL load_average           1/5/15 min 1.27 1.40 1.77 (15-min limit 1.50)
+2026-11-27T23:37:24Z
+FAIL load_average           1/5/15 min 1.03 1.27 1.67 (15-min limit 1.50)
+2026-11-27T23:39:26Z
+FAIL load_average           1/5/15 min 1.13 1.23 1.60 (15-min limit 1.50)
+2026-11-27T23:41:28Z
+FAIL load_average           1/5/15 min 1.14 1.22 1.54 (15-min limit 1.50)
+2026-11-27T23:43:30Z preflight passed after 24 tries; fcp_aa starts
+2026-11-28T00:00:02Z fcp_aa exited 1
