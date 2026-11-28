@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=150
+expected=153
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -616,6 +616,15 @@ t = open(p, "rb").read()
 assert a in t
 open(p, "wb").write(t.replace(a, b, 1))' "$gc/$1" "$2" "$3"
 }
+# gc_sub <file> <regex> <replacement>: re.sub the first match in a file of $gc, which must change.
+gc_sub() {
+    python3 -I -c 'import re, sys
+p = sys.argv[1]
+t = open(p, encoding="ascii").read()
+u = re.sub(sys.argv[2], sys.argv[3], t, count=1, flags=re.S)
+assert u != t
+open(p, "w", encoding="ascii").write(u)' "$gc/$1" "$2" "$3"
+}
 if gc_tree; then expect pass "gen_codelets: the committed codelets pass" gc_check; else setup_failed "gen_codelets: the committed codelets pass"; fi
 if gc_tree && python3 -I -c 'import sys
 p = sys.argv[1]
@@ -642,6 +651,18 @@ else setup_failed "gen_codelets --selftest: an add made a mul in one body"; fi
 if gc_tree && gc_edit core/codelets/codelets.c "= xr0 + xr1;" "= xr0 / xr1;"; then
     expect fail "gen_codelets --selftest: an operator the recount does not know" gc_selftest
 else setup_failed "gen_codelets --selftest: an operator the recount does not know"; fi
+# Every line of a function must be read: a loop over the invocations whose header has another
+# form, a statement outside the loops, and a loop gone missing each fail the recount.
+if gc_tree && gc_edit core/codelets/codelets.c "for (uint64_t i = 0; i < n; ++i) {" "for (uint64_t i = 0; i < n; i++) {" &&
+    gc_edit core/codelets/codelets.c "= xr0 + xr1;" "= xr0 * xr1 + xr1 * xr0;"; then
+    expect fail "gen_codelets --selftest: a loop of another header with two muls added" gc_selftest
+else setup_failed "gen_codelets --selftest: a loop of another header with two muls added"; fi
+if gc_tree && gc_sub core/codelets/codelets.c '(    const uint64_t n = run->count;\n)' '\1    const double s0 = xr[0] * xi[0];\n'; then
+    expect fail "gen_codelets --selftest: a multiply outside the invocation loops" gc_selftest
+else setup_failed "gen_codelets --selftest: a multiply outside the invocation loops"; fi
+if gc_tree && gc_sub core/codelets/codelets.c '    if \(xs == 1 && ys == 1\) \{\n.*?        return;\n    \}\n' ''; then
+    expect fail "gen_codelets --selftest: a function with one invocation loop too few" gc_selftest
+else setup_failed "gen_codelets --selftest: a function with one invocation loop too few"; fi
 
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
