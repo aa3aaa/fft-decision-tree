@@ -22,9 +22,10 @@ among them per-length test-runner durations of test lengths, are in
 within the hard error bound 8·u·L (met), every out-of-place codelet but one pair vectorised, with
 `fmla.2d` in the release core (met, checked in CI by `tools/check_vectorised.sh`), and the
 harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed; the
-third and fourth, on 28 Nov, kept 6 and 0 of their 69 lengths, because half and two thirds of
+third to fifth, on 28 Nov, kept 6, 0 and 9 of their 69 lengths, because half to two thirds of
 their batches ran more than 2% off the preflight's 4.41 GHz P-core frequency, mostly near
-4.0 GHz, even on an idle machine on AC power; `results/dev/m1-aa-3` and `m1-aa-4`). The other three algorithms and the cost model land in
+4.0 GHz, even on an idle machine on AC power; over the fifth's 9 lengths, mean |a| is 0.18%,
+with a 95% CI upper end of 0.34%; `results/dev/m1-aa-3` to `m1-aa-5`). The other three algorithms and the cost model land in
 M2–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results
