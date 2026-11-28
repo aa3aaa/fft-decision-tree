@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <iterator>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 
@@ -80,6 +81,11 @@ const codelet_count *find_codelet(unsigned radix, std::uint8_t tw, bool inverse)
 }
 
 } // namespace
+
+std::ostream &operator<<(std::ostream &os, const op_count &c)
+{
+    return os << "{add " << c.add << ", mul " << c.mul << ", fma " << c.fma << "}";
+}
 
 op_count operator+(const op_count &a, const op_count &b)
 {

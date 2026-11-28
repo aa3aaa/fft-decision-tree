@@ -17,6 +17,7 @@
 #include "fcp/plan.hpp"
 
 #include <cstdint>
+#include <iosfwd>
 #include <span>
 
 namespace fcp::planner {
@@ -27,6 +28,9 @@ struct op_count {
     std::uint64_t fma = 0;
     friend bool operator==(const op_count &, const op_count &) = default;
 };
+
+// "{add A, mul M, fma F}", which GoogleTest also uses to print a failed comparison.
+std::ostream &operator<<(std::ostream &os, const op_count &c);
 
 // a + b, and k * a, per field. Both throw std::overflow_error past 2^64 - 1.
 op_count operator+(const op_count &a, const op_count &b);

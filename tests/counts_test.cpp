@@ -24,23 +24,12 @@
 #include <limits>
 #include <map>
 #include <numbers>
-#include <ostream>
 #include <regex>
 #include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
-
-namespace fcp::planner {
-
-// So that a failed EXPECT_EQ prints the three counts.
-void PrintTo(const op_count &c, std::ostream *os)
-{
-    *os << "{add " << c.add << ", mul " << c.mul << ", fma " << c.fma << "}";
-}
-
-} // namespace fcp::planner
 
 namespace {
 
