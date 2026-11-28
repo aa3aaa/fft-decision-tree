@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -277,7 +278,7 @@ TEST(Tree, TextFormRejectsWhatIsNotInTheGrammar)
         ok += "adapter 16 to_scratch (";
     }
     ok += "codelet 16" + std::string(255, ')');
-    EXPECT_NO_THROW(from_text(ok));
+    require_non_test_tree(from_text(ok));
 }
 
 // A tree with a field its kind does not use set away from its default, or an out-of-range kind,
@@ -307,6 +308,7 @@ TEST(Tree, TextFormRefusesFieldsItCannotPrint)
     bad.push_back(adapter_node(adapter_kind::to_scratch, inner)); // deep in a child
     EXPECT_NO_THROW(to_text(codelet_node(16)));                   // the control
     for (const tree &t : bad) {
+        require_non_test_tree(t);
         EXPECT_THROW(to_text(t), std::invalid_argument);
     }
 }
@@ -315,6 +317,9 @@ TEST(Tree, TextFormRefusesFieldsItCannotPrint)
 
 TEST(Tree, MakeFunctionsFillTheirKind)
 {
+    for (const tree &t : {s1024(), s2100(), direct_node(42), codelet_node(5), codelet_node(7)}) {
+        require_non_test_tree(t);
+    }
     const tree s = s1024();
     EXPECT_EQ(s.kind, candidate::cooley_tukey);
     EXPECT_EQ(s.n, 1024u);
@@ -447,8 +452,8 @@ TEST(Tree, AccuracyDepthNeedsEveryK)
     tree one = known;
     one.children.pop_back();
     EXPECT_THROW(accuracy_depth(one), std::invalid_argument);
-    EXPECT_THROW(accuracy_depth(codelet_node(0)), std::invalid_argument);
-    tree lone = adapter_node(adapter_kind::to_scratch, s1024());
+    EXPECT_THROW(accuracy_depth(checked(codelet_node(0))), std::invalid_argument);
+    tree lone = checked(adapter_node(adapter_kind::to_scratch, s1024()));
     lone.children.clear();
     EXPECT_THROW(accuracy_depth(lone), std::invalid_argument);
 }

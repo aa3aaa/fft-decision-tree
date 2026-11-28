@@ -550,6 +550,7 @@ TEST(Validate, RejectsMalformedTrees)
     t.children[0].kernel_depth = 4; // deep in a child
     built.emplace_back(t, "not used");
     for (const auto &[b, word] : built) {
+        require_non_test_tree(b);
         const std::string v = tree_violation(b);
         EXPECT_TRUE(contains(v, word)) << "reported: " << v;
     }
