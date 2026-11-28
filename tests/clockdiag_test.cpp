@@ -32,6 +32,7 @@ struct fake {
     double work_since_pause = 1e12; // starts low
     int time_calls = 0;
     int spins = 0, sleeps = 0, energy_calls = 0, cpu_calls = 0;
+    int makes = 0, releases = 0; // counted whether or not logging is on
     // Optional per-batch edits; called with the instance's id ("" for a pause instance).
     std::function<void(batch &, const std::string &, int)> tweak;
     // Optional host-load rate (cores busy) for the interval ending at cpu call k.
@@ -73,12 +74,16 @@ factory fake_factory(fake &f, const std::string &id, double call_ns)
         rng.below(32);
         rng.below(32);
         f.note("make");
+        ++f.makes;
         f.insts.push_back(std::make_unique<fake_inst>(fake_inst{&f, id, call_ns}));
         instance inst;
         inst.run = fake_run;
         inst.ctx = f.insts.back().get();
         fake *fp = &f;
-        inst.release = [fp] { fp->note("release"); };
+        inst.release = [fp] {
+            fp->note("release");
+            ++fp->releases;
+        };
         return inst;
     };
 }
@@ -1402,6 +1407,451 @@ TEST(ClockDiag, GuardStillRunsClosing)
     EXPECT_EQ(r2.exit, 1);
     EXPECT_TRUE(d2.trials.empty());
     EXPECT_TRUE(d2.proc.empty());
+}
+
+// ---- 37-41: the session wiring, the trace's time axis, the trace summaries, releases
+// ------------------------------------------------------------------------------------
+
+TEST(ClockDiag, SubunitJudgesAgainstItsOwnRef)
+{
+    // The sub-unit is judged against judge_ref; std_ref feeds the flags_std columns only. The
+    // fake runs at the low level, which is the fixture's judge frequency, and every sentinel
+    // takes 1000 ns.
+    auto run = [](sub_fixture &x, const reference &judge, const reference &std_ref) {
+        ref::SplitMix64 rng(9);
+        subunit_spec spec;
+        spec.unit = 7;
+        spec.cond = "test";
+        spec.n = 64;
+        spec.rounds = 2;
+        return run_proc_subunit(x.e, x.cands, x.sentinel, judge, std_ref, session_config{}, rng,
+                                spec, 0, x.proc, x.rounds);
+    };
+    {
+        // On judge_ref in time and frequency; 9% off std_ref in both.
+        sub_fixture x;
+        const reference std_ref{4.4e9, 1100.0, 64};
+        const subunit_result r = run(x, x.ref, std_ref);
+        EXPECT_EQ(r.rounds_done, 2);
+        EXPECT_EQ(r.round_reruns, 0);
+        EXPECT_EQ(r.batch_reruns, 0);
+        ASSERT_EQ(x.rounds.size(), 2u);
+        for (const auto &rr : x.rounds) {
+            EXPECT_TRUE(rr.round_ok);
+            EXPECT_FALSE(rr.flag6);
+        }
+        ASSERT_EQ(x.proc.size(), 6u);
+        for (const auto &p : x.proc) {
+            EXPECT_EQ(p.flags_ref, 0u) << p.id;
+            EXPECT_TRUE(p.accepted);
+            EXPECT_NE(p.flags_std & kFlagFrequency, 0u) << p.id;
+            EXPECT_DOUBLE_EQ(p.f_ratio_ref, 1.0);
+            EXPECT_NEAR(p.f_ratio_std, kLowLevelRatio, 1e-12);
+            if (p.id == "sentinel") {
+                EXPECT_DOUBLE_EQ(p.ns_ratio_ref, 1.0);
+                EXPECT_NEAR(p.ns_ratio_std, 1000.0 / 1100.0, 1e-12);
+            }
+        }
+    }
+    {
+        // The same frequency, 10% off std_ref in time: flag 6 against std only.
+        sub_fixture x;
+        const reference std_ref{x.ref.frequency_hz, 1100.0, 64};
+        const subunit_result r = run(x, x.ref, std_ref);
+        EXPECT_EQ(r.rounds_done, 2);
+        EXPECT_EQ(r.round_reruns, 0);
+        for (const auto &p : x.proc) {
+            EXPECT_EQ(p.flags_ref, 0u) << p.id;
+            if (p.id == "sentinel") {
+                EXPECT_NE(p.flags_std & kFlagSentinel, 0u);
+                EXPECT_EQ(p.f6_cause, "none");
+            } else {
+                EXPECT_EQ(p.flags_std, 0u);
+            }
+        }
+    }
+    {
+        // 10% off judge_ref in time and on std_ref: every round try carries flag 6 (time) and the
+        // sub-unit is abandoned, though the sentinel matches std_ref.
+        sub_fixture x;
+        const reference judge{x.ref.frequency_hz, 1100.0, 64};
+        const subunit_result r = run(x, judge, x.ref);
+        EXPECT_TRUE(r.abandoned);
+        EXPECT_EQ(r.rounds_done, 0);
+        ASSERT_EQ(x.rounds.size(), 4u);
+        for (const auto &rr : x.rounds) {
+            EXPECT_TRUE(rr.flag6);
+            EXPECT_EQ(rr.f6_cause, "time");
+        }
+        for (const auto &p : x.proc) {
+            if (p.id == "sentinel") {
+                EXPECT_NE(p.flags_ref & kFlagSentinel, 0u);
+                EXPECT_EQ(p.flags_std & kFlagSentinel, 0u);
+            }
+        }
+    }
+}
+
+// A small session on the fake with a control and one pause condition on length 64: one trace
+// trial, two sub-units, the references; no guard stop.
+struct small_session {
+    fake f;
+    env e;
+    config cfg;
+    int std_calls = 0;
+    small_session() : e(make_env(f))
+    {
+        cfg = smoke_config();
+        cfg.spin_traces = {{pause_kind::none, 0, 1024, 1}};
+        cfg.sliced_traces.clear();
+        cfg.sleep_traces.clear();
+        cfg.anchor_traces = {{pause_kind::none, 0, 1024, 1}};
+        cfg.conds = {cond_spec{"control", placement::none, pause_kind::none, 0, {64}},
+                     cond_spec{"p10_make", placement::before_make, pause_kind::spin, 10, {64}}};
+        cfg.subunit_rounds = {2};
+        cfg.guard_s = 1e9;
+        cfg.bootstrap_reps = 100;
+    }
+    session_result run(session_data &d)
+    {
+        const length_table t = synthetic("64\tpow2\ttrain\t6\n1024\tpow2\ttrain\t10\n");
+        const schedule s = build_schedule(cfg);
+        const train_check tc = check_train_only(t, timed_lengths(cfg));
+        EXPECT_TRUE(tc.ok) << tc.why;
+        const registry reg(tc, [this](std::uint64_t n) {
+            return fake_factory(f, n == kSentinelN ? "sentinel" : "w",
+                                n == kSentinelN ? 1750 : 200);
+        });
+        session_hooks h;
+        // std_open and std_close as fcp_aa takes them: the low level, and no instance made.
+        h.std_ref = [this](candidate &c, ref::SplitMix64 &, int count, double warm_s) {
+            ++std_calls;
+            e.spin(warm_s);
+            if (c.m == 0) {
+                c.m = 64;
+            }
+            sentinel_preflight sp;
+            sp.ok = true;
+            sp.ref = reference{f.f_lo, 1750, c.m};
+            for (int i = 0; i < count; ++i) {
+                batch b;
+                b.m = c.m;
+                b.cycles = b.pcycles = 500000;
+                b.frequency_hz = f.f_lo;
+                b.ticks = 112000;
+                sp.batches.push_back(b);
+            }
+            return sp;
+        };
+        h.context = [](context_row &r) { r.load1 = 1.0; };
+        h.say = [](const std::string &) {};
+        return run_session(e, cfg, s, reg, h, f.t, d);
+    }
+};
+
+TEST(ClockDiag, SessionWiresPausesAndRefs)
+{
+    small_session ss;
+    session_data d;
+    const session_result r = ss.run(d);
+    ASSERT_EQ(r.exit, 0);
+    EXPECT_FALSE(r.stopped_early);
+    EXPECT_EQ(ss.std_calls, 2);
+    // Every R1 and R2 batch of p10_make is built with its pause before make; R1's median of the
+    // accepted batches becomes the condition's judge.
+    std::vector<double> f_open, ns_open;
+    int open_rows = 0, close_rows = 0;
+    for (const auto &rr : d.refs) {
+        if (rr.ref != "p10_make") {
+            continue;
+        }
+        (rr.phase == "open" ? open_rows : close_rows) += 1;
+        EXPECT_TRUE(rr.stamps);
+        EXPECT_EQ(rr.where, placement::before_make);
+        EXPECT_EQ(rr.kind, pause_kind::spin);
+        EXPECT_NEAR(rr.rec.pause_actual_us, 10e3, 1.0) << rr.phase;
+        if (rr.phase == "open" && rr.accepted) {
+            f_open.push_back(rr.rec.b.frequency_hz);
+            ns_open.push_back(rr.ns_per_call);
+        }
+    }
+    EXPECT_EQ(open_rows, ss.cfg.ref_batches);
+    EXPECT_EQ(close_rows, ss.cfg.ref_batches);
+    ASSERT_FALSE(f_open.empty());
+    ASSERT_EQ(d.cond_refs.size(), 2u);
+    EXPECT_DOUBLE_EQ(d.cond_refs[1].frequency_hz, median(f_open));
+    EXPECT_DOUBLE_EQ(d.cond_refs[1].sentinel_ns, median(ns_open));
+    // After a 10 ms spin the fake runs high, so the condition's judge is not std_open.
+    EXPECT_DOUBLE_EQ(d.cond_refs[1].frequency_hz, ss.f.f_hi);
+    EXPECT_DOUBLE_EQ(d.std_open.frequency_hz, ss.f.f_lo);
+    EXPECT_DOUBLE_EQ(d.cond_refs[0].frequency_hz, d.std_open.frequency_hz);
+    int p10 = 0, control = 0;
+    for (const auto &p : d.proc) {
+        if (p.cond == "p10_make") {
+            ++p10;
+            EXPECT_EQ(p.where, placement::before_make);
+            EXPECT_DOUBLE_EQ(p.pause_ms, 10.0);
+            EXPECT_NEAR(p.rec.pause_actual_us, 10e3, 1.0);
+            EXPECT_DOUBLE_EQ(p.f_ratio_ref, p.rec.b.frequency_hz / d.cond_refs[1].frequency_hz);
+            EXPECT_DOUBLE_EQ(p.f_ratio_std, p.rec.b.frequency_hz / d.std_open.frequency_hz);
+            EXPECT_EQ(p.flags_ref, 0u) << p.id; // judged against its own reference: all clean
+            if (p.id == "sentinel") {
+                EXPECT_DOUBLE_EQ(p.ns_ratio_ref, p.ns_per_call / d.cond_refs[1].sentinel_ns);
+            }
+        } else if (p.cond == "control") {
+            ++control;
+            EXPECT_EQ(p.where, placement::none);
+            EXPECT_TRUE(std::isnan(p.rec.pause_actual_us));
+            EXPECT_DOUBLE_EQ(p.f_ratio_ref, p.f_ratio_std);
+        }
+    }
+    EXPECT_GT(p10, 0);
+    EXPECT_GT(control, 0);
+}
+
+TEST(ClockDiag, TraceTimeSincePause)
+{
+    // The fake's clock moves only with calls, spins and sleeps, so the time since the pause is
+    // exact: 0 at the first segment, then the work done before each segment.
+    const config cfg = trace_cfg();
+    fake f;
+    env e = make_env(f);
+    ref::SplitMix64 rng(2);
+    std::vector<trace_row> rows;
+    trial_spec spec{11, 1, pause_kind::spin, 100, 1024, 0, 64};
+    const trial_row t =
+        run_trace_trial(e, fake_factory(f, "w", 1750), rng, spec, f.f_hi, cfg, 0, rows);
+    const trace_row *pause = nullptr;
+    std::vector<const trace_row *> trace;
+    for (const auto &r : rows) {
+        if (r.part == trace_part::pause) {
+            pause = &r;
+        } else if (r.part == trace_part::trace) {
+            trace.push_back(&r);
+        }
+    }
+    ASSERT_NE(pause, nullptr);
+    ASSERT_GE(trace.size(), 2u);
+    EXPECT_NEAR(pause->wall_us, 100e3, 1e-6);
+    EXPECT_NEAR(pause->since_pause_us, -100e3, 1e-6); // it starts 100 ms before the pause ends
+    EXPECT_NEAR(trace[0]->since_pause_us, 0.0, 1e-9);
+    for (const trace_row *r : trace) {
+        EXPECT_NEAR(r->since_pause_us, r->work_since_pause_us, 1e-6);
+        EXPECT_NEAR(r->wall_us, static_cast<double>(r->b.ticks) / 1e3, 1e-6);
+    }
+    for (const auto &r : rows) {
+        if (r.part == trace_part::tail) {
+            EXPECT_LE(r.since_pause_us, -100e3);
+        }
+    }
+    EXPECT_FALSE(t.censored);
+    EXPECT_NEAR(t.onset_us, t.onset_work_us, 1e-6);
+    EXPECT_GT(t.onset_us, 4e3);
+    EXPECT_LT(t.onset_us, 6e3);
+}
+
+const summary_row *find_trace_row(const std::vector<summary_row> &rows, const std::string &table,
+                                  const std::string &stat, std::uint64_t n, double pause_ms,
+                                  const std::string &pre = "NA", const std::string &id = "NA")
+{
+    for (const auto &r : rows) {
+        if (r.key.table == table && r.stat == stat && r.key.n == n &&
+            (std::isnan(pause_ms) ? std::isnan(r.key.pause_ms) : r.key.pause_ms == pause_ms) &&
+            r.key.pre == pre && r.key.id == id) {
+            return &r;
+        }
+    }
+    return nullptr;
+}
+
+trace_row seg_row(std::uint64_t unit, int seg, double since_us, double work_us, double f,
+                  std::uint64_t m)
+{
+    trace_row r;
+    r.unit = unit;
+    r.part = trace_part::trace;
+    r.seg = seg;
+    r.since_pause_us = since_us;
+    r.work_since_pause_us = work_us;
+    r.b.m = m;
+    r.b.frequency_hz = f;
+    r.b.cycles = r.b.pcycles = 1000;
+    r.b.instructions = 2000;
+    r.b.counters_ok = true;
+    r.ns_per_call = 1750;
+    return r;
+}
+
+TEST(ClockDiag, SummariseTracesPinsNumbers)
+{
+    config cfg = default_config();
+    cfg.bootstrap_reps = 0;
+    const double f_ref = 4.4e9;
+    {
+        // The pick reads pre-low trials only. Pre-low: P 0 and 10 read low, P 20 reads high in
+        // 25 of 30, P 50 and 100 in all 30, so the pick is 50 ms. 200 high-pre-state trials at P
+        // 20 that read high would move it to 20 ms; the labelled all-trials line shows that.
+        session_data d;
+        d.std_open = reference{f_ref, 1750, 64};
+        long blk = 0;
+        auto add = [&](double ms, bool high, pre_state pre) {
+            trial_row t = first_trial(ms, high, pre, blk++);
+            t.unit = static_cast<std::uint64_t>(d.trials.size());
+            d.trials.push_back(t);
+        };
+        for (double ms : {0.0, 10.0, 20.0, 50.0, 100.0}) {
+            for (int i = 0; i < 30; ++i) {
+                add(ms, ms >= 50 || (ms == 20 && i < 25), pre_state::low);
+            }
+        }
+        for (int i = 0; i < 200; ++i) {
+            add(20, true, pre_state::high);
+        }
+        std::vector<summary_row> rows;
+        summarise_traces(cfg, d, rows);
+        const summary_row *pick =
+            find_trace_row(rows, "pick", "pick_ms", 1024, kNaN, "low", "pick");
+        const summary_row *all =
+            find_trace_row(rows, "pick", "pick_ms", 1024, kNaN, "all", "labelled");
+        ASSERT_NE(pick, nullptr);
+        ASSERT_NE(all, nullptr);
+        EXPECT_DOUBLE_EQ(pick->value, 50.0);
+        EXPECT_DOUBLE_EQ(all->value, 20.0);
+        const std::vector<std::string> dg = digest(cfg, d, rows);
+        bool pick_line = false;
+        for (const auto &line : dg) {
+            pick_line = pick_line || (line.rfind("Q1 pick", 0) == 0 &&
+                                      line.find("): 50 ms") != std::string::npos);
+        }
+        EXPECT_TRUE(pick_line);
+    }
+    {
+        // Bins by wall time since the pause and by work done differ: the second segment starts
+        // 3 ms after the pause but after 0.3 ms of work.
+        session_data d;
+        d.std_open = reference{f_ref, 1750, 64};
+        trial_row t = first_trial(10, true, pre_state::low, 0);
+        t.unit = 5;
+        t.m_probe = 64;
+        d.trials.push_back(t);
+        d.trace.push_back(seg_row(5, 0, 100, 0, f_ref, 64));
+        d.trace.push_back(seg_row(5, 1, 3000, 300, f_ref, 64));
+        std::vector<summary_row> rows;
+        summarise_traces(cfg, d, rows);
+        auto bin_count = [&](const char *basis, double lo) {
+            for (const auto &r : rows) {
+                if (r.key.table == "bins" && r.stat == "within" && r.key.pre == "all" &&
+                    r.key.bin_basis == basis && r.key.bin_lo_ms == lo && r.key.n == 1024) {
+                    return r.count;
+                }
+            }
+            return 0.0;
+        };
+        EXPECT_DOUBLE_EQ(bin_count("wall", 0), 1.0);
+        EXPECT_DOUBLE_EQ(bin_count("wall", 2), 1.0);
+        EXPECT_DOUBLE_EQ(bin_count("wall", 0.25), 0.0);
+        EXPECT_DOUBLE_EQ(bin_count("work", 0), 1.0);
+        EXPECT_DOUBLE_EQ(bin_count("work", 0.25), 1.0);
+        EXPECT_DOUBLE_EQ(bin_count("work", 2), 0.0);
+    }
+    {
+        // f_hi_emp 3% above f_ref: a first batch at 1.03 f_ref is within 2% of f_hi_emp only.
+        session_data d;
+        d.std_open = reference{f_ref, 1750, 64};
+        for (int i = 0; i < 3; ++i) {
+            trial_row t = first_trial(500, true, pre_state::low, i);
+            t.unit = static_cast<std::uint64_t>(i);
+            t.first_ratio = 1.03;
+            d.trials.push_back(t);
+        }
+        EXPECT_NEAR(f_hi_emp(cfg, d), 1.03 * f_ref, 1.0);
+        std::vector<summary_row> rows;
+        summarise_traces(cfg, d, rows);
+        auto within_share = [&](const char *norm) {
+            for (const auto &r : rows) {
+                if (r.key.table == "first_batch" && r.stat == "within" && r.key.pre == "all" &&
+                    r.key.normaliser == norm && r.key.threshold == 0.02 && r.key.pause_ms == 500) {
+                    return r.value;
+                }
+            }
+            return kNaN;
+        };
+        EXPECT_DOUBLE_EQ(within_share("f_ref"), 0.0);
+        EXPECT_DOUBLE_EQ(within_share("f_hi_emp"), 1.0);
+    }
+    {
+        // Q2's call index: one m = 1 trial whose calls read 1.00, 0.99, 0.98 and 0.97 of f_ref.
+        session_data d;
+        d.std_open = reference{f_ref, 1750, 64};
+        trial_row t = first_trial(10, true, pre_state::low, 0);
+        t.n = 1048576;
+        t.m_probe = 1;
+        t.unit = 9;
+        d.trials.push_back(t);
+        const double ratios[] = {1.0, 0.99, 0.98, 0.97};
+        for (int c = 0; c < 4; ++c) {
+            d.trace.push_back(seg_row(9, c, 12.6e3 * c, 12.6e3 * c, ratios[c] * f_ref, 1));
+        }
+        std::vector<summary_row> rows;
+        summarise_traces(cfg, d, rows);
+        for (int c = 0; c < 4; ++c) {
+            const summary_row *r = find_trace_row(rows, "call_index", "ratio_median", 1048576, 10,
+                                                  "NA", "call" + std::to_string(c));
+            ASSERT_NE(r, nullptr) << c;
+            EXPECT_NEAR(r->value, ratios[c], 1e-12) << c;
+        }
+    }
+}
+
+TEST(ClockDiag, EveryInstanceIsReleased)
+{
+    const config cfg = trace_cfg();
+    for (pause_kind k :
+         {pause_kind::none, pause_kind::spin, pause_kind::sleep, pause_kind::spin_sliced}) {
+        fake f;
+        env e = make_env(f);
+        ref::SplitMix64 rng(2);
+        std::vector<trace_row> rows;
+        trial_spec spec{11, 1, k, k == pause_kind::none ? 0.0 : 20.0, 1024, 0, 64};
+        run_trace_trial(e, fake_factory(f, "w", 1750), rng, spec, f.f_hi, cfg, 0, rows);
+        EXPECT_EQ(f.makes, 1) << name(k);
+        EXPECT_EQ(f.releases, 1) << name(k);
+    }
+    {
+        fake f;
+        env e = make_env(f);
+        ref::SplitMix64 rng(2);
+        f.high_work_ns = 0; // never within 2% of f_hi: the reset runs to its cap
+        const reset_result r = adaptive_reset(e, fake_factory(f, "s", 1750), rng, 64, f.f_hi,
+                                              reset_params{0.05, 0.05, 0.3, 0.02});
+        EXPECT_FALSE(r.ok);
+        EXPECT_EQ(f.makes, 1);
+        EXPECT_EQ(f.releases, 1);
+    }
+    {
+        sub_fixture x;
+        x.f.busy_rate = [](int k) { return k <= 2 ? 2.0 : 0.0; }; // one round re-run
+        x.run(2);
+        EXPECT_GT(x.f.makes, 6);
+        EXPECT_EQ(x.f.makes, x.f.releases);
+    }
+    {
+        fake f;
+        env e = make_env(f);
+        candidate s{"sentinel", fake_factory(f, "sentinel", 1000), 64};
+        ref::SplitMix64 rng(4);
+        run_proc_reference(e, s, rng, pause_spec{pause_kind::spin, 10, placement::before_make},
+                           session_config{}, 5, 0.1);
+        EXPECT_EQ(f.makes, 5);
+        EXPECT_EQ(f.releases, 5);
+    }
+    {
+        small_session ss;
+        session_data d;
+        ASSERT_EQ(ss.run(d).exit, 0);
+        EXPECT_GT(ss.f.makes, 20);
+        EXPECT_EQ(ss.f.makes, ss.f.releases);
+    }
 }
 
 } // namespace
