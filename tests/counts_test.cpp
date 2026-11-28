@@ -13,7 +13,6 @@
 #include "plan_runner.hpp"
 #include "prereg_lengths.hpp"
 #include "reference.hpp"
-#include "rng.hpp"
 
 #include <gtest/gtest.h>
 
@@ -592,8 +591,11 @@ TEST(Counts, TextbookRadix2OnACountingType)
     //   eighth_roots (2 add and 2 mul each): add 2nL + 2G + 2E = 2nL + (L - 3)n + 4,
     //     mul 4G + 2E = (2L - 7)n + 12, in all 5nL - 10n + 16, the exact radix-2 count of
     //     docs/plan.md's appendix (56 at n = 8, against the report's 120).
-    // The counting FFT is checked to be a DFT against ref::dft_dd_fft, and at n = 4 and 8 its
-    // eighth_roots counts are those of the generated codelets of radix 4 and 8.
+    // The counts do not depend on the data. So that they are counts of a DFT, the counting FFT
+    // is also held to the accuracy check of docs/prereg.md section 4 on each of its runs: the four
+    // pre-registered inputs, the naive double-double DFT, and 8*u*L with L = log2 n, D3's depth of
+    // a length-n factorisation into single-op leaves. At n = 4 and 8 its eighth_roots counts are
+    // those of the generated codelets of radix 4 and 8.
     std::vector<std::string> failures;
     std::size_t lengths = 0;
     for (std::int64_t n = 4; n <= 4096; n *= 2) {
@@ -602,16 +604,9 @@ TEST(Counts, TextbookRadix2OnACountingType)
         while ((std::int64_t{1} << L) < n) {
             ++L;
         }
-        ref::SplitMix64 rng(0x434f554e54533031ULL + static_cast<std::uint64_t>(n));
-        ref::vec x{std::vector<double>(static_cast<std::size_t>(n)),
-                   std::vector<double>(static_cast<std::size_t>(n))};
-        std::vector<cnum> xc(static_cast<std::size_t>(n));
-        for (std::size_t j = 0; j < xc.size(); ++j) {
-            x.re[j] = ref::uniform_pm1(rng.next());
-            x.im[j] = ref::uniform_pm1(rng.next());
-            xc[j] = {{x.re[j]}, {x.im[j]}};
-        }
-        const ref::vec_dd want = ref::dft_dd_fft(x, -1);
+        const double bound = ref::error_bound(static_cast<unsigned>(L));
+        const std::vector<ref::vec> inputs = ref::accuracy_inputs(static_cast<std::size_t>(n));
+        const std::vector<ref::vec_dd> refs = ref::dft_naive_many(inputs, -1);
         const std::int64_t E = n / 2 - 2;
         const std::int64_t G = (L - 4) * n / 2 + 4;
         const std::array<std::pair<textbook, std::array<std::int64_t, 3>>, 2> modes = {{
@@ -621,27 +616,35 @@ TEST(Counts, TextbookRadix2OnACountingType)
         }};
         for (const auto &[mode, expect] : modes) {
             const char *name = mode == textbook::pm1_pmi ? "pm1_pmi" : "eighth_roots";
-            g_tally = {};
-            const std::vector<cnum> y = textbook_fft(xc, mode);
-            const tally got = g_tally;
-            const auto add = static_cast<std::int64_t>(got.add);
-            const auto mul = static_cast<std::int64_t>(got.mul);
-            if (add != expect[0] || mul != expect[1] || add + mul != expect[2]) {
-                failures.push_back(
-                    "n = " + std::to_string(n) + " " + name + ": " + std::to_string(add) +
-                    " add, " + std::to_string(mul) + " mul, expected " + std::to_string(expect[0]) +
-                    ", " + std::to_string(expect[1]) + ", in all " + std::to_string(expect[2]));
-            }
-            ref::vec yv{std::vector<double>(y.size()), std::vector<double>(y.size())};
-            for (std::size_t k = 0; k < y.size(); ++k) {
-                yv.re[k] = y[k].re.v;
-                yv.im[k] = y[k].im.v;
-            }
-            // Any FFT of n <= 4096 in double is within 1e-12 of the DFT; a wrong one is not.
-            const double err = ref::rel_error(yv, want);
-            if (!(err <= 1e-12)) {
-                failures.push_back("n = " + std::to_string(n) + " " + name +
-                                   ": not a DFT, relative error " + std::to_string(err));
+            tally got;
+            for (std::size_t i = 0; i < inputs.size(); ++i) {
+                const std::string what =
+                    "n = " + std::to_string(n) + " " + name + " input " + std::to_string(i);
+                std::vector<cnum> xc(inputs[i].re.size());
+                for (std::size_t j = 0; j < xc.size(); ++j) {
+                    xc[j] = {{inputs[i].re[j]}, {inputs[i].im[j]}};
+                }
+                g_tally = {};
+                const std::vector<cnum> y = textbook_fft(xc, mode);
+                got = g_tally;
+                const auto add = static_cast<std::int64_t>(got.add);
+                const auto mul = static_cast<std::int64_t>(got.mul);
+                if (add != expect[0] || mul != expect[1] || add + mul != expect[2]) {
+                    failures.push_back(
+                        what + ": " + std::to_string(add) + " add, " + std::to_string(mul) +
+                        " mul, expected " + std::to_string(expect[0]) + ", " +
+                        std::to_string(expect[1]) + ", in all " + std::to_string(expect[2]));
+                }
+                ref::vec yv{std::vector<double>(y.size()), std::vector<double>(y.size())};
+                for (std::size_t k = 0; k < y.size(); ++k) {
+                    yv.re[k] = y[k].re.v;
+                    yv.im[k] = y[k].im.v;
+                }
+                const double err = ref::rel_error(yv, refs[i]);
+                if (!(err <= bound)) {
+                    failures.push_back(what + ": relative error " + std::to_string(err) +
+                                       " over the bound 8*u*" + std::to_string(L));
+                }
             }
             if (mode == textbook::eighth_roots && (n == 4 || n == 8)) {
                 const unsigned r = static_cast<unsigned>(n);
