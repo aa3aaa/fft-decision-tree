@@ -35,4 +35,12 @@ if(TARGET fcp_planner)
   add_executable(fcp_aa aa_main.cpp)
   target_link_libraries(fcp_aa PRIVATE fcp_bench fcp_planner)
   target_compile_options(fcp_aa PRIVATE ${FCP_WARNINGS})
+
+  # The clock diagnostic: one unscored session on train lengths (bench/clockdiag.hpp).
+  add_executable(fcp_clockdiag clockdiag_main.cpp clockdiag_sys.cpp)
+  target_link_libraries(fcp_clockdiag PRIVATE fcp_clockdiag_lib fcp_bench fcp_planner)
+  target_compile_options(fcp_clockdiag PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_clockdiag PRIVATE
+    FCP_CLOCKDIAG_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+    FCP_CLOCKDIAG_NATIVE=$<BOOL:${FCP_NATIVE}>)
 endif()
