@@ -694,6 +694,14 @@ def evaluate(g, y, env):
 # literals, ( ) , = and the operators + - *, and calls of __builtin_fma only. A binary + or - is an
 # add, a * a mul, a call of __builtin_fma an fma, and a unary - a negation (not counted, as in the
 # graph). Any other token fails the recount rather than going uncounted.
+#
+# Nothing else of a body may go unread. A function has one invocation loop per way it can run: an
+# in-place function one (strided), an out-of-place untwiddled one two (unit stride, strided) and a
+# twiddled one three (unit stride with the twiddle table's stride 1 or 0, strided). Every line
+# outside those loops must be one of the forms of _OUTSIDE, none of which can do floating-point
+# arithmetic: a pointer or a stride read from run, an integer test of the strides, the vectorise
+# pragma, return, or a closing brace. A loop of another header, or any statement outside the loops,
+# fails the recount.
 
 _FUNC_RE = re.compile(
     r"^/\* r = (\d+), (forward|inverse), twiddles (none|in|out)[^:\n]*: "
@@ -703,15 +711,30 @@ _FUNC_RE = re.compile(
     re.M | re.S,
 )
 _LOOP_HEAD = "for (uint64_t i = 0; i < n; ++i) {"
+_OUTSIDE = [
+    re.compile(p)
+    for p in (
+        r"",
+        r"(?:const )?double \*const (?:restrict )?[a-z]+ = run->[a-z]+;",
+        r"const uint64_t [a-z]+ = run->[a-z]+(?:, [a-z]+ = run->[a-z]+)*;",
+        r"if \([a-z]+ == [01](?: && [a-z]+ == [01])*\) \{",
+        r"#pragma clang loop vectorize\(assume_safety\) interleave_count\(1\)",
+        r"return;",
+        r"\}",
+    )
+]
 _TOKEN_RE = re.compile(
     r"\s*(?:(0x[0-9a-fA-F]*\.?[0-9a-fA-F]*p[+-]?[0-9]+|[0-9]+\.[0-9]*(?:e[+-]?[0-9]+)?|[0-9]+)"
     r"|([A-Za-z_][A-Za-z_0-9]*)|(\S))"
 )
 
 
-def _loop_bodies(body):
-    """The text inside the braces of each invocation loop of a function body."""
+def _split_body(body):
+    """(loops, outside): the text inside the braces of each invocation loop of a function body,
+    and the body with those loops, headers and braces included, cut out."""
     out = []
+    outside = []
+    last = 0
     at = body.find(_LOOP_HEAD)
     while at >= 0:
         start = at + len(_LOOP_HEAD)
@@ -723,8 +746,18 @@ def _loop_bodies(body):
             depth += {"{": 1, "}": -1}.get(body[k], 0)
             k += 1
         out.append(body[start : k - 1])
+        outside.append(body[last:at])
+        last = k
         at = body.find(_LOOP_HEAD, k)
-    return out
+    outside.append(body[last:])
+    return out, "".join(outside)
+
+
+def _check_outside(outside):
+    """Raise ValueError unless every line outside the invocation loops has a form of _OUTSIDE."""
+    for line in outside.split("\n"):
+        if not any(rx.fullmatch(line.strip()) for rx in _OUTSIDE):
+            raise ValueError("a line outside the invocation loops: %r" % line.strip())
 
 
 def lexical_counts(loop):
@@ -801,7 +834,14 @@ def recount(path=OUT_C):
             bad = 1
             continue
         try:
-            loops = [lexical_counts(body) for body in _loop_bodies(m.group(11))]
+            bodies, outside = _split_body(m.group(11))
+            _check_outside(outside)
+            nloops = 1 if m.group(10) else 2 if tw == "none" else 3
+            if len(bodies) != nloops:
+                raise ValueError(
+                    "%d invocation loops where its form has %d" % (len(bodies), nloops)
+                )
+            loops = [lexical_counts(body) for body in bodies]
         except ValueError as e:
             print("FAIL recount: %s: %s" % (name, e))
             bad = 1
