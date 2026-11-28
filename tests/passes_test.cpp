@@ -348,18 +348,20 @@ TEST(Passes, BatchedPlansLoadAndMatchTheReference)
         const std::uint32_t n = c.len * c.B;
         fcp::prereg::require_non_test(n);
         const double bound = ref::error_bound(ceil_log2(n));
-        std::vector<ref::vec> inputs = ref::accuracy_inputs(n);
-        if (c.kernel) { // the plan computes DFT_n(z), z[j*B + cc] = x[j*B + cc] * K_j
-            for (ref::vec &x : inputs) {
+        const std::vector<ref::vec> inputs = ref::accuracy_inputs(n);
+        // With a kernel the plan computes DFT_n(z) of z[j*B + cc] = x[j*B + cc] * K_j, exactly.
+        std::vector<ref::vec> zs = inputs;
+        if (c.kernel) {
+            for (ref::vec &z : zs) {
                 for (std::size_t i = 0; i < n; ++i) {
-                    const std::complex<double> z =
-                        std::complex<double>(x.re[i], x.im[i]) * kernel_value(i / c.B, false);
-                    x.re[i] = z.real();
-                    x.im[i] = z.imag();
+                    const std::complex<double> v =
+                        std::complex<double>(z.re[i], z.im[i]) * kernel_value(i / c.B, false);
+                    z.re[i] = v.real();
+                    z.im[i] = v.imag();
                 }
             }
         }
-        const std::vector<ref::vec_dd> refs = ref::dft_naive_many(inputs, -1);
+        const std::vector<ref::vec_dd> refs = ref::dft_naive_many(zs, -1);
         for (bool inverse : {false, true}) {
             for (bool in_place : {false, true}) {
                 const std::string name = "len " + std::to_string(c.len) + " B " +
