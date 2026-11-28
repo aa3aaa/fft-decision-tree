@@ -8,15 +8,16 @@
 // It times the nine compiled-in lengths only, each split train in the pre-registered table, and
 // refuses to start, before any timing, if any is not. It runs the preflight itself, holds the
 // bench lock until it exits, and never overwrites a file: every output is opened "wx" in an
-// existing directory.
+// existing directory. Every write to the output files is checked.
 //
 //     fcp_clockdiag --out DIR [--seed S] [--max-load15 X]
 //     fcp_clockdiag --smoke --out DIR      (about 10 s; never under results/)
 //     fcp_clockdiag --dry-run [--smoke]    (the schedule and the estimate; times nothing)
 //
 // Exit codes: 0 completed (a guard stop included); 1 a preflight or lock refusal, an output file
-// that exists, a QoS failure, or an opening reference that failed before any data; 2 a usage
-// error, a refused --out or a length refusal.
+// that exists or cannot be created, a QoS failure, or an opening reference that failed before
+// any data; 2 a usage error, a refused --out or a length refusal; 3 the session ran but a write
+// to an output file or stdout failed, so the output is incomplete.
 #include "clockdiag.hpp"
 #include "clockdiag_sys.hpp"
 #include "fcp/planner.hpp"
@@ -27,8 +28,10 @@
 
 #include <sys/stat.h>
 
+#include <cerrno>
 #include <chrono>
 #include <cinttypes>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -73,23 +76,16 @@ std::string utc_now()
 const char *kFiles[] = {"config.tsv",   "context.tsv", "refs.tsv", "trials.tsv", "trace.tsv",
                         "subunits.tsv", "rounds.tsv",  "proc.tsv", "summary.tsv"};
 
-// One output file: its rows are appended as the session produces them.
-struct out_file {
-    FILE *f = nullptr;
-    std::size_t written = 0;
-    template <class Row> void rows(const std::vector<Row> &v)
-    {
-        for (; written < v.size(); ++written) {
-            std::fputs(v[written].format().c_str(), f);
-            std::fputc('\n', f);
-        }
-        std::fflush(f);
-    }
-};
-
-void kv(FILE *f, const std::string &k, const std::string &v)
+void kv(tsv_file &f, const std::string &k, const std::string &v)
 {
-    std::fprintf(f, "%s\t%s\n", k.c_str(), v.c_str());
+    f.line(k + "\t" + v);
+}
+
+// The directory with links and '..' resolved; empty if it cannot be.
+std::string real_path(const std::string &p)
+{
+    char buf[PATH_MAX];
+    return realpath(p.c_str(), buf) != nullptr ? std::string(buf) : std::string();
 }
 
 } // namespace
@@ -153,19 +149,11 @@ int main(int argc, char **argv)
     }
     const schedule sched = build_schedule(cfg);
     const estimate est = estimate_seconds(cfg, sched);
-    std::string lengths;
-    for (std::uint64_t n : tc.lengths) {
-        lengths += (lengths.empty() ? "" : ",") + std::to_string(n) + ":train";
-    }
-    char start[256];
-    std::snprintf(start, sizeof start,
-                  "fcp_clockdiag mode %s seed 0x%016" PRIx64 " lengths %s lengths table %s "
-                  "estimate %.0f s (%.1f min)",
-                  smoke ? "smoke" : "full", cfg.seed, lengths.c_str(),
-                  std::string(builtin_lengths_sha256()).c_str(), est.total_s, est.total_s / 60);
+    const std::string start =
+        start_line(cfg, tc.lengths, std::string(builtin_lengths_sha256()), est);
 
     if (dry_run) {
-        std::printf("%s\n", start);
+        std::printf("%s\n", start.c_str());
         std::printf("dry run: nothing timed, no preflight, no lock\n");
         std::map<std::string, int> counts;
         auto count = [&](const char *phase, const unit &u) {
@@ -207,6 +195,9 @@ int main(int argc, char **argv)
         }
         std::printf("estimate total %.1f s (%.1f min); the guard stops scheduling at %.0f s\n",
                     est.total_s, est.total_s / 60, cfg.guard_s);
+        std::printf("estimate worst case %.1f s (%.1f min): every band-3 plan and twin batch "
+                    "re-run %d times in every condition\n",
+                    est.worst_s, est.worst_s / 60, cfg.session.max_reruns);
         return 0;
     }
 
@@ -226,6 +217,7 @@ int main(int argc, char **argv)
         }
         return true;
     };
+    sh.resolve = real_path;
     sh.preflight = [&] { return preflight(popt); };
     sh.qos = [] { return set_interactive_qos(); };
     sh.say = [](const std::string &s) {
@@ -238,31 +230,51 @@ int main(int argc, char **argv)
         return st.exit;
     }
 
-    std::map<std::string, out_file> files;
+    std::map<std::string, tsv_file> files;
+    std::string created;
     for (const char *f : kFiles) {
-        out_file of;
-        of.f = std::fopen(path(f).c_str(), "wx");
-        if (of.f == nullptr) {
-            std::fprintf(stderr, "fcp_clockdiag: cannot create %s; nothing timed\n",
-                         redact_home(path(f), home).c_str());
+        errno = 0;
+        std::FILE *fp = std::fopen(path(f).c_str(), "wx");
+        if (fp == nullptr) {
+            const int err = errno;
+            std::fprintf(stderr, "fcp_clockdiag: cannot create %s: %s; nothing timed%s%s%s\n",
+                         redact_home(path(f), home).c_str(), std::strerror(err),
+                         created.empty() ? "" : "; already created, empty: ", created.c_str(),
+                         created.empty() ? ""
+                                         : " (remove them before a re-run, which refuses "
+                                           "existing files)");
+            for (auto &kvp : files) {
+                kvp.second.close();
+            }
             return 1;
         }
-        files[f] = of;
+        created += (created.empty() ? "" : ", ") + std::string(f);
+        files.emplace(f, tsv_file(fp, f));
     }
-    std::fprintf(files["context.tsv"].f, "%s\n", context_row::header().c_str());
-    std::fprintf(files["refs.tsv"].f, "%s\n", ref_row::header().c_str());
-    std::fprintf(files["trials.tsv"].f, "%s\n", trial_row::header().c_str());
-    std::fprintf(files["trace.tsv"].f, "%s\n", trace_row::header().c_str());
-    std::fprintf(files["subunits.tsv"].f, "%s\n", subunit_row::header().c_str());
-    std::fprintf(files["rounds.tsv"].f, "%s\n", round_row::header().c_str());
-    std::fprintf(files["proc.tsv"].f, "%s\n", proc_row::header().c_str());
-    std::fprintf(files["summary.tsv"].f, "%s\n", summary_row::header().c_str());
+    // Each file's first failure is reported once, as it happens; the run goes on and exits 3.
+    std::map<std::string, bool> reported;
+    auto check = [&](tsv_file &f) {
+        if (!f.ok() && !reported[f.name()]) {
+            reported[f.name()] = true;
+            std::fprintf(stderr, "fcp_clockdiag: writing %s failed: %s; the output is incomplete\n",
+                         redact_home(path(f.name().c_str()), home).c_str(),
+                         std::strerror(f.error()));
+        }
+    };
+    files["context.tsv"].line(context_row::header());
+    files["refs.tsv"].line(ref_row::header());
+    files["trials.tsv"].line(trial_row::header());
+    files["trace.tsv"].line(trace_row::header());
+    files["subunits.tsv"].line(subunit_row::header());
+    files["rounds.tsv"].line(round_row::header());
+    files["proc.tsv"].line(proc_row::header());
+    files["summary.tsv"].line(summary_row::header());
 
     const sys::sys_info si = sys::sysinfo();
     const sys::cluster_map_result cm = sys::cpu_cluster_map();
     const sys::reader_check rc = sys::check_cpu_reader();
-    FILE *cf = files["config.tsv"].f;
-    std::fprintf(cf, "key\tvalue\n");
+    tsv_file &cf = files["config.tsv"];
+    cf.line("key\tvalue");
     for (const auto &line : config_lines(cfg, sched, est)) {
         kv(cf, line.first, line.second);
     }
@@ -283,7 +295,10 @@ int main(int argc, char **argv)
         kv(cf, "preflight." + c.name, redact_home((c.ok ? "ok " : "FAIL ") + c.detail, home));
     }
     kv(cf, "started_utc", utc_now());
-    std::fflush(cf);
+    for (auto &kvp : files) {
+        kvp.second.flush();
+        check(kvp.second);
+    }
     std::printf("cpu cluster map %s (%s); per-CPU reader %s\n", cm.map.c_str(), cm.source.c_str(),
                 rc.detail.c_str());
 
@@ -318,13 +333,15 @@ int main(int argc, char **argv)
         files["subunits.tsv"].rows(d.subunits);
         files["rounds.tsv"].rows(d.rounds);
         files["proc.tsv"].rows(d.proc);
+        for (auto &kvp : files) {
+            check(kvp.second);
+        }
     };
     hk.say = sh.say;
 
     session_data d;
     const session_result res = run_session(e, cfg, sched, reg, hk, t_process_start, d);
     hk.flush(d);
-    int exit_code = res.exit;
     if (res.exit == 0) {
         const std::vector<summary_row> rows = summarise(cfg, d);
         files["summary.tsv"].rows(rows);
@@ -352,9 +369,31 @@ int main(int argc, char **argv)
     kv(cf, "stopped_early", res.stopped_early ? "1" : "0");
     kv(cf, "censored_subunits", std::to_string(d.censored_subunits));
     kv(cf, "failed_resets", std::to_string(d.failed_resets));
+    // Everything else is flushed before the exit line is written, so that line can say whether
+    // the output is whole.
+    bool write_failed = std::fflush(stdout) != 0 || std::ferror(stdout) != 0;
+    if (write_failed) {
+        std::fprintf(stderr, "fcp_clockdiag: writing stdout failed; the digest is incomplete\n");
+    }
+    for (auto &kvp : files) {
+        if (kvp.first != "config.tsv") {
+            kvp.second.flush();
+        }
+        check(kvp.second);
+        write_failed = write_failed || !kvp.second.ok();
+    }
+    int exit_code = final_exit(res.exit, write_failed);
     kv(cf, "exit", std::to_string(exit_code));
-    for (auto &f : files) {
-        std::fclose(f.second.f);
+    for (auto &kvp : files) {
+        kvp.second.close();
+        check(kvp.second);
+        if (!kvp.second.ok()) {
+            exit_code = final_exit(exit_code, true);
+        }
+    }
+    if (exit_code == 3) {
+        std::fprintf(stderr, "fcp_clockdiag: exit 3: the session ran, but its output is "
+                             "incomplete (see the write errors above)\n");
     }
     return exit_code;
 }
