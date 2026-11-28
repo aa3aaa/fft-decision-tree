@@ -482,7 +482,7 @@ TEST(Validate, RejectsMalformedTrees)
         {"stockham 44 dit [11 4] (direct 11)", "default"},
         {"stockham 64 dit [16 4] (codelet 16)", "default"},
         {"stockham 64 dit [16 4] (direct 16) (direct 16)", "at most one child"},
-        {"codelet 6", "codelet"},
+        {"codelet 6", "2, 3, 4, 5, 7, 8 or 16"},
         {"codelet 16 (codelet 16)", "no children"},
         {"direct 65", "64"},
         {"direct 0", "n = 0"},
@@ -509,7 +509,8 @@ TEST(Validate, RejectsMalformedTrees)
         {"adapter 1023 to_scratch (stockham 1024 dit [16 16 4])", "child"},
         // A violation deep inside is found: 16 x 12 is not 256.
         {"gt 768 scratch (codelet 3) (stockham 256 dit [16 12])", "multiply"},
-        {"stockham 536870912 dit [16 16 16 16 16 16 16 2]", "2^28"},
+        {"direct 4294967296", "2^32 - 1"},
+        {"bluestein 1031 M=4294967296 (direct 1) (direct 1)", "2^32 - 1"},
     };
     for (const auto &[s, word] : cases) {
         const tree t = from_text(s);

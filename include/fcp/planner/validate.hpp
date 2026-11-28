@@ -44,8 +44,9 @@ void check_unit_streams(const format::plan &p);
 // ---- The tree and the plan -------------------------------------------------------------------
 
 // Tree well-formedness, at every node (tree.hpp says what each kind holds), using numtheory.hpp:
-//   - the kind and enum fields are in range, every n is >= 1, and the root's n is at most 2^28
-//     (format section 1); every field a kind does not use is at its default;
+//   - the kind and enum fields are in range; every field a kind does not use is at its default
+//     (stray_field); every n is >= 1, and every n and M at most 2^32 - 1, the largest length a
+//     format v1 field holds (no format limit beyond that: lowering and fcp_load apply those);
 //   - products: a cooley_tukey node's radices multiply to n, a good_thomas node's factors too;
 //   - coprimality: good_thomas factors pairwise coprime, each >= 2;
 //   - primality: a Rader node's p is an odd prime;

@@ -92,6 +92,11 @@ struct planned_tree {
     format::plan plan;
 };
 
+// The name of the first field of t that its kind does not use and that is not at its default
+// ("radices", "order", "variant", "m", "kernel_depth", "fuse", "adapter"), or an empty view. It
+// looks at t alone, not its children. to_text and validate_tree both refuse such a node.
+std::string_view stray_field(const tree &t);
+
 // ---- Building trees --------------------------------------------------------------------------
 
 tree codelet_node(std::uint64_t r);
