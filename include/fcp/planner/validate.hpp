@@ -59,7 +59,9 @@ void validate_tree(const tree &t);
 
 // validate_tree, then the header against the tree (n == t.n, and flags exactly INVERSE as
 // `inverse` asks and IN_PLACE as `in_place` asks; an in_place_by_copy adapter at the root needs
-// IN_PLACE), then check_unit_streams over every op.
+// IN_PLACE), then check_unit_streams over every op. It checks invariants, not that p is t's
+// lowering op for op (the lowering's own tests do that), so M1's COPY ending passes against the
+// tree of the default ending (tree.hpp).
 void validate(const tree &t, const format::plan &p, bool inverse, bool in_place);
 
 } // namespace fcp::planner

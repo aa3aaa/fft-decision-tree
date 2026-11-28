@@ -1,7 +1,13 @@
 // The plan-tree IR (M2, PR P3): the algorithm a planner chose for one transform, before it is
 // lowered to a plan (compose.hpp). A tree says which family runs at every node and with what
 // split, convolution length and options; it says nothing about placement (in place or not) or
-// direction, which are arguments of the lowering. validate.hpp checks a tree and its plan.
+// direction, which are arguments of the lowering. A tree with its direction and placement is to
+// name exactly one plan (every lowering keeps to that), so a plan list can rebuild a blob from
+// its tree. So under IN_PLACE, a cooley_tukey node with an odd number of passes ends with its
+// last pass in place (stockham-ct.md section 5, ending (a): M1's default, odd_last::in_place).
+// M1's other ending, (b), the last pass into scratch and a COPY back (odd_last::copy), is no
+// tree's lowering: no candidate of docs/plan.md section 3 is that ending, so a planner of trees
+// never writes it. validate.hpp checks a tree and its plan.
 #pragma once
 
 #include "fcp/plan.hpp"
@@ -116,11 +122,13 @@ tree bluestein_node(std::uint64_t n, std::uint64_t m, tree first, tree second,
 tree adapter_node(adapter_kind kind, tree child);
 
 // The tree of the plan stockham(n, radices, opt) writes (planner.hpp), with opt.tw given as
-// `order` and opt.generic_pass as `generic_pass`; placement and the odd-k ending are not part of
-// a tree. n = 1 with no radices is `direct 1`; one radix is a leaf (codelet r for a fixed radix,
-// unless generic_pass makes it GENERIC, and direct r otherwise); two or more are a cooley_tukey
-// node, with a direct child at the twiddle-free pass when generic_pass makes a fixed radix
-// GENERIC there. Throws std::invalid_argument when the radices do not multiply to n.
+// `order` and opt.generic_pass as `generic_pass`. Placement is not part of a tree, and the tree
+// means the default odd-k ending (above): the plan written with opt.odd = copy has this tree
+// too, but is not its lowering. n = 1 with no radices is `direct 1`; one radix is a leaf
+// (codelet r for a fixed radix, unless generic_pass makes it GENERIC, and direct r otherwise);
+// two or more are a cooley_tukey node, with a direct child at the twiddle-free pass when
+// generic_pass makes a fixed radix GENERIC there. Throws std::invalid_argument when the radices
+// do not multiply to n.
 tree stockham_tree(std::uint64_t n, std::span<const unsigned> radices, split_order order,
                    bool generic_pass);
 
@@ -186,9 +194,15 @@ tree from_text(std::string_view text);
 // So a Stockham tree of length n has L = ceil(log2 n), M1's value (planner.hpp's
 // accuracy_depth(n)), and Rader with a smooth M and K = ceil(log2 M) has
 // ceil(log2 p) + 3*ceil(log2 M). A nested convolution sits inside both transforms of its parent,
-// so it counts twice along the path. Throws std::invalid_argument for a node with n == 0, a
-// convolution without exactly two children or without a recorded K, an adapter without exactly
-// one child, or an L above 2^32 - 1.
+// so it counts twice along the path. That is D3 as written: a convolution's error is the sum of
+// its three transforms' errors, and a block nested in both adds to each. It roughly doubles L at
+// each level of a Rader chain: rader.md's all-(a) chains have L = 786 for 4079 and 1506 for 2879
+// (tests/tree_test.cpp), where counting each nested level once would give 196 and 228. This
+// literal reading is to be confirmed before the Rader accuracy tests (P5) rely on L.
+//
+// Throws std::invalid_argument for a node with n == 0, a convolution without exactly two
+// children or without a recorded K, an adapter without exactly one child, or an L above
+// 2^32 - 1.
 unsigned accuracy_depth(const tree &t);
 
 } // namespace fcp::planner
