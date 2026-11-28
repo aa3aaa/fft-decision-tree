@@ -416,6 +416,88 @@ TEST(Passes, BatchedPlansLoadAndMatchTheReference)
     RecordProperty("worst_fraction_of_bound", std::to_string(worst));
 }
 
+// The order batched_dft asks for buffers and tables is part of the plan bytes a port must match
+// (passes.hpp, pass_hooks): in each pass, intermediate (unless it is the last), then twiddles
+// (l > 1), then roots (generic). The expected hook calls, buffers, tables and ops are what
+// tools/lowerings/lower_rader.py's _Lowerer.dft gives the same transform: generic passes with and
+// without a twiddle CMUL, fixed passes after them, a three-pass fixed transform (ping-pong
+// through both temps), and B = 2 with the roots of 11 shared by both passes.
+std::string op_signature(const format::op &o)
+{
+    static const char *const names[] = {"?", "DFT", "CMUL", "COPY", "ZERO", "SUM", "ADDB"};
+    std::string s =
+        std::string(o.opcode < 7 ? names[o.opcode] : "?") + " r" + std::to_string(o.radix) + " f" +
+        std::to_string(o.op_flags) + " d" + std::to_string(o.dst.target) + " s" +
+        std::to_string(o.src.target) + " a" +
+        (o.aux.kind == format::kSlotNone ? std::string("-") : std::to_string(o.aux.target)) + " c";
+    for (std::size_t i = 0; i < 4; ++i) {
+        s += (i ? "," : "") + std::to_string(o.counts[i]);
+    }
+    return s;
+}
+
+TEST(Passes, HooksAndTablesComeInTheModelsOrder)
+{
+    struct order_case {
+        std::uint32_t n, B;
+        std::vector<std::string> calls;
+        std::vector<std::uint32_t> scratch_lens; // SCRATCH buffers 2, 3, ... in id order
+        std::vector<std::size_t> table_lens;     // COMPLEX tables 0, 1, ... in id order
+        std::vector<std::string> ops;
+    };
+    const std::vector<order_case> cases = {
+        {858,
+         1,
+         {"intermediate", "roots 13", "intermediate", "twiddles 13 11", "roots 11", "intermediate",
+          "twiddles 143 3", "twiddles 429 2"},
+         {858, 858},
+         {13, 143, 11, 429, 858},
+         {"DFT r13 f4 d2 s0 a0 c66,1,1,1", "CMUL r1 f0 d2 s2 a1 c13,6,11,1",
+          "DFT r11 f4 d3 s2 a2 c13,6,1,1", "DFT r3 f1 d2 s3 a3 c143,2,1,1",
+          "DFT r2 f1 d1 s2 a4 c429,1,1,1"}},
+        {1024,
+         1,
+         {"intermediate", "intermediate", "twiddles 16 16", "twiddles 256 4"},
+         {1024, 1024},
+         {256, 1024},
+         {"DFT r16 f0 d2 s0 a- c64,1,1,1", "DFT r16 f1 d3 s2 a0 c16,4,1,1",
+          "DFT r4 f1 d1 s3 a1 c256,1,1,1"}},
+        {121,
+         2,
+         {"intermediate", "roots 11", "twiddles 11 11", "roots 11"},
+         {242},
+         {11, 121},
+         {"DFT r11 f4 d2 s0 a0 c2,11,1,1", "CMUL r1 f0 d2 s2 a1 c2,11,11,1",
+          "DFT r11 f4 d1 s2 a0 c2,11,1,1"}},
+    };
+    for (const order_case &c : cases) {
+        fcp::prereg::require_non_test(c.n);
+        fcp::prereg::require_non_test(c.n * c.B);
+        builder b(c.n * c.B, false, false);
+        lazy_hooks h{b, c.n * c.B, {}, {}, {}, {}, {}};
+        batched_dft(b, c.n, c.B, real_region(kInId), real_region(kOutId), h.get());
+        b.lay_out_scratch();
+        const format::plan p = b.take();
+        EXPECT_EQ(h.calls, c.calls) << "n " << c.n << " B " << c.B;
+        std::vector<std::uint32_t> lens;
+        for (std::size_t i = 2; i < p.buffers.size(); ++i) {
+            lens.push_back(p.buffers[i].len);
+        }
+        EXPECT_EQ(lens, c.scratch_lens) << "n " << c.n << " B " << c.B;
+        std::vector<std::size_t> tables;
+        for (const format::table &t : p.tables) {
+            EXPECT_EQ(t.kind, format::kTabComplex);
+            tables.push_back(t.re.size());
+        }
+        EXPECT_EQ(tables, c.table_lens) << "n " << c.n << " B " << c.B;
+        std::vector<std::string> ops;
+        for (const format::op &o : p.ops) {
+            ops.push_back(op_signature(o));
+        }
+        EXPECT_EQ(ops, c.ops) << "n " << c.n << " B " << c.B;
+    }
+}
+
 // A prime factor above 64 on pass 1 goes to the nested hook with the block's batch, input and a
 // whole intermediate buffer; the passes after it follow with l = q. The emitter refuses what
 // rader.md section 6.3 says it cannot lower.
