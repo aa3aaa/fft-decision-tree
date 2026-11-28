@@ -499,11 +499,10 @@ TEST(Passes, HooksAndTablesComeInTheModelsOrder)
 }
 
 // A prime factor above 64 on pass 1 goes to the nested hook with the block's batch, input and a
-// whole intermediate buffer; the passes after it follow with l = q. The emitter refuses what
-// rader.md section 6.3 says it cannot lower.
+// whole intermediate buffer; the passes after it follow with l = q.
 TEST(Passes, NestedPassGoesToItsHook)
 {
-    for (std::uint64_t n : {146u, 438u, 127u, 66u, 12u, 1u, 12118u}) {
+    for (std::uint64_t n : {146u, 438u}) {
         fcp::prereg::require_non_test(n);
     }
     builder b(146, false, false);
@@ -533,38 +532,74 @@ TEST(Passes, NestedPassGoesToItsHook)
     EXPECT_EQ(o.src.target, got[0].dst.buf);
     EXPECT_EQ(o.dst.target, v);
     EXPECT_EQ(o.counts, (std::array<std::uint32_t, 4>{3, 73, 1, 1}));
+}
 
-    // No nested hook; a second prime factor above 64; a prime above 64 on its own; a kernel on
-    // a generic pass 1 or on a single op; n < 2.
+// What batched_dft refuses, it refuses before it calls a hook or emits an op, so the builder is
+// as it was: no nested hook; a second prime factor above 64; a prime above 64 on its own; a
+// kernel on a generic pass 1 or on a single op; n < 2; B = 0; a hook a later pass needs (the
+// twiddles of pass 2, the roots of a generic pass, the intermediate of pass 1).
+TEST(Passes, RefusesBeforeAnyHookOrOp)
+{
+    for (std::uint64_t n : {146u, 12118u, 127u, 66u, 12u, 1u, 1024u, 858u, 11u}) {
+        fcp::prereg::require_non_test(n);
+    }
     builder c(12118, false, false);
+    const std::uint8_t k = c.complex_table(std::vector<std::complex<double>>(66, {1.0, 0.0}));
     lazy_hooks hc{c, 12118, {}, {}, {}, {}, {}};
-    pass_hooks plain = hc.get();
-    auto limit_of = [](auto &&f) -> std::optional<v1_limit> {
+    const pass_hooks plain = hc.get();
+    pass_hooks with_nested = plain;
+    with_nested.nested = [&](const nested_pass &) { hc.calls.push_back("nested"); };
+    enum class threw { nothing, scope, other_limit, invalid_argument, other };
+    // What f throws, and that it left the builder and the hooks untouched.
+    auto refusal = [&](const char *what, auto &&f) {
+        const format::plan before = c.peek();
+        const std::size_t calls = hc.calls.size();
+        threw t = threw::nothing;
         try {
             f();
         } catch (const unlowerable &e) {
-            return e.limit();
+            t = e.limit() == v1_limit::scope ? threw::scope : threw::other_limit;
+        } catch (const std::invalid_argument &) {
+            t = threw::invalid_argument;
+        } catch (...) {
+            t = threw::other;
         }
-        return std::nullopt;
+        EXPECT_TRUE(c.peek() == before) << what << ": the builder changed";
+        EXPECT_EQ(hc.calls.size(), calls) << what << ": a hook was called";
+        return t;
     };
-    EXPECT_EQ(
-        limit_of([&] { batched_dft(c, 146, 1, real_region(kInId), real_region(kOutId), plain); }),
-        v1_limit::scope);
-    pass_hooks with_nested = plain;
-    with_nested.nested = [](const nested_pass &) {};
-    EXPECT_EQ(limit_of([&] {
-                  batched_dft(c, 12118, 1, real_region(kInId), real_region(kOutId), with_nested);
-              }),
-              v1_limit::scope);
-    EXPECT_THROW(batched_dft(c, 127, 1, real_region(kInId), real_region(kOutId), with_nested),
-                 std::invalid_argument);
-    const std::uint8_t k = c.complex_table(std::vector<std::complex<double>>(66, {1.0, 0.0}));
-    EXPECT_THROW(batched_dft(c, 66, 1, real_region(kInId), real_region(kOutId), plain, k),
-                 std::invalid_argument);
-    EXPECT_THROW(batched_dft(c, 12, 1, real_region(kInId), real_region(kOutId), plain, k),
-                 std::invalid_argument);
-    EXPECT_THROW(batched_dft(c, 1, 1, real_region(kInId), real_region(kOutId), plain),
-                 std::invalid_argument);
+    const region in = real_region(kInId);
+    const region out = real_region(kOutId);
+    EXPECT_EQ(refusal("146, no nested hook", [&] { batched_dft(c, 146, 1, in, out, plain); }),
+              threw::scope);
+    EXPECT_EQ(refusal("12118", [&] { batched_dft(c, 12118, 1, in, out, with_nested); }),
+              threw::scope);
+    EXPECT_EQ(refusal("127", [&] { batched_dft(c, 127, 1, in, out, with_nested); }),
+              threw::invalid_argument);
+    EXPECT_EQ(refusal("66, kernel", [&] { batched_dft(c, 66, 1, in, out, plain, k); }),
+              threw::invalid_argument);
+    EXPECT_EQ(refusal("12, kernel", [&] { batched_dft(c, 12, 1, in, out, plain, k); }),
+              threw::invalid_argument);
+    EXPECT_EQ(refusal("1", [&] { batched_dft(c, 1, 1, in, out, plain); }), threw::invalid_argument);
+    EXPECT_EQ(refusal("1024, B = 0", [&] { batched_dft(c, 1024, 0, in, out, plain); }),
+              threw::invalid_argument);
+    pass_hooks no_twiddles = plain;
+    no_twiddles.twiddles = nullptr;
+    EXPECT_EQ(refusal("1024, no twiddles", [&] { batched_dft(c, 1024, 1, in, out, no_twiddles); }),
+              threw::invalid_argument);
+    pass_hooks no_roots = plain;
+    no_roots.roots = nullptr;
+    EXPECT_EQ(refusal("858, no roots", [&] { batched_dft(c, 858, 1, in, out, no_roots); }),
+              threw::invalid_argument);
+    EXPECT_EQ(refusal("11, no roots", [&] { batched_dft(c, 11, 1, in, out, no_roots); }),
+              threw::invalid_argument);
+    pass_hooks no_intermediate = plain;
+    no_intermediate.intermediate = nullptr;
+    EXPECT_EQ(refusal("1024, no intermediate",
+                      [&] { batched_dft(c, 1024, 1, in, out, no_intermediate); }),
+              threw::invalid_argument);
+    EXPECT_TRUE(hc.calls.empty());
+    EXPECT_EQ(c.peek().ops.size(), 0u);
 }
 
 } // namespace
