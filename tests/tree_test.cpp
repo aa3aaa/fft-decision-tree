@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -113,6 +114,17 @@ tree bluestein1031(unsigned k)
     return bluestein_node(1031, 2100, s2100(), s2100(), k);
 }
 
+// A convolution whose two transforms differ in depth: 179 form (a), M = 178, K = 8. The first
+// transform is 178 = [89 2] with 89 form (a) on 88 = [11 8] (K = 7) as pass 1, the second
+// 178 = [89 2] with 89 form (b) at M = 175 = [7 5 5] (K = 8).
+tree uneven179()
+{
+    const tree a89 = rader_a(stockham_node({11, 8}, split_order::dit), 7);
+    const tree b89 = rader_b_node(89, 175, stockham_node({7, 5, 5}, split_order::dit),
+                                  stockham_node({7, 5, 5}, split_order::dit), 8);
+    return rader_a_node(179, nested(a89, 2), nested(b89, 2), 8);
+}
+
 // One tree of every kind and option, each a whole tree for its root length.
 std::vector<tree> every_kind()
 {
@@ -142,6 +154,7 @@ std::vector<tree> every_kind()
     out.push_back(chain4079(false));
     out.push_back(chain4079(true));
     out.push_back(chain2879());
+    out.push_back(uneven179());
     for (const tree &t : out) {
         require_non_test_tree(t);
     }
@@ -153,7 +166,7 @@ std::vector<tree> every_kind()
 TEST(Tree, TextFormRoundTrips)
 {
     const std::vector<tree> trees = every_kind();
-    ASSERT_EQ(trees.size(), 23u);
+    ASSERT_EQ(trees.size(), 24u);
     for (const tree &t : trees) {
         const std::string s = to_text(t);
         SCOPED_TRACE(s);
@@ -221,11 +234,6 @@ TEST(Tree, TextFormRejectsWhatIsNotInTheGrammar)
     const std::string big_n = "direct 18446744073709551616";
     const std::string big_r = "stockham 16 dit [4294967296 4]";
     const std::string big_k = "rader 43 a M=42 K=4294967296 (direct 42) (direct 42)";
-    std::string deep;
-    for (int i = 0; i < 257; ++i) {
-        deep += "adapter 16 to_scratch (";
-    }
-    deep += "codelet 16" + std::string(257, ')');
     for (const std::string &s :
          std::vector<std::string>{"",
                                   " codelet 16",
@@ -267,18 +275,36 @@ TEST(Tree, TextFormRejectsWhatIsNotInTheGrammar)
                                   "adapter 16 to-scratch (codelet 16)",
                                   big_n,
                                   big_r,
-                                  big_k,
-                                  deep}) {
+                                  big_k}) {
         SCOPED_TRACE(s);
         EXPECT_THROW(from_text(s), std::invalid_argument);
     }
-    // The deepest nesting it takes.
-    std::string ok;
-    for (int i = 0; i < 255; ++i) {
-        ok += "adapter 16 to_scratch (";
-    }
-    ok += "codelet 16" + std::string(255, ')');
-    require_non_test_tree(from_text(ok));
+}
+
+// The nesting limit at its boundary, in both directions: a node may sit under at most 256
+// others (the root is at depth 0), so 256 nested adapters around a codelet print and parse, and
+// 257 are refused by from_text as text and by to_text as a tree.
+TEST(Tree, TextFormNestsAtMost256Deep)
+{
+    auto text = [](int k) {
+        std::string s;
+        for (int i = 0; i < k; ++i) {
+            s += "adapter 16 to_scratch (";
+        }
+        return s + "codelet 16" + std::string(static_cast<std::size_t>(k), ')');
+    };
+    auto built = [](int k) {
+        tree t = codelet_node(16);
+        for (int i = 0; i < k; ++i) {
+            t = adapter_node(adapter_kind::to_scratch, std::move(t));
+        }
+        return checked(std::move(t));
+    };
+    const tree at = built(256);
+    EXPECT_EQ(to_text(at), text(256));
+    EXPECT_TRUE(same(from_text(text(256)), at));
+    EXPECT_THROW(from_text(text(257)), std::invalid_argument);
+    EXPECT_THROW(to_text(built(257)), std::invalid_argument);
 }
 
 // A tree with a field its kind does not use set away from its default, or an out-of-range kind,
@@ -432,6 +458,13 @@ TEST(Tree, AccuracyDepthTable)
         //   T(1438) = 11 + 348 = 359;  E(1439) = 2*359 + 11  = 729
         //   T(2878) = 12 + 729 = 741;  E(2879) = 2*741 + 12  = 1494;  L = 12 + 1494 = 1506
         {chain2879(), 1506},
+        // Two transforms of different depth, so the sum d(first) + K + d(second) itself is
+        // pinned: 179 form (a), M = 178, K = 8 (uneven179):
+        //   first  = 178 = [89 2], 89 (a) on 88, K = 7:      d = c(178) + (7 + 7 + 7) = 29
+        //   second = 178 = [89 2], 89 (b) at M = 175, K = 8: d = c(178) + (8 + 8 + 8) = 32
+        //   L = c(179) + 29 + 8 + 32 = 8 + 69 = 77
+        // (2*max(d) + K would give 80, the first transform twice 74, the second twice 80).
+        {uneven179(), 77},
     };
     for (const row &r : table) {
         require_non_test_tree(r.t);

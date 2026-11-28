@@ -458,6 +458,10 @@ TEST(Validate, RejectsMalformedTrees)
              "rader 89 b M=256 K=8 (stockham 256 dit [16 16]) (stockham 256 dit [16 16])",
              "stockham 178 dit [89 2] (rader 89 a M=88 (stockham 88 dit [11 8]) "
              "(stockham 88 dit [11 8]))",
+             // Two different transforms of one convolution (tree_test.cpp, uneven179).
+             "rader 179 a M=178 K=8 (stockham 178 dit [89 2] (rader 89 a M=88 K=7 "
+             "(stockham 88 dit [11 8]) (stockham 88 dit [11 8]))) (stockham 178 dit [89 2] "
+             "(rader 89 b M=175 K=8 (stockham 175 dit [7 5 5]) (stockham 175 dit [7 5 5])))",
              "bluestein 1031 M=2100 K=12 (stockham 2100 dit [7 5 5 4 3]) "
              "(stockham 2100 dit [7 5 5 4 3])",
              "bluestein 1 M=1 (direct 1) (direct 1)",
