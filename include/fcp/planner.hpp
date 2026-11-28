@@ -1,6 +1,14 @@
-// The planner (untrusted C++). M1 has one algorithm: Stockham autosort Cooley-Tukey over the
-// fixed radices, lowered as in docs/lowerings/stockham-ct.md. The cost-guided search over
-// algorithms and radix orders is M2's; until then plan() takes a fixed radix order.
+// The planner (untrusted C++). This header declares M1's: Stockham autosort Cooley-Tukey over the
+// fixed radices, lowered as in docs/lowerings/stockham-ct.md, and plan(), which takes a fixed
+// radix order. plan() and plan_blob() stay as they are through M2, because fcp_aa times their
+// plans.
+//
+// M2 adds the other families and the model-v1 op-count planners, one header each under
+// fcp/planner/, all included here: number theory, the kernel FFT, the direct DFT, the plan-tree
+// IR and its validator, Good-Thomas, Rader, Bluestein, the lowering of whole trees, exact op
+// counts, and B1', B1 and B0 with their registry (baselines.hpp). An entry point whose PR has not
+// landed throws not_implemented, and a tree format v1 cannot express throws unlowerable
+// (fcp/planner/errors.hpp).
 //
 // Every blob comes out through format::serialize and goes into the core through fcp_load, which
 // verifies it. Nothing here is trusted: a planner bug gives a plan the verifier rejects, or a
@@ -8,6 +16,21 @@
 #pragma once
 
 #include "fcp/plan.hpp"
+#include "fcp/planner/b0.hpp"
+#include "fcp/planner/b1.hpp"
+#include "fcp/planner/b1prime.hpp"
+#include "fcp/planner/baselines.hpp"
+#include "fcp/planner/bluestein.hpp"
+#include "fcp/planner/compose.hpp"
+#include "fcp/planner/counts.hpp"
+#include "fcp/planner/direct.hpp"
+#include "fcp/planner/errors.hpp"
+#include "fcp/planner/goodthomas.hpp"
+#include "fcp/planner/kernel_fft.hpp"
+#include "fcp/planner/numtheory.hpp"
+#include "fcp/planner/rader.hpp"
+#include "fcp/planner/tree.hpp"
+#include "fcp/planner/validate.hpp"
 
 #include <complex>
 #include <cstdint>

@@ -215,7 +215,7 @@
   ],
   "testPresets": [
     {
-      "name": "test-base",
+      "name": "test-common",
       "hidden": true,
       "output": {
         "outputOnFailure": true
@@ -226,6 +226,26 @@
       },
       "environment": {
         "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1"
+      }
+    },
+    {
+      "name": "test-base",
+      "hidden": true,
+      "inherits": "test-common",
+      "filter": {
+        "exclude": {
+          "label": "^exit-full$"
+        }
+      }
+    },
+    {
+      "name": "exit-full-only",
+      "hidden": true,
+      "inherits": "test-common",
+      "filter": {
+        "include": {
+          "label": "^exit-full$"
+        }
       }
     },
     {
@@ -262,6 +282,18 @@
       "name": "ci-linux-msan",
       "configurePreset": "ci-linux-msan",
       "inherits": "test-base"
+    },
+    {
+      "name": "dev-exit-full",
+      "displayName": "Apple clang, Debug: the exit-full label only (M2's full exit sweep)",
+      "configurePreset": "dev",
+      "inherits": "exit-full-only"
+    },
+    {
+      "name": "ci-linux-exit-full",
+      "displayName": "CI: clang 18, RelWithDebInfo: the exit-full label only (M2's full exit sweep)",
+      "configurePreset": "ci-linux",
+      "inherits": "exit-full-only"
     }
   ]
 }
