@@ -131,7 +131,8 @@ gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
 # The harness tests, macOS only like the harness.
 if(APPLE)
   add_executable(fcp_bench_tests bench_test.cpp)
-  target_link_libraries(fcp_bench_tests PRIVATE fcp_bench GTest::gtest_main)
+  # fcp_planner gives the plan_factory tests their blobs.
+  target_link_libraries(fcp_bench_tests PRIVATE fcp_bench fcp_planner GTest::gtest_main)
   target_compile_options(fcp_bench_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_bench_tests DISCOVERY_MODE PRE_TEST)
   # fcp_clockdiag's logic and runners, with fakes only: nothing here times a transform.

@@ -569,12 +569,63 @@ TEST(ClockDiag, DefaultSessionMatchesHarness)
     EXPECT_EQ(c.th.max_host_load, h.th.max_host_load);
     EXPECT_EQ(c.round_pause_s, h.round_pause_s);
     EXPECT_EQ(c.load_window_s, h.load_window_s);
+    EXPECT_EQ(c.batch_pause_s, h.batch_pause_s);
+    EXPECT_EQ(c.probe_pause_s, h.probe_pause_s);
+    EXPECT_EQ(c.probe_min_ns, h.probe_min_ns);
     const config d = default_config();
     EXPECT_EQ(d.seed, kDefaultSeed);
     EXPECT_EQ(d.ref_batches, 31);
     ASSERT_FALSE(d.conds.empty());
     EXPECT_EQ(d.conds.front().id, "control");
     EXPECT_EQ(d.conds.size(), 6u);
+}
+
+TEST(ClockDiag, StdReferenceIsUnpaused)
+{
+    // The std reference stays as clock-diag-1 took it: no spin per batch or per probe, whatever
+    // the session holds, and every other field as the session has it.
+    config cfg = default_config();
+    session_config &in = cfg.session;
+    in.batch_pause_s = 0.1;
+    in.probe_pause_s = 0.1;
+    in.rounds = 7;
+    in.max_reruns = 2;
+    in.th.frequency_tol = 0.015;
+    in.th.sentinel_tol = 0.05;
+    in.th.max_csw = 2;
+    in.th.max_host_load = 0.4;
+    in.round_pause_s = 0.7;
+    in.load_window_s = 0.9;
+    in.probe_min_ns = 50e3;
+    const session_config s = std_ref_session(cfg);
+    EXPECT_EQ(s.batch_pause_s, 0.0);
+    EXPECT_EQ(s.probe_pause_s, 0.0);
+    EXPECT_EQ(s.rounds, in.rounds);
+    EXPECT_EQ(s.max_reruns, in.max_reruns);
+    EXPECT_EQ(s.th.frequency_tol, in.th.frequency_tol);
+    EXPECT_EQ(s.th.sentinel_tol, in.th.sentinel_tol);
+    EXPECT_EQ(s.th.max_csw, in.th.max_csw);
+    EXPECT_EQ(s.th.max_host_load, in.th.max_host_load);
+    EXPECT_EQ(s.round_pause_s, in.round_pause_s);
+    EXPECT_EQ(s.load_window_s, in.load_window_s);
+    EXPECT_EQ(s.probe_min_ns, in.probe_min_ns);
+    const session_config d = std_ref_session(default_config());
+    EXPECT_EQ(d.batch_pause_s, 0.0);
+    EXPECT_EQ(d.probe_pause_s, 0.0);
+    // config.tsv records the session's two values.
+    const config dc = default_config();
+    const schedule sc = build_schedule(dc);
+    bool batch_line = false, probe_line = false;
+    for (const auto &kv : config_lines(dc, sc, estimate_seconds(dc, sc))) {
+        if (kv.first == "batch_pause_s") {
+            batch_line = kv.second.rfind(fmt(dc.session.batch_pause_s), 0) == 0;
+        }
+        if (kv.first == "probe_pause_s") {
+            probe_line = kv.second.rfind(fmt(dc.session.probe_pause_s), 0) == 0;
+        }
+    }
+    EXPECT_TRUE(batch_line);
+    EXPECT_TRUE(probe_line);
 }
 
 // ---- 12-18: runners
