@@ -42,18 +42,6 @@ rusage_counts read_rusage()
     return c;
 }
 
-// Runs one batch with its untimed call first, building and freeing the instance around it.
-batch build_and_time(candidate &c, ref::SplitMix64 &rng)
-{
-    instance inst = c.make(rng);
-    inst.run(inst.ctx); // the untimed call of the same candidate
-    batch b = time_batch(inst, c.m);
-    if (inst.release) {
-        inst.release();
-    }
-    return b;
-}
-
 } // namespace
 
 std::uint64_t now_ticks()
@@ -111,6 +99,42 @@ std::uint64_t probe_m(const instance &inst, double min_ns)
     return 0;
 }
 
+batch build_and_time(const candidate &c, ref::SplitMix64 &rng, const session_config &cfg,
+                     const bench_env &e)
+{
+    instance inst = c.make(rng);
+    inst.run(inst.ctx); // the untimed call of the same candidate
+    if (cfg.batch_pause_s > 0) {
+        e.spin(cfg.batch_pause_s); // a spin, never a sleep
+    }
+    batch b = e.time(inst, c.m); // nothing else between the spin and the timed calls
+    if (inst.release) {
+        inst.release();
+    }
+    return b;
+}
+
+std::uint64_t probe_after_pause(const candidate &c, ref::SplitMix64 &rng, const session_config &cfg,
+                                const bench_env &e)
+{
+    instance inst = c.make(rng);
+    inst.run(inst.ctx);
+    if (cfg.probe_pause_s > 0) {
+        e.spin(cfg.probe_pause_s);
+    }
+    std::uint64_t found = 0;
+    for (std::uint64_t m = 1; m != 0 && found == 0; m <<= 1) {
+        const batch b = e.time(inst, m);
+        if (ticks_to_ns(b.ticks) >= cfg.probe_min_ns) {
+            found = m;
+        }
+    }
+    if (inst.release) {
+        inst.release();
+    }
+    return found;
+}
+
 void warm_up(double seconds)
 {
     volatile double sink = 1.0;
@@ -156,6 +180,11 @@ unsigned batch_flags(const batch &b, const reference &ref, const thresholds &th)
     return f;
 }
 
+bool sentinel_off(double ns, double ref_ns, double tol)
+{
+    return std::fabs(ns - ref_ns) > tol * ref_ns;
+}
+
 double median(std::vector<double> v)
 {
     if (v.empty()) {
@@ -174,14 +203,15 @@ double median(std::vector<double> v)
 sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &rng,
                                           const session_config &cfg, int count)
 {
+    return run_sentinel_preflight(sentinel, rng, cfg, bench_env{}, count);
+}
+
+sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &rng,
+                                          const session_config &cfg, const bench_env &e, int count)
+{
     sentinel_preflight out;
     if (sentinel.m == 0) {
-        instance inst = sentinel.make(rng);
-        inst.run(inst.ctx);
-        sentinel.m = probe_m(inst);
-        if (inst.release) {
-            inst.release();
-        }
+        sentinel.m = probe_after_pause(sentinel, rng, cfg, e);
     }
     // No reference frequency yet, so flag 2 is not decided here.
     reference none;
@@ -190,7 +220,7 @@ sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &
     for (int i = 0; i < count; ++i) {
         bool accepted = false;
         for (int t = 0; t <= cfg.max_reruns && !accepted; ++t) {
-            batch b = build_and_time(sentinel, rng);
+            batch b = build_and_time(sentinel, rng, cfg, e);
             b.flags = batch_flags(b, none, cfg.th);
             out.batches.push_back(b);
             if (b.flags == 0) {
@@ -216,17 +246,19 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                          const reference &ref, const session_config &cfg, ref::SplitMix64 &rng,
                          const std::function<void(const ledger_row &)> &ledger)
 {
+    return run_length(n, cands, sentinel, ref, cfg, rng, ledger, bench_env{});
+}
+
+length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candidate &sentinel,
+                         const reference &ref, const session_config &cfg, ref::SplitMix64 &rng,
+                         const std::function<void(const ledger_row &)> &ledger, const bench_env &e)
+{
     length_result res;
     res.n = n;
     // The probes run once per (session, N, candidate), before round 1, and are not data.
     for (auto &c : cands) {
         if (c.m == 0) {
-            instance inst = c.make(rng);
-            inst.run(inst.ctx);
-            c.m = probe_m(inst);
-            if (inst.release) {
-                inst.release();
-            }
+            c.m = probe_after_pause(c, rng, cfg, e);
         }
     }
     res.cells.resize(cands.size());
@@ -245,8 +277,8 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
         std::uint64_t t;
         cpu_ticks c;
     };
-    std::vector<sample> history{{now_ticks(), read_cpu_ticks()}};
-    warm_up(cfg.load_window_s);
+    std::vector<sample> history{{e.now(), e.cpu()}};
+    e.spin(cfg.load_window_s);
     auto window_start = [&](std::uint64_t t_end, std::uint64_t t_round_start) -> const sample * {
         double need_ns = cfg.load_window_s * 1e9;
         const sample *best = nullptr;
@@ -267,22 +299,22 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                 // thread back on an E-core at 1.08 GHz and took seconds to promote it, so every
                 // batch of the re-run was flagged and every re-run paused again (the first A/A
                 // run, results/dev/m1-aa-1). A spin keeps the P-core and its frequency.
-                warm_up(cfg.round_pause_s);
+                e.spin(cfg.round_pause_s);
             }
-            std::uint64_t t_start = now_ticks();
-            history.push_back({t_start, read_cpu_ticks()});
+            std::uint64_t t_start = e.now();
+            history.push_back({t_start, e.cpu()});
             unsigned round_flags = 0;
 
             // The opening sentinel batch. Its own batch flags are re-run like any batch; if it
             // stays flagged, the round carries flag 6.
             bool sentinel_ok = false;
             for (int bt = 0; bt <= cfg.max_reruns && !sentinel_ok; ++bt) {
-                batch b = build_and_time(sentinel, rng);
+                batch b = build_and_time(sentinel, rng, cfg, e);
                 b.flags = batch_flags(b, ref, cfg.th);
                 ++res.batches;
                 sentinel_ok = (b.flags & kBatchFlags) == 0;
-                if (sentinel_ok && std::fabs(b.ns_per_call() - ref.sentinel_ns) >
-                                       cfg.th.sentinel_tol * ref.sentinel_ns) {
+                if (sentinel_ok &&
+                    sentinel_off(b.ns_per_call(), ref.sentinel_ns, cfg.th.sentinel_tol)) {
                     b.flags |= kFlagSentinel;
                     round_flags |= kFlagSentinel;
                 }
@@ -305,7 +337,7 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
             for (std::size_t k : order) {
                 bool accepted = false;
                 for (int bt = 0; bt <= cfg.max_reruns && !accepted; ++bt) {
-                    batch b = build_and_time(cands[k], rng);
+                    batch b = build_and_time(cands[k], rng, cfg, e);
                     b.flags = batch_flags(b, ref, cfg.th);
                     ++res.batches;
                     if (bt > 0) {
@@ -322,8 +354,8 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                     ++res.flagged_after_reruns;
                 }
             }
-            std::uint64_t t_end = now_ticks();
-            cpu_ticks c_end = read_cpu_ticks();
+            std::uint64_t t_end = e.now();
+            cpu_ticks c_end = e.cpu();
             const sample *w = window_start(t_end, t_start);
             if (w == nullptr || host_load(w->c, c_end) > cfg.th.max_host_load) {
                 round_flags |= kFlagHostLoad;

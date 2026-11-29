@@ -239,6 +239,11 @@ config smoke_config()
     return c;
 }
 
+session_config std_ref_session(const config &cfg)
+{
+    return cfg.session;
+}
+
 std::vector<std::uint64_t> timed_lengths(const config &cfg)
 {
     std::set<std::uint64_t> s{kSentinelN};

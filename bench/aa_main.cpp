@@ -18,6 +18,7 @@
 // 7-smooth train lengths, the only ones M1's planner plans.
 //
 //     fcp_aa [--out DIR] [--max-n N] [--lengths a,b,...] [--seed S] [--max-load15 X]
+#include "aa_config.hpp"
 #include "fcp/planner.hpp"
 #include "harness.hpp"
 #include "lengths.hpp"
@@ -39,11 +40,7 @@ namespace {
 
 using namespace fcp;
 using namespace fcp::bench;
-
-constexpr std::uint64_t kDefaultSeed = 0x4643504141545731ULL;   // 'FCPAATW1'
-constexpr std::uint64_t kBootstrapSeed = 0x4643504141425331ULL; // 'FCPAABS1'
-constexpr std::uint64_t kSentinelN = 1024;                      // a train length
-constexpr double kBound = 0.01;
+using namespace fcp::bench::aa;
 
 void usage(const char *argv0)
 {
@@ -176,9 +173,9 @@ int main(int argc, char **argv)
                 seed, lengths.size(), kSentinelN, std::string(builtin_lengths_sha256()).c_str());
     ref::SplitMix64 rng(seed);
     session_config cfg;
-    warm_up(0.3);
+    warm_up(kRefWarmS);
     candidate sentinel{"sentinel", plan_factory(blob_for(kSentinelN)), 0};
-    const sentinel_preflight sp = run_sentinel_preflight(sentinel, rng, cfg);
+    const sentinel_preflight sp = run_sentinel_preflight(sentinel, rng, cfg, kRefBatches);
     if (!sp.ok) {
         std::fprintf(stderr, "fcp_aa: a sentinel batch stayed flagged in the preflight\n");
         return 1;
@@ -193,12 +190,7 @@ int main(int argc, char **argv)
     for (std::uint64_t n : lengths) {
         auto blob = blob_for(n);
         candidate plan{"plan", plan_factory(blob), 0};
-        {
-            instance inst = plan.make(rng);
-            inst.run(inst.ctx);
-            plan.m = probe_m(inst);
-            inst.release();
-        }
+        plan.m = probe_after_pause(plan, rng, cfg);
         // The twin uses the plan's m (docs/prereg.md §3, Unit).
         std::vector<candidate> cands{plan, candidate{"twin", plan_factory(blob), plan.m}};
         const length_result r = run_length(n, cands, sentinel, sp.ref, cfg, rng, write_row);
@@ -237,7 +229,7 @@ int main(int argc, char **argv)
         }
         return 1;
     }
-    const aa_summary st = summarise_aa(a, kBootstrapSeed, kBound);
+    const aa_summary st = summarise_aa(a, kBootstrapSeed, kBound, kBootstrapReps);
     const double mean = st.mean, lo = st.lo, hi = st.hi, floor_m = st.mean_abs, worst = st.max_abs;
     const bool pass = st.pass && cov.ok;
     std::printf("A/A over %zu lengths (%d missing): mean a %+.5f, 95%% CI [%+.5f, %+.5f], "

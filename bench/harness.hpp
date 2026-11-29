@@ -19,11 +19,13 @@ std::uint64_t now_ticks();
 double ticks_to_ns(std::uint64_t ticks);
 
 // One prepared candidate. run(ctx) performs one transform. release() frees everything that
-// make() allocated.
+// make() allocated. layout describes where make() put the instance's memory (plan_instance.hpp
+// gives the format); empty when the factory records none.
 struct instance {
     void (*run)(void *ctx) = nullptr;
     void *ctx = nullptr;
     std::function<void()> release;
+    std::string layout{}; // {}: brace initialisers may leave it out (-Wmissing-field-initializers)
 };
 
 // Builds an instance, drawing its buffer offsets from rng.
@@ -32,7 +34,7 @@ using factory = std::function<instance(ref::SplitMix64 &rng)>;
 struct candidate {
     std::string id;
     factory make;
-    std::uint64_t m = 0; // calls per batch, from probe_m; 0 until probed
+    std::uint64_t m = 0; // calls per batch, from probe_after_pause; 0 until probed
 };
 
 // Prereg flag k is bit k-1.
@@ -63,6 +65,10 @@ struct batch {
     double frequency_hz = 0; // cycles per second over the counter bracket
     bool counters_ok = true; // false if a counter read failed or no cycle was counted: flag 1
     unsigned flags = 0;
+    // For the ledger (deviation 4), not yet filled: the spin before the timed calls in us, and
+    // the instance's layout.
+    double pause_us = 0;
+    std::string layout;
     double ns_per_call() const;
 };
 
@@ -91,6 +97,10 @@ struct reference {
 // The flags 1, 2, 3 and 5 of a finished batch.
 unsigned batch_flags(const batch &b, const reference &ref, const thresholds &th);
 
+// Flag 6's rule for a batch-clean opening sentinel: |ns - ref_ns| > tol * ref_ns, strictly. It
+// mirrors clockdiag::sentinel_off; the harness does not depend on clockdiag.
+bool sentinel_off(double ns, double ref_ns, double tol);
+
 double median(std::vector<double> v);
 
 // One line per batch, in the order run. The harness writes these as the ledger.
@@ -110,6 +120,9 @@ struct session_config {
     thresholds th;
     double round_pause_s = 1.0; // before a round re-run; spent spinning, never sleeping
     double load_window_s = 1.0;
+    double batch_pause_s = 0;    // a spin between the untimed call and each timed batch; 0: none
+    double probe_pause_s = 0;    // one spin per probe, before its first doubling; 0: none
+    double probe_min_ns = 100e3; // §3: the smallest batch a probe accepts
 };
 
 struct cell {
@@ -126,9 +139,35 @@ struct length_result {
     bool all_missing = false;
     int batch_reruns = 0;
     int round_reruns = 0;
-    int flagged_after_reruns = 0;
+    int flagged_after_reruns = 0; // candidate batches only
     int batches = 0;
+    // Void rule (b)'s counts (deviation 4), not yet counted: logical batches, one per round try
+    // and candidate with the sentinel included, and sentinels still flagged after their re-runs.
+    int logical_batches = 0;
+    int sentinel_flagged_after_reruns = 0;
 };
+
+// What the harness's runners call for timing, spinning, the clock and the CPU counters, so that
+// the tests can drive them with fakes and time nothing. ticks_to_ns is not injected. It mirrors
+// clockdiag::env; the harness does not depend on clockdiag.
+struct bench_env {
+    std::function<batch(const instance &, std::uint64_t)> time = time_batch;
+    std::function<void(double)> spin = warm_up;
+    std::function<std::uint64_t()> now = now_ticks;
+    std::function<cpu_ticks()> cpu = read_cpu_ticks;
+};
+
+// One batch, as §3 (Memory) lays it out: make, the untimed call of the same candidate, a spin of
+// cfg.batch_pause_s when it is above 0, c.m timed calls, release. Every batch the harness times
+// as data is built here.
+batch build_and_time(const candidate &c, ref::SplitMix64 &rng, const session_config &cfg,
+                     const bench_env &e);
+
+// The probe of §3 (Unit), which is not data: make, the untimed call, one spin of
+// cfg.probe_pause_s when it is above 0, then timed batches of m = 1, 2, 4, ... back to back until
+// one takes at least cfg.probe_min_ns, then release. Returns that m (0 if none does).
+std::uint64_t probe_after_pause(const candidate &c, ref::SplitMix64 &rng, const session_config &cfg,
+                                const bench_env &e = bench_env{});
 
 // Probes the sentinel's m, then runs `count` sentinel batches (each up to max_reruns re-runs for
 // flags 1, 3 and 5) and returns their median frequency and time. ok is false if any batch stays
@@ -140,13 +179,18 @@ struct sentinel_preflight {
 };
 sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &rng,
                                           const session_config &cfg, int count = 31);
+sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &rng,
+                                          const session_config &cfg, const bench_env &e,
+                                          int count = 31);
 
-// Times every candidate of one length over cfg.rounds shuffled rounds (prereg §3). Each batch
-// builds its candidate, runs one untimed call and the timed batch, and frees it. Candidates whose
-// m is 0 are probed first.
+// Times every candidate of one length over cfg.rounds shuffled rounds (prereg §3). Each batch is
+// built by build_and_time. Candidates whose m is 0 are probed first.
 length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candidate &sentinel,
                          const reference &ref, const session_config &cfg, ref::SplitMix64 &rng,
                          const std::function<void(const ledger_row &)> &ledger);
+length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candidate &sentinel,
+                         const reference &ref, const session_config &cfg, ref::SplitMix64 &rng,
+                         const std::function<void(const ledger_row &)> &ledger, const bench_env &e);
 
 // The A/A summary over lengths (bench/aa_main.cpp): a holds a_N = ln T(twin) - ln T(plan) for
 // every length with both cells present. Both intervals are percentile bootstraps over the

@@ -56,6 +56,11 @@ void run_plan(void *ctx)
 
 } // namespace
 
+std::string layout_text(const std::vector<alloc_record> &)
+{
+    return {};
+}
+
 factory plan_factory(std::shared_ptr<const std::vector<std::uint8_t>> blob)
 {
     return [blob](ref::SplitMix64 &rng) {

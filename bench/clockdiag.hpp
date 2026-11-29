@@ -148,6 +148,9 @@ struct config {
 config default_config();
 config smoke_config();
 
+// The session the std reference runs with. Not yet different: cfg.session.
+session_config std_ref_session(const config &cfg);
+
 // Every length the configuration times: the sentinel, every trace workload and every condition
 // length, sorted and unique.
 std::vector<std::uint64_t> timed_lengths(const config &cfg);
