@@ -62,7 +62,9 @@ is off and any charge limit is at 100%, so that the battery charges to full and 
 The launcher waits at least 45 minutes with no pass before each pass, and the preflight's
 15-minute load must be below 1.5, as for the A/A runs. Outside the passes it logs the battery
 state every 2 minutes; a pass reads its own before each length. No pass starts between 06:00 and
-18:00 local time: launched by day, the launcher waits for 18:00; after a night it ends at 06:00.
+18:00 local time. A launch from 06:00 to 17:00 is refused, since from a low battery the charging
+window would close before 18:00; from 17:00 to 18:00 the launcher waits for 18:00; after a night
+it ends at 06:00.
 If the battery reaches 80% or full before the charging pass's first attempt starts, the night has
 no charging pass.
 

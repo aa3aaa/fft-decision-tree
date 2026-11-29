@@ -11,10 +11,11 @@
 // only once the battery gate holds, opens each "wx" in an existing directory, and never
 // overwrites one. Exit codes are docs/clock-diag-2.md's: 0 done; 1 a sentinel batch flagged in
 // the preflight; 2 a usage, length, build or --out refusal (or, for --read, an input that does
-// not parse or the same pass as idle-1 and idle-2); 3 the pass ran but a write failed; 4 the
-// battery gate not met; 5 the reference guard failed in a full pass; 6 the preflight or QoS
-// failed; 7 the battery unreadable; 8 the output directory missing, an output file there, or one
-// that could not be created (nothing is left behind).
+// not parse or the same directory as idle-1 and idle-2); 3 the pass ran but a write failed (for
+// --state and --read: stdout could not be written); 4 the battery gate not met; 5 the reference
+// guard failed in a full pass; 6 the preflight or QoS failed; 7 the battery unreadable; 8 the
+// output directory missing, an output file there, or one that could not be created (nothing is
+// left behind).
 #include "aa_config.hpp"
 #include "clockdiag.hpp"
 #include "clockdiag2.hpp"
@@ -176,8 +177,8 @@ int main(int argc, char **argv)
         // pass that stopped at the sentinel preflight has the same one.
         if (ptr[1] != nullptr && ptr[2] != nullptr &&
             real_path(read_dirs[1]) == real_path(read_dirs[2])) {
-            std::fprintf(stderr, "fcp_clockdiag2: IDLE1 and IDLE2 are the same pass; the null "
-                                 "control needs two\n");
+            std::fprintf(stderr, "fcp_clockdiag2: IDLE1 and IDLE2 are the same directory; the "
+                                 "null control needs two passes\n");
             return 2;
         }
         for (const std::string &l : read_passes(ptr[0], ptr[1], ptr[2]).lines) {
