@@ -60,10 +60,11 @@ is off and any charge limit is at 100%, so that the battery charges to full and 
    it shows how much two passes under the same condition differ.
 
 The launcher waits at least 45 minutes with no pass before each pass, and the preflight's
-15-minute load must be at most 1.5, as for the A/A runs. Outside the passes it logs the battery
+15-minute load must be below 1.5, as for the A/A runs. Outside the passes it logs the battery
 state every 2 minutes; a pass reads its own before each length. No pass starts between 06:00 and
-18:00 local time. If the battery reaches 80% or full before the charging gate is met, the night
-has no charging pass.
+18:00 local time: launched by day, the launcher waits for 18:00; after a night it ends at 06:00.
+If the battery reaches 80% or full before the charging pass's first attempt starts, the night has
+no charging pass.
 
 ## What a pass records
 - `config.tsv`: first `tool`, `diagnostic clock-diag-2`, `scored no` and `aa_attempt no`, then
@@ -74,7 +75,8 @@ has no charging pass.
 - `power.tsv`: every battery read.
 - `lengths.tsv`: per length, which cells are missing and why, with first-try numbers pooled over
   the plan and the twin.
-- `pass.tsv`: the pass's summary.
+- `pass.tsv`: the pass's summary, written last. If a write fails after `config.tsv`'s `exit`
+  line, `pass.tsv` and the process's exit are the record.
 
 Nobody computes a, T or an A/A statistic from these ledgers. They are never pooled with, or
 substituted for, the lengths of any A/A run.
@@ -117,7 +119,7 @@ pass; that saved output is the reading of record.
 
 If idle-2 is missing or not valid, the reading uses idle-1 alone and says that there is no null
 control; if idle-1 is missing or not valid, it uses idle-2 alone in the same way. `--read`
-refuses idle-1 and idle-2 that are the same pass.
+refuses idle-1 and idle-2 that are the same directory.
 
 How a battery that leaves the idle state during m1-aa-7 is handled is fixed in the deviation
 entry for the change, before m1-aa-7 runs.
@@ -139,7 +141,8 @@ in that entry as chosen after these passes had been seen.
 | 8 | the output directory is missing, an output file already exists, or one could not be created | none | stop |
 
 An attempt that stops with exit 1 or 5 has timed only the sentinel, for a few seconds, so the
-second attempt does not wait another 45 minutes. The reading reads each pass's last attempt, from its `pass.tsv`, which the tool writes last.
+second attempt does not wait another 45 minutes. The reading reads each pass's last attempt, from
+its `pass.tsv`.
 
 ## What it cannot tell
 - Die temperature is not readable without privileges, so heat is seen only through the battery's

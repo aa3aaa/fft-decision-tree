@@ -10,10 +10,11 @@
 // A pass runs the preflight itself and holds the bench lock until it exits. It creates its files
 // only once the battery gate holds, opens each "wx" in an existing directory, and never
 // overwrites one. Exit codes are docs/clock-diag-2.md's: 0 done; 1 a sentinel batch flagged in
-// the preflight, or the files could not be created; 2 a usage, length, build or --out refusal (or
-// a --read input that does not parse); 3 the pass ran but a write failed; 4 the battery gate not
-// met; 5 the reference guard failed; 6 the preflight or QoS failed; 7 the battery unreadable;
-// 8 an output file exists.
+// the preflight; 2 a usage, length, build or --out refusal (or, for --read, an input that does
+// not parse or the same pass as idle-1 and idle-2); 3 the pass ran but a write failed; 4 the
+// battery gate not met; 5 the reference guard failed in a full pass; 6 the preflight or QoS
+// failed; 7 the battery unreadable; 8 the output directory missing, an output file there, or one
+// that could not be created (nothing is left behind).
 #include "aa_config.hpp"
 #include "clockdiag.hpp"
 #include "clockdiag2.hpp"
@@ -171,9 +172,10 @@ int main(int argc, char **argv)
             }
             ptr[k] = &s[k];
         }
+        // The same directory, directly or through a link. Equal summaries are not enough: every
+        // pass that stopped at the sentinel preflight has the same one.
         if (ptr[1] != nullptr && ptr[2] != nullptr &&
-            (real_path(read_dirs[1]) == real_path(read_dirs[2]) ||
-             s[1].format() == s[2].format())) {
+            real_path(read_dirs[1]) == real_path(read_dirs[2])) {
             std::fprintf(stderr, "fcp_clockdiag2: IDLE1 and IDLE2 are the same pass; the null "
                                  "control needs two\n");
             return 2;
@@ -344,15 +346,23 @@ int main(int argc, char **argv)
         }
     }
     int exit_code = clockdiag::final_exit(s.exit, write_failed);
-    cf.line("exit\t" + std::to_string(exit_code));
+    // The data files are closed first, then config.tsv gets the exit as it then stands and is
+    // closed, then pass.tsv is written. Only config.tsv's own close or pass.tsv can fail after
+    // config.tsv's exit line; pass.tsv and the process's exit are the record when they differ.
     for (auto &kv : files) {
-        if (kv.first != "pass.tsv") {
+        if (kv.first != "pass.tsv" && kv.first != "config.tsv") {
             kv.second.close();
             check_file(kv.second);
             if (!kv.second.ok()) {
                 exit_code = clockdiag::final_exit(exit_code, true);
             }
         }
+    }
+    cf.line("exit\t" + std::to_string(exit_code));
+    cf.close();
+    check_file(cf);
+    if (!cf.ok()) {
+        exit_code = clockdiag::final_exit(exit_code, true);
     }
     if (exit_code != 0 && s.exit == 0) {
         s.exit = exit_code;
