@@ -239,6 +239,14 @@ config smoke_config()
     return c;
 }
 
+session_config std_ref_session(const config &cfg)
+{
+    session_config s = cfg.session;
+    s.batch_pause_s = 0;
+    s.probe_pause_s = 0;
+    return s;
+}
+
 std::vector<std::uint64_t> timed_lengths(const config &cfg)
 {
     std::set<std::uint64_t> s{kSentinelN};
@@ -4434,6 +4442,11 @@ std::vector<std::pair<std::string, std::string>> config_lines(const config &cfg,
     add("max_reruns", std::to_string(cfg.session.max_reruns));
     add("round_pause_s", fmt(cfg.session.round_pause_s));
     add("load_window_s", fmt(cfg.session.load_window_s));
+    add("batch_pause_s",
+        fmt(cfg.session.batch_pause_s) +
+            " (only the std reference overrides it, to 0; the conditions use their own pause)");
+    add("probe_pause_s",
+        fmt(cfg.session.probe_pause_s) + " (only the std reference overrides it, to 0)");
     add("low_level_ratio", fmt(kLowLevelRatio));
     add("low_cut", fmt(kLowCut));
     add("flag2_grid", list(kFlag2Grid));

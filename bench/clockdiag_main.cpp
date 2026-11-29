@@ -320,9 +320,11 @@ int main(int argc, char **argv)
 
     sys::context_sampler sampler(cm.map);
     session_hooks hk;
+    // The std reference as clock-diag-1 took it: one warm-up, then fcp_aa's preflight with no
+    // spin per batch or per probe (std_ref_session; deviation 4 added both to fcp_aa).
     hk.std_ref = [&](candidate &s, ref::SplitMix64 &rng, int count, double warm_s) {
         warm_up(warm_s);
-        return run_sentinel_preflight(s, rng, cfg.session, count);
+        return run_sentinel_preflight(s, rng, std_ref_session(cfg), count);
     };
     hk.context = [&](context_row &r) { sampler.fill(r); };
     hk.flush = [&](const session_data &d) {

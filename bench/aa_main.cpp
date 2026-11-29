@@ -15,9 +15,14 @@
 //
 // It runs the preflight first and refuses to start if any check fails, and it times only lengths
 // the pre-registered table lets dev mode time (train, stress or unlisted): the defaults are the
-// 7-smooth train lengths, the only ones M1's planner plans.
+// 7-smooth train lengths, the only ones M1's planner plans. Before the first sentinel batch it
+// prints every value in force on one line beginning "values " and writes them to config.tsv. It
+// also refuses to start, before any length is timed, if the preflight's reference frequency is
+// more than 1% from 4.415 GHz (deviation 4's guard). At the end it prints void rule (b)'s share as
+// deviation 4 defines it, as information: it is not part of the pass.
 //
 //     fcp_aa [--out DIR] [--max-n N] [--lengths a,b,...] [--seed S] [--max-load15 X]
+#include "aa_config.hpp"
 #include "fcp/planner.hpp"
 #include "harness.hpp"
 #include "lengths.hpp"
@@ -26,11 +31,13 @@
 #include "sysprobe.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -39,11 +46,7 @@ namespace {
 
 using namespace fcp;
 using namespace fcp::bench;
-
-constexpr std::uint64_t kDefaultSeed = 0x4643504141545731ULL;   // 'FCPAATW1'
-constexpr std::uint64_t kBootstrapSeed = 0x4643504141425331ULL; // 'FCPAABS1'
-constexpr std::uint64_t kSentinelN = 1024;                      // a train length
-constexpr double kBound = 0.01;
+using namespace fcp::bench::aa;
 
 void usage(const char *argv0)
 {
@@ -143,19 +146,41 @@ int main(int argc, char **argv)
 
     FILE *ledger = nullptr;
     FILE *summary = nullptr;
+    FILE *config = nullptr;
     if (!out_dir.empty()) {
-        ledger = std::fopen((out_dir + "/ledger.tsv").c_str(), "wx");
-        summary = std::fopen((out_dir + "/summary.tsv").c_str(), "wx");
-        if (ledger == nullptr || summary == nullptr) {
+        // One file at a time, stopping at the first that cannot be created. The files this run
+        // created before it ("wx": new and empty) are closed and removed, so a refusal leaves
+        // --out as it was: an earlier run's directory, with a ledger.tsv and a summary.tsv but no
+        // config.tsv, gains no empty file.
+        const char *const names[] = {"ledger.tsv", "summary.tsv", "config.tsv"};
+        FILE **const files[] = {&ledger, &summary, &config};
+        for (std::size_t i = 0; i < std::size(names); ++i) {
+            const std::string path = out_dir + "/" + names[i];
+            *files[i] = std::fopen(path.c_str(), "wx");
+            if (*files[i] != nullptr) {
+                continue;
+            }
+            const int err = errno;
             std::fprintf(stderr,
-                         "fcp_aa: cannot create %s/ledger.tsv and summary.tsv (they may "
-                         "exist already; results are never overwritten)\n",
-                         out_dir.c_str());
+                         "fcp_aa: cannot create %s (%s; results are never overwritten); nothing "
+                         "timed\n",
+                         path.c_str(), std::strerror(err));
+            for (std::size_t j = 0; j < i; ++j) {
+                std::fclose(*files[j]);
+                const std::string made = out_dir + "/" + names[j];
+                if (std::remove(made.c_str()) != 0) {
+                    std::fprintf(stderr, "fcp_aa: could not remove %s, which this run created\n",
+                                 made.c_str());
+                }
+            }
             return 1;
         }
-        std::fprintf(ledger,
-                     "n\tround\tround_try\tid\tbatch_try\tm\tticks\tns_per_call\tcycles\t"
-                     "pcycles\tinstructions\tcsw\tpageouts\tfrequency_hz\tflags\taccepted\n");
+        // pause_us is the batch's spin as the clock measured it (0 for a round's marker row), and
+        // layout its instance's allocations (plan_instance.hpp gives the format; NA on a marker
+        // row). Both come after the earlier columns, which keep their positions.
+        std::fprintf(ledger, "n\tround\tround_try\tid\tbatch_try\tm\tticks\tns_per_call\tcycles\t"
+                             "pcycles\tinstructions\tcsw\tpageouts\tfrequency_hz\tflags\taccepted\t"
+                             "pause_us\tlayout\n");
         std::fprintf(summary, "n\tm\tT_plan_ns\tT_twin_ns\ta\tmissing\tbatch_reruns\t"
                               "round_reruns\tbatches\n");
     }
@@ -163,45 +188,78 @@ int main(int argc, char **argv)
         if (ledger == nullptr) {
             return;
         }
-        std::fprintf(ledger,
-                     "%" PRIu64 "\t%d\t%d\t%s\t%d\t%" PRIu64 "\t%" PRIu64 "\t%.3f\t%" PRIu64
-                     "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%.0f\t%u\t%d\n",
-                     r.n, r.round, r.round_try, r.id.c_str(), r.batch_try, r.b.m, r.b.ticks,
-                     r.b.m != 0 ? r.b.ns_per_call() : 0.0, r.b.cycles, r.b.pcycles,
-                     r.b.instructions, r.b.csw, r.b.pageouts, r.b.frequency_hz, r.b.flags,
-                     r.accepted ? 1 : 0);
+        std::fprintf(
+            ledger,
+            "%" PRIu64 "\t%d\t%d\t%s\t%d\t%" PRIu64 "\t%" PRIu64 "\t%.3f\t%" PRIu64 "\t%" PRIu64
+            "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%.0f\t%u\t%d\t%.3f\t%s\n",
+            r.n, r.round, r.round_try, r.id.c_str(), r.batch_try, r.b.m, r.b.ticks,
+            r.b.m != 0 ? r.b.ns_per_call() : 0.0, r.b.cycles, r.b.pcycles, r.b.instructions,
+            r.b.csw, r.b.pageouts, r.b.frequency_hz, r.b.flags, r.accepted ? 1 : 0, r.b.pause_us,
+            r.b.layout.empty() ? "NA" : r.b.layout.c_str());
     };
 
     std::printf("seed 0x%016" PRIx64 "  lengths %zu  sentinel %" PRIu64 "  lengths table %s\n",
                 seed, lengths.size(), kSentinelN, std::string(builtin_lengths_sha256()).c_str());
-    ref::SplitMix64 rng(seed);
     session_config cfg;
-    warm_up(0.3);
+    // Every value in force, before the first sentinel batch (docs/prereg.md §3: every start
+    // record prints them).
+    run_settings run;
+    run.seed = seed;
+    run.max_load15 = popt.max_load15;
+    run.lengths = lengths.size();
+    run.lengths_sha256 = std::string(builtin_lengths_sha256());
+    const key_values values = values_in_force(cfg, run);
+    std::printf("%s\n", values_line(values).c_str());
+    std::fflush(stdout);
+    if (config != nullptr) {
+        std::fprintf(config, "key\tvalue\n");
+        for (const auto &kv : values) {
+            std::fprintf(config, "%s\t%s\n", kv.first.c_str(), kv.second.c_str());
+        }
+        // config.tsv is the file record of the values in force: if it is not whole, nothing is
+        // timed. fclose is where the buffered lines reach the disk.
+        const bool bad = std::ferror(config) != 0;
+        if (std::fclose(config) != 0 || bad) {
+            std::fprintf(stderr, "fcp_aa: cannot write %s/config.tsv; nothing timed\n",
+                         out_dir.c_str());
+            return 1;
+        }
+    }
+    ref::SplitMix64 rng(seed);
+    // The spin before the preflight's sentinel batches stays here, outside
+    // run_sentinel_preflight, so fcp_clockdiag's std reference, which spins first itself, gets
+    // no second one.
+    warm_up(kRefWarmS);
     candidate sentinel{"sentinel", plan_factory(blob_for(kSentinelN)), 0};
-    const sentinel_preflight sp = run_sentinel_preflight(sentinel, rng, cfg);
+    const sentinel_preflight sp = run_sentinel_preflight(sentinel, rng, cfg, kRefBatches);
     if (!sp.ok) {
         std::fprintf(stderr, "fcp_aa: a sentinel batch stayed flagged in the preflight\n");
         return 1;
     }
     std::printf("sentinel m %" PRIu64 "  %.1f ns/call  %.3f GHz\n", sp.ref.sentinel_m,
                 sp.ref.sentinel_ns, sp.ref.frequency_hz / 1e9);
+    if (!ref_frequency_ok(sp.ref.frequency_hz)) {
+        std::fprintf(stderr,
+                     "fcp_aa: the preflight's reference frequency, %.4f GHz, is more than %.0f%% "
+                     "from %.3f GHz (deviation 4's guard); no length timed\n",
+                     sp.ref.frequency_hz / 1e9, kRefFrequencyTol * 100, kRefFrequencyHz / 1e9);
+        return 1;
+    }
 
     shuffle(lengths, rng);
     std::vector<double> a;
     std::vector<std::uint64_t> a_n;
     int missing = 0;
+    long logical = 0, still_flagged = 0; // void rule (b), over every length
     for (std::uint64_t n : lengths) {
         auto blob = blob_for(n);
         candidate plan{"plan", plan_factory(blob), 0};
-        {
-            instance inst = plan.make(rng);
-            inst.run(inst.ctx);
-            plan.m = probe_m(inst);
-            inst.release();
-        }
+        plan.m = probe_after_pause(plan, rng, cfg);
         // The twin uses the plan's m (docs/prereg.md §3, Unit).
         std::vector<candidate> cands{plan, candidate{"twin", plan_factory(blob), plan.m}};
         const length_result r = run_length(n, cands, sentinel, sp.ref, cfg, rng, write_row);
+        logical += r.logical_batches;
+        still_flagged += r.flagged_after_reruns + r.sentinel_flagged_after_reruns;
         const cell &p = r.cells[0];
         const cell &t = r.cells[1];
         const bool miss = p.missing || t.missing;
@@ -225,6 +283,18 @@ int main(int argc, char **argv)
         }
     }
 
+    // Void rule (b)'s share as deviation 4 defines it: logical batches, the sentinel included,
+    // still flagged after their re-runs. The A/A pass rule fixed on 27 Nov does not use it.
+    char void_b[32];
+    if (logical > 0) {
+        std::snprintf(void_b, sizeof void_b, "%.6f",
+                      static_cast<double>(still_flagged) / static_cast<double>(logical));
+    } else {
+        std::snprintf(void_b, sizeof void_b, "NA");
+    }
+    std::printf("void (b): %ld of %ld logical batches still flagged after their re-runs, share %s "
+                "(information; not part of the A/A pass)\n",
+                still_flagged, logical, void_b);
     const aa_coverage_result cov = aa_coverage(lengths, a_n);
     if (!cov.ok) {
         std::printf("A/A coverage: %s\n", cov.why.c_str());
@@ -232,12 +302,12 @@ int main(int argc, char **argv)
     if (a.empty()) {
         std::printf("A/A: every length missing\n");
         if (summary != nullptr) {
-            std::fprintf(summary, "# every length missing\tFAIL\n");
+            std::fprintf(summary, "# every length missing\tFAIL\tvoid_b\t%s\n", void_b);
             std::fclose(summary);
         }
         return 1;
     }
-    const aa_summary st = summarise_aa(a, kBootstrapSeed, kBound);
+    const aa_summary st = summarise_aa(a, kBootstrapSeed, kBound, kBootstrapReps);
     const double mean = st.mean, lo = st.lo, hi = st.hi, floor_m = st.mean_abs, worst = st.max_abs;
     const bool pass = st.pass && cov.ok;
     std::printf("A/A over %zu lengths (%d missing): mean a %+.5f, 95%% CI [%+.5f, %+.5f], "
@@ -249,9 +319,9 @@ int main(int argc, char **argv)
         std::fprintf(summary,
                      "# mean_a\t%.6f\tci_lo\t%.6f\tci_hi\t%.6f\tmean_abs_a\t%.6f\t"
                      "abs_ci_lo\t%.6f\tabs_ci_hi\t%.6f\tmax_abs_a\t%.6f\tmissing\t%d\t"
-                     "coverage\t%s\t%s\n",
+                     "coverage\t%s\t%s\tvoid_b\t%s\n",
                      mean, lo, hi, floor_m, st.abs_lo, st.abs_hi, worst, missing,
-                     cov.ok ? "ok" : "FAIL", pass ? "PASS" : "FAIL");
+                     cov.ok ? "ok" : "FAIL", pass ? "PASS" : "FAIL", void_b);
         std::fclose(summary);
     }
     if (ledger != nullptr) {

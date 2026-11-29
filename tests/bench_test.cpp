@@ -1,11 +1,26 @@
 // The harness pieces that time nothing: the length policy, the flags, the median and the
-// shuffle. The one timing test spins a busy loop, not a transform.
+// shuffle, fcp_aa's values, and the runners' order of steps through bench_env fakes. The one
+// timing test spins a busy loop, not a transform. The plan_factory tests build instances and
+// never run them.
+#include "aa_config.hpp"
+#include "fcp/fcp.h"
+#include "fcp/planner.hpp"
 #include "harness.hpp"
 #include "lengths.hpp"
+#include "plan_instance.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace fcp::bench {
 namespace {
@@ -257,3 +272,807 @@ TEST(Harness, AaCoverage)
     std::vector<std::uint64_t> few(requested.begin(), requested.begin() + 19);
     EXPECT_FALSE(aa_coverage(few, few).ok);
 }
+
+// ---- Deviation 4: the runners through bench_env fakes; nothing here is timed ------------------
+
+namespace fcp::bench {
+namespace {
+
+// Ticks of the Mac's timebase for a time in seconds. ticks_to_ns is not injected, so the fake
+// clock counts in that timebase, and this inverts it.
+std::uint64_t ticks_for(double s)
+{
+    return static_cast<std::uint64_t>(std::llround(s * 1e9 / ticks_to_ns(1)));
+}
+
+std::string spin_event(double s)
+{
+    char buf[40];
+    std::snprintf(buf, sizeof buf, "spin %g", s);
+    return buf;
+}
+
+struct recorder;
+
+struct fake_ctx {
+    recorder *r = nullptr;
+    std::string id;
+};
+
+// Logs every event in order: "make <id>", "run <id>" (each untimed call), "spin <s>",
+// "time <id> <m>" and "release <id>", and the reads "now" and "cpu", which events() leaves out.
+// The clock moves only with spins, timed batches and, when run_ticks is set, untimed calls, and
+// so does the bench thread's CPU time; the other cores are busy at 0.1 core, so host load stays
+// near 0.1, below h.
+struct recorder {
+    std::vector<std::string> log;
+    std::uint64_t t0 = ticks_for(1000.0);
+    std::uint64_t t = t0;
+    double thread_ns = 0;
+    std::uint64_t run_ticks = 0; // what each untimed call takes
+    std::map<std::string, double> call_ns{{"sentinel", 1000}, {"plan", 2000}, {"twin", 2000}};
+    std::map<std::string, int> time_calls;
+    // Edits a scripted batch, which starts clean at 4.4 GHz: the candidate, its time-call index
+    // (from 0, probes included) and the batch.
+    std::function<void(const std::string &, int, batch &)> script;
+    std::string layout; // every instance's
+    std::vector<std::unique_ptr<fake_ctx>> ctxs;
+
+    void advance(std::uint64_t ticks)
+    {
+        t += ticks;
+        thread_ns += ticks_to_ns(ticks);
+    }
+    std::vector<std::string> events() const
+    {
+        std::vector<std::string> out;
+        for (const auto &x : log) {
+            if (x != "now" && x != "cpu") {
+                out.push_back(x);
+            }
+        }
+        return out;
+    }
+};
+
+void fake_run(void *ctx)
+{
+    auto *c = static_cast<fake_ctx *>(ctx);
+    c->r->log.push_back("run " + c->id);
+    c->r->advance(c->r->run_ticks);
+}
+
+factory fake_factory(recorder &r, const std::string &id)
+{
+    return [&r, id](ref::SplitMix64 &) {
+        r.log.push_back("make " + id);
+        r.ctxs.push_back(std::make_unique<fake_ctx>(fake_ctx{&r, id}));
+        instance inst;
+        inst.run = fake_run;
+        inst.ctx = r.ctxs.back().get();
+        recorder *rp = &r;
+        inst.release = [rp, id] { rp->log.push_back("release " + id); };
+        inst.layout = r.layout;
+        return inst;
+    };
+}
+
+bench_env fake_env(recorder &r)
+{
+    bench_env e;
+    e.time = [&r](const instance &inst, std::uint64_t m) {
+        const auto *c = static_cast<const fake_ctx *>(inst.ctx);
+        r.log.push_back("time " + c->id + " " + std::to_string(m));
+        batch b;
+        b.m = m;
+        const double ns = r.call_ns.at(c->id) * static_cast<double>(m);
+        b.ticks = ticks_for(ns * 1e-9);
+        b.frequency_hz = 4.4e9;
+        b.cycles = b.pcycles = static_cast<std::uint64_t>(std::llround(4.4 * ns));
+        b.instructions = 2 * b.cycles;
+        int &k = r.time_calls[c->id];
+        if (r.script) {
+            r.script(c->id, k, b);
+        }
+        ++k;
+        r.advance(b.ticks);
+        return b;
+    };
+    e.spin = [&r](double s) {
+        r.log.push_back(spin_event(s));
+        r.advance(ticks_for(s));
+    };
+    e.now = [&r] {
+        r.log.push_back("now");
+        return r.t;
+    };
+    e.cpu = [&r] {
+        r.log.push_back("cpu");
+        const double elapsed_ns = ticks_to_ns(r.t - r.t0);
+        cpu_ticks c;
+        c.ncpu = 10;
+        c.total = static_cast<std::uint64_t>(10 * elapsed_ns / 1e7);
+        c.busy = static_cast<std::uint64_t>((r.thread_ns + 0.1 * elapsed_ns) / 1e7);
+        c.thread_ns = static_cast<std::uint64_t>(r.thread_ns);
+        c.ok = true;
+        return c;
+    };
+    return e;
+}
+
+void set_ns_per_call(batch &b, double ns)
+{
+    b.ticks = ticks_for(ns * static_cast<double>(b.m) * 1e-9);
+}
+
+// The sentinel's reference: 1000 ns per call at 4.4 GHz, m 128.
+const reference kRef{4.4e9, 1000.0, 128};
+
+// One length with the sentinel, a plan and a twin, all probed already, and one round.
+struct length_fixture {
+    recorder r;
+    bench_env e;
+    candidate sentinel;
+    std::vector<candidate> cands;
+    std::vector<ledger_row> rows;
+    session_config cfg;
+
+    length_fixture()
+        : e(fake_env(r)), sentinel{"sentinel", fake_factory(r, "sentinel"), 128},
+          cands{{"plan", fake_factory(r, "plan"), 64}, {"twin", fake_factory(r, "twin"), 64}}
+    {
+        cfg.rounds = 1;
+    }
+    length_fixture(const length_fixture &) = delete;
+    length_fixture &operator=(const length_fixture &) = delete;
+
+    length_result run()
+    {
+        ref::SplitMix64 rng(7);
+        return run_length(
+            64, cands, sentinel, kRef, cfg, rng,
+            [this](const ledger_row &row) { rows.push_back(row); }, e);
+    }
+};
+
+std::size_t index_of(const std::vector<std::string> &ev, const std::string &s)
+{
+    return static_cast<std::size_t>(std::find(ev.begin(), ev.end(), s) - ev.begin());
+}
+
+// The events from index i on, at most n of them.
+std::vector<std::string> window(const std::vector<std::string> &ev, std::size_t i, std::size_t n)
+{
+    std::vector<std::string> out;
+    for (std::size_t k = i; k < ev.size() && k < i + n; ++k) {
+        out.push_back(ev[k]);
+    }
+    return out;
+}
+
+long count_of(const std::vector<std::string> &ev, const std::string &s)
+{
+    return static_cast<long>(std::count(ev.begin(), ev.end(), s));
+}
+
+long count_prefix(const std::vector<std::string> &ev, const std::string &prefix)
+{
+    return static_cast<long>(std::count_if(
+        ev.begin(), ev.end(), [&](const std::string &x) { return x.rfind(prefix, 0) == 0; }));
+}
+
+// make, run, spin <pause> (when above 0), time 1, 2, ... up to m, release.
+std::vector<std::string> probe_events(const std::string &id, double pause, std::uint64_t m)
+{
+    std::vector<std::string> out{"make " + id, "run " + id};
+    if (pause > 0) {
+        out.push_back(spin_event(pause));
+    }
+    for (std::uint64_t k = 1; k <= m; k <<= 1) {
+        out.push_back("time " + id + " " + std::to_string(k));
+    }
+    out.push_back("release " + id);
+    return out;
+}
+
+TEST(Harness, BatchSpinsBetweenUntimedCallAndTimedBatch)
+{
+    recorder r;
+    const bench_env e = fake_env(r);
+    const candidate c{"plan", fake_factory(r, "plan"), 8};
+    ref::SplitMix64 rng(1);
+    const batch b = build_and_time(c, rng, session_config{}, e);
+    EXPECT_EQ(b.m, 8u);
+    EXPECT_EQ(r.events(), (std::vector<std::string>{"make plan", "run plan", "spin 0.1",
+                                                    "time plan 8", "release plan"}));
+    // Nothing lies between the spin and the timed calls but at most one clock read.
+    const std::size_t s = index_of(r.log, "spin 0.1");
+    const std::size_t t = index_of(r.log, "time plan 8");
+    ASSERT_LT(s, t);
+    EXPECT_LE(t - s - 1, 1u);
+    for (std::size_t i = s + 1; i < t; ++i) {
+        EXPECT_EQ(r.log[i], "now");
+    }
+}
+
+TEST(Harness, EveryBatchOfARoundIsPaused)
+{
+    {
+        length_fixture x;
+        x.run();
+        const auto ev = x.r.events();
+        EXPECT_EQ(count_of(ev, "spin 0.1"), 3);
+        EXPECT_EQ(count_prefix(ev, "time "), 3);
+        for (std::size_t i = 0; i < ev.size(); ++i) {
+            if (ev[i] == "spin 0.1") {
+                ASSERT_LT(i + 1, ev.size());
+                EXPECT_EQ(ev[i + 1].rfind("time ", 0), 0u) << i;
+            }
+        }
+    }
+    // A forced batch re-run (flag 3): its own make, untimed call and spin before its timed batch.
+    length_fixture x;
+    x.r.script = [](const std::string &id, int k, batch &b) {
+        if (id == "plan" && k == 0) {
+            b.csw = 1;
+        }
+    };
+    const length_result res = x.run();
+    EXPECT_EQ(res.batch_reruns, 1);
+    const auto ev = x.r.events();
+    EXPECT_EQ(count_of(ev, "spin 0.1"), 4);
+    EXPECT_EQ(window(ev, index_of(ev, "time plan 64"), 6),
+              (std::vector<std::string>{"time plan 64", "release plan", "make plan", "run plan",
+                                        "spin 0.1", "time plan 64"}));
+}
+
+TEST(Harness, RoundRerunSpinsThenPausesEachBatch)
+{
+    length_fixture x;
+    x.cfg.rounds = 2;
+    x.cfg.load_window_s = 1.5; // so that spin 1.5 opens the length and spin 1 is the round pause
+    x.r.script = [](const std::string &id, int k, batch &b) {
+        if (id == "sentinel" && k == 0) {
+            set_ns_per_call(b, 1070); // clean, 7% off: flag 6
+        }
+    };
+    const length_result res = x.run();
+    EXPECT_EQ(res.round_reruns, 1);
+    const auto ev = x.r.events();
+    ASSERT_FALSE(ev.empty());
+    EXPECT_EQ(ev.front(), "spin 1.5");
+    EXPECT_EQ(count_of(ev, "spin 1.5"), 1);
+    EXPECT_EQ(count_of(ev, "spin 1"), 1);
+    EXPECT_EQ(window(ev, index_of(ev, "spin 1"), 5),
+              (std::vector<std::string>{"spin 1", "make sentinel", "run sentinel", "spin 0.1",
+                                        "time sentinel 128"}));
+}
+
+TEST(Harness, PreflightReferenceUsesThePausedProcedure)
+{
+    {
+        // The probe with its one spin, then 31 batches with one spin each, and no spin of 0.3 s:
+        // that one stays in fcp_aa.
+        recorder r;
+        const bench_env e = fake_env(r);
+        candidate s{"sentinel", fake_factory(r, "sentinel"), 0};
+        ref::SplitMix64 rng(3);
+        const sentinel_preflight sp = run_sentinel_preflight(s, rng, session_config{}, e);
+        ASSERT_TRUE(sp.ok);
+        EXPECT_EQ(sp.ref.sentinel_m, 128u);
+        std::vector<std::string> want = probe_events("sentinel", 0.1, 128);
+        for (int i = 0; i < 31; ++i) {
+            want.insert(want.end(), {"make sentinel", "run sentinel", "spin 0.1",
+                                     "time sentinel 128", "release sentinel"});
+        }
+        EXPECT_EQ(r.events(), want);
+        EXPECT_EQ(count_of(r.events(), "spin 0.3"), 0);
+    }
+    // The medians come from the accepted batches. Flags 1, 3 and 5 re-run a batch; flag 2 does
+    // not, as there is no reference yet. Every try has its own spin.
+    recorder r;
+    r.script = [](const std::string &, int k, batch &b) {
+        set_ns_per_call(b, 1000 + k);
+        b.frequency_hz = 4.4e9 + k * 1e6;
+        if (k == 3) {
+            b.csw = 1;
+        }
+        if (k == 6) {
+            b.pcycles = b.cycles - 1;
+        }
+        if (k == 9) {
+            b.pageouts = 1;
+        }
+        if (k == 12) {
+            b.frequency_hz = 0.9 * 4.4e9;
+        }
+    };
+    const bench_env e = fake_env(r);
+    candidate s{"sentinel", fake_factory(r, "sentinel"), 128};
+    ref::SplitMix64 rng(3);
+    const sentinel_preflight sp = run_sentinel_preflight(s, rng, session_config{}, e);
+    ASSERT_TRUE(sp.ok);
+    ASSERT_EQ(sp.batches.size(), 34u);
+    EXPECT_EQ(sp.batches[3].flags, unsigned{kFlagContext});
+    EXPECT_EQ(sp.batches[6].flags, unsigned{kFlagOffPCore});
+    EXPECT_EQ(sp.batches[9].flags, unsigned{kFlagPageout});
+    EXPECT_EQ(sp.batches[12].flags, 0u);
+    std::vector<double> f, ns;
+    for (int k = 0; k < 34; ++k) {
+        if (k == 3 || k == 6 || k == 9) {
+            continue;
+        }
+        batch b;
+        b.m = 128;
+        set_ns_per_call(b, 1000 + k);
+        ns.push_back(b.ns_per_call());
+        f.push_back(k == 12 ? 0.9 * 4.4e9 : 4.4e9 + k * 1e6);
+    }
+    EXPECT_DOUBLE_EQ(sp.ref.sentinel_ns, median(ns));
+    EXPECT_DOUBLE_EQ(sp.ref.frequency_hz, median(f));
+    EXPECT_EQ(count_of(r.events(), "spin 0.1"), 34);
+}
+
+TEST(Harness, ProbeSpinsOnceBeforeItsDoublings)
+{
+    recorder r;
+    const bench_env e = fake_env(r);
+    const candidate c{"sentinel", fake_factory(r, "sentinel"), 0};
+    ref::SplitMix64 rng(5);
+    EXPECT_EQ(probe_after_pause(c, rng, session_config{}, e), 128u);
+    EXPECT_EQ(r.events(), probe_events("sentinel", 0.1, 128));
+    // m is the first power of two whose batch reaches probe_min_ns: 64 calls of 1000 ns take
+    // exactly 64000 ns.
+    session_config cfg;
+    cfg.probe_min_ns = 64000;
+    EXPECT_EQ(probe_after_pause(c, rng, cfg, e), 64u);
+    cfg.probe_min_ns = 64000.5;
+    EXPECT_EQ(probe_after_pause(c, rng, cfg, e), 128u);
+}
+
+TEST(Harness, ZeroPausesKeepTheOldOrder)
+{
+    session_config cfg;
+    cfg.batch_pause_s = 0;
+    cfg.probe_pause_s = 0;
+    {
+        recorder r;
+        const bench_env e = fake_env(r);
+        candidate s{"sentinel", fake_factory(r, "sentinel"), 0};
+        ref::SplitMix64 rng(3);
+        const sentinel_preflight sp = run_sentinel_preflight(s, rng, cfg, e, 3);
+        ASSERT_TRUE(sp.ok);
+        std::vector<std::string> want = probe_events("sentinel", 0, 128);
+        for (int i = 0; i < 3; ++i) {
+            want.insert(want.end(),
+                        {"make sentinel", "run sentinel", "time sentinel 128", "release sentinel"});
+        }
+        EXPECT_EQ(r.events(), want);
+    }
+    // run_length with both candidates probed in it: the only spin opens the length, and every
+    // build is make, run, its timed calls, release.
+    length_fixture x;
+    x.cfg = cfg;
+    x.cfg.rounds = 1;
+    for (auto &c : x.cands) {
+        c.m = 0;
+    }
+    x.run();
+    const auto ev = x.r.events();
+    std::vector<std::string> spins;
+    for (const auto &v : ev) {
+        if (v.rfind("spin ", 0) == 0) {
+            spins.push_back(v);
+        }
+    }
+    EXPECT_EQ(spins, std::vector<std::string>{"spin 1"});
+    EXPECT_EQ(count_prefix(ev, "make "), 5); // two probes and three batches
+    for (std::size_t i = 0; i < ev.size(); ++i) {
+        if (ev[i].rfind("make ", 0) != 0) {
+            continue;
+        }
+        const std::string id = ev[i].substr(5);
+        ASSERT_LT(i + 3, ev.size());
+        EXPECT_EQ(ev[i + 1], "run " + id);
+        std::size_t j = i + 2;
+        EXPECT_EQ(ev[j].rfind("time " + id + " ", 0), 0u) << ev[j];
+        while (j < ev.size() && ev[j].rfind("time " + id + " ", 0) == 0) {
+            ++j;
+        }
+        ASSERT_LT(j, ev.size());
+        EXPECT_EQ(ev[j], "release " + id);
+    }
+}
+
+TEST(Harness, ThresholdsAndPausesInForce)
+{
+    const thresholds th{};
+    EXPECT_EQ(th.frequency_tol, 0.02);
+    EXPECT_EQ(th.sentinel_tol, 0.06);
+    EXPECT_EQ(th.max_csw, 0u);
+    EXPECT_EQ(th.max_host_load, 0.5);
+    const session_config s{};
+    EXPECT_EQ(s.batch_pause_s, 0.1);
+    EXPECT_EQ(s.probe_pause_s, 0.1);
+    EXPECT_EQ(s.probe_min_ns, 100000.0);
+    EXPECT_EQ(s.round_pause_s, 1.0);
+    EXPECT_EQ(s.load_window_s, 1.0);
+    EXPECT_EQ(s.rounds, 31);
+    EXPECT_EQ(s.max_reruns, 3);
+}
+
+TEST(Harness, Flag6BoundaryIsStrict)
+{
+    // Values exact in binary: 6% of 1000 is 60, and 1060 - 1000 and 1000 - 940 are 60.
+    EXPECT_FALSE(sentinel_off(1060, 1000, 0.06));
+    EXPECT_FALSE(sentinel_off(940, 1000, 0.06));
+    EXPECT_TRUE(sentinel_off(std::nextafter(1060.0, 2000.0), 1000, 0.06));
+    EXPECT_TRUE(sentinel_off(std::nextafter(940.0, 0.0), 1000, 0.06));
+    // Through run_length with the default thresholds: a clean sentinel 5% off keeps its round,
+    // one 7% off re-runs it.
+    for (const double off : {1.05, 0.95, 1.07, 0.93}) {
+        length_fixture x;
+        x.r.script = [off](const std::string &id, int k, batch &b) {
+            if (id == "sentinel" && k == 0) {
+                set_ns_per_call(b, 1000 * off);
+            }
+        };
+        const length_result res = x.run();
+        const bool far = std::fabs(off - 1) > 0.06;
+        EXPECT_EQ(res.round_reruns, far ? 1 : 0) << off;
+        ASSERT_FALSE(x.rows.empty());
+        EXPECT_EQ(x.rows.front().id, "sentinel");
+        EXPECT_EQ((x.rows.front().b.flags & kFlagSentinel) != 0, far) << off;
+        EXPECT_FALSE(res.cells[0].missing) << off;
+    }
+}
+
+TEST(Harness, SentinelStillFlaggedRaisesRoundFlag6)
+{
+    // Flag 3 on all four tries of round 0's first sentinel: no clean time to judge, so the round
+    // carries flag 6 and is re-run. It costs no cell.
+    length_fixture x;
+    x.r.script = [](const std::string &id, int k, batch &b) {
+        if (id == "sentinel" && k < 4) {
+            b.csw = 1;
+        }
+    };
+    const length_result res = x.run();
+    EXPECT_EQ(res.round_reruns, 1);
+    EXPECT_EQ(res.batch_reruns, 3);
+    EXPECT_FALSE(res.all_missing);
+    for (const auto &c : res.cells) {
+        EXPECT_FALSE(c.missing) << c.id;
+        EXPECT_EQ(c.ns.size(), 1u) << c.id;
+    }
+    const ledger_row *last_sentinel = nullptr;
+    const ledger_row *marker = nullptr;
+    for (const auto &row : x.rows) {
+        if (row.round_try != 0) {
+            continue;
+        }
+        if (row.id == "sentinel") {
+            last_sentinel = &row;
+        } else if (row.id == "round") {
+            marker = &row;
+        }
+    }
+    ASSERT_NE(last_sentinel, nullptr);
+    EXPECT_EQ(last_sentinel->batch_try, 3);
+    EXPECT_FALSE(last_sentinel->accepted);
+    EXPECT_NE(last_sentinel->b.flags & kFlagContext, 0u);
+    ASSERT_NE(marker, nullptr);
+    EXPECT_NE(marker->b.flags & kFlagSentinel, 0u);
+}
+
+TEST(Harness, VoidBCountsLogicalBatchesWithTheSentinel)
+{
+    {
+        // One round re-run on flag 6 (the sentinel clean but 7% off, so not flagged) and the plan
+        // still flagged after its re-runs in the first try: 2 round tries x 3 logical batches.
+        length_fixture x;
+        x.r.script = [](const std::string &id, int k, batch &b) {
+            if (id == "sentinel" && k == 0) {
+                set_ns_per_call(b, 1070);
+            }
+            if (id == "plan" && k < 4) {
+                b.csw = 1;
+            }
+        };
+        const length_result res = x.run();
+        EXPECT_EQ(res.round_reruns, 1);
+        EXPECT_EQ(res.logical_batches, 6);
+        EXPECT_EQ(res.flagged_after_reruns, 1);
+        EXPECT_EQ(res.sentinel_flagged_after_reruns, 0);
+    }
+    // The sentinel still flagged on all four tries of round 0's first try.
+    length_fixture x;
+    x.r.script = [](const std::string &id, int k, batch &b) {
+        if (id == "sentinel" && k < 4) {
+            b.csw = 1;
+        }
+    };
+    const length_result res = x.run();
+    EXPECT_EQ(res.round_reruns, 1);
+    EXPECT_EQ(res.logical_batches, 6);
+    EXPECT_EQ(res.flagged_after_reruns, 0);
+    EXPECT_EQ(res.sentinel_flagged_after_reruns, 1);
+}
+
+TEST(Aa, ValuesInForce)
+{
+    aa::run_settings run;
+    run.max_load15 = 1.5;
+    run.lengths = 69;
+    run.lengths_sha256 = std::string(builtin_lengths_sha256());
+    const aa::key_values want{
+        {"frequency_tol", "0.02"},
+        {"sentinel_tol", "0.06"},
+        {"max_csw", "0"},
+        {"max_host_load", "0.5"},
+        {"rounds", "31"},
+        {"max_reruns", "3"},
+        {"batch_pause_s", "0.1"},
+        {"batch_pause_kind", "spin"},
+        {"batch_pause_place", "untimed_then_pause_then_timed"},
+        {"probe_pause_s", "0.1"},
+        {"probe_pause_place", "once_before_first_doubling"},
+        {"probe_min_ns", "100000"},
+        {"round_pause_s", "1 (spin)"},
+        {"load_window_s", "1 (spin opens each length)"},
+        {"ref_batches", "31"},
+        {"ref_warm_s", "0.3"},
+        {"ref_frequency_guard", "4.415e9 0.01"},
+        {"sentinel_n", "1024"},
+        {"flag6_extra_trigger", "1"},
+        {"void_b", "logical_batches_with_sentinel"},
+        {"seed", "0x4643504141545731"},
+        {"bootstrap_seed", "0x4643504141425331"},
+        {"bootstrap_reps", "10000"},
+        {"bound", "0.01"},
+        {"coverage_min_present", "20"},
+        {"coverage_max_missing", "0.10"},
+        {"coverage_max_band_missing", "0.25"},
+        {"bands", "8,256,4096,65536,1048576"},
+        {"max_load15", "1.5"},
+        {"lengths", "69"},
+        {"lengths_sha256", "0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3"},
+        {"deviation", "4"},
+    };
+    EXPECT_EQ(aa::values_in_force(session_config{}, run), want);
+    // The stdout line: "values ", then "key value" pairs separated by "; ", on one line.
+    const std::string line = aa::values_line(want);
+    EXPECT_EQ(line.rfind("values frequency_tol 0.02; sentinel_tol 0.06; max_csw 0; ", 0), 0u)
+        << line;
+    EXPECT_NE(line.find("; round_pause_s 1 (spin); load_window_s 1 (spin opens each length); "),
+              std::string::npos)
+        << line;
+    EXPECT_GE(line.size(), 13u);
+    EXPECT_EQ(line.substr(line.size() < 13 ? 0 : line.size() - 13), "; deviation 4");
+    EXPECT_EQ(line.find('\n'), std::string::npos);
+    EXPECT_EQ(line.find('\t'), std::string::npos);
+}
+
+TEST(Aa, ReferenceFrequencyGuard)
+{
+    EXPECT_EQ(aa::kRefFrequencyHz, 4.415e9);
+    EXPECT_EQ(aa::kRefFrequencyTol, 0.01);
+    EXPECT_TRUE(aa::ref_frequency_ok(4.415e9));
+    EXPECT_FALSE(aa::ref_frequency_ok(4.415e9 * 0.989));
+    EXPECT_TRUE(aa::ref_frequency_ok(4.415e9 * 0.991));
+    EXPECT_FALSE(aa::ref_frequency_ok(4.415e9 * 1.011));
+    EXPECT_TRUE(aa::ref_frequency_ok(4.415e9 * 1.009));
+    // A reference at the low P-core level, or with no frequency, never passes.
+    EXPECT_FALSE(aa::ref_frequency_ok(4.043e9));
+    EXPECT_FALSE(aa::ref_frequency_ok(0));
+    EXPECT_FALSE(aa::ref_frequency_ok(std::nan("")));
+}
+
+// ---- The ledger's pause_us and layout columns -------------------------------------------------
+
+// A spin that takes 37 ticks (about 1.5 us on the Mac) more than it was asked for, and untimed
+// calls of 1000 ticks each: a pause_us that matches the clock's spin then matches neither a value
+// taken from the session nor a clock bracket that also holds make or the untimed call.
+constexpr std::uint64_t kSpinExtraTicks = 37;
+constexpr std::uint64_t kRunTicks = 1000;
+
+void slow_spin(recorder &r, bench_env &e)
+{
+    r.run_ticks = kRunTicks;
+    e.spin = [&r](double s) {
+        r.log.push_back(spin_event(s));
+        r.advance(ticks_for(s) + kSpinExtraTicks);
+    };
+}
+
+double spun_us(double s)
+{
+    return ticks_to_ns(ticks_for(s) + kSpinExtraTicks) / 1e3;
+}
+
+TEST(Harness, PauseUsIsTheMeasuredSpin)
+{
+    recorder r;
+    bench_env e = fake_env(r);
+    slow_spin(r, e);
+    const candidate c{"plan", fake_factory(r, "plan"), 8};
+    ref::SplitMix64 rng(1);
+    session_config cfg;
+    for (const double s : {0.1, 0.25}) {
+        cfg.batch_pause_s = s;
+        const double got = build_and_time(c, rng, cfg, e).pause_us;
+        EXPECT_DOUBLE_EQ(got, spun_us(s)) << s;
+        EXPECT_NE(got, s * 1e6) << s;
+    }
+    cfg.batch_pause_s = 0;
+    EXPECT_EQ(build_and_time(c, rng, cfg, e).pause_us, 0.0);
+    // Every batch row of the ledger carries it, and a round's marker row has 0.
+    length_fixture x;
+    slow_spin(x.r, x.e);
+    x.r.script = [](const std::string &id, int k, batch &b) {
+        if (id == "sentinel" && k == 0) {
+            set_ns_per_call(b, 1070);
+        }
+    };
+    x.run();
+    ASSERT_FALSE(x.rows.empty());
+    for (const auto &row : x.rows) {
+        if (row.id == "round") {
+            EXPECT_EQ(row.b.pause_us, 0.0);
+        } else {
+            EXPECT_DOUBLE_EQ(row.b.pause_us, spun_us(0.1)) << row.id;
+        }
+    }
+}
+
+TEST(Harness, BatchCarriesItsLayout)
+{
+    recorder r;
+    r.layout = "arena@0x1000;in_re@0x2000+s3";
+    const bench_env e = fake_env(r);
+    const candidate c{"plan", fake_factory(r, "plan"), 8};
+    ref::SplitMix64 rng(1);
+    EXPECT_EQ(build_and_time(c, rng, session_config{}, e).layout, r.layout);
+    length_fixture x;
+    x.r.layout = "fake@0x40";
+    x.r.script = [](const std::string &id, int k, batch &b) {
+        if (id == "sentinel" && k == 0) {
+            set_ns_per_call(b, 1070);
+        }
+    };
+    x.run();
+    ASSERT_FALSE(x.rows.empty());
+    for (const auto &row : x.rows) {
+        EXPECT_EQ(row.b.layout, row.id == "round" ? "" : "fake@0x40") << row.id;
+    }
+}
+
+TEST(Harness, LayoutTextFormat)
+{
+    // name@0x<base in hex>, then +s<slot> for a placed buffer, with ';' between allocations.
+    const std::vector<alloc_record> a{
+        {"arena", reinterpret_cast<const void *>(std::uintptr_t{0x10040}), -1},
+        {"in_re", reinterpret_cast<const void *>(std::uintptr_t{0x2a080}), 3},
+        {"w_im", reinterpret_cast<const void *>(std::uintptr_t{0x3000}), 31},
+    };
+    EXPECT_EQ(layout_text(a), "arena@0x10040;in_re@0x2a080+s3;w_im@0x3000+s31");
+    EXPECT_EQ(layout_text({}), "");
+}
+
+// The plan's work buffer length, from the blob as plan_factory loads it.
+std::uint64_t work_elems(const std::vector<std::uint8_t> &blob)
+{
+    const std::uint64_t size = fcp_arena_size(blob.size());
+    void *arena = std::aligned_alloc(FCP_ARENA_ALIGN, static_cast<std::size_t>(size));
+    const fcp_plan *plan = nullptr;
+    EXPECT_EQ(fcp_load(blob.size(), blob.data(), size, arena, &plan), FCP_OK);
+    const std::uint64_t w = plan != nullptr ? fcp_plan_work_elems(plan) : 0;
+    std::free(arena);
+    return w;
+}
+
+std::shared_ptr<const std::vector<std::uint8_t>> blob_of(std::uint64_t n)
+{
+    return std::make_shared<const std::vector<std::uint8_t>>(planner::plan_blob(n, false, false));
+}
+
+TEST(Harness, PlanFactoryDrawsAsBefore)
+{
+    // make() draws one below(kOffsetSlots) per placed buffer, four, or six with work buffers, and
+    // nothing else: recording the layout changes no draw. The plan of 16 has no work buffers and
+    // the others have them; both kinds must be seen, so the four-draw case stays covered.
+    const std::uint64_t ns[] = {16, 64, 168, 1024, 16384};
+    bool saw_work = false, saw_none = false;
+    for (std::uint64_t n : ns) {
+        const auto blob = blob_of(n);
+        const bool work = work_elems(*blob) != 0;
+        (work ? saw_work : saw_none) = true;
+        const int draws = work ? 6 : 4;
+        ref::SplitMix64 rng(0x5EED + n), fresh(0x5EED + n);
+        instance inst = plan_factory(blob)(rng);
+        inst.release();
+        for (int i = 0; i < draws; ++i) {
+            fresh.below(kOffsetSlots);
+        }
+        EXPECT_EQ(rng.next(), fresh.next()) << n;
+    }
+    EXPECT_TRUE(saw_work);
+    EXPECT_TRUE(saw_none);
+}
+
+struct layout_entry {
+    std::string name;
+    std::uint64_t base = 0;
+    int slot = -1;
+};
+
+std::vector<layout_entry> parse_layout(const std::string &s)
+{
+    std::vector<layout_entry> out;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        std::size_t j = s.find(';', i);
+        if (j == std::string::npos) {
+            j = s.size();
+        }
+        const std::string tok = s.substr(i, j - i);
+        i = j + 1;
+        layout_entry ent;
+        const std::size_t at = tok.find("@0x");
+        if (at == std::string::npos) {
+            ent.name = tok;
+            out.push_back(ent);
+            continue;
+        }
+        ent.name = tok.substr(0, at);
+        const std::size_t plus = tok.find("+s", at);
+        const std::string hex =
+            tok.substr(at + 3, plus == std::string::npos ? std::string::npos : plus - at - 3);
+        ent.base = std::strtoull(hex.c_str(), nullptr, 16);
+        if (plus != std::string::npos) {
+            ent.slot = std::atoi(tok.c_str() + plus + 2);
+        }
+        out.push_back(ent);
+    }
+    return out;
+}
+
+TEST(Harness, PlanFactoryLayoutNamesEveryAllocation)
+{
+    // As above, 16 has no work buffers, so its layout has five entries; both kinds must be seen.
+    const std::uint64_t ns[] = {16, 64, 1024, 16384};
+    bool saw_work = false, saw_none = false;
+    for (std::uint64_t n : ns) {
+        const auto blob = blob_of(n);
+        const bool work = work_elems(*blob) != 0;
+        (work ? saw_work : saw_none) = true;
+        ref::SplitMix64 rng(0xA11C + n), fresh(0xA11C + n);
+        instance inst = plan_factory(blob)(rng);
+        const std::string text = inst.layout;
+        inst.release();
+        std::vector<std::string> names{"arena", "in_re", "in_im", "out_re", "out_im"};
+        if (work) {
+            names.insert(names.end(), {"w_re", "w_im"});
+        }
+        const std::vector<layout_entry> got = parse_layout(text);
+        ASSERT_EQ(got.size(), names.size()) << n << ": " << text;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            EXPECT_EQ(got[i].name, names[i]) << n << ": " << text;
+            EXPECT_NE(got[i].base, 0u) << n << ": " << text;
+            if (i == 0) {
+                EXPECT_EQ(got[i].slot, -1) << n << ": " << text;
+                EXPECT_EQ(got[i].base % FCP_ARENA_ALIGN, 0u) << n << ": " << text;
+            } else {
+                // The slots are the draws, in order.
+                EXPECT_EQ(got[i].slot, static_cast<int>(fresh.below(kOffsetSlots)))
+                    << n << ": " << text;
+                EXPECT_EQ(got[i].base % 128, 0u) << n << ": " << text;
+            }
+        }
+    }
+    EXPECT_TRUE(saw_work);
+    EXPECT_TRUE(saw_none);
+}
+
+} // namespace
+} // namespace fcp::bench
