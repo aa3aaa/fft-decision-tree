@@ -38,6 +38,11 @@ own timeline of about 16 minutes. It differs from `fcp_aa` in these ways only:
 - **Per-CPU samples.** At each of `run_length`'s own CPU samples, it keeps the per-CPU ticks and
   the time. It makes the same single `host_processor_info` and `thread_info` calls and returns the
   same aggregate.
+- **Where rows are written.** `fcp_aa` writes each ledger row from `run_length`'s callback
+  through stdio, so a buffered write of about 4 KB falls between batches, inside rounds, about
+  every 17 rows. `fcp_clockdiag2`'s callback keeps the row in memory and reads the clock once for
+  its time. It writes and flushes its files after the preflight and after each length, outside
+  `run_length`, so no file write falls inside a round.
 - **No statistic.** It computes no T, no a and no A/A statistic.
 
 A full pass refuses to start unless the build is Release with `FCP_NATIVE` on, the configuration
@@ -45,16 +50,20 @@ of the pinned `fcp_aa`. Each pass also checks that every top-band length's media
 call is within 1% of m1-aa-6's.
 
 ## The passes
-All passes run on one night, on the 35 W adapter, with the lid open. Optimized Battery Charging
+All passes run on one night, on the 35 W adapter (the launcher refuses to start on another),
+with the lid open. Optimized Battery Charging
 is off and any charge limit is at 100%, so that the battery charges to full and then holds.
 1. **charging**: InstantAmperage ≥ +2000 mA at the gate (m1-aa-6 had +2495 mA).
-2. **idle-1**: 0 ≤ InstantAmperage ≤ +100 mA at the gate, with the battery full or holding.
+2. **idle-1**: 0 ≤ InstantAmperage ≤ +100 mA at the gate, with the battery full or holding
+   (FullyCharged, or not IsCharging).
 3. **idle-2**: the same gate, at least 60 minutes after idle-1 ended. It is the null control:
    it shows how much two passes under the same condition differ.
 
-The launcher waits at least 45 minutes of quiet before each pass, and the preflight's 15-minute
-load must be at most 1.5, as for the A/A runs. It logs the battery state every 2 minutes all
-night. No pass starts after 06:00 local time.
+The launcher waits at least 45 minutes with no pass before each pass, and the preflight's
+15-minute load must be at most 1.5, as for the A/A runs. Outside the passes it logs the battery
+state every 2 minutes; a pass reads its own before each length. No pass starts between 06:00 and
+18:00 local time. If the battery reaches 80% or full before the charging gate is met, the night
+has no charging pass.
 
 ## What a pass records
 - `config.tsv`: first `tool`, `diagnostic clock-diag-2`, `scored no` and `aa_attempt no`, then
@@ -85,12 +94,13 @@ A pass is valid only if all of these hold:
 518616, 393660, 714420, 204120, 317520, 235298, 663552, 500000, 214326 and 236196.
 - **L2**: the top-band lengths lost with flag 2. A length counts if a plan or twin batch in a kept
   round stayed flagged after its re-runs with flag 2 on its last try. It also counts if the length
-  was lost to rounds while a sentinel stayed flagged with flag 2. On m1-aa-6's ledger this gives 10.
+  was lost to rounds while a sentinel stayed flagged with flag 2 in a try of the round that was
+  lost. On m1-aa-6's ledger this gives 10.
 - **The idle margin** holds when each high-power length has a median first-try f/f_ref ≥ 0.99 and
   at most 5% of its first tries carry flag 2.
 - **The coverage rule** is `aa_coverage`'s void rule (c) applied to the pass's present lengths.
 - **The shift** between two passes is the count of high-power lengths whose medians differ by
-  ≥ 0.005.
+  ≥ 0.005. Differences are taken in the 5 decimals that `pass.tsv` records.
 
 ## The reading
 `fcp_clockdiag2 --read` applies this table. The launcher saves its output right after the last
@@ -101,11 +111,13 @@ pass; that saved output is the reading of record.
 | **not_enough** | a valid idle pass fails the coverage rule or has L2 ≥ 2 | a battery rule alone is not enough; back to Andre with the data |
 | **marginal** | no valid idle pass fails, but one misses the idle margin | back to Andre: a battery rule may pass, without margin |
 | **noisy** | both idle passes hold with margin, but their shift is ≥ 5 of 11 | back to Andre: passes under one condition differ as much as the effect |
-| **battery_rule** | every valid idle pass holds with margin (at least one valid idle pass), and the charging pass reproduces the loss: it is valid with L2 ≥ 5, or lower than idle-1 by ≥ 0.005 on ≥ 9 of the 11, or it exited 5 at the reference guard | the battery rule: the preflight gate of an idle pass, and fcp_aa logs the battery before each length |
+| **battery_rule** | every valid idle pass holds with margin (at least one valid idle pass), and the charging pass reproduces the loss: it is valid with L2 ≥ 5, or lower than idle-1 (idle-2 if idle-1 is not valid) by ≥ 0.005 on ≥ 9 of the 11, or it exited 5 at the reference guard | the battery rule: the preflight gate of an idle pass, and fcp_aa logs the battery before each length |
 | **battery_rule_unconfirmed** | as battery_rule, but the charging pass is missing, invalid or does not reproduce the loss | the battery rule, since it fixes the condition that held. The cause is reported as not shown |
-| **invalid** | no valid idle pass | no decision |
+| **invalid** | no valid idle pass, or the valid passes ran on different adapter watts | no decision |
 
-If idle-2 is missing, the reading uses idle-1 alone and says that there is no null control.
+If idle-2 is missing or not valid, the reading uses idle-1 alone and says that there is no null
+control; if idle-1 is missing or not valid, it uses idle-2 alone in the same way. `--read`
+refuses idle-1 and idle-2 that are the same pass.
 
 How a battery that leaves the idle state during m1-aa-7 is handled is fixed in the deviation
 entry for the change, before m1-aa-7 runs.
@@ -117,14 +129,17 @@ in that entry as chosen after these passes had been seen.
 | Code | Meaning | Files | Launcher |
 |---|---|---|---|
 | 0 | every length run | written | done |
-| 1 | a sentinel batch stayed flagged in the preflight | kept | one more attempt, into a fresh directory |
+| 1 | a sentinel batch stayed flagged in the preflight | kept | one more attempt, into a fresh directory, 10 minutes later |
 | 2 | a usage, length, build or `--out` refusal | none | stop |
 | 3 | it ran, but an output write failed | partial | stop |
 | 4 | the battery gate was not met | none | wait and retry |
-| 5 | the reference guard failed (a smoke pass reports it and runs on) | kept | one more attempt, into a fresh directory |
-| 6 | the preflight or QoS failed | none | wait and retry |
+| 5 | the reference guard failed (a smoke pass reports it and runs on) | kept | one more attempt, into a fresh directory, 10 minutes later |
+| 6 | the preflight or QoS failed (an unreadable InstantAmperage fails the preflight) | none | wait and retry |
 | 7 | the battery could not be read | none | stop |
-| 8 | the output directory is missing, or an output file already exists | none | stop |
+| 8 | the output directory is missing, an output file already exists, or one could not be created | none | stop |
+
+An attempt that stops with exit 1 or 5 has timed only the sentinel, for a few seconds, so the
+second attempt does not wait another 45 minutes. The reading reads each pass's last attempt, from its `pass.tsv`, which the tool writes last.
 
 ## What it cannot tell
 - Die temperature is not readable without privileges, so heat is seen only through the battery's
