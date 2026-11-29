@@ -31,11 +31,13 @@
 #include "sysprobe.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -146,14 +148,31 @@ int main(int argc, char **argv)
     FILE *summary = nullptr;
     FILE *config = nullptr;
     if (!out_dir.empty()) {
-        ledger = std::fopen((out_dir + "/ledger.tsv").c_str(), "wx");
-        summary = std::fopen((out_dir + "/summary.tsv").c_str(), "wx");
-        config = std::fopen((out_dir + "/config.tsv").c_str(), "wx");
-        if (ledger == nullptr || summary == nullptr || config == nullptr) {
+        // One file at a time, stopping at the first that cannot be created. The files this run
+        // created before it ("wx": new and empty) are closed and removed, so a refusal leaves
+        // --out as it was: an earlier run's directory, with a ledger.tsv and a summary.tsv but no
+        // config.tsv, gains no empty file.
+        const char *const names[] = {"ledger.tsv", "summary.tsv", "config.tsv"};
+        FILE **const files[] = {&ledger, &summary, &config};
+        for (std::size_t i = 0; i < std::size(names); ++i) {
+            const std::string path = out_dir + "/" + names[i];
+            *files[i] = std::fopen(path.c_str(), "wx");
+            if (*files[i] != nullptr) {
+                continue;
+            }
+            const int err = errno;
             std::fprintf(stderr,
-                         "fcp_aa: cannot create %s/ledger.tsv, summary.tsv and config.tsv (they "
-                         "may exist already; results are never overwritten)\n",
-                         out_dir.c_str());
+                         "fcp_aa: cannot create %s (%s; results are never overwritten); nothing "
+                         "timed\n",
+                         path.c_str(), std::strerror(err));
+            for (std::size_t j = 0; j < i; ++j) {
+                std::fclose(*files[j]);
+                const std::string made = out_dir + "/" + names[j];
+                if (std::remove(made.c_str()) != 0) {
+                    std::fprintf(stderr, "fcp_aa: could not remove %s, which this run created\n",
+                                 made.c_str());
+                }
+            }
             return 1;
         }
         // pause_us is the batch's spin as the clock measured it (0 for a round's marker row), and
@@ -197,7 +216,14 @@ int main(int argc, char **argv)
         for (const auto &kv : values) {
             std::fprintf(config, "%s\t%s\n", kv.first.c_str(), kv.second.c_str());
         }
-        std::fclose(config);
+        // config.tsv is the file record of the values in force: if it is not whole, nothing is
+        // timed. fclose is where the buffered lines reach the disk.
+        const bool bad = std::ferror(config) != 0;
+        if (std::fclose(config) != 0 || bad) {
+            std::fprintf(stderr, "fcp_aa: cannot write %s/config.tsv; nothing timed\n",
+                         out_dir.c_str());
+            return 1;
+        }
     }
     ref::SplitMix64 rng(seed);
     // The spin before the preflight's sentinel batches stays here, outside
