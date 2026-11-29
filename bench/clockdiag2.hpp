@@ -98,8 +98,9 @@ struct gate_values {
 inline constexpr gate_values kGate{};
 
 // One reading's state: "unread" when InstantAmperage or ExternalConnected is NaN; "charging"
-// (ExternalConnected and InstantAmperage >= charging_gate_ma); "idle" (ExternalConnected and
-// idle_min_ma <= InstantAmperage <= idle_max_ma); "neither" otherwise.
+// (ExternalConnected and InstantAmperage >= charging_gate_ma); "idle" (ExternalConnected,
+// idle_min_ma <= InstantAmperage <= idle_max_ma, and the battery full or holding: FullyCharged,
+// or not IsCharging); "neither" otherwise.
 std::string battery_state(const power_sample &p, const gate_values &g = kGate);
 // The gate: mode any always passes; charging and idle need that state.
 bool gate_ok(battery_mode m, const power_sample &p, const gate_values &g = kGate);
@@ -177,7 +178,8 @@ struct length_row {
     // Why: a plan or twin logical batch in a kept round try still flagged after its re-runs, with
     // flag 2 on its last try (lost_flag2) or without it (lost_other_batch); every try of a round
     // carrying a round flag (lost_round, which is all_missing), and among those, whether a
-    // sentinel stayed flagged with flag 2 on its last try (round_sentinel_f2).
+    // sentinel stayed flagged with flag 2 on its last try in a try of the lost round
+    // (round_sentinel_f2).
     bool lost_flag2 = false, lost_other_batch = false, lost_round = false;
     bool round_sentinel_f2 = false;
     // The cells' missing flags match the losses above.
@@ -333,8 +335,8 @@ struct pass_hooks {
 // Exit codes (docs/clock-diag-2.md): 0 every length run; 1 a sentinel batch still flagged in the
 // preflight (files kept); 2 a length, build or --out refusal; 4 the battery gate not met; 5 the
 // reference guard failed in a full pass (files kept; a smoke pass reports it and runs on); 6 the
-// preflight or QoS failed; 7 the battery unreadable; 8 the output directory missing or an output
-// file there; 1 also when the files cannot be created. 2, 4, 6, 7 and 8 create nothing and time
+// preflight or QoS failed; 7 the battery unreadable; 8 the output directory missing, an output
+// file there, or one that cannot be created. 2, 4, 6, 7 and 8 create nothing and time
 // nothing. Order: lengths and build (before any hook), out_dir_ok on the path and its resolved
 // path, files_absent, preflight and its gate, qos, the battery gate, create_files, config, then
 // fcp_aa's steps: rng(seed), a spin of kRefWarmS, the sentinel's factory, run_sentinel_preflight,

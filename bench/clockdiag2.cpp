@@ -129,7 +129,9 @@ std::string battery_state(const power_sample &p, const gate_values &g)
     if (ia >= g.charging_gate_ma) {
         return "charging";
     }
-    if (ia >= g.idle_min_ma && ia <= g.idle_max_ma) {
+    // Idle: the band, with the battery full or holding (not charging); NaN in both is neither.
+    if (ia >= g.idle_min_ma && ia <= g.idle_max_ma &&
+        (p.fully_charged == 1 || p.is_charging == 0)) {
         return "idle";
     }
     return "neither";
@@ -353,8 +355,11 @@ length_row attribute(int pos, std::uint64_t n, std::uint64_t m, const length_res
                                  static_cast<double>(row->b.m));
             }
         }
+        // Only the round that was lost: run_length stops at the first lost round, so it is the
+        // length's last round. A stuck sentinel in a round re-run and then kept lost nothing.
         const auto s = last.find("sentinel");
-        if (s != last.end() && !s->second->accepted && (s->second->b.flags & kFlagFrequency) != 0) {
+        if (t.round == tries.back().round && s != last.end() && !s->second->accepted &&
+            (s->second->b.flags & kFlagFrequency) != 0) {
             out.round_sentinel_f2 = true;
         }
         if (!k) {
@@ -736,6 +741,13 @@ pass_summary summarise_pass(battery_mode mode, bool smoke, int exit, int lengths
 
 namespace {
 
+// a - b >= 0.005 in whole units of the 5th decimal, the precision pass.tsv records: 0.99001
+// against 0.98501 counts, though the doubles differ by slightly less than 0.005.
+bool apart(double a, double b)
+{
+    return std::llround((a - b) * 1e5) >= 500;
+}
+
 // The high-power lengths whose medians satisfy pred(a_i, b_i).
 int count_hp(const pass_summary &a, const pass_summary &b,
              const std::function<bool(double, double)> &pred)
@@ -833,7 +845,7 @@ reading read_passes(const pass_summary *charging, const pass_summary *idle1,
     const bool null_control = idles.size() == 2;
     if (null_control) {
         const int shift = count_hp(*idles[0], *idles[1],
-                                   [](double a, double b) { return std::fabs(a - b) >= 0.005; });
+                                   [](double a, double b) { return apart(a, b) || apart(b, a); });
         r.lines.push_back("null control: the idle passes differ by >= 0.005 on " +
                           std::to_string(shift) + " of 11 high-power lengths");
         if (shift >= 5) {
@@ -847,7 +859,7 @@ reading read_passes(const pass_summary *charging, const pass_summary *idle1,
     if (charging != nullptr && charging->mode == battery_mode::charging) {
         if (charging->valid) {
             const int lower =
-                count_hp(*idles[0], *charging, [](double i, double c) { return i - c >= 0.005; });
+                count_hp(*idles[0], *charging, [](double i, double c) { return apart(i, c); });
             r.lines.push_back(
                 "charging lower than " + std::string(idles[0] == idle1 ? "idle-1" : "idle-2") +
                 " by >= 0.005 on " + std::to_string(lower) + " of 11 high-power lengths");
@@ -998,7 +1010,7 @@ pass_result run_pass(const length_table &table, const pass_config &pc, const std
     }
     if (!h.create_files(why)) {
         say("fcp_clockdiag2: " + why + "; nothing timed");
-        return finish(1);
+        return finish(8);
     }
 
     // config.tsv: what this is first, then fcp_aa's values in force, then the tool's own keys.
@@ -1024,8 +1036,9 @@ pass_result run_pass(const length_table &table, const pass_config &pc, const std
     kv.emplace_back("length_order", order);
     kv.emplace_back("battery_gate",
                     "charging: external and InstantAmperage >= " + fmt(kGate.charging_gate_ma, 0) +
-                        " mA; idle: external and " + fmt(kGate.idle_min_ma, 0) + " to " +
-                        fmt(kGate.idle_max_ma, 0) + " mA");
+                        " mA; idle: external, " + fmt(kGate.idle_min_ma, 0) + " to " +
+                        fmt(kGate.idle_max_ma, 0) +
+                        " mA, and the battery full or holding (FullyCharged, or not IsCharging)");
     kv.emplace_back("battery_during",
                     "charging: >= " + fmt(kGate.charging_during_ma, 0) + " mA; idle: " +
                         fmt(kGate.idle_during_lo_ma, 0) + " to " + fmt(kGate.idle_during_hi_ma, 0) +
