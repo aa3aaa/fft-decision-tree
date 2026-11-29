@@ -112,9 +112,9 @@ pass; that saved output is the reading of record.
 
 | Reading | When | m1-aa-7's change |
 |---|---|---|
-| **not_enough** | a valid idle pass fails the coverage rule or has L2 ≥ 2 | a battery rule alone is not enough; back to Andre with the data |
-| **marginal** | no valid idle pass fails, but one misses the idle margin | back to Andre: a battery rule may pass, without margin |
-| **noisy** | both idle passes hold with margin, but their shift is ≥ 5 of 11 | back to Andre: passes under one condition differ as much as the effect |
+| **not_enough** | a valid idle pass fails the coverage rule or has L2 ≥ 2 | a battery rule alone is not enough; back to the author with the data |
+| **marginal** | no valid idle pass fails, but one misses the idle margin | back to the author: a battery rule may pass, without margin |
+| **noisy** | both idle passes hold with margin, but their shift is ≥ 5 of 11 | back to the author: passes under one condition differ as much as the effect |
 | **battery_rule** | every valid idle pass holds with margin (at least one valid idle pass), and the charging pass reproduces the loss: it is valid with L2 ≥ 5, or lower than idle-1 (idle-2 if idle-1 is not valid) by ≥ 0.005 on ≥ 9 of the 11, or it exited 5 at the reference guard | the battery rule: the preflight gate of an idle pass, and fcp_aa logs the battery before each length |
 | **battery_rule_unconfirmed** | as battery_rule, but the charging pass is missing, invalid or does not reproduce the loss | the battery rule, since it fixes the condition that held. The cause is reported as not shown |
 | **invalid** | no valid idle pass, or the valid passes ran on different adapter watts | no decision |

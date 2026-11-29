@@ -832,13 +832,13 @@ reading read_passes(const pass_summary *charging, const pass_summary *idle1,
         if (!p->coverage_ok || p->l2 >= 2) {
             return done("not_enough", "an idle pass failed the coverage rule or lost two or more "
                                       "top-band lengths with flag 2, so a battery rule alone is "
-                                      "not enough; back to Andre with the data");
+                                      "not enough; back to the author with the data");
         }
     }
     for (const pass_summary *p : idles) {
         if (!p->margin_ok) {
             return done("marginal", "the idle passes met the coverage rule, but not the idle "
-                                    "margin; back to Andre: a battery rule may pass, without "
+                                    "margin; back to the author: a battery rule may pass, without "
                                     "margin");
         }
     }
@@ -850,7 +850,7 @@ reading read_passes(const pass_summary *charging, const pass_summary *idle1,
                           std::to_string(shift) + " of 11 high-power lengths");
         if (shift >= 5) {
             return done("noisy", "both idle passes held, but they differ as much as the effect "
-                                 "would; back to Andre");
+                                 "would; back to the author");
         }
     } else {
         r.lines.push_back("null control: only one valid idle pass, so none");
