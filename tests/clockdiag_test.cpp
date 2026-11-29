@@ -771,7 +771,8 @@ struct sub_fixture {
     std::vector<proc_row> proc;
     std::vector<round_row> rounds;
     // The fake stays at the low level, which is the reference's frequency, and times are whole
-    // ns, so a sentinel of 1030 ns is exactly 3% off the reference's 1000 ns.
+    // ns, so a sentinel of 1060 ns is exactly 6% off the reference's 1000 ns (flag 6's value in
+    // session_config{} from deviation 4).
     sub_fixture(double sentinel_ns = 1000.0) : e(make_env(f))
     {
         f.high_work_ns = 0;
@@ -797,14 +798,14 @@ struct sub_fixture {
 TEST(ClockDiag, SubunitFlagSix)
 {
     {
-        sub_fixture x(1030.0); // exactly 3% off: not flagged (strict >)
+        sub_fixture x(1060.0); // exactly 6% off: not flagged (strict >)
         const subunit_result r = x.run(2);
         EXPECT_EQ(r.rounds_done, 2);
         EXPECT_EQ(r.round_reruns, 0);
         EXPECT_EQ(r.plan_ns.size(), 2u);
     }
     {
-        sub_fixture x(1031.0); // over 3%: every round try carries flag 6 (time)
+        sub_fixture x(1061.0); // over 6%: every round try carries flag 6 (time)
         const subunit_result r = x.run(1);
         EXPECT_TRUE(r.abandoned);
         EXPECT_EQ(r.rounds_done, 0);

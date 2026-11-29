@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace fcp::bench {
 
@@ -104,13 +105,20 @@ batch build_and_time(const candidate &c, ref::SplitMix64 &rng, const session_con
 {
     instance inst = c.make(rng);
     inst.run(inst.ctx); // the untimed call of the same candidate
+    // Deviation 4: a spin, never a sleep, so that the timed batch starts at the top clock. Only
+    // one clock read lies between it and the timed calls.
+    std::uint64_t t_ps = 0, t_pe = 0;
     if (cfg.batch_pause_s > 0) {
-        e.spin(cfg.batch_pause_s); // a spin, never a sleep
+        t_ps = e.now();
+        e.spin(cfg.batch_pause_s);
+        t_pe = e.now();
     }
-    batch b = e.time(inst, c.m); // nothing else between the spin and the timed calls
+    batch b = e.time(inst, c.m);
     if (inst.release) {
         inst.release();
     }
+    b.pause_us = ticks_to_ns(t_pe - t_ps) / 1e3;
+    b.layout = std::move(inst.layout);
     return b;
 }
 
@@ -120,7 +128,7 @@ std::uint64_t probe_after_pause(const candidate &c, ref::SplitMix64 &rng, const 
     instance inst = c.make(rng);
     inst.run(inst.ctx);
     if (cfg.probe_pause_s > 0) {
-        e.spin(cfg.probe_pause_s);
+        e.spin(cfg.probe_pause_s); // deviation 4: one spin; the doublings then run back to back
     }
     std::uint64_t found = 0;
     for (std::uint64_t m = 1; m != 0 && found == 0; m <<= 1) {
@@ -305,8 +313,8 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
             history.push_back({t_start, e.cpu()});
             unsigned round_flags = 0;
 
-            // The opening sentinel batch. Its own batch flags are re-run like any batch; if it
-            // stays flagged, the round carries flag 6.
+            // The opening sentinel batch. Its own batch flags are re-run like any batch, and flag
+            // 6 is judged only on a batch-clean try.
             bool sentinel_ok = false;
             for (int bt = 0; bt <= cfg.max_reruns && !sentinel_ok; ++bt) {
                 batch b = build_and_time(sentinel, rng, cfg, e);
@@ -324,7 +332,11 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                 ledger({n, r, rt, "sentinel", bt, b, sentinel_ok});
             }
             if (!sentinel_ok) {
+                // A sentinel still flagged after its re-runs has no clean time to judge, so the
+                // round carries flag 6 and is re-run like any round with flag 6. §3's text lacks
+                // this rule; deviation 4 records it (the harness has done it since 4d99c20).
                 round_flags |= kFlagSentinel;
+                ++res.sentinel_flagged_after_reruns;
             }
 
             std::vector<std::size_t> order(cands.size());
@@ -354,6 +366,9 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                     ++res.flagged_after_reruns;
                 }
             }
+            // Every round try runs the sentinel and every candidate, so it adds 1 + cands.size()
+            // logical batches to void rule (b)'s count (deviation 4), whether it is kept or not.
+            res.logical_batches += 1 + static_cast<int>(cands.size());
             std::uint64_t t_end = e.now();
             cpu_ticks c_end = e.cpu();
             const sample *w = window_start(t_end, t_start);

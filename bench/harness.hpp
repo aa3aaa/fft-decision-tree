@@ -50,10 +50,12 @@ enum : unsigned {
 };
 
 // Thresholds. Prereg §3: c and h are set at model-v1 from train sessions only, and 2% and 3% may
-// be replaced then. These are the M1 values.
+// be replaced then. Values in force from deviation 4 (flag 6 replaced under docs/prereg.md §3 line
+// 257, chosen after A/A runs 3-5 and clock-diag-1); fixed at model-v1. Both comparisons are
+// strict (>).
 struct thresholds {
     double frequency_tol = 0.02;
-    double sentinel_tol = 0.03;
+    double sentinel_tol = 0.06;
     std::uint64_t max_csw = 0;  // c
     double max_host_load = 0.5; // h, in cores
 };
@@ -65,8 +67,8 @@ struct batch {
     double frequency_hz = 0; // cycles per second over the counter bracket
     bool counters_ok = true; // false if a counter read failed or no cycle was counted: flag 1
     unsigned flags = 0;
-    // For the ledger (deviation 4), not yet filled: the spin before the timed calls in us, and
-    // the instance's layout.
+    // For the ledger, set by build_and_time outside the timed calls: the spin before them as the
+    // clock measured it, in us (0 when none ran; deviation 4), and the instance's layout.
     double pause_us = 0;
     std::string layout;
     double ns_per_call() const;
@@ -120,8 +122,11 @@ struct session_config {
     thresholds th;
     double round_pause_s = 1.0; // before a round re-run; spent spinning, never sleeping
     double load_window_s = 1.0;
-    double batch_pause_s = 0;    // a spin between the untimed call and each timed batch; 0: none
-    double probe_pause_s = 0;    // one spin per probe, before its first doubling; 0: none
+    // Deviation 4: a spin between the untimed call and each timed batch, and one per probe before
+    // its first doubling. 0 turns either off (the tests, and fcp_clockdiag's std reference);
+    // fcp_aa never does.
+    double batch_pause_s = 0.1;
+    double probe_pause_s = 0.1;
     double probe_min_ns = 100e3; // §3: the smallest batch a probe accepts
 };
 
@@ -141,10 +146,11 @@ struct length_result {
     int round_reruns = 0;
     int flagged_after_reruns = 0; // candidate batches only
     int batches = 0;
-    // Void rule (b)'s counts (deviation 4), not yet counted: logical batches, one per round try
-    // and candidate with the sentinel included, and sentinels still flagged after their re-runs.
+    // Void rule (b) as deviation 4 defines it: one logical batch per round try and candidate, the
+    // sentinel included, in every round try, kept or re-run; a logical batch is still flagged
+    // when its last try carries flag 1, 2, 3 or 5. The probes are not counted.
     int logical_batches = 0;
-    int sentinel_flagged_after_reruns = 0;
+    int sentinel_flagged_after_reruns = 0; // opening sentinels; flagged_after_reruns has the rest
 };
 
 // What the harness's runners call for timing, spinning, the clock and the CPU counters, so that
@@ -157,9 +163,11 @@ struct bench_env {
     std::function<cpu_ticks()> cpu = read_cpu_ticks;
 };
 
-// One batch, as §3 (Memory) lays it out: make, the untimed call of the same candidate, a spin of
-// cfg.batch_pause_s when it is above 0, c.m timed calls, release. Every batch the harness times
-// as data is built here.
+// One batch, as §3 (Memory) and deviation 4 lay it out: make, the untimed call of the same
+// candidate, a spin of cfg.batch_pause_s when it is above 0, c.m timed calls, release. Every
+// batch the harness times as data is built here: the preflight's, the opening sentinels', the
+// candidates' and every batch re-run. The in-context timer of B3m and B4 (M4) is to build its 3
+// batches here too.
 batch build_and_time(const candidate &c, ref::SplitMix64 &rng, const session_config &cfg,
                      const bench_env &e);
 

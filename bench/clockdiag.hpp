@@ -116,7 +116,10 @@ struct trace_cell {
 struct config {
     run_mode mode = run_mode::full;
     std::uint64_t seed = kDefaultSeed;
-    session_config session;                // equal to session_config{} in the default configuration
+    // Equal to session_config{} in the default configuration. Its batch_pause_s and probe_pause_s
+    // are read by no condition: run_steps, run_proc_reference and run_proc_subunit take their
+    // pauses from pause_spec, and the std reference runs with both at 0 (std_ref_session).
+    session_config session;
     std::vector<trace_cell> spin_traces;   // phase 1 (kind none at 0 ms, spin otherwise)
     std::vector<trace_cell> sliced_traces; // phase 1
     std::vector<trace_cell> sleep_traces;  // phase 2
@@ -148,7 +151,9 @@ struct config {
 config default_config();
 config smoke_config();
 
-// The session the std reference runs with. Not yet different: cfg.session.
+// The session the std reference runs with: cfg.session with batch_pause_s and probe_pause_s at 0,
+// so that it stays as clock-diag-1 took it, with no spin per batch or per probe (deviation 4). Its
+// one spin is the hook's warm_up(warm_s).
 session_config std_ref_session(const config &cfg);
 
 // Every length the configuration times: the sentinel, every trace workload and every condition
@@ -570,8 +575,9 @@ struct session_data {
 // ---- Session and startup drivers --------------------------------------------------------------
 
 struct session_hooks {
-    // std_open and std_close: warm_up(warm_s), then run_sentinel_preflight(sentinel, rng, cfg,
-    // count) exactly as fcp_aa does.
+    // std_open and std_close: warm_up(warm_s), then run_sentinel_preflight(sentinel, rng,
+    // std_ref_session(cfg), count), fcp_aa's preflight as clock-diag-1 took it: no spin per batch
+    // or per probe, which fcp_aa has from deviation 4.
     std::function<sentinel_preflight(candidate &, ref::SplitMix64 &, int, double)> std_ref;
     // Fills the measurement fields of a context sample (the driver sets the ids and t_s).
     std::function<void(context_row &)> context;

@@ -34,14 +34,18 @@ struct run_settings {
 
 using key_values = std::vector<std::pair<std::string, std::string>>;
 
-// Every value in force, in a fixed order. Not yet filled: empty.
+// Every value in force (docs/prereg.md §3: every start record prints them), in a fixed order:
+// the thresholds and the session's pauses from cfg, the rules deviation 4 records, fcp_aa's own
+// constants, and what run sets. The sentinel's m and the two reference values are measured, so
+// fcp_aa prints them after the preflight instead.
 key_values values_in_force(const session_config &cfg, const run_settings &run);
 
-// stdout's line of the values in force. Not yet filled: empty.
+// stdout's line of the values in force: "values ", then each "key value", separated by "; ".
 std::string values_line(const key_values &kv);
 
-// Whether the preflight's reference frequency passes the guard. Not yet in force: every
-// reference passes.
+// Deviation 4's guard on the preflight's reference frequency: false when
+// |frequency_hz / nominal_hz - 1| > tol, and when frequency_hz is not above 0 (NaN included), so
+// a reference taken partly at the low clock never starts a session.
 bool ref_frequency_ok(double frequency_hz, double nominal_hz = kRefFrequencyHz,
                       double tol = kRefFrequencyTol);
 
