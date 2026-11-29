@@ -26,6 +26,12 @@ add_library(fcp_clockdiag_lib STATIC clockdiag.cpp)
 target_link_libraries(fcp_clockdiag_lib PUBLIC fcp_bench)
 target_compile_options(fcp_clockdiag_lib PRIVATE ${FCP_WARNINGS})
 
+# fcp_clockdiag2's logic and driver (docs/clock-diag-2.md), behind injected hooks so its tests
+# time nothing.
+add_library(fcp_clockdiag2_lib STATIC clockdiag2.cpp)
+target_link_libraries(fcp_clockdiag2_lib PUBLIC fcp_clockdiag_lib fcp_bench)
+target_compile_options(fcp_clockdiag2_lib PRIVATE ${FCP_WARNINGS})
+
 add_executable(fcp_preflight preflight_main.cpp)
 target_link_libraries(fcp_preflight PRIVATE fcp_bench)
 target_compile_options(fcp_preflight PRIVATE ${FCP_WARNINGS})

@@ -135,6 +135,15 @@ power_sample read_power()
         p.battery_temp_c = read("Temperature") / 100.0;
         p.external_connected = read("ExternalConnected");
         p.is_charging = read("IsCharging");
+        p.update_time = read("UpdateTime");
+        p.current_capacity = read("CurrentCapacity");
+        p.fully_charged = read("FullyCharged");
+        if (CFTypeRef cd = prop("ChargerData")) {
+            p.charging_current = dict_number(cd, "ChargingCurrent");
+            p.not_charging_reason = dict_number(cd, "NotChargingReason");
+            p.charger_inhibit_reason = dict_number(cd, "ChargerInhibitReason");
+            CFRelease(cd);
+        }
         if (CFTypeRef ad = prop("AdapterDetails")) {
             p.adapter_watts_battery = dict_number(ad, "Watts");
             CFRelease(ad);
@@ -158,6 +167,13 @@ power_sample read_power()
         CFRelease(ad);
     }
     return p;
+}
+
+int read_thread_count()
+{
+    proc_taskinfo ti{};
+    const int got = proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &ti, sizeof ti);
+    return got == static_cast<int>(sizeof ti) ? ti.pti_threadnum : -1;
 }
 
 double read_thermal_level()
