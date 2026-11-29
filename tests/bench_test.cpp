@@ -301,13 +301,15 @@ struct fake_ctx {
 
 // Logs every event in order: "make <id>", "run <id>" (each untimed call), "spin <s>",
 // "time <id> <m>" and "release <id>", and the reads "now" and "cpu", which events() leaves out.
-// The clock moves only with spins and timed batches, and so does the bench thread's CPU time;
-// the other cores are busy at 0.1 core, so host load stays near 0.1, below h.
+// The clock moves only with spins, timed batches and, when run_ticks is set, untimed calls, and
+// so does the bench thread's CPU time; the other cores are busy at 0.1 core, so host load stays
+// near 0.1, below h.
 struct recorder {
     std::vector<std::string> log;
     std::uint64_t t0 = ticks_for(1000.0);
     std::uint64_t t = t0;
     double thread_ns = 0;
+    std::uint64_t run_ticks = 0; // what each untimed call takes
     std::map<std::string, double> call_ns{{"sentinel", 1000}, {"plan", 2000}, {"twin", 2000}};
     std::map<std::string, int> time_calls;
     // Edits a scripted batch, which starts clean at 4.4 GHz: the candidate, its time-call index
@@ -337,6 +339,7 @@ void fake_run(void *ctx)
 {
     auto *c = static_cast<fake_ctx *>(ctx);
     c->r->log.push_back("run " + c->id);
+    c->r->advance(c->r->run_ticks);
 }
 
 factory fake_factory(recorder &r, const std::string &id)
@@ -867,22 +870,45 @@ TEST(Aa, ReferenceFrequencyGuard)
 
 // ---- The ledger's pause_us and layout columns -------------------------------------------------
 
+// A spin that takes 37 ticks (about 1.5 us on the Mac) more than it was asked for, and untimed
+// calls of 1000 ticks each: a pause_us that matches the clock's spin then matches neither a value
+// taken from the session nor a clock bracket that also holds make or the untimed call.
+constexpr std::uint64_t kSpinExtraTicks = 37;
+constexpr std::uint64_t kRunTicks = 1000;
+
+void slow_spin(recorder &r, bench_env &e)
+{
+    r.run_ticks = kRunTicks;
+    e.spin = [&r](double s) {
+        r.log.push_back(spin_event(s));
+        r.advance(ticks_for(s) + kSpinExtraTicks);
+    };
+}
+
+double spun_us(double s)
+{
+    return ticks_to_ns(ticks_for(s) + kSpinExtraTicks) / 1e3;
+}
+
 TEST(Harness, PauseUsIsTheMeasuredSpin)
 {
     recorder r;
-    const bench_env e = fake_env(r);
+    bench_env e = fake_env(r);
+    slow_spin(r, e);
     const candidate c{"plan", fake_factory(r, "plan"), 8};
     ref::SplitMix64 rng(1);
     session_config cfg;
     for (const double s : {0.1, 0.25}) {
         cfg.batch_pause_s = s;
-        EXPECT_DOUBLE_EQ(build_and_time(c, rng, cfg, e).pause_us, ticks_to_ns(ticks_for(s)) / 1e3)
-            << s;
+        const double got = build_and_time(c, rng, cfg, e).pause_us;
+        EXPECT_DOUBLE_EQ(got, spun_us(s)) << s;
+        EXPECT_NE(got, s * 1e6) << s;
     }
     cfg.batch_pause_s = 0;
     EXPECT_EQ(build_and_time(c, rng, cfg, e).pause_us, 0.0);
     // Every batch row of the ledger carries it, and a round's marker row has 0.
     length_fixture x;
+    slow_spin(x.r, x.e);
     x.r.script = [](const std::string &id, int k, batch &b) {
         if (id == "sentinel" && k == 0) {
             set_ns_per_call(b, 1070);
@@ -894,7 +920,7 @@ TEST(Harness, PauseUsIsTheMeasuredSpin)
         if (row.id == "round") {
             EXPECT_EQ(row.b.pause_us, 0.0);
         } else {
-            EXPECT_DOUBLE_EQ(row.b.pause_us, ticks_to_ns(ticks_for(0.1)) / 1e3) << row.id;
+            EXPECT_DOUBLE_EQ(row.b.pause_us, spun_us(0.1)) << row.id;
         }
     }
 }
@@ -953,11 +979,15 @@ std::shared_ptr<const std::vector<std::uint8_t>> blob_of(std::uint64_t n)
 TEST(Harness, PlanFactoryDrawsAsBefore)
 {
     // make() draws one below(kOffsetSlots) per placed buffer, four, or six with work buffers, and
-    // nothing else: recording the layout changes no draw.
-    const std::uint64_t ns[] = {64, 168, 1024, 16384};
+    // nothing else: recording the layout changes no draw. The plan of 16 has no work buffers and
+    // the others have them; both kinds must be seen, so the four-draw case stays covered.
+    const std::uint64_t ns[] = {16, 64, 168, 1024, 16384};
+    bool saw_work = false, saw_none = false;
     for (std::uint64_t n : ns) {
         const auto blob = blob_of(n);
-        const int draws = work_elems(*blob) != 0 ? 6 : 4;
+        const bool work = work_elems(*blob) != 0;
+        (work ? saw_work : saw_none) = true;
+        const int draws = work ? 6 : 4;
         ref::SplitMix64 rng(0x5EED + n), fresh(0x5EED + n);
         instance inst = plan_factory(blob)(rng);
         inst.release();
@@ -966,6 +996,8 @@ TEST(Harness, PlanFactoryDrawsAsBefore)
         }
         EXPECT_EQ(rng.next(), fresh.next()) << n;
     }
+    EXPECT_TRUE(saw_work);
+    EXPECT_TRUE(saw_none);
 }
 
 struct layout_entry {
@@ -1007,10 +1039,13 @@ std::vector<layout_entry> parse_layout(const std::string &s)
 
 TEST(Harness, PlanFactoryLayoutNamesEveryAllocation)
 {
-    const std::uint64_t ns[] = {64, 1024, 16384};
+    // As above, 16 has no work buffers, so its layout has five entries; both kinds must be seen.
+    const std::uint64_t ns[] = {16, 64, 1024, 16384};
+    bool saw_work = false, saw_none = false;
     for (std::uint64_t n : ns) {
         const auto blob = blob_of(n);
         const bool work = work_elems(*blob) != 0;
+        (work ? saw_work : saw_none) = true;
         ref::SplitMix64 rng(0xA11C + n), fresh(0xA11C + n);
         instance inst = plan_factory(blob)(rng);
         const std::string text = inst.layout;
@@ -1035,6 +1070,8 @@ TEST(Harness, PlanFactoryLayoutNamesEveryAllocation)
             }
         }
     }
+    EXPECT_TRUE(saw_work);
+    EXPECT_TRUE(saw_none);
 }
 
 } // namespace
