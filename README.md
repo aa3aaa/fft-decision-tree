@@ -24,8 +24,11 @@ within the hard error bound 8·u·L (met), every out-of-place codelet but one pa
 harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed; the
 third to fifth, on 28 Nov, kept 6, 0 and 9 of their 69 lengths, because half to two thirds of
 their batches ran more than 2% off the preflight's 4.41 GHz P-core frequency, mostly near
-4.0 GHz, even on an idle machine on AC power; over the fifth's 9 lengths, mean |a| is 0.18%,
-with a 95% CI upper end of 0.34%; `results/dev/m1-aa-3` to `m1-aa-5`). The other three algorithms and the cost model land in
+4.0 GHz, even on an idle machine on AC power. The sixth, on 29 Nov, after deviation 4 put a
+100 ms spin before every timed batch, kept 55: over them, mean |a| is 0.37%, with a 95% CI upper
+end of 0.51%. It still failed coverage: in 10 of the 17 top-band lengths, the long high-IPC calls
+ran 2% to 7% below that frequency, and 4 lengths were lost to background load;
+`results/dev/m1-aa-3` to `m1-aa-6`). The other three algorithms and the cost model land in
 M2–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results

@@ -1,0 +1,33 @@
+key	value
+frequency_tol	0.02
+sentinel_tol	0.06
+max_csw	0
+max_host_load	0.5
+rounds	31
+max_reruns	3
+batch_pause_s	0.1
+batch_pause_kind	spin
+batch_pause_place	untimed_then_pause_then_timed
+probe_pause_s	0.1
+probe_pause_place	once_before_first_doubling
+probe_min_ns	100000
+round_pause_s	1 (spin)
+load_window_s	1 (spin opens each length)
+ref_batches	31
+ref_warm_s	0.3
+ref_frequency_guard	4.415e9 0.01
+sentinel_n	1024
+flag6_extra_trigger	1
+void_b	logical_batches_with_sentinel
+seed	0x4643504141545731
+bootstrap_seed	0x4643504141425331
+bootstrap_reps	10000
+bound	0.01
+coverage_min_present	20
+coverage_max_missing	0.10
+coverage_max_band_missing	0.25
+bands	8,256,4096,65536,1048576
+max_load15	1.5
+lengths	69
+lengths_sha256	0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3
+deviation	4
