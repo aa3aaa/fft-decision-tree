@@ -833,7 +833,10 @@ struct machine {
                               {"bench_lock", true, "held"},
                               {"no_fuzz_processes", true, "none"}};
     std::vector<std::unique_ptr<fake_ctx>> ctxs;
-    std::map<const void *, int> made; // factories made per blob: plan first, then twin
+    // Factories made per blob: plan first, then twin. Every blob stays alive in alive, so no
+    // later blob reuses an address and inherits an earlier blob's count.
+    std::map<const void *, int> made;
+    std::vector<blob_ptr> alive;
     int preflights = 0, powers = 0, creates = 0, configs = 0, flushes = 0, time_calls = 0;
     std::vector<std::uint64_t> blobs;
     std::vector<std::pair<std::string, std::string>> config;
@@ -879,7 +882,9 @@ void fake_run(void *ctx)
 blob_ptr fake_blob(machine &m, std::uint64_t n)
 {
     m.blobs.push_back(n);
-    return std::make_shared<const std::vector<std::uint8_t>>(8, static_cast<std::uint8_t>(n % 251));
+    m.alive.push_back(
+        std::make_shared<const std::vector<std::uint8_t>>(8, static_cast<std::uint8_t>(n % 251)));
+    return m.alive.back();
 }
 
 // Draws two offsets, as plan_factory draws per buffer; the first factory of a blob is the plan's,
@@ -1158,7 +1163,17 @@ TEST(ClockDiag2, PassMakesFcpAasCallsInFcpAasOrder)
             [&](const ledger_row &row) { rows.push_back(row); }, e);
     }
 
-    EXPECT_EQ(m.log, a.log); // every make, untimed call, spin, timed batch and release
+    // Every make, untimed call, spin, timed batch and release; the first difference if any.
+    const std::size_t common = std::min(m.log.size(), a.log.size());
+    std::size_t first = 0;
+    while (first < common && m.log[first] == a.log[first]) {
+        ++first;
+    }
+    EXPECT_EQ(m.log.size(), a.log.size());
+    if (first < common) {
+        ADD_FAILURE() << "event " << first << " of " << common << ": pass \"" << m.log[first]
+                      << "\", fcp_aa \"" << a.log[first] << "\"";
+    }
     EXPECT_EQ(m.blobs, a.blobs);
     ASSERT_EQ(d.ledger.size(), rows.size());
     for (std::size_t i = 0; i < rows.size(); ++i) {
