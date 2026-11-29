@@ -47,6 +47,8 @@ power_sample battery(double ia_ma, double external = 1)
     p.external_connected = external;
     p.adapter_watts_ips = 35;
     p.battery_temp_c = 30;
+    p.is_charging = 0; // holding: the idle gate needs the battery full or not charging
+    p.fully_charged = 0;
     return p;
 }
 
@@ -806,6 +808,147 @@ TEST(ClockDiag2, PassSummaryRoundTrips)
     EXPECT_FALSE(pass_summary::parse(pass_summary::header(), broken, q));
 }
 
+TEST(ClockDiag2, IdleGateNeedsTheBatteryFullOrHolding)
+{
+    // The page's idle gate: 0 to 100 mA with the battery full or holding (FullyCharged, or not
+    // IsCharging). A battery still charging slowly is neither.
+    power_sample p = battery(80);
+    p.is_charging = 1;
+    p.fully_charged = 0;
+    EXPECT_EQ(battery_state(p), "neither");
+    EXPECT_FALSE(gate_ok(battery_mode::idle, p));
+    p.fully_charged = 1;
+    EXPECT_EQ(battery_state(p), "idle");
+    EXPECT_TRUE(gate_ok(battery_mode::idle, p));
+    p.fully_charged = 0;
+    p.is_charging = 0;
+    EXPECT_EQ(battery_state(p), "idle");
+    p.is_charging = kNaN;
+    p.fully_charged = kNaN;
+    EXPECT_EQ(battery_state(p), "neither");
+    // During a pass the current band alone applies.
+    p.is_charging = 1;
+    p.fully_charged = 0;
+    EXPECT_TRUE(in_condition(battery_mode::idle, p));
+    // The charging gate does not look at the two fields.
+    power_sample c = battery(2400);
+    c.is_charging = kNaN;
+    c.fully_charged = kNaN;
+    EXPECT_EQ(battery_state(c), "charging");
+}
+
+// L2's sentinel clause looks only at the tries of the round that was lost (run_length stops at
+// the first lost round, so it is the length's last round).
+TEST(ClockDiag2, SentinelClauseLooksOnlyAtTheLostRound)
+{
+    auto try_rows = [](int round, int rt, bool sentinel_stuck, unsigned marker) {
+        std::vector<ledger_row> v;
+        if (sentinel_stuck) {
+            for (int bt = 0; bt <= 3; ++bt) {
+                v.push_back(lrow(round, rt, "sentinel", bt, kFlagFrequency, false));
+            }
+        } else {
+            v.push_back(lrow(round, rt, "sentinel", 0, 0, true));
+        }
+        v.push_back(lrow(round, rt, "plan", 0, 0, true));
+        v.push_back(lrow(round, rt, "twin", 0, 0, true));
+        if (marker != 0) {
+            v.push_back(lrow(round, rt, "round", 0, marker, false));
+        }
+        return v;
+    };
+    auto join = [](std::vector<std::vector<ledger_row>> parts) {
+        std::vector<ledger_row> v;
+        for (const auto &p : parts) {
+            v.insert(v.end(), p.begin(), p.end());
+        }
+        return v;
+    };
+    // Round 0: try 0's sentinel stays at the low clock, try 1 is kept. Round 1: every try lost to
+    // host load with clean sentinels.
+    const std::vector<ledger_row> early =
+        join({try_rows(0, 0, true, kFlagSentinel), try_rows(0, 1, false, 0),
+              try_rows(1, 0, false, kFlagHostLoad), try_rows(1, 1, false, kFlagHostLoad),
+              try_rows(1, 2, false, kFlagHostLoad), try_rows(1, 3, false, kFlagHostLoad)});
+    const length_row a = attribute(1, 65536, 1, result_with(true, true, true), early, kRef);
+    EXPECT_TRUE(a.lost_round);
+    EXPECT_TRUE(a.consistent);
+    EXPECT_FALSE(a.round_sentinel_f2);
+    EXPECT_FALSE(lost_to_flag2(a));
+    // A stuck flag-2 sentinel in one try of the lost round counts.
+    const std::vector<ledger_row> late =
+        join({try_rows(0, 0, false, 0), try_rows(1, 0, false, kFlagHostLoad),
+              try_rows(1, 1, false, kFlagHostLoad), try_rows(1, 2, true, kFlagSentinel),
+              try_rows(1, 3, false, kFlagHostLoad)});
+    const length_row b = attribute(1, 65536, 1, result_with(true, true, true), late, kRef);
+    EXPECT_TRUE(b.round_sentinel_f2);
+    EXPECT_TRUE(lost_to_flag2(b));
+}
+
+TEST(ClockDiag2, ReadingThresholdsAtTheirBoundaries)
+{
+    const pass_summary i0 = pass(battery_mode::idle, 0, 0.999);
+    const pass_summary i0b = pass(battery_mode::idle, 0, 0.998);
+    auto v = [](const pass_summary *c, const pass_summary *a, const pass_summary *b) {
+        return read_passes(c, a, b).verdict;
+    };
+    // Charging lower than idle-1 by >= 0.005 on 9 of 11 reproduces; on 8 it does not.
+    pass_summary c9 = pass(battery_mode::charging, 0, 0.999);
+    for (std::size_t k = 0; k < 9; ++k) {
+        c9.hp_median[k] = 0.993;
+    }
+    EXPECT_EQ(v(&c9, &i0, &i0b), "battery_rule");
+    pass_summary c8 = c9;
+    c8.hp_median[8] = 0.999;
+    EXPECT_EQ(v(&c8, &i0, &i0b), "battery_rule_unconfirmed");
+    // Charging L2 of 5 reproduces on its own; 4 does not.
+    const pass_summary c5 = pass(battery_mode::charging, 5, 0.997);
+    const pass_summary c4 = pass(battery_mode::charging, 4, 0.997);
+    EXPECT_EQ(v(&c5, &i0, &i0b), "battery_rule");
+    EXPECT_EQ(v(&c4, &i0, &i0b), "battery_rule_unconfirmed");
+    // The shift: 5 of 11 is noisy, 4 is not.
+    pass_summary s5 = i0;
+    for (std::size_t k = 0; k < 5; ++k) {
+        s5.hp_median[k] = 0.9935;
+    }
+    EXPECT_EQ(v(&c5, &i0, &s5), "noisy");
+    pass_summary s4 = s5;
+    s4.hp_median[4] = 0.999;
+    EXPECT_EQ(v(&c5, &i0, &s4), "battery_rule");
+    // Differences of exactly 0.00500 in the recorded 5 decimals count, though the doubles'
+    // difference falls below 0.005.
+    const pass_summary ie = pass(battery_mode::idle, 0, 0.99001);
+    const pass_summary ce = pass(battery_mode::charging, 0, 0.98501);
+    EXPECT_EQ(v(&ce, &ie, nullptr), "battery_rule");
+    pass_summary ia = pass(battery_mode::idle, 0, 0.99006);
+    pass_summary ib = ia;
+    for (std::size_t k = 0; k < 5; ++k) {
+        ib.hp_median[k] = 0.99506;
+    }
+    EXPECT_EQ(v(&c5, &ia, &ib), "noisy");
+    // With idle-1 invalid, the charging pass is compared with idle-2, and the reading says so.
+    const pass_summary i_bad = pass(battery_mode::idle, 0, 0.999, 0, 5, 5);
+    const pass_summary c_low = pass(battery_mode::charging, 0, 0.993);
+    const reading r = read_passes(&c_low, &i_bad, &i0);
+    EXPECT_EQ(r.verdict, "battery_rule");
+    EXPECT_NE(std::find_if(r.lines.begin(), r.lines.end(),
+                           [](const std::string &l) {
+                               return l.rfind("charging lower than idle-2", 0) == 0;
+                           }),
+              r.lines.end());
+    // One high-power length under 20 kept rounds leaves 10 of 11: still valid.
+    std::vector<length_row> one = pass_lengths(0);
+    for (length_row &l : one) {
+        if (l.n == 663552) {
+            l.rounds_kept = 19;
+        }
+    }
+    const pass_summary k10 = summarise_pass(battery_mode::idle, false, 0, 69, one,
+                                            reads(10, 0, battery_mode::idle), true, 4.415e9);
+    EXPECT_EQ(k10.hp_kept20, 10);
+    EXPECT_TRUE(k10.valid) << k10.why_invalid;
+}
+
 // ---- The driver, with a fake harness environment -----------------------------------------------
 
 std::uint64_t ticks_for(double secs)
@@ -828,7 +971,7 @@ struct machine {
     bool sentinel_csw = false; // every sentinel batch with a context switch (flag 3)
     std::set<std::uint64_t> low;
     double ia_ma = 0;
-    bool files_exist = false, qos_ok = true;
+    bool files_exist = false, qos_ok = true, create_fails = false;
     std::vector<check> checks{{"ac_power", true, "AC"},
                               {"bench_lock", true, "held"},
                               {"no_fuzz_processes", true, "none"}};
@@ -974,9 +1117,12 @@ pass_hooks fake_hooks(machine &m)
     };
     h.thermal = [] { return 0.0; };
     h.threads = [] { return 1; };
-    h.create_files = [&m](std::string &) {
+    h.create_files = [&m](std::string &why) {
         ++m.creates;
-        return true;
+        if (m.create_fails) {
+            why = "cannot create out/ledger.tsv";
+        }
+        return !m.create_fails;
     };
     h.config = [&m](const std::vector<std::pair<std::string, std::string>> &kv) {
         ++m.configs;
@@ -1046,6 +1192,16 @@ TEST(ClockDiag2, PassRefusesBeforeAnyHookAndCreatesNothing)
         pass_data d;
         EXPECT_EQ(run(m, full(battery_mode::idle), "out", d).exit, 8);
         EXPECT_EQ(m.preflights + m.creates, 0);
+    }
+    {
+        // The files cannot be created after the gate: 8 as well, with nothing timed.
+        machine m;
+        m.create_fails = true;
+        pass_data d;
+        EXPECT_EQ(run(m, full(battery_mode::idle), "out", d).exit, 8);
+        EXPECT_EQ(m.creates, 1);
+        EXPECT_EQ(m.configs + m.time_calls, 0);
+        EXPECT_TRUE(m.log.empty());
     }
 }
 
