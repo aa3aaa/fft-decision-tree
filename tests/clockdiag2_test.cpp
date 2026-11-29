@@ -1121,6 +1121,23 @@ TEST(ClockDiag2, PassStopsAtTheSentinelAndTheReferenceGuard)
         EXPECT_TRUE(d.lengths.empty());
     }
     {
+        // A smoke pass is never valid: it reports the guard and runs its lengths.
+        machine m;
+        m.f_sentinel = 4.30e9;
+        pass_data d;
+        const pass_result r = run(m, make_config(true, battery_mode::any, false), "/tmp/smoke", d);
+        EXPECT_EQ(r.exit, 0);
+        EXPECT_FALSE(d.ref_ok);
+        EXPECT_EQ(d.lengths.size(), kSmokeLengths.size());
+        EXPECT_FALSE(r.summary.ref_ok);
+        EXPECT_FALSE(r.summary.valid);
+        EXPECT_NE(std::find_if(m.said.begin(), m.said.end(),
+                               [](const std::string &s) {
+                                   return s.find("a full pass stops here") != std::string::npos;
+                               }),
+                  m.said.end());
+    }
+    {
         machine m;
         m.sentinel_csw = true; // flag 3 on every try
         pass_data d;
