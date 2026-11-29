@@ -121,10 +121,10 @@ in that entry as chosen after these passes had been seen.
 | 2 | a usage, length, build or `--out` refusal | none | stop |
 | 3 | it ran, but an output write failed | partial | stop |
 | 4 | the battery gate was not met | none | wait and retry |
-| 5 | the reference guard failed | kept | one more attempt, into a fresh directory |
+| 5 | the reference guard failed (a smoke pass reports it and runs on) | kept | one more attempt, into a fresh directory |
 | 6 | the preflight or QoS failed | none | wait and retry |
 | 7 | the battery could not be read | none | stop |
-| 8 | an output file already exists | none | stop |
+| 8 | the output directory is missing, or an output file already exists | none | stop |
 
 ## What it cannot tell
 - Die temperature is not readable without privileges, so heat is seen only through the battery's

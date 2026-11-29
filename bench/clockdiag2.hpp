@@ -332,14 +332,14 @@ struct pass_hooks {
 
 // Exit codes (docs/clock-diag-2.md): 0 every length run; 1 a sentinel batch still flagged in the
 // preflight (files kept); 2 a length, build or --out refusal; 4 the battery gate not met; 5 the
-// reference guard failed (files kept); 6 the preflight or QoS failed; 7 the battery unreadable;
-// 8 an output file exists; 1 also when the files cannot be created. 2, 4, 6, 7 and 8 create
-// nothing and time nothing. Order: lengths and build (before any hook), out_dir_ok on the path
-// and its resolved path, files_absent, preflight and its gate, qos, the battery gate,
-// create_files, config, then fcp_aa's steps: rng(seed), a spin of kRefWarmS, the sentinel's
-// factory, run_sentinel_preflight, the reference guard, and per length a battery read, its blob
-// and factory, the plan's probe, the twin with the plan's m, and run_length with its CPU samples
-// recorded.
+// reference guard failed in a full pass (files kept; a smoke pass reports it and runs on); 6 the
+// preflight or QoS failed; 7 the battery unreadable; 8 the output directory missing or an output
+// file there; 1 also when the files cannot be created. 2, 4, 6, 7 and 8 create nothing and time
+// nothing. Order: lengths and build (before any hook), out_dir_ok on the path and its resolved
+// path, files_absent, preflight and its gate, qos, the battery gate, create_files, config, then
+// fcp_aa's steps: rng(seed), a spin of kRefWarmS, the sentinel's factory, run_sentinel_preflight,
+// the reference guard, and per length a battery read, its blob and factory, the plan's probe, the
+// twin with the plan's m, and run_length with its CPU samples recorded.
 struct pass_result {
     int exit = 0;
     pass_summary summary;

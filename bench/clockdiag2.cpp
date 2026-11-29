@@ -1055,11 +1055,16 @@ pass_result run_pass(const length_table &table, const pass_config &pc, const std
     say(line);
     d.ref_ok = aa::ref_frequency_ok(d.sp.ref.frequency_hz);
     if (!d.ref_ok) {
-        say("fcp_clockdiag2: the preflight's reference frequency, " +
-            fmt(d.sp.ref.frequency_hz / 1e9, 4) +
-            " GHz, is more than 1% from 4.415 GHz (deviation 4's guard); no length timed");
-        h.flush(d);
-        return finish(5);
+        const std::string what = "the preflight's reference frequency, " +
+                                 fmt(d.sp.ref.frequency_hz / 1e9, 4) +
+                                 " GHz, is more than 1% from 4.415 GHz (deviation 4's guard)";
+        if (!pc.smoke) {
+            say("fcp_clockdiag2: " + what + "; no length timed");
+            h.flush(d);
+            return finish(5);
+        }
+        // A smoke pass is never valid; it runs on so that it exercises every length's path.
+        say("fcp_clockdiag2: smoke: " + what + "; a full pass stops here, smoke runs on");
     }
     h.flush(d);
 
