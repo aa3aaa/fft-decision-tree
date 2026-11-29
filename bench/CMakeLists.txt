@@ -26,6 +26,12 @@ add_library(fcp_clockdiag_lib STATIC clockdiag.cpp)
 target_link_libraries(fcp_clockdiag_lib PUBLIC fcp_bench)
 target_compile_options(fcp_clockdiag_lib PRIVATE ${FCP_WARNINGS})
 
+# fcp_clockdiag2's logic and driver (docs/clock-diag-2.md), behind injected hooks so its tests
+# time nothing.
+add_library(fcp_clockdiag2_lib STATIC clockdiag2.cpp)
+target_link_libraries(fcp_clockdiag2_lib PUBLIC fcp_clockdiag_lib fcp_bench)
+target_compile_options(fcp_clockdiag2_lib PRIVATE ${FCP_WARNINGS})
+
 add_executable(fcp_preflight preflight_main.cpp)
 target_link_libraries(fcp_preflight PRIVATE fcp_bench)
 target_compile_options(fcp_preflight PRIVATE ${FCP_WARNINGS})
@@ -43,4 +49,13 @@ if(TARGET fcp_planner)
   target_compile_definitions(fcp_clockdiag PRIVATE
     FCP_CLOCKDIAG_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
     FCP_CLOCKDIAG_NATIVE=$<BOOL:${FCP_NATIVE}>)
+
+  # clock-diag-2: fcp_aa's procedure under a battery condition, unscored (docs/clock-diag-2.md).
+  add_executable(fcp_clockdiag2 clockdiag2_main.cpp clockdiag_sys.cpp)
+  target_link_libraries(fcp_clockdiag2 PRIVATE fcp_clockdiag2_lib fcp_clockdiag_lib fcp_bench
+                                               fcp_planner)
+  target_compile_options(fcp_clockdiag2 PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_clockdiag2 PRIVATE
+    FCP_CLOCKDIAG2_BUILD_TYPE="$<CONFIG>"
+    FCP_CLOCKDIAG2_NATIVE=$<BOOL:${FCP_NATIVE}>)
 endif()

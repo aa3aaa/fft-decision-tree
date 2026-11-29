@@ -130,7 +130,8 @@ include/fcp/  C ABI of the core (fcp.h); the planner's C++ API (plan.hpp, planne
 core/         the trusted C17 core (freestanding): load.c, exec.c, codelets/ (generated)
 planner/      the untrusted C++20 planner: format serialisation, twiddles, the Stockham lowering
 ref/          the double-double reference DFT and the pre-registered accuracy inputs
-bench/        the benchmark harness, its preflight, the A/A check, fcp_clockdiag (macOS only)
+bench/        the benchmark harness, its preflight, the A/A check, the clock diagnostics
+              fcp_clockdiag and fcp_clockdiag2 (macOS only)
 core_tests/   plain-C17 test driver for the core, the only runner in the MSan build, where
               GoogleTest would need an instrumented libc++; the sanitizer and bounds canaries
 tests/        GoogleTest suite: planner, accuracy (the exit criterion), properties, harness

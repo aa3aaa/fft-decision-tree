@@ -22,8 +22,18 @@ struct power_sample {
     double system_load = kNaN, system_power_in = kNaN, battery_power = kNaN;
     double acc_system_load = kNaN, acc_count = kNaN, acc_system_energy = kNaN;
     double acc_system_power_in = kNaN, acc_battery_power = kNaN, acc_adapter_eff_loss = kNaN;
+    // The battery's own clock of its last update (UpdateTime, s), its state of charge and the
+    // charger's state (ChargerData), for fcp_clockdiag2; fcp_clockdiag writes none of them.
+    double update_time = kNaN, current_capacity = kNaN, fully_charged = kNaN;
+    double charging_current = kNaN, not_charging_reason = kNaN, charger_inhibit_reason = kNaN;
 };
 power_sample read_power();
+
+// The process's thread count (proc_pidinfo PROC_PIDTASKINFO); -1 if unread. The harness's flags
+// read process-wide counters, so a thread doing work during a timed batch would show in them.
+// IOPSCopyExternalPowerAdapterDetails leaves one parked thread after its first call, so a pass
+// records 2 from its gate read on; the thread does no work between battery reads.
+int read_thread_count();
 
 // The thermal pressure level (notify, kOSThermalNotificationPressureLevelName); NaN if unread.
 double read_thermal_level();
