@@ -171,6 +171,13 @@ int main(int argc, char **argv)
             }
             ptr[k] = &s[k];
         }
+        if (ptr[1] != nullptr && ptr[2] != nullptr &&
+            (real_path(read_dirs[1]) == real_path(read_dirs[2]) ||
+             s[1].format() == s[2].format())) {
+            std::fprintf(stderr, "fcp_clockdiag2: IDLE1 and IDLE2 are the same pass; the null "
+                                 "control needs two\n");
+            return 2;
+        }
         for (const std::string &l : read_passes(ptr[0], ptr[1], ptr[2]).lines) {
             std::printf("%s\n", l.c_str());
         }
@@ -218,7 +225,8 @@ int main(int argc, char **argv)
             return false;
         }
         for (const char *f : kFiles) {
-            if (stat(path(f).c_str(), &st) == 0) {
+            // lstat: a dangling symlink is absent to stat, but "wx" (O_EXCL) refuses it.
+            if (lstat(path(f).c_str(), &st) == 0) {
                 why = path(f) + " exists";
                 return false;
             }
@@ -232,22 +240,26 @@ int main(int argc, char **argv)
     h.thermal = [] { return clockdiag::sys::read_thermal_level(); };
     h.threads = [] { return clockdiag::sys::read_thread_count(); };
     h.create_files = [&](std::string &why) {
-        std::string created;
+        std::vector<std::string> created;
         for (const char *f : kFiles) {
             errno = 0;
             std::FILE *fp = std::fopen(path(f).c_str(), "wx");
             if (fp == nullptr) {
-                why = "cannot create " + path(f) + ": " + std::strerror(errno) +
-                      (created.empty() ? std::string()
-                                       : "; already created, empty: " + created +
-                                             " (remove them before a re-run)");
+                why = "cannot create " + path(f) + ": " + std::strerror(errno);
+                // Nothing was written to them: remove the files this call created, so that
+                // exit 8 leaves the directory as it found it.
                 for (auto &kv : files) {
                     kv.second.close();
                 }
                 files.clear();
+                for (const std::string &c : created) {
+                    if (std::remove(path(c.c_str()).c_str()) != 0) {
+                        why += "; could not remove the empty " + c;
+                    }
+                }
                 return false;
             }
-            created += (created.empty() ? "" : ", ") + std::string(f);
+            created.emplace_back(f);
             files.emplace(f, tsv_file(fp, f));
         }
         files["ledger.tsv"].line(ledger_header());
@@ -319,37 +331,44 @@ int main(int argc, char **argv)
     }
     cf.line("ended_utc\t" + utc_now());
     cf.line("wall_s\t" + fmt(ticks_to_ns(now_ticks() - t_process_start) / 1e9, 3));
-    // A pass whose rows did not all reach the disk is exit 3, and pass.tsv says so.
+    // pass.tsv, the file --read reads, is written last: after stdout and every other file have
+    // been flushed, checked and closed. A pass whose output is incomplete says exit 3 there.
     pass_summary s = res.summary;
-    bool rows_failed = false;
-    for (auto &kv : files) {
-        kv.second.flush();
-        check_file(kv.second);
-        rows_failed = rows_failed || !kv.second.ok();
-    }
-    if (rows_failed && s.exit == 0) {
-        s.exit = 3;
-        s.valid = false;
-        s.why_invalid = "exit 3";
-    }
-    files["pass.tsv"].line(s.format());
     std::printf("%s\n", describe_pass(std::string("pass ") + name(s.mode), &s).c_str());
     bool write_failed = std::fflush(stdout) != 0 || std::ferror(stdout) != 0;
     for (auto &kv : files) {
-        if (kv.first != "config.tsv") {
+        if (kv.first != "pass.tsv") {
             kv.second.flush();
+            check_file(kv.second);
+            write_failed = write_failed || !kv.second.ok();
         }
-        check_file(kv.second);
-        write_failed = write_failed || !kv.second.ok();
     }
     int exit_code = clockdiag::final_exit(s.exit, write_failed);
     cf.line("exit\t" + std::to_string(exit_code));
     for (auto &kv : files) {
-        kv.second.close();
-        check_file(kv.second);
-        if (!kv.second.ok()) {
-            exit_code = clockdiag::final_exit(exit_code, true);
+        if (kv.first != "pass.tsv") {
+            kv.second.close();
+            check_file(kv.second);
+            if (!kv.second.ok()) {
+                exit_code = clockdiag::final_exit(exit_code, true);
+            }
         }
+    }
+    if (exit_code != 0 && s.exit == 0) {
+        s.exit = exit_code;
+        s.valid = false;
+        s.why_invalid = "exit " + std::to_string(exit_code);
+        std::printf("pass %s: exit %d: an output write failed after the summary above; pass.tsv "
+                    "records it\n",
+                    name(s.mode), exit_code);
+        std::fflush(stdout);
+    }
+    tsv_file &pf = files["pass.tsv"];
+    pf.line(s.format());
+    pf.close();
+    check_file(pf);
+    if (!pf.ok()) {
+        exit_code = clockdiag::final_exit(exit_code, true);
     }
     if (exit_code == 3) {
         std::fprintf(stderr,

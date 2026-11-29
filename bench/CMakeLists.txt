@@ -56,6 +56,6 @@ if(TARGET fcp_planner)
                                                fcp_planner)
   target_compile_options(fcp_clockdiag2 PRIVATE ${FCP_WARNINGS})
   target_compile_definitions(fcp_clockdiag2 PRIVATE
-    FCP_CLOCKDIAG2_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+    FCP_CLOCKDIAG2_BUILD_TYPE="$<CONFIG>"
     FCP_CLOCKDIAG2_NATIVE=$<BOOL:${FCP_NATIVE}>)
 endif()

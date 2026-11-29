@@ -30,7 +30,9 @@ struct power_sample {
 power_sample read_power();
 
 // The process's thread count (proc_pidinfo PROC_PIDTASKINFO); -1 if unread. The harness's flags
-// read process-wide counters, so the bench process must stay single-threaded.
+// read process-wide counters, so a thread doing work during a timed batch would show in them.
+// IOPSCopyExternalPowerAdapterDetails leaves one parked thread after its first call, so a pass
+// records 2 from its gate read on; the thread does no work between battery reads.
 int read_thread_count();
 
 // The thermal pressure level (notify, kOSThermalNotificationPressureLevelName); NaN if unread.
