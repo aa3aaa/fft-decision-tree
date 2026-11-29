@@ -140,4 +140,12 @@ if(APPLE)
   target_link_libraries(fcp_clockdiag_tests PRIVATE fcp_clockdiag_lib GTest::gtest_main)
   target_compile_options(fcp_clockdiag_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_clockdiag_tests DISCOVERY_MODE PRE_TEST)
+  # fcp_clockdiag2's logic and driver, with fakes only: nothing here times a transform.
+  add_executable(fcp_clockdiag2_tests clockdiag2_test.cpp)
+  # fcp_planner gives the order test fcp_aa's sentinel blob.
+  target_link_libraries(fcp_clockdiag2_tests PRIVATE fcp_clockdiag2_lib fcp_planner GTest::gtest_main)
+  target_compile_options(fcp_clockdiag2_tests PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_clockdiag2_tests PRIVATE
+    FCP_AA6_LEDGER="${PROJECT_SOURCE_DIR}/results/dev/m1-aa-6/ledger.tsv")
+  gtest_discover_tests(fcp_clockdiag2_tests DISCOVERY_MODE PRE_TEST)
 endif()
