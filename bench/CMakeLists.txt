@@ -49,4 +49,13 @@ if(TARGET fcp_planner)
   target_compile_definitions(fcp_clockdiag PRIVATE
     FCP_CLOCKDIAG_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
     FCP_CLOCKDIAG_NATIVE=$<BOOL:${FCP_NATIVE}>)
+
+  # clock-diag-2: fcp_aa's procedure under a battery condition, unscored (docs/clock-diag-2.md).
+  add_executable(fcp_clockdiag2 clockdiag2_main.cpp clockdiag_sys.cpp)
+  target_link_libraries(fcp_clockdiag2 PRIVATE fcp_clockdiag2_lib fcp_clockdiag_lib fcp_bench
+                                               fcp_planner)
+  target_compile_options(fcp_clockdiag2 PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_clockdiag2 PRIVATE
+    FCP_CLOCKDIAG2_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+    FCP_CLOCKDIAG2_NATIVE=$<BOOL:${FCP_NATIVE}>)
 endif()
