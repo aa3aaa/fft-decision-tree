@@ -1,0 +1,7 @@
+2026-11-30T13:33:47Z start: bfc7689, out results/dev/clock-diag-2; waits: tick 120 s, quiet 2700 s, idle-2 gap 3600 s, retry 600 s
+2026-11-30T14:31:49Z charging: the battery reached 80% or full before the first attempt (neither ia_ma 1218 external 1 charging 1 fully_charged 0 capacity 80 charging_current 1703 not_charging_reason 0 inhibit 0 update_time 1796049106 adapter_w 17 system_power_in 17553 battery_power 15587 temp_c 29.66 load15 2.01); no charging pass
+2026-11-30T16:15:51Z idle-1: attempt 1 into results/dev/clock-diag-2/idle-1 (idle ia_ma 0 external 1 charging 0 fully_charged 1 capacity 100 charging_current 0 not_charging_reason 4194305 inhibit 0 update_time 1796055335 adapter_w 17 system_power_in 995 battery_power 0 temp_c 29.48 load15 1.48)
+2026-11-30T16:28:28Z idle-1: attempt 1 exited 0
+2026-11-30T17:28:29Z idle-2: attempt 1 into results/dev/clock-diag-2/idle-2 (idle ia_ma 0 external 1 charging 0 fully_charged 1 capacity 100 charging_current 0 not_charging_reason 4194305 inhibit 0 update_time 1796059655 adapter_w 17 system_power_in 973 battery_power 0 temp_c 29.46 load15 1.33)
+2026-11-30T17:41:17Z idle-2: attempt 1 exited 0
+2026-11-30T17:41:17Z reading of - results/dev/clock-diag-2/idle-1 results/dev/clock-diag-2/idle-2: reading: battery_rule_unconfirmed: every valid idle pass held with margin, but the charging pass is missing, invalid or did not reproduce the loss: m1-aa-7's change is the battery rule, since it fixes the condition that held; the cause is reported as not shown

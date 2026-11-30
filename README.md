@@ -28,7 +28,10 @@ their batches ran more than 2% off the preflight's 4.41 GHz P-core frequency, mo
 100 ms spin before every timed batch, kept 55: over them, mean |a| is 0.37%, with a 95% CI upper
 end of 0.51%. It still failed coverage: in 10 of the 17 top-band lengths, the long high-IPC calls
 ran 2% to 7% below that frequency, and 4 lengths were lost to background load;
-`results/dev/m1-aa-3` to `m1-aa-6`). The other three algorithms and the cost model land in
+`results/dev/m1-aa-3` to `m1-aa-6`). On the night of 1 Dec a diagnostic,
+`results/dev/clock-diag-2`, ran the same procedure twice with the battery full and idle. Neither
+pass lost a top-band length to the clock. Its charging pass could not run, so charging is not
+shown to be the cause. The other three algorithms and the cost model land in
 M2–M4; see [docs/plan.md](docs/plan.md).
 
 ## Results

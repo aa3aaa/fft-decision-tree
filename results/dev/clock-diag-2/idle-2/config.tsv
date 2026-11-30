@@ -1,0 +1,71 @@
+key	value
+tool	fcp_clockdiag2
+diagnostic	clock-diag-2 (docs/clock-diag-2.md)
+scored	no
+aa_attempt	no
+battery_mode	idle
+mode	full
+frequency_tol	0.02
+sentinel_tol	0.06
+max_csw	0
+max_host_load	0.5
+rounds	31
+max_reruns	3
+batch_pause_s	0.1
+batch_pause_kind	spin
+batch_pause_place	untimed_then_pause_then_timed
+probe_pause_s	0.1
+probe_pause_place	once_before_first_doubling
+probe_min_ns	100000
+round_pause_s	1 (spin)
+load_window_s	1 (spin opens each length)
+ref_batches	31
+ref_warm_s	0.3
+ref_frequency_guard	4.415e9 0.01
+sentinel_n	1024
+flag6_extra_trigger	1
+void_b	logical_batches_with_sentinel
+seed	0x464350434c4b4432
+bootstrap_seed	0x4643504141425331
+bootstrap_reps	10000
+bound	0.01
+coverage_min_present	20
+coverage_max_missing	0.10
+coverage_max_band_missing	0.25
+bands	8,256,4096,65536,1048576
+max_load15	1.5
+lengths	69
+lengths_sha256	0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3
+deviation	4
+length_order	10584,1024,25,1344,2016,126,100,420175,65536,10368,168,1215,518616,70,393660,16384,4320,16,1048576,54880,524288,18144,72,784,2400,42,21168,1600,350,240,675,256,714420,448,50176,1176,2401,245,204120,16807,25600,317520,45360,165888,6912,450,235298,663552,500000,140,36015,21,63,4050,4608,67228,15120,214326,192,113400,35,62208,12,64,720,10,560,500,236196
+battery_gate	charging: external and InstantAmperage >= 2000 mA; idle: external, 0 to 100 mA, and the battery full or holding (FullyCharged, or not IsCharging)
+battery_during	charging: >= 1500 mA; idle: -100 to 100 mA; valid share of updates 0.90
+battery_gate_state	idle
+preflight.ac_power	ok AC Power
+preflight.battery_not_draining	ok InstantAmperage 0 mA
+preflight.low_power_mode_off	ok lowpowermode         0
+preflight.thermal_nominal	ok pressure level 0
+preflight.no_fuzz_processes	ok none
+preflight.load_average	ok 1/5/15 min 1.36 1.39 1.33 (15-min limit 1.50)
+preflight.bench_lock	ok held ~/.fcp-bench.lock
+preflight.no_pageouts	ok 0 pageouts in 2.000000 s
+macos_version	26.6.2
+macos_build	25G83
+hw_model	Mac16,13
+cpu_brand	Apple M4
+p_cores	4
+e_cores	6
+cpu_cluster_map	EEEEEEPPPP
+cpu_cluster_map_source	devicetree
+percpu_reader_check	ok ncpu 10/10 dbusy 0 dtotal 0
+build_type	Release
+native	1
+qos	user-interactive
+started_utc	2026-11-30T17:28:31Z
+sentinel_m	64
+sentinel_ns	1745.443
+reference_frequency_hz	4413404457
+reference_guard	ok
+ended_utc	2026-11-30T17:41:17Z
+wall_s	768.020
+exit	0
