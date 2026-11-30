@@ -4,12 +4,8 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
-#include <IOKit/ps/IOPSKeys.h>
-#include <IOKit/ps/IOPowerSources.h>
-#include <libkern/OSThermalNotification.h>
 #include <libproc.h>
 #include <mach/mach.h>
-#include <notify.h>
 #include <pthread.h>
 #include <sys/resource.h>
 #include <sys/sysctl.h>
@@ -23,38 +19,6 @@
 namespace fcp::bench::clockdiag::sys {
 
 namespace {
-
-double number(CFTypeRef v)
-{
-    if (v == nullptr) {
-        return kNaN;
-    }
-    if (CFGetTypeID(v) == CFBooleanGetTypeID()) {
-        return CFBooleanGetValue(static_cast<CFBooleanRef>(v)) ? 1.0 : 0.0;
-    }
-    if (CFGetTypeID(v) != CFNumberGetTypeID()) {
-        return kNaN;
-    }
-    if (CFNumberIsFloatType(static_cast<CFNumberRef>(v))) {
-        double d = 0;
-        CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberDoubleType, &d);
-        return d;
-    }
-    long long x = 0; // signed: IOKit stores InstantAmperage as a two's-complement 64-bit value
-    CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberLongLongType, &x);
-    return static_cast<double>(x);
-}
-
-double dict_number(CFTypeRef dict, const char *key)
-{
-    if (dict == nullptr || CFGetTypeID(dict) != CFDictionaryGetTypeID()) {
-        return kNaN;
-    }
-    CFStringRef k = CFStringCreateWithCString(kCFAllocatorDefault, key, kCFStringEncodingUTF8);
-    const double v = number(CFDictionaryGetValue(static_cast<CFDictionaryRef>(dict), k));
-    CFRelease(k);
-    return v;
-}
 
 std::string sysctl_string(const char *name)
 {
@@ -107,89 +71,6 @@ long long data_or_number(CFTypeRef v, bool as_char)
 }
 
 } // namespace
-
-power_sample read_power()
-{
-    power_sample p;
-    io_service_t svc =
-        IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
-    if (svc != 0) {
-        auto prop = [&](const char *key) -> CFTypeRef {
-            CFStringRef k =
-                CFStringCreateWithCString(kCFAllocatorDefault, key, kCFStringEncodingUTF8);
-            CFTypeRef v = IORegistryEntryCreateCFProperty(svc, k, kCFAllocatorDefault, 0);
-            CFRelease(k);
-            return v;
-        };
-        auto read = [&](const char *key) {
-            CFTypeRef v = prop(key);
-            const double x = number(v);
-            if (v != nullptr) {
-                CFRelease(v);
-            }
-            return x;
-        };
-        p.instant_amperage_ma = read("InstantAmperage");
-        p.amperage_ma = read("Amperage");
-        p.voltage_mv = read("Voltage");
-        p.battery_temp_c = read("Temperature") / 100.0;
-        p.external_connected = read("ExternalConnected");
-        p.is_charging = read("IsCharging");
-        p.update_time = read("UpdateTime");
-        p.current_capacity = read("CurrentCapacity");
-        p.fully_charged = read("FullyCharged");
-        if (CFTypeRef cd = prop("ChargerData")) {
-            p.charging_current = dict_number(cd, "ChargingCurrent");
-            p.not_charging_reason = dict_number(cd, "NotChargingReason");
-            p.charger_inhibit_reason = dict_number(cd, "ChargerInhibitReason");
-            CFRelease(cd);
-        }
-        if (CFTypeRef ad = prop("AdapterDetails")) {
-            p.adapter_watts_battery = dict_number(ad, "Watts");
-            CFRelease(ad);
-        }
-        if (CFTypeRef pt = prop("PowerTelemetryData")) {
-            p.system_load = dict_number(pt, "SystemLoad");
-            p.system_power_in = dict_number(pt, "SystemPowerIn");
-            p.battery_power = dict_number(pt, "BatteryPower");
-            p.acc_system_load = dict_number(pt, "AccumulatedSystemLoad");
-            p.acc_count = dict_number(pt, "SystemLoadAccumulatorCount");
-            p.acc_system_energy = dict_number(pt, "AccumulatedSystemEnergyConsumed");
-            p.acc_system_power_in = dict_number(pt, "AccumulatedSystemPowerIn");
-            p.acc_battery_power = dict_number(pt, "AccumulatedBatteryPower");
-            p.acc_adapter_eff_loss = dict_number(pt, "AccumulatedAdapterEfficiencyLoss");
-            CFRelease(pt);
-        }
-        IOObjectRelease(svc);
-    }
-    if (CFDictionaryRef ad = IOPSCopyExternalPowerAdapterDetails()) {
-        p.adapter_watts_ips = dict_number(ad, kIOPSPowerAdapterWattsKey);
-        CFRelease(ad);
-    }
-    return p;
-}
-
-int read_thread_count()
-{
-    proc_taskinfo ti{};
-    const int got = proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &ti, sizeof ti);
-    return got == static_cast<int>(sizeof ti) ? ti.pti_threadnum : -1;
-}
-
-double read_thermal_level()
-{
-    static int token = -1;
-    if (token < 0 && notify_register_check(kOSThermalNotificationPressureLevelName, &token) !=
-                         NOTIFY_STATUS_OK) {
-        token = -1;
-        return kNaN;
-    }
-    std::uint64_t level = 0;
-    if (notify_get_state(token, &level) != NOTIFY_STATUS_OK) {
-        return kNaN;
-    }
-    return static_cast<double>(level);
-}
 
 energy_sample read_energy()
 {

@@ -14,7 +14,8 @@ endif()
 file(READ ${FCP_LENGTHS_FILE} FCP_LENGTHS_TSV)
 configure_file(lengths.inc.in ${CMAKE_CURRENT_BINARY_DIR}/generated/lengths.inc @ONLY)
 
-add_library(fcp_bench STATIC sysprobe.cpp lengths.cpp harness.cpp plan_instance.cpp aa_config.cpp)
+add_library(fcp_bench STATIC sysprobe.cpp power.cpp lengths.cpp harness.cpp plan_instance.cpp
+                             aa_config.cpp)
 target_include_directories(fcp_bench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
                                      PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_definitions(fcp_bench PRIVATE FCP_LENGTHS_SHA256="${FCP_LENGTHS_SHA256}")
