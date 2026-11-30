@@ -172,4 +172,26 @@ std::string power_row::format() const
            "\t" + fmt(read_us, 1);
 }
 
+// Stubs: the interface of deviation 5's rule, before its tests.
+check battery_idle(const power_sample &, const battery_rule_values &)
+{
+    return check{"battery_idle", false, ""};
+}
+
+bool battery_in_condition(const power_sample &, const battery_rule_values &)
+{
+    return false;
+}
+
+battery_report summarise_battery(const power_sample &, const std::vector<power_row> &,
+                                 const battery_rule_values &)
+{
+    return {};
+}
+
+std::vector<std::string> battery_report_lines(const battery_report &)
+{
+    return {};
+}
+
 } // namespace fcp::bench

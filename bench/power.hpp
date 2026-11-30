@@ -3,9 +3,12 @@
 // privileges, and none is read inside a timed region: a session reads them between lengths.
 #pragma once
 
+#include "sysprobe.hpp"
+
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <vector>
 
 namespace fcp::bench {
 
@@ -56,5 +59,49 @@ struct power_row {
     static std::string header();
     std::string format() const;
 };
+
+// ---- Deviation 5's battery rule (docs/prereg-deviations.md entry 5) ---------------------------
+
+// The gate of docs/clock-diag-2.md's idle passes, fixed before any of its passes ran, and its
+// band during a session. Every bound is inclusive.
+struct battery_rule_values {
+    double gate_min_ma = 0; // InstantAmperage at the preflight
+    double gate_max_ma = 100;
+    double during_lo_ma = -100; // InstantAmperage during a session
+    double during_hi_ma = 100;
+};
+inline constexpr battery_rule_values kBatteryRule{};
+
+// The preflight's battery check on one sample: ExternalConnected is 1, InstantAmperage is from
+// gate_min_ma to gate_max_ma, and the battery is full or holding (FullyCharged is 1, or IsCharging
+// is 0). InstantAmperage or ExternalConnected unread, or FullyCharged and IsCharging both unread,
+// fails: a Mac with no battery reads them all unread. The detail shows the fields and the
+// adapter's watts; the watts are recorded, not checked. ac_power checks the providing power
+// source.
+check battery_idle(const power_sample &p, const battery_rule_values &v = kBatteryRule);
+
+// A read during a session is in condition when ExternalConnected is 1 and InstantAmperage is from
+// during_lo_ma to during_hi_ma. An unread field is out of condition. The watts are not part of it.
+bool battery_in_condition(const power_sample &p, const battery_rule_values &v = kBatteryRule);
+
+// The report at a session's end on its reads: the one before each length (kind length_start, with
+// its pos and n) and the final one (kind final), in order. It never changes a session's result.
+struct battery_report {
+    int reads = 0;
+    // Distinct battery updates: reads with the same UpdateTime are one update, and the first read
+    // of each decides; a read with no UpdateTime counts on its own.
+    int updates = 0;
+    int updates_in = 0; // of them, in condition
+    double share_in = kUnread;
+    // One line per read out of condition, and one per change of the adapter's watts from the read
+    // before it (the gate's, the preflight's, for the first), in order.
+    std::vector<std::string> out_of_condition;
+    std::vector<std::string> watts_changes;
+};
+battery_report summarise_battery(const power_sample &gate, const std::vector<power_row> &reads,
+                                 const battery_rule_values &v = kBatteryRule);
+// The report as printed: a "battery: ..." line, then the out-of-condition lines, then the watts
+// changes.
+std::vector<std::string> battery_report_lines(const battery_report &r);
 
 } // namespace fcp::bench
