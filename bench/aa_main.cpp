@@ -207,6 +207,22 @@ int main(int argc, char **argv)
             power_bad = std::fflush(power) != 0 || power_bad;
         }
     };
+    // Closes power.tsv and says on stderr if any of its writes failed. Every return after the
+    // gate row calls it, the early ones included.
+    auto close_power = [&] {
+        if (power == nullptr) {
+            return;
+        }
+        power_bad = std::ferror(power) != 0 || power_bad;
+        power_bad = std::fclose(power) != 0 || power_bad;
+        power = nullptr;
+        if (power_bad) {
+            std::fprintf(stderr,
+                         "fcp_aa: a write to %s/power.tsv failed, so it is incomplete; "
+                         "the A/A's result does not depend on it\n",
+                         out_dir.c_str());
+        }
+    };
     {
         power_row g; // the preflight's read: its time is inside the preflight, so t_us is NA
         g.sample = power_samples++;
@@ -270,6 +286,7 @@ int main(int argc, char **argv)
         if (std::fclose(config) != 0 || bad) {
             std::fprintf(stderr, "fcp_aa: cannot write %s/config.tsv; nothing timed\n",
                          out_dir.c_str());
+            close_power();
             return 1;
         }
     }
@@ -282,6 +299,7 @@ int main(int argc, char **argv)
     const sentinel_preflight sp = run_sentinel_preflight(sentinel, rng, cfg, kRefBatches);
     if (!sp.ok) {
         std::fprintf(stderr, "fcp_aa: a sentinel batch stayed flagged in the preflight\n");
+        close_power();
         return 1;
     }
     std::printf("sentinel m %" PRIu64 "  %.1f ns/call  %.3f GHz\n", sp.ref.sentinel_m,
@@ -291,6 +309,7 @@ int main(int argc, char **argv)
                      "fcp_aa: the preflight's reference frequency, %.4f GHz, is more than %.0f%% "
                      "from %.3f GHz (deviation 4's guard); no length timed\n",
                      sp.ref.frequency_hz / 1e9, kRefFrequencyTol * 100, kRefFrequencyHz / 1e9);
+        close_power();
         return 1;
     }
 
@@ -334,16 +353,7 @@ int main(int argc, char **argv)
     }
 
     read_battery("final", 0, 0);
-    if (power != nullptr) {
-        power_bad = std::ferror(power) != 0 || power_bad;
-        power_bad = std::fclose(power) != 0 || power_bad;
-        if (power_bad) {
-            std::fprintf(stderr,
-                         "fcp_aa: a write to %s/power.tsv failed, so it is incomplete; "
-                         "the A/A's result does not depend on it\n",
-                         out_dir.c_str());
-        }
-    }
+    close_power();
     for (const std::string &line : battery_report_lines(summarise_battery(gate, reads))) {
         std::printf("%s\n", line.c_str());
     }
