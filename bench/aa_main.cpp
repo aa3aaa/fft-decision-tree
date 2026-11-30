@@ -21,17 +21,25 @@
 // more than 1% from 4.415 GHz (deviation 4's guard). At the end it prints void rule (b)'s share as
 // deviation 4 defines it, as information: it is not part of the pass.
 //
+// Deviation 5: the preflight's battery check is battery_idle (bench/power.hpp), an idle battery on
+// external power. With --out, power.tsv records the preflight's battery read, one read before each
+// length (outside run_length, before the length's blob and probe) and one at the end. At the end
+// fcp_aa prints the battery report: the distinct battery updates in condition, every read out of
+// condition and every change of the adapter's watts. The report never changes the result.
+//
 //     fcp_aa [--out DIR] [--max-n N] [--lengths a,b,...] [--seed S] [--max-load15 X]
 #include "aa_config.hpp"
 #include "fcp/planner.hpp"
 #include "harness.hpp"
 #include "lengths.hpp"
 #include "plan_instance.hpp"
+#include "power.hpp"
 #include "rng.hpp"
 #include "sysprobe.hpp"
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
@@ -79,6 +87,7 @@ std::shared_ptr<const std::vector<std::uint8_t>> blob_for(std::uint64_t n)
 
 int main(int argc, char **argv)
 {
+    const auto t_origin = std::chrono::steady_clock::now(); // power.tsv's t_us counts from here
     std::string out_dir;
     std::uint64_t max_n = std::uint64_t{1} << 20;
     std::uint64_t seed = kDefaultSeed;
@@ -130,7 +139,8 @@ int main(int argc, char **argv)
     }
 
     bool ok = true;
-    for (const auto &c : preflight(popt)) {
+    power_sample gate; // the battery read of the preflight's check
+    for (const auto &c : preflight(popt, &gate)) {
         std::printf("preflight %s %-22s %s\n", c.ok ? "ok  " : "FAIL", c.name.c_str(),
                     c.detail.c_str());
         ok = ok && c.ok;
@@ -147,13 +157,14 @@ int main(int argc, char **argv)
     FILE *ledger = nullptr;
     FILE *summary = nullptr;
     FILE *config = nullptr;
+    FILE *power = nullptr;
     if (!out_dir.empty()) {
         // One file at a time, stopping at the first that cannot be created. The files this run
         // created before it ("wx": new and empty) are closed and removed, so a refusal leaves
         // --out as it was: an earlier run's directory, with a ledger.tsv and a summary.tsv but no
         // config.tsv, gains no empty file.
-        const char *const names[] = {"ledger.tsv", "summary.tsv", "config.tsv"};
-        FILE **const files[] = {&ledger, &summary, &config};
+        const char *const names[] = {"ledger.tsv", "summary.tsv", "config.tsv", "power.tsv"};
+        FILE **const files[] = {&ledger, &summary, &config, &power};
         for (std::size_t i = 0; i < std::size(names); ++i) {
             const std::string path = out_dir + "/" + names[i];
             *files[i] = std::fopen(path.c_str(), "wx");
@@ -183,7 +194,43 @@ int main(int argc, char **argv)
                              "pause_us\tlayout\n");
         std::fprintf(summary, "n\tm\tT_plan_ns\tT_twin_ns\ta\tmissing\tbatch_reruns\t"
                               "round_reruns\tbatches\n");
+        std::fprintf(power, "%s\n", power_row::header().c_str());
     }
+    // power.tsv's rows are written and flushed between lengths only, so none of its writes falls
+    // inside a round.
+    int power_samples = 0;
+    std::vector<power_row> reads; // the reads before each length and the final one
+    auto write_power = [&](const power_row &r) {
+        if (power != nullptr) {
+            std::fprintf(power, "%s\n", r.format().c_str());
+            std::fflush(power);
+        }
+    };
+    {
+        power_row g; // the preflight's read: its time is inside the preflight, so t_us is NA
+        g.sample = power_samples++;
+        g.kind = "gate";
+        g.p = gate;
+        g.threads = read_thread_count();
+        write_power(g);
+    }
+    auto since_us = [&](std::chrono::steady_clock::time_point t) {
+        return std::chrono::duration<double, std::micro>(t - t_origin).count();
+    };
+    auto read_battery = [&](const char *kind, int pos, std::uint64_t n) {
+        power_row r;
+        r.sample = power_samples++;
+        r.kind = kind;
+        r.pos = pos;
+        r.n = n;
+        r.t_us = since_us(std::chrono::steady_clock::now());
+        r.p = read_power();
+        r.thermal = read_thermal_level();
+        r.threads = read_thread_count();
+        r.read_us = since_us(std::chrono::steady_clock::now()) - r.t_us;
+        write_power(r);
+        reads.push_back(r);
+    };
     auto write_row = [&](const ledger_row &r) {
         if (ledger == nullptr) {
             return;
@@ -251,7 +298,9 @@ int main(int argc, char **argv)
     std::vector<std::uint64_t> a_n;
     int missing = 0;
     long logical = 0, still_flagged = 0; // void rule (b), over every length
+    int pos = 0;
     for (std::uint64_t n : lengths) {
+        read_battery("length_start", ++pos, n);
         auto blob = blob_for(n);
         candidate plan{"plan", plan_factory(blob), 0};
         plan.m = probe_after_pause(plan, rng, cfg);
@@ -281,6 +330,14 @@ int main(int argc, char **argv)
                          plan.m, p.T, t.T, an, miss ? 1 : 0, r.batch_reruns, r.round_reruns,
                          r.batches);
         }
+    }
+
+    read_battery("final", 0, 0);
+    if (power != nullptr) {
+        std::fclose(power);
+    }
+    for (const std::string &line : battery_report_lines(summarise_battery(gate, reads))) {
+        std::printf("%s\n", line.c_str());
     }
 
     // Void rule (b)'s share as deviation 4 defines it: logical batches, the sentinel included,
