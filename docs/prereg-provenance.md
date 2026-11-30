@@ -21,6 +21,8 @@ is given from the activity log beside it.
 | deviation 4 merged into `main` | merge `2778f8cc0e1743f167edd9197b2d3977681b660d` | `bea2448046669535e2d2f103f8f18d206cdee70b` | 2026-11-29T00:56:11Z | activity log (PR merge) |
 | clock diagnostic 2's page and tool pushed, before any of its passes (branch `m1/clock-diag-2`, created at `eea3090`; not a deviation, but its reading fixes the change deviation 5 will make) | — | `eea3090ff16582ad09cd1a1d0fe7c2edfd6de6b7` | 2026-11-29T16:36:53Z | activity log (branch creation) |
 | clock diagnostic 2 merged into `main` | merge `bfc7689559911ed0bff15a52e63ff87ab15e2a17` | `eea3090ff16582ad09cd1a1d0fe7c2edfd6de6b7` | 2026-11-29T23:54:02Z | activity log (PR merge) |
+| deviation 5 pushed (branch `m1/deviation-5`, created at `2c9e811`) | — | `2c9e811734161e742e093a3a280e9f772274ef8e` | 2026-11-30T23:38:59Z | activity log (branch creation) |
+| deviation 5 merged into `main` | merge `9cdd9a115fe8c507b61b8449722663db0b2d5b46` | `2c9e811734161e742e093a3a280e9f772274ef8e` | 2026-11-30T23:39:35Z | activity log (PR merge) |
 
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
