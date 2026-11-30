@@ -1,5 +1,7 @@
 #include "aa_config.hpp"
 
+#include "power.hpp"
+
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
@@ -64,7 +66,20 @@ key_values values_in_force(const session_config &cfg, const run_settings &run)
     add("max_load15", num(run.max_load15));
     add("lengths", std::to_string(run.lengths));
     add("lengths_sha256", run.lengths_sha256);
-    add("deviation", "4"); // the latest docs/prereg-deviations.md entry this procedure follows
+    // Deviation 5's battery rule (bench/power.hpp): the preflight's gate, and the band and reads
+    // of the report at the end, which never changes the result.
+    add("battery_gate",
+        "AC Power, ExternalConnected 1, InstantAmperage " + num(kBatteryRule.gate_min_ma) + " to " +
+            num(kBatteryRule.gate_max_ma) +
+            " mA, FullyCharged 1 or IsCharging 0, InstantAmperage or ExternalConnected unread "
+            "fails, FullyCharged and IsCharging both unread fails, adapter watts "
+            "recorded not checked");
+    add("battery_during", "ExternalConnected 1 and InstantAmperage " +
+                              num(kBatteryRule.during_lo_ma) + " to " +
+                              num(kBatteryRule.during_hi_ma) +
+                              " mA, read before each length and at the end, one per UpdateTime, "
+                              "listed with no threshold");
+    add("deviation", "5"); // the latest docs/prereg-deviations.md entry this procedure follows
     return kv;
 }
 

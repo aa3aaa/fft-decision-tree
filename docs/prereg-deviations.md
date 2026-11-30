@@ -219,3 +219,222 @@ not exist yet. A/A runs 3 to 5 and `clock-diag-1` were collected before this pus
 outcome is computed by the `model-v1` analysis on data collected under this procedure. An outcome
 under the as-written collection protocol, an untimed call right before the timed batch, cannot be
 computed, and the report says so next to each outcome.
+
+## 5. An idle battery at the preflight, and the battery logged before each length
+
+**What changed.** `docs/plan.md` §4's preflight requires AC power with `ioreg` InstantAmperage ≥ 0,
+and §3 runs that preflight before every attempt. From commit `c050bf4`, this entry's parent, the
+preflight requires an idle battery instead:
+- the providing power source is AC Power, and ExternalConnected is 1;
+- InstantAmperage is from 0 to +100 mA, inclusive;
+- the battery is full or holding: FullyCharged is 1, or IsCharging is 0.
+
+This is the gate of `docs/clock-diag-2.md`'s idle passes, fixed before any of its passes ran. A
+Mac with no battery fails the check, as does a sample with InstantAmperage or ExternalConnected
+unreadable, or with FullyCharged and IsCharging both unreadable. One of those two is enough, as in
+the page's gate. A charging or draining battery fails it, and the wait loop waits. The adapter's
+watts are read and recorded, but not checked.
+
+The check is one function on a battery sample, with its own tests. It replaces
+`battery_not_draining` in the shared preflight (`bench/sysprobe.cpp`), so it applies to the A/A
+and to every later timing session: every S, E and T attempt and every E0 and T0 part.
+- An attempt whose preflight never passes does not start, and the failure is logged, as §3
+  already says.
+- In a launcher run of E0 or T0 parts, a part whose battery check fails ends the run. The next
+  part starts a new launcher run, which checks the load average.
+- `fcp_clockdiag` and `fcp_clockdiag2` call the same preflight, so builds of them from this
+  commit cannot run a full charging pass. A smoke pass needs only the bench lock and no fuzz
+  processes from the preflight, so it is not affected. The pinned build that ran clock-diag-2 is
+  unchanged. Any later charging diagnostic needs its own entry. For a rebuilt `fcp_clockdiag2`:
+  - a full idle pass that misses the gate, or whose battery cannot be read, stops at the
+    preflight with exit 6, not 4 or 7;
+  - exit 4 stays possible when the battery changes between the preflight's read and the pass's
+    own gate read, and exit 7 likewise if the pass's own gate read cannot be read;
+  - its own gate keys in `config.tsv` become `diag_battery_gate` and `diag_battery_during`, as
+    `fcp_aa`'s values in force now hold `battery_gate` and `battery_during`.
+
+**The reads.** Every session reads the battery and the adapter before each length and once at the
+end. The reader moves from `bench/clockdiag_sys.cpp` into the bench library, and
+`fcp_clockdiag2` uses it unchanged.
+- In `fcp_aa` the reads sit in the length loop, before the length's probe and outside
+  `run_length`, as in `fcp_clockdiag2`. They go to `power.tsv` beside the ledger, in
+  `fcp_clockdiag2`'s columns. In clock-diag-2 a read before a length took 0.21 to 0.51 ms.
+- `power.tsv`'s first row is the preflight's own read (kind `gate`). Its time, thermal level and
+  read time are NA, since the read falls inside the preflight. It is left out of the share below
+  and is the base for the first change of watts.
+- A failed write to `power.tsv` is reported on stderr and never changes the result.
+- The S, E and T runners do not exist yet. Each must make the same reads into its attempt's
+  `power.tsv`. A test of each runner, written before `model-v1`, checks that it writes one row
+  before every length and one at the end.
+- `power.tsv` is part of an attempt's ledger under `results/raw/<slot>-<attempt>/`, and it is
+  pushed with it within 24 hours. Its per-length times are times from the attempt, so §3's blind
+  rule covers them. While an attempt runs, the harness shows no battery read.
+- The adapter's watts come from `IOPSCopyExternalPowerAdapterDetails`, as in clock-diag-2. After
+  its first call it leaves one parked thread in the process. `fcp_aa` first calls it in its
+  preflight, before the sentinel batches. So from m1-aa-7 on, the process has two threads, as
+  every clock-diag-2 pass did (threads 2 in every read) and A/A runs 1 to 6 did not. Flags 1 and
+  3 read process-wide counters, so a wake of that thread inside a batch would flag it. In the
+  idle passes, 0.14% and 0.17% of batches carried flag 3, against 0.21% and 0.31% in m1-aa-5 and
+  m1-aa-6. The note in `bench/sysprobe.hpp` that the harness is single-threaded is corrected.
+
+**If the battery leaves the condition during a session**, the session goes on and is scored
+as written. A read leaves the condition when:
+- InstantAmperage is outside −100 to +100 mA, the page's in-pass band;
+- ExternalConnected is not 1;
+- InstantAmperage or ExternalConnected could not be read.
+
+After its last length, the session's own output lists every such read with the length it came
+before; the final read comes after the last length. The output also lists every change of the
+adapter's watts. It gives the share of distinct battery updates in condition, counted as the page
+counts them: the reads before each length and the final read, one per UpdateTime, the first read
+of each deciding. No threshold applies to the share. For E and T slots, the `model-v1` analysis
+code produces the same list from `power.tsv`.
+
+No A/A run or slot attempt is voided, re-scored or repeated because the battery left the
+condition (for E0 and T0, no part). For slot attempts this matches §3, under which no other reason
+voids an attempt. Void rule (d) is unchanged: an attempt stopped by a battery or power shutdown is
+void under it.
+
+**The values in force** gain `battery_gate` (the check above) and `battery_during` (the band, and
+which reads count), and `deviation` becomes 5. `fcp_aa` and the harness print them with every
+other value in force before the first batch, so every start record carries them. The
+`Aa.ValuesInForce` test changes with them. Nothing else in the procedure changes: entry 4's spin,
+the flags and their values, and the rounds all stay. No time-of-day rule is added.
+
+**m1-aa-7** is the one further fresh A/A that entry 4 allows after m1-aa-6. It is the first launch
+of `fcp_aa` that passes its own preflight, that is, the first that reaches its first length: its
+`power.tsv` holds a read before a length.
+- A launch can stop before its first length at any of these, all part of its preflight:
+  - the system checks and QoS;
+  - creating its files and writing `config.tsv`;
+  - the sentinel batches;
+  - entry 4's reference guard, which entry 4 counts as part of the preflight.
+- Such a launch is logged, its files are kept in a directory of their own, and it is not the
+  fresh A/A. The launcher waits and launches again, for up to 8 hours.
+- The launcher launches again only when the launch's output shows one of `fcp_aa`'s own stops
+  from before the first length and no failed write to `power.tsv`. Otherwise it launches no
+  more. Whether that launch reached its first length is then read from its output, and no other
+  launch is made until that is settled.
+- As entry 4 fixes, if m1-aa-7 fails, the M1 exit's A/A criterion is reported as not met, with
+  every A/A run listed.
+
+Its run steps ask for Optimized Battery Charging off, the charge limit at 100%, and the 35 W
+adapter with nothing in its other port. These are run steps, not part of the rule. They are not
+checked, and a session run otherwise is neither a departure nor void.
+
+**Why.** m1-aa-6 (`results/dev/m1-aa-6`) failed coverage: 10 of its 17 top-band lengths were lost
+to flag 2, their long high-IPC calls running 2% to 7% below the 4.415 GHz reference.
+- It ran from 19:16 to 19:32 local time.
+- Its preflight passed with the battery charging at +2495 mA.
+- Its adapter is not recorded. On 35 W in clock-diag-2, about 2500 mA carried 30 to 32 W into
+  the battery, more than 17 W could give, which fits the 35 W adapter.
+- Its wait log had read −207 mA under an hour earlier.
+
+Clock diagnostic 2 (`docs/clock-diag-2.md`, PR #17, results in PR #19) was fixed and pushed before
+any of its passes ran. It ran `fcp_aa`'s procedure on the 69 train lengths, unscored, on the
+night of 2026-11-30 to 12-01.
+- **No charging pass.**
+  - At launch the battery was at 42%, not the 10 to 20% the run steps asked for. It charged at
+    about +2500 mA on 35 W while the 15-minute load stayed above 2.
+  - Between 14:13Z and 14:15Z (01:13 and 01:15 local) the adapter's reported power fell from
+    35 W to 17 W. By 14:17Z the current had fallen to about +1210 mA, below the charging gate.
+  - At 14:31Z the battery reached 80%.
+  - No read that night met the quiet, the gate and the load together, so the condition m1-aa-6
+    failed under was never measured.
+- **Two idle passes, both valid.** They ran at 03:15 and 04:28 local time, with the battery full
+  at 0 mA in every update, on 17 W.
+  - Neither lost a top-band length to flag 2 (L2 0).
+  - First tries with flag 2 were 2 of 4200 and 4 of 4260, none in the top band.
+  - Ten of the 11 high-power lengths had a median f/f_ref from 1.0001 to 1.0005. 714420 had
+    0.9932 and 0.9936.
+  - The passes differed by ≥ 0.005 on none of the 11.
+- **The reading of record** is `battery_rule_unconfirmed`. The page's table makes the change the
+  battery rule, "since it fixes the condition that held", and reports the cause as not shown.
+- **The adapter.** The page put every pass on the 35 W adapter, but its launcher checked the
+  adapter only at launch, so both idle passes ran on 17 W. The 35 W idle evidence is
+  `results/dev/clock-diag-1`, on 35 W with the battery at 0 mA and not charging in all 280
+  samples, at 02:58 to 03:27 local time.
+  - Under its condition that matches entry 4's spin (`p100_timed`), 663552 held within 2% on all
+    74 first tries, and 1048576 on all 68, in 3 clusters each.
+  - So the idle condition held on both adapters, and the gate does not check the watts.
+  - While charging, the Mac drew nearly all of either adapter's rating: 34.7 W on 35 W, about
+    30 W of it into the battery, and 17.55 W on 17 W, about 15.6 W of it into the battery.
+  - Idle, it drew at most 8.6 W in clock-diag-2's passes and 9.9 W in clock-diag-1.
+  - With the current inside the band, the adapter covers the Mac's draw, whatever its rating.
+
+So the evidence is that, with the battery idle, no top-band length was lost to flag 2 and the
+high-power lengths kept the reference clock. On 35 W this was shown for 663552, and for 1048576,
+the other top-band length clock-diag-1 timed. On 17 W it was shown for all 11.
+
+It does not show that charging caused m1-aa-6's loss. Time of day is not separated from it: every
+session in which the top band held ran between 02:58 and 04:41 local time, and m1-aa-6 ran from
+19:16, while charging. No time rule is added, for three reasons:
+- the reading's change does not include one;
+- entry 4 allows one change;
+- a rule that separated them would be chosen from these data.
+
+m1-aa-7 records its start time.
+
+The rest of the entry is needed because `fcp_aa` records the battery only once, as InstantAmperage
+in its preflight output, and never the adapter. The page also leaves to this entry what happens
+when the battery leaves the idle state mid-run.
+
+**Known differences and untested states.**
+- **The tool that held differs from `fcp_aa`.** The passes ran `fcp_clockdiag2`, which writes no
+  file inside a round.
+  - For each ledger row, `fcp_clockdiag2` reads the clock once and keeps the row in memory. It
+    also keeps the per-CPU ticks at each CPU sample.
+  - `fcp_aa` formats each row into a stdio buffer between batches. That buffer reaches the file as
+    a write of about 4 KB inside rounds, about every 17 rows, and m1-aa-7 keeps that.
+  - The seeds also differ.
+- **Holding below full is untested.** The gate admits a battery holding below full (IsCharging 0).
+  - Every idle read in clock-diag-2 was at 100% with FullyCharged.
+  - clock-diag-1 recorded no charge level. Its battery read 12.55 V at 0 mA, 0.65 V below
+    clock-diag-2's full battery (13.20 to 13.22 V), so it may have been holding below full.
+  - Holding below full has never been observed with the charge level recorded.
+- **How often the battery leaves the condition is not known.** On the diagnostic's night the
+  adapter's reported power fell from 35 W to 17 W, for a reason not recorded. On m1-aa-6's evening
+  the battery went from −207 mA to +2495 mA within the hour.
+- **Flag 4 is not changed.** Both idle passes lost lengths to it: 3 and 2, each one round of four
+  flag-4 tries.
+  - The load was on the E cluster, and most of it came 10 to 12 minutes into the pass.
+  - Two of idle-1's three were top-band lengths, 67228 and 113400.
+  - m1-aa-7 can lose lengths the same way.
+- **714420 is the closest to flag 2's limit.**
+  - Its medians were 0.9932 and 0.9936 of the reference, and its 10th percentiles 0.987 and 0.990.
+  - Its lowest first tries were 0.984 and 0.982. That is inside flag 2's 2%.
+  - Its median and 10th percentile leave less room than those of the other ten high-power lengths.
+    Single first tries of 204120 (0.981 in idle-1) and 518616 (0.984 in idle-2) came as low.
+
+**The fix.** These are in commits `782efb7` to `c050bf4`:
+- the check and its tests;
+- the reader's move;
+- the reads and `power.tsv`;
+- the end-of-run list;
+- the values in force;
+- `fcp_clockdiag2`'s own keys.
+
+m1-aa-7 runs on a build of a commit that contains both this entry and the code, after both are
+pushed. Earlier A/A runs are not re-scored. Nobody computes a, T or an A/A statistic from
+clock-diag-2's ledgers, and they are never pooled with, or substituted for, the lengths of any
+A/A run. `docs/plan.md` stays as frozen.
+
+**Results it can affect.**
+- **Every timing session after this push.** None starts while the battery charges or drains.
+  A session can wait hours after the Mac is plugged in. On the night, the battery took 2 h 36 min
+  to go from 42% to idle, 1 h 54 min of it on 17 W. The wait on 35 W alone was not measured.
+- **M_s and the §6 calibration.** Both come from the slots' own twins: §5 takes each gate
+  session's mean |a|, and §6 uses the twin pairs of E1 to E3. So they are measured with
+  the battery idle, like every T.
+- **Timing between lengths.** The reads add under 1 ms per length, and none falls inside a round,
+  so no batch, planning time or break-even count includes one. The parked thread is above.
+
+This entry changes no analysis. As §0 requires, every §5 and §6 outcome is reported first as
+written: the `model-v1` code's output on the slot data as measured. An attempt that passes this
+preflight also meets plan §4's preflight as written (AC power, InstantAmperage ≥ 0), so none is
+left out of the as-written analysis. What no run measures is a slot under plan §4's preflight
+alone, for example one started while the battery charges, and the report says so next to each
+outcome.
+
+None of these has been computed yet. No slot has run, and no test length has been timed. A/A runs
+1 to 6 and both clock diagnostics were collected before this push.

@@ -201,20 +201,8 @@ length_row attribute(int pos, std::uint64_t n, std::uint64_t m, const length_res
 // L2's event: a top-band length lost with flag 2, by a batch or through a sentinel's round.
 bool lost_to_flag2(const length_row &l);
 
-// Every battery read of a pass: the gate's, one before each length, and the final one.
-struct power_row {
-    int sample = 0;
-    std::string kind; // gate, length_start or final
-    int pos = 0;      // the length about to run; 0 for gate and final
-    std::uint64_t n = 0;
-    double t_us = kNaN;
-    power_sample p;
-    double thermal = kNaN;
-    int threads = -1;
-    double read_us = kNaN;
-    static std::string header();
-    std::string format() const;
-};
+// Every battery read of a pass is a power_row (bench/power.hpp): the gate's, one before each
+// length, and the final one.
 
 // ---- The pass and its reading -------------------------------------------------------------------
 

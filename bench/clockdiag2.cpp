@@ -409,30 +409,6 @@ bool lost_to_flag2(const length_row &l)
     return l.band == 3 && (l.lost_flag2 || l.round_sentinel_f2);
 }
 
-std::string power_row::header()
-{
-    return "sample\tkind\tpos\tn\tt_us\tia_ma\tamperage_ma\tvoltage_mv\ttemp_c\texternal\t"
-           "charging\tfully_charged\tcurrent_capacity\tcharging_current\tnot_charging_reason\t"
-           "charger_inhibit_reason\tupdate_time\tadapter_w\tadapter_w_battery\tsystem_power_in\t"
-           "system_load\tbattery_power\tthermal_level\tthreads\tread_us";
-}
-
-std::string power_row::format() const
-{
-    return std::to_string(sample) + "\t" + kind + "\t" + std::to_string(pos) + "\t" +
-           (n == 0 ? std::string("NA") : u64s(n)) + "\t" + fmt(t_us, 1) + "\t" +
-           fmt(p.instant_amperage_ma, 0) + "\t" + fmt(p.amperage_ma, 0) + "\t" +
-           fmt(p.voltage_mv, 0) + "\t" + fmt(p.battery_temp_c, 2) + "\t" +
-           fmt(p.external_connected, 0) + "\t" + fmt(p.is_charging, 0) + "\t" +
-           fmt(p.fully_charged, 0) + "\t" + fmt(p.current_capacity, 0) + "\t" +
-           fmt(p.charging_current, 0) + "\t" + fmt(p.not_charging_reason, 0) + "\t" +
-           fmt(p.charger_inhibit_reason, 0) + "\t" + fmt(p.update_time, 0) + "\t" +
-           fmt(p.adapter_watts_ips, 0) + "\t" + fmt(p.adapter_watts_battery, 0) + "\t" +
-           fmt(p.system_power_in, 0) + "\t" + fmt(p.system_load, 0) + "\t" +
-           fmt(p.battery_power, 0) + "\t" + fmt(thermal, 0) + "\t" + std::to_string(threads) +
-           "\t" + fmt(read_us, 1);
-}
-
 // ---- The pass and its reading -------------------------------------------------------------------
 
 namespace {
@@ -1034,12 +1010,12 @@ pass_result run_pass(const length_table &table, const pass_config &pc, const std
         order += (order.empty() ? "" : ",") + u64s(n);
     }
     kv.emplace_back("length_order", order);
-    kv.emplace_back("battery_gate",
+    kv.emplace_back("diag_battery_gate",
                     "charging: external and InstantAmperage >= " + fmt(kGate.charging_gate_ma, 0) +
                         " mA; idle: external, " + fmt(kGate.idle_min_ma, 0) + " to " +
                         fmt(kGate.idle_max_ma, 0) +
                         " mA, and the battery full or holding (FullyCharged, or not IsCharging)");
-    kv.emplace_back("battery_during",
+    kv.emplace_back("diag_battery_during",
                     "charging: >= " + fmt(kGate.charging_during_ma, 0) + " mA; idle: " +
                         fmt(kGate.idle_during_lo_ma, 0) + " to " + fmt(kGate.idle_during_hi_ma, 0) +
                         " mA; valid share of updates " + fmt(kGate.valid_share, 2));
