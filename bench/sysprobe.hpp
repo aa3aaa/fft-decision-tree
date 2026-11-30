@@ -9,8 +9,9 @@
 
 namespace fcp::bench {
 
-// Process-wide counters at one instant. The harness is single-threaded, so the process's counts
-// are the bench thread's.
+// Process-wide counters at one instant. The harness's work runs on one thread. Its battery reader
+// (bench/power.hpp) leaves one parked thread after its first call, which does no work between
+// reads, so the process's counts are the bench thread's.
 struct counters {
     std::uint64_t cycles = 0;       // ri_cycles: all cores
     std::uint64_t pcycles = 0;      // ri_pcycles: P-cores only
@@ -48,10 +49,13 @@ struct preflight_options {
     std::string lock_path;         // bench lock file that the fuzz launcher respects
 };
 
+struct power_sample; // bench/power.hpp
+
 // The preflight of docs/plan.md §4 (without the prereg's plan-hash check, which needs the
-// planners): AC power and a battery that is not draining, Low Power Mode off, thermal pressure
-// nominal, no pageouts, no fuzz processes, the load average, and the bench lock. The lock stays
-// held until the process exits.
-std::vector<check> preflight(const preflight_options &opt);
+// planners): AC power and an idle battery (deviation 5's battery_idle, in place of a battery that
+// is not draining), Low Power Mode off, thermal pressure nominal, no pageouts, no fuzz processes,
+// the load average, and the bench lock. The lock stays held until the process exits. When battery
+// is given, it receives the sample the battery check read.
+std::vector<check> preflight(const preflight_options &opt, power_sample *battery = nullptr);
 
 } // namespace fcp::bench

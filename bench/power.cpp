@@ -9,6 +9,7 @@
 #include <notify.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -172,26 +173,102 @@ std::string power_row::format() const
            "\t" + fmt(read_us, 1);
 }
 
-// Stubs: the interface of deviation 5's rule, before its tests.
-check battery_idle(const power_sample &, const battery_rule_values &)
+// ---- Deviation 5's battery rule ----------------------------------------------------------------
+
+namespace {
+
+std::string watts(double w)
 {
-    return check{"battery_idle", false, ""};
+    return std::isnan(w) ? std::string("NA") : fmt(w, 0) + " W";
 }
 
-bool battery_in_condition(const power_sample &, const battery_rule_values &)
+bool same_watts(double a, double b)
 {
-    return false;
+    return (std::isnan(a) && std::isnan(b)) || a == b;
 }
 
-battery_report summarise_battery(const power_sample &, const std::vector<power_row> &,
-                                 const battery_rule_values &)
+// "before n N (length P)" for a read before a length; "after the last length" for the final read.
+std::string where(const power_row &r)
 {
-    return {};
+    if (r.kind == "final") {
+        return "after the last length";
+    }
+    return "before n " + std::to_string(r.n) + " (length " + std::to_string(r.pos) + ")";
 }
 
-std::vector<std::string> battery_report_lines(const battery_report &)
+} // namespace
+
+check battery_idle(const power_sample &p, const battery_rule_values &v)
 {
-    return {};
+    check c{"battery_idle", false, ""};
+    const double ia = p.instant_amperage_ma;
+    // Full or holding; NaN compares false, so both unread is neither.
+    const bool full_or_holding = p.fully_charged == 1 || p.is_charging == 0;
+    c.ok = !std::isnan(ia) && p.external_connected == 1 && ia >= v.gate_min_ma &&
+           ia <= v.gate_max_ma && full_or_holding;
+    c.detail = "InstantAmperage " + fmt(ia, 0) + " mA, ExternalConnected " +
+               fmt(p.external_connected, 0) + ", FullyCharged " + fmt(p.fully_charged, 0) +
+               ", IsCharging " + fmt(p.is_charging, 0) + ", CurrentCapacity " +
+               fmt(p.current_capacity, 0) + ", adapter " +
+               (std::isnan(p.adapter_watts_ips) ? std::string("NA W")
+                                                : fmt(p.adapter_watts_ips, 0) + " W");
+    return c;
+}
+
+bool battery_in_condition(const power_sample &p, const battery_rule_values &v)
+{
+    const double ia = p.instant_amperage_ma;
+    return !std::isnan(ia) && p.external_connected == 1 && ia >= v.during_lo_ma &&
+           ia <= v.during_hi_ma;
+}
+
+battery_report summarise_battery(const power_sample &gate, const std::vector<power_row> &reads,
+                                 const battery_rule_values &v)
+{
+    battery_report r;
+    r.reads = static_cast<int>(reads.size());
+    std::vector<double> seen; // UpdateTimes already counted
+    double prev_w = gate.adapter_watts_ips;
+    for (const power_row &row : reads) {
+        const bool in = battery_in_condition(row.p, v);
+        if (!in) {
+            r.out_of_condition.push_back("battery out of condition " + where(row) +
+                                         ": InstantAmperage " + fmt(row.p.instant_amperage_ma, 0) +
+                                         " mA, ExternalConnected " +
+                                         fmt(row.p.external_connected, 0));
+        }
+        const double w = row.p.adapter_watts_ips;
+        if (!same_watts(prev_w, w)) {
+            r.watts_changes.push_back("adapter watts changed " + where(row) + ": " + watts(prev_w) +
+                                      " to " + watts(w));
+        }
+        prev_w = w;
+        const double u = row.p.update_time;
+        if (!std::isnan(u)) {
+            if (std::find(seen.begin(), seen.end(), u) != seen.end()) {
+                continue; // the first read of this update decided
+            }
+            seen.push_back(u);
+        }
+        ++r.updates;
+        r.updates_in += in ? 1 : 0;
+    }
+    if (r.updates > 0) {
+        r.share_in = static_cast<double>(r.updates_in) / r.updates;
+    }
+    return r;
+}
+
+std::vector<std::string> battery_report_lines(const battery_report &r)
+{
+    std::vector<std::string> out;
+    out.push_back("battery: " + std::to_string(r.reads) + " reads, " + std::to_string(r.updates) +
+                  " distinct updates, " + std::to_string(r.updates_in) + " in condition, share " +
+                  (std::isnan(r.share_in) ? std::string("NA") : fmt(r.share_in, 4)) +
+                  " (information; no threshold applies)");
+    out.insert(out.end(), r.out_of_condition.begin(), r.out_of_condition.end());
+    out.insert(out.end(), r.watts_changes.begin(), r.watts_changes.end());
+    return out;
 }
 
 } // namespace fcp::bench

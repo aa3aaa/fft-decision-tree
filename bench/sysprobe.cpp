@@ -1,5 +1,7 @@
 #include "sysprobe.hpp"
 
+#include "power.hpp"
+
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/ps/IOPSKeys.h>
@@ -129,36 +131,6 @@ check ac_power()
     c.ok = type != nullptr && CFStringCompare(type, CFSTR(kIOPMACPowerKey), 0) == kCFCompareEqualTo;
     c.detail = c.ok ? "AC Power" : "not on AC power";
     CFRelease(info);
-    return c;
-}
-
-// The battery's InstantAmperage must not be negative: a weak charger can drain the battery even
-// while macOS reports AC power, and the CPU then throttles.
-check battery_not_draining()
-{
-    check c{"battery_not_draining", false, ""};
-    io_service_t svc =
-        IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
-    if (svc == 0) {
-        c.ok = true;
-        c.detail = "no battery";
-        return c;
-    }
-    CFTypeRef v =
-        IORegistryEntryCreateCFProperty(svc, CFSTR("InstantAmperage"), kCFAllocatorDefault, 0);
-    IOObjectRelease(svc);
-    if (v == nullptr || CFGetTypeID(v) != CFNumberGetTypeID()) {
-        c.detail = "InstantAmperage unreadable";
-        if (v != nullptr) {
-            CFRelease(v);
-        }
-        return c;
-    }
-    long long amps = 0;
-    CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberLongLongType, &amps);
-    CFRelease(v);
-    c.ok = amps >= 0;
-    c.detail = "InstantAmperage " + std::to_string(amps) + " mA";
     return c;
 }
 
@@ -298,11 +270,17 @@ check bench_lock(const std::string &path)
 
 } // namespace
 
-std::vector<check> preflight(const preflight_options &opt)
+std::vector<check> preflight(const preflight_options &opt, power_sample *battery)
 {
     std::vector<check> out;
     out.push_back(ac_power());
-    out.push_back(battery_not_draining());
+    // Deviation 5: an idle battery, in place of plan §4's "InstantAmperage >= 0". This read is
+    // the process's first call of IOPSCopyExternalPowerAdapterDetails, which parks a thread.
+    const power_sample p = read_power();
+    if (battery != nullptr) {
+        *battery = p;
+    }
+    out.push_back(battery_idle(p));
     out.push_back(low_power_mode_off());
     out.push_back(thermal_nominal());
     out.push_back(no_fuzz_processes());
