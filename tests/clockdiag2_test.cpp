@@ -1387,6 +1387,21 @@ TEST(ClockDiag2, PassMakesFcpAasCallsInFcpAasOrder)
     EXPECT_EQ(m.flushes, 1 + 69 + 1);
 }
 
+TEST(ClockDiag2, ConfigKeysAreUnique)
+{
+    // fcp_aa's values in force hold deviation 5's battery_gate and battery_during, so this tool's
+    // own gate keys must not reuse those names.
+    machine m;
+    pass_data d;
+    ASSERT_EQ(run(m, full(battery_mode::idle), "out", d).exit, 0);
+    std::set<std::string> keys;
+    for (const auto &kv : m.config) {
+        EXPECT_TRUE(keys.insert(kv.first).second) << "repeated key " << kv.first;
+    }
+    EXPECT_EQ(keys.count("diag_battery_gate"), 1u);
+    EXPECT_EQ(keys.count("diag_battery_during"), 1u);
+}
+
 TEST(ClockDiag2, PassSaysWhatItIsFirstAndWritesNoStatistic)
 {
     machine m;

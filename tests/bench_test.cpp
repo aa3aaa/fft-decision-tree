@@ -839,8 +839,9 @@ TEST(Aa, ValuesInForce)
         {"lengths", "69"},
         {"lengths_sha256", "0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3"},
         {"battery_gate",
-         "AC Power, ExternalConnected 1, InstantAmperage 0 to 100 mA, FullyCharged 1 "
-         "or IsCharging 0, unread fails, adapter watts recorded not checked"},
+         "AC Power, ExternalConnected 1, InstantAmperage 0 to 100 mA, FullyCharged 1 or IsCharging "
+         "0, InstantAmperage or ExternalConnected unread fails, FullyCharged and IsCharging both "
+         "unread fails, adapter watts recorded not checked"},
         {"battery_during", "ExternalConnected 1 and InstantAmperage -100 to 100 mA, read before "
                            "each length and at the end, one per UpdateTime, listed with no "
                            "threshold"},
@@ -1191,6 +1192,16 @@ TEST(BatteryRule, IdleGateRefusesChargingDrainingOffPowerAndUnread)
     no_state.fully_charged = kUnread;
     no_state.is_charging = kUnread;
     EXPECT_FALSE(battery_idle(no_state).ok);
+    // One of FullyCharged and IsCharging is enough, as in clock-diag-2's idle gate: FullyCharged
+    // unread with IsCharging 0 passes, and IsCharging unread with FullyCharged 1 passes.
+    power_sample no_full = idle_battery();
+    no_full.fully_charged = kUnread;
+    EXPECT_TRUE(battery_idle(no_full).ok);
+    power_sample no_charging = idle_battery();
+    no_charging.is_charging = kUnread;
+    EXPECT_TRUE(battery_idle(no_charging).ok);
+    no_charging.fully_charged = 0;
+    EXPECT_FALSE(battery_idle(no_charging).ok);
 }
 
 TEST(BatteryRule, IdleGateDetailShowsTheFieldsAndTheWatts)
