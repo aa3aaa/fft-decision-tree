@@ -1,0 +1,82 @@
+fcp_clockdiag2: clock-diag-2, not an A/A attempt, not scored; full, battery idle, seed 0x464350434c4b4432, 69 lengths, lengths table 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3, build Release native 1
+preflight ok   ac_power               AC Power
+preflight ok   battery_not_draining   InstantAmperage 0 mA
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.21 1.34 1.48 (15-min limit 1.50)
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+battery idle: InstantAmperage 0 mA, external 1, capacity 100%, adapter 17 W, temperature 29.48 C; this pass needs idle
+values frequency_tol 0.02; sentinel_tol 0.06; max_csw 0; max_host_load 0.5; rounds 31; max_reruns 3; batch_pause_s 0.1; batch_pause_kind spin; batch_pause_place untimed_then_pause_then_timed; probe_pause_s 0.1; probe_pause_place once_before_first_doubling; probe_min_ns 100000; round_pause_s 1 (spin); load_window_s 1 (spin opens each length); ref_batches 31; ref_warm_s 0.3; ref_frequency_guard 4.415e9 0.01; sentinel_n 1024; flag6_extra_trigger 1; void_b logical_batches_with_sentinel; seed 0x464350434c4b4432; bootstrap_seed 0x4643504141425331; bootstrap_reps 10000; bound 0.01; coverage_min_present 20; coverage_max_missing 0.10; coverage_max_band_missing 0.25; bands 8,256,4096,65536,1048576; max_load15 1.5; lengths 69; lengths_sha256 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3; deviation 4
+sentinel m 64  1746.1 ns/call  4.414 GHz
+ 1 n    10584  m      4  present                  first tries with flag 2   0 of  62  median f/f_ref 0.9999  reruns 0/0
+ 2 n     1024  m     64  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0000  reruns 0/0
+ 3 n       25  m   4096  present                  first tries with flag 2   0 of  66  median f/f_ref 1.0004  reruns 0/2
+ 4 n     1344  m     64  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+ 5 n     2016  m     32  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0001  reruns 0/1
+ 6 n      126  m    512  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0004  reruns 0/0
+ 7 n      100  m   1024  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+ 8 n   420175  m      1  present                  first tries with flag 2   0 of  66  median f/f_ref 1.0001  reruns 0/2
+ 9 n    65536  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0002  reruns 0/0
+10 n    10368  m      4  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0000  reruns 0/0
+11 n      168  m    512  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0004  reruns 0/0
+12 n     1215  m     32  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+13 n   518616  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+14 n       70  m   1024  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0004  reruns 0/0
+15 n   393660  m      1  present                  first tries with flag 2   0 of  68  median f/f_ref 1.0001  reruns 0/3
+16 n    16384  m      4  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+17 n     4320  m     16  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+18 n       16  m   4096  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0004  reruns 0/0
+19 n  1048576  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 1/0
+20 n    54880  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0000  reruns 0/0
+21 n   524288  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0002  reruns 1/0
+22 n    18144  m      2  present                  first tries with flag 2   0 of  62  median f/f_ref 0.9999  reruns 0/0
+23 n       72  m   1024  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0004  reruns 0/0
+24 n      784  m    128  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+25 n     2400  m     32  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0001  reruns 0/1
+26 n       42  m   2048  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0004  reruns 0/1
+27 n    21168  m      2  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0000  reruns 0/1
+28 n     1600  m     64  present                  first tries with flag 2   0 of  66  median f/f_ref 1.0002  reruns 0/2
+29 n      350  m    256  present                  first tries with flag 2   1 of  62  median f/f_ref 1.0003  reruns 1/0
+30 n      240  m    256  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0004  reruns 0/1
+31 n      675  m    128  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0003  reruns 0/1
+32 n      256  m    512  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+33 n   714420  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 0.9932  reruns 0/0
+34 n      448  m    256  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+35 n    50176  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0000  reruns 0/0
+36 n     1176  m     64  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0002  reruns 0/0
+37 n     2401  m     32  present                  first tries with flag 2   0 of  66  median f/f_ref 1.0001  reruns 0/2
+38 n      245  m    256  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+39 n   204120  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0002  reruns 0/0
+40 n    16807  m      4  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+41 n    25600  m      2  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0000  reruns 0/0
+42 n   317520  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 1/0
+43 n    45360  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0000  reruns 0/0
+44 n   165888  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0002  reruns 1/0
+45 n     6912  m      8  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0000  reruns 0/1
+46 n      450  m    128  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+47 n   235298  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+48 n   663552  m      1  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0001  reruns 4/1
+49 n   500000  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 1/0
+50 n      140  m    512  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+51 n    36015  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 0.9999  reruns 0/0
+52 n       21  m   4096  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0004  reruns 0/0
+53 n       63  m   1024  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0004  reruns 0/0
+54 n     4050  m     16  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+55 n     4608  m     16  present                  first tries with flag 2   1 of  66  median f/f_ref 1.0001  reruns 1/2
+56 n    67228  m      1  LOST (round flags)       first tries with flag 2   0 of   8  median f/f_ref 0.9997  reruns 0/3
+57 n    15120  m      4  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+58 n   214326  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0002  reruns 0/0
+59 n      192  m    512  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0003  reruns 0/1
+60 n   113400  m      1  LOST (round flags)       first tries with flag 2   0 of   8  median f/f_ref 0.9999  reruns 0/3
+61 n       35  m   2048  present                  first tries with flag 2   0 of  68  median f/f_ref 1.0005  reruns 0/3
+62 n    62208  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0001  reruns 0/0
+63 n       12  m   4096  LOST (round flags)       first tries with flag 2   0 of  36  median f/f_ref 1.0003  reruns 0/3
+64 n       64  m   2048  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0004  reruns 0/1
+65 n      720  m    128  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0003  reruns 0/1
+66 n       10  m   4096  present                  first tries with flag 2   0 of  64  median f/f_ref 1.0004  reruns 0/1
+67 n      560  m    128  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+68 n      500  m    128  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+69 n   236196  m      1  present                  first tries with flag 2   0 of  62  median f/f_ref 1.0003  reruns 0/0
+pass idle: valid; exit 0; 3 of 69 lengths missing (bands 1,0,0,2), coverage rule met; L2 0, lost to rounds 3, to other batch flags 0; idle margin met; first tries with flag 2 2 of 4200; InstantAmperage median 0 mA (0 to 0), in condition in 13 of 13 battery updates; adapter 17 W; system power in median 5855, max 6644; battery 29.48 to 29.84 C; high-power medians 1.0001,1.0001,1.0001,0.9932,1.0002,1.0001,1.0001,1.0001,1.0001,1.0002,1.0003
