@@ -200,10 +200,11 @@ int main(int argc, char **argv)
     // inside a round.
     int power_samples = 0;
     std::vector<power_row> reads; // the reads before each length and the final one
+    bool power_bad = false;       // a power.tsv write failed: reported, never a change of result
     auto write_power = [&](const power_row &r) {
         if (power != nullptr) {
-            std::fprintf(power, "%s\n", r.format().c_str());
-            std::fflush(power);
+            power_bad = std::fprintf(power, "%s\n", r.format().c_str()) < 0 || power_bad;
+            power_bad = std::fflush(power) != 0 || power_bad;
         }
     };
     {
@@ -334,7 +335,14 @@ int main(int argc, char **argv)
 
     read_battery("final", 0, 0);
     if (power != nullptr) {
-        std::fclose(power);
+        power_bad = std::ferror(power) != 0 || power_bad;
+        power_bad = std::fclose(power) != 0 || power_bad;
+        if (power_bad) {
+            std::fprintf(stderr,
+                         "fcp_aa: a write to %s/power.tsv failed, so it is incomplete; "
+                         "the A/A's result does not depend on it\n",
+                         out_dir.c_str());
+        }
     }
     for (const std::string &line : battery_report_lines(summarise_battery(gate, reads))) {
         std::printf("%s\n", line.c_str());

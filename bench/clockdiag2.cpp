@@ -1010,12 +1010,12 @@ pass_result run_pass(const length_table &table, const pass_config &pc, const std
         order += (order.empty() ? "" : ",") + u64s(n);
     }
     kv.emplace_back("length_order", order);
-    kv.emplace_back("battery_gate",
+    kv.emplace_back("diag_battery_gate",
                     "charging: external and InstantAmperage >= " + fmt(kGate.charging_gate_ma, 0) +
                         " mA; idle: external, " + fmt(kGate.idle_min_ma, 0) + " to " +
                         fmt(kGate.idle_max_ma, 0) +
                         " mA, and the battery full or holding (FullyCharged, or not IsCharging)");
-    kv.emplace_back("battery_during",
+    kv.emplace_back("diag_battery_during",
                     "charging: >= " + fmt(kGate.charging_during_ma, 0) + " mA; idle: " +
                         fmt(kGate.idle_during_lo_ma, 0) + " to " + fmt(kGate.idle_during_hi_ma, 0) +
                         " mA; valid share of updates " + fmt(kGate.valid_share, 2));
