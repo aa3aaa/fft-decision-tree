@@ -8,6 +8,7 @@
 #include "harness.hpp"
 #include "lengths.hpp"
 #include "plan_instance.hpp"
+#include "power.hpp"
 
 #include <gtest/gtest.h>
 
@@ -837,7 +838,13 @@ TEST(Aa, ValuesInForce)
         {"max_load15", "1.5"},
         {"lengths", "69"},
         {"lengths_sha256", "0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3"},
-        {"deviation", "4"},
+        {"battery_gate",
+         "AC Power, ExternalConnected 1, InstantAmperage 0 to 100 mA, FullyCharged 1 "
+         "or IsCharging 0, unread fails, adapter watts recorded not checked"},
+        {"battery_during", "ExternalConnected 1 and InstantAmperage -100 to 100 mA, read before "
+                           "each length and at the end, one per UpdateTime, listed with no "
+                           "threshold"},
+        {"deviation", "5"},
     };
     EXPECT_EQ(aa::values_in_force(session_config{}, run), want);
     // The stdout line: "values ", then "key value" pairs separated by "; ", on one line.
@@ -848,7 +855,11 @@ TEST(Aa, ValuesInForce)
               std::string::npos)
         << line;
     EXPECT_GE(line.size(), 13u);
-    EXPECT_EQ(line.substr(line.size() < 13 ? 0 : line.size() - 13), "; deviation 4");
+    EXPECT_EQ(line.substr(line.size() < 13 ? 0 : line.size() - 13), "; deviation 5");
+    // No value holds the line's separator, so the line splits back into the values.
+    for (const auto &kv : want) {
+        EXPECT_EQ(kv.second.find("; "), std::string::npos) << kv.first;
+    }
     EXPECT_EQ(line.find('\n'), std::string::npos);
     EXPECT_EQ(line.find('\t'), std::string::npos);
 }
@@ -1075,4 +1086,232 @@ TEST(Harness, PlanFactoryLayoutNamesEveryAllocation)
 }
 
 } // namespace
+} // namespace fcp::bench
+
+namespace fcp::bench {
+
+// ---- Deviation 5's battery rule (bench/power.hpp) -------------------------------------------
+
+namespace {
+
+// A full battery on external power, holding at 0 mA, on a 35 W adapter.
+power_sample idle_battery(double ia_ma = 0, double update_time = 1000)
+{
+    power_sample p;
+    p.instant_amperage_ma = ia_ma;
+    p.external_connected = 1;
+    p.fully_charged = 1;
+    p.is_charging = 0;
+    p.current_capacity = 100;
+    p.adapter_watts_ips = 35;
+    p.update_time = update_time;
+    return p;
+}
+
+power_row before_length(int pos, std::uint64_t n, const power_sample &p)
+{
+    power_row r;
+    r.sample = pos;
+    r.kind = "length_start";
+    r.pos = pos;
+    r.n = n;
+    r.p = p;
+    return r;
+}
+
+power_row final_read(const power_sample &p)
+{
+    power_row r;
+    r.kind = "final";
+    r.p = p;
+    return r;
+}
+
+} // namespace
+
+TEST(BatteryRule, IdleGateAcceptsAFullOrHoldingBattery)
+{
+    EXPECT_TRUE(battery_idle(idle_battery()).ok);
+    // Holding below full: not charging, at a few mA.
+    power_sample holding = idle_battery(40);
+    holding.fully_charged = 0;
+    holding.current_capacity = 80;
+    EXPECT_TRUE(battery_idle(holding).ok);
+    // Full, with IsCharging still set: FullyCharged is enough.
+    power_sample full = idle_battery(0);
+    full.is_charging = 1;
+    EXPECT_TRUE(battery_idle(full).ok);
+    // The adapter's watts are recorded, not checked: 17 W and an unread wattage pass alike.
+    power_sample w17 = idle_battery();
+    w17.adapter_watts_ips = 17;
+    EXPECT_TRUE(battery_idle(w17).ok);
+    power_sample wna = idle_battery();
+    wna.adapter_watts_ips = kUnread;
+    EXPECT_TRUE(battery_idle(wna).ok);
+    EXPECT_EQ(battery_idle(idle_battery()).name, "battery_idle");
+}
+
+TEST(BatteryRule, IdleGateBoundsAreInclusive)
+{
+    EXPECT_TRUE(battery_idle(idle_battery(0)).ok);
+    EXPECT_TRUE(battery_idle(idle_battery(100)).ok);
+    EXPECT_FALSE(battery_idle(idle_battery(101)).ok);
+    EXPECT_FALSE(battery_idle(idle_battery(-1)).ok);
+    battery_rule_values v;
+    v.gate_max_ma = 50;
+    EXPECT_FALSE(battery_idle(idle_battery(60), v).ok);
+}
+
+TEST(BatteryRule, IdleGateRefusesChargingDrainingOffPowerAndUnread)
+{
+    // m1-aa-6's preflight: charging at +2495 mA.
+    power_sample charging = idle_battery(2495);
+    charging.fully_charged = 0;
+    charging.is_charging = 1;
+    EXPECT_FALSE(battery_idle(charging).ok);
+    // A trickle while still charging.
+    power_sample trickle = idle_battery(50);
+    trickle.fully_charged = 0;
+    trickle.is_charging = 1;
+    EXPECT_FALSE(battery_idle(trickle).ok);
+    // Draining on AC, as a weak adapter can.
+    EXPECT_FALSE(battery_idle(idle_battery(-207)).ok);
+    power_sample off = idle_battery();
+    off.external_connected = 0;
+    EXPECT_FALSE(battery_idle(off).ok);
+    // Unread fields fail: a Mac with no battery reads every field unread.
+    EXPECT_FALSE(battery_idle(power_sample{}).ok);
+    power_sample no_ia = idle_battery();
+    no_ia.instant_amperage_ma = kUnread;
+    EXPECT_FALSE(battery_idle(no_ia).ok);
+    power_sample no_ext = idle_battery();
+    no_ext.external_connected = kUnread;
+    EXPECT_FALSE(battery_idle(no_ext).ok);
+    power_sample no_state = idle_battery();
+    no_state.fully_charged = kUnread;
+    no_state.is_charging = kUnread;
+    EXPECT_FALSE(battery_idle(no_state).ok);
+}
+
+TEST(BatteryRule, IdleGateDetailShowsTheFieldsAndTheWatts)
+{
+    EXPECT_EQ(battery_idle(idle_battery()).detail,
+              "InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, "
+              "CurrentCapacity 100, adapter 35 W");
+    EXPECT_EQ(battery_idle(power_sample{}).detail,
+              "InstantAmperage NA mA, ExternalConnected NA, FullyCharged NA, IsCharging NA, "
+              "CurrentCapacity NA, adapter NA W");
+}
+
+TEST(BatteryRule, InConditionIsTheBandOnExternalPower)
+{
+    EXPECT_TRUE(battery_in_condition(idle_battery(0)));
+    EXPECT_TRUE(battery_in_condition(idle_battery(-100)));
+    EXPECT_TRUE(battery_in_condition(idle_battery(100)));
+    EXPECT_FALSE(battery_in_condition(idle_battery(-101)));
+    EXPECT_FALSE(battery_in_condition(idle_battery(101)));
+    // During a session the charge state is not part of it: a top-up at +60 mA is in condition.
+    power_sample topup = idle_battery(60);
+    topup.fully_charged = 0;
+    topup.is_charging = 1;
+    EXPECT_TRUE(battery_in_condition(topup));
+    power_sample off = idle_battery();
+    off.external_connected = 0;
+    EXPECT_FALSE(battery_in_condition(off));
+    power_sample no_ia = idle_battery();
+    no_ia.instant_amperage_ma = kUnread;
+    EXPECT_FALSE(battery_in_condition(no_ia));
+    power_sample no_ext = idle_battery();
+    no_ext.external_connected = kUnread;
+    EXPECT_FALSE(battery_in_condition(no_ext));
+    // The watts are not part of it.
+    power_sample w17 = idle_battery();
+    w17.adapter_watts_ips = 17;
+    EXPECT_TRUE(battery_in_condition(w17));
+}
+
+TEST(BatteryRule, ReportCountsDistinctUpdatesAndTheFirstReadDecides)
+{
+    // Five reads: updates 1000 (twice), 2000 (twice, the first out of condition), and one read
+    // with no UpdateTime, which counts on its own.
+    power_sample unread_time = idle_battery(0, kUnread);
+    const std::vector<power_row> reads{
+        before_length(1, 10584, idle_battery(0, 1000)),
+        before_length(2, 1024, idle_battery(500, 1000)), // same update: the first read decided
+        before_length(3, 25, idle_battery(-300, 2000)),
+        before_length(4, 1344, idle_battery(0, 2000)),
+        final_read(unread_time),
+    };
+    const battery_report r = summarise_battery(idle_battery(), reads);
+    EXPECT_EQ(r.reads, 5);
+    EXPECT_EQ(r.updates, 3);
+    EXPECT_EQ(r.updates_in, 2);
+    EXPECT_DOUBLE_EQ(r.share_in, 2.0 / 3.0);
+    // Every read out of condition is listed, the second read of an update included.
+    EXPECT_EQ(r.out_of_condition,
+              (std::vector<std::string>{
+                  "battery out of condition before n 1024 (length 2): InstantAmperage 500 mA, "
+                  "ExternalConnected 1",
+                  "battery out of condition before n 25 (length 3): InstantAmperage -300 mA, "
+                  "ExternalConnected 1",
+              }));
+    EXPECT_TRUE(r.watts_changes.empty());
+}
+
+TEST(BatteryRule, ReportListsWattsChangesFromTheGateOn)
+{
+    power_sample w17 = idle_battery(0, 3000);
+    w17.adapter_watts_ips = 17;
+    power_sample wna = idle_battery(0, 4000);
+    wna.adapter_watts_ips = kUnread;
+    power_sample off = idle_battery(0, 5000);
+    off.external_connected = 0;
+    off.adapter_watts_ips = kUnread;
+    const std::vector<power_row> reads{
+        before_length(1, 10584, idle_battery(0, 1000)),
+        before_length(2, 1024, w17),
+        before_length(3, 25, w17),
+        before_length(4, 1344, wna),
+        final_read(off),
+    };
+    power_sample gate = idle_battery(0, 900);
+    const battery_report r = summarise_battery(gate, reads);
+    EXPECT_EQ(r.watts_changes, (std::vector<std::string>{
+                                   "adapter watts changed before n 1024 (length 2): 35 W to 17 W",
+                                   "adapter watts changed before n 1344 (length 4): 17 W to NA",
+                               }));
+    EXPECT_EQ(r.out_of_condition,
+              (std::vector<std::string>{
+                  "battery out of condition after the last length: InstantAmperage 0 mA, "
+                  "ExternalConnected 0",
+              }));
+    // A gate on 17 W makes the first read on 35 W a change.
+    gate.adapter_watts_ips = 17;
+    EXPECT_EQ(summarise_battery(gate, {before_length(1, 10584, idle_battery())}).watts_changes,
+              (std::vector<std::string>{
+                  "adapter watts changed before n 10584 (length 1): 17 W to 35 W",
+              }));
+}
+
+TEST(BatteryRule, ReportLines)
+{
+    const std::vector<power_row> reads{
+        before_length(1, 10584, idle_battery(0, 1000)),
+        before_length(2, 1024, idle_battery(2000, 2000)),
+        final_read(idle_battery(0, 3000)),
+    };
+    EXPECT_EQ(battery_report_lines(summarise_battery(idle_battery(), reads)),
+              (std::vector<std::string>{
+                  "battery: 3 reads, 3 distinct updates, 2 in condition, share 0.6667 "
+                  "(information; no threshold applies)",
+                  "battery out of condition before n 1024 (length 2): InstantAmperage 2000 mA, "
+                  "ExternalConnected 1",
+              }));
+    EXPECT_EQ(battery_report_lines(summarise_battery(idle_battery(), {})),
+              (std::vector<std::string>{
+                  "battery: 0 reads, 0 distinct updates, 0 in condition, share NA "
+                  "(information; no threshold applies)",
+              }));
+}
+
 } // namespace fcp::bench
