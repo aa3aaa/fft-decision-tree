@@ -11,28 +11,32 @@ plan can make (the rules are in [docs/format.md](docs/format.md) §6, the guaran
 assumptions in [docs/threat-model.md](docs/threat-model.md)), and `fcp_execute` runs a verified
 plan with no heap, no globals, no recursion and no libm.
 
-**Status: M1 (core and Cooley-Tukey) in progress.** In place and green in CI: plan format v1 with
-its executable specification (`tools/fmt_model.py`), the verifier and executor, the generated
-codelets with their footprint table and its monitor test, the Stockham Cooley-Tukey planner, the
-double-double reference, the property tests, the load-and-execute fuzz target and the benchmark
-harness. The evaluation was pre-registered first: the tag `prereg-v1` was pushed before the harness
-timed anything ([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since,
-among them per-length test-runner durations of test lengths, are in
-[docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria: every 7-smooth N ≤ 4096
-within the hard error bound 8·u·L (met), every out-of-place codelet but one pair vectorised, with
-`fmla.2d` in the release core (met, checked in CI by `tools/check_vectorised.sh`), and the
-harness's A/A precision within 1% (not yet: the first run found a harness bug, since fixed; the
-third to fifth, on 28 Nov, kept 6, 0 and 9 of their 69 lengths, because half to two thirds of
-their batches ran more than 2% off the preflight's 4.41 GHz P-core frequency, mostly near
-4.0 GHz, even on an idle machine on AC power. The sixth, on 29 Nov, after deviation 4 put a
-100 ms spin before every timed batch, kept 55: over them, mean |a| is 0.37%, with a 95% CI upper
-end of 0.51%. It still failed coverage: in 10 of the 17 top-band lengths, the long high-IPC calls
-ran 2% to 7% below that frequency, and 4 lengths were lost to background load;
-`results/dev/m1-aa-3` to `m1-aa-6`). On the night of 1 Dec a diagnostic,
-`results/dev/clock-diag-2`, ran the same procedure twice with the battery full and idle. Neither
-pass lost a top-band length to the clock. Its charging pass could not run, so charging is not
-shown to be the cause. The other three algorithms and the cost model land in
-M2–M4; see [docs/plan.md](docs/plan.md).
+**Status: M1 (core and Cooley-Tukey) done, tagged `v0.1`; M2 (all four algorithms) under way.** In
+place and green in CI: plan format v1 with its executable specification (`tools/fmt_model.py`), the
+verifier and executor, the generated codelets with their footprint table and its monitor test, the
+Stockham Cooley-Tukey planner, the double-double reference, the property tests, the load-and-execute
+fuzz target and the benchmark harness. The evaluation was pre-registered first: the tag `prereg-v1`
+was pushed before the harness timed anything
+([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since, among them
+per-length test-runner durations of test lengths, are in
+[docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria are met: every 7-smooth N
+≤ 4096 within the hard error bound 8·u·L, every out-of-place codelet but one pair vectorised, with
+`fmla.2d` in the release core (checked in CI by `tools/check_vectorised.sh`), and the harness's A/A
+precision within 1%. That last one took seven attempts, all kept under `results/dev/`; the second
+never got past its preflight. The first found a harness bug, since fixed. The third to fifth, on 28
+Nov, kept 6, 0 and 9 of their 69 lengths, because half to two thirds of their batches ran more than
+2% off the preflight's 4.41 GHz P-core frequency, even on an idle machine on AC power. The sixth,
+after deviation 4 put a 100 ms spin before every timed batch, kept 55 and still failed coverage. A
+diagnostic on 1 Dec (`results/dev/clock-diag-2`) lost no top-band length to the clock with the
+battery full and idle, so deviation 5 made an idle battery part of the preflight; that charging
+caused the earlier losses is not shown. The seventh, on 2 Dec (`results/dev/m1-aa-7`), the last that
+deviation 4 allows, kept 68 of its 69 lengths: mean |a| is 0.28%, with a 95% CI upper end of 0.36%.
+In M2 so far: the tree IR and its validator, the direct DFT, exact operation counts and the pieces
+the ports share; Good-Thomas, Rader and Bluestein come next, and the cost model in M4; see
+[docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
+agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, and M1 ran from
+26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine. The estimates for M2 to
+M5 are left as they are until M2 gives a closer measure.
 
 ## Results
 
