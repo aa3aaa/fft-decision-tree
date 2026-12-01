@@ -38,7 +38,7 @@ factors are codelets (good-thomas.md section 5):
 
 lower_gt_ct composes Good-Thomas with a two-pass Cooley-Tukey sub-plan for a factor n2 = P * Q
 above 64 (for example n = 9 * 128): the gather fuses into the first op and the scatter into the
-last, as docs/lowerings/good-thomas.md section 6 describes.
+last, as docs/lowerings/good-thomas.md section 7 describes.
 """
 
 import dataclasses
@@ -161,7 +161,12 @@ def lower_gt_ct(n1, p, q, inverse=False, in_place=False):
 
     The scatter uses the same table C as lower_gt, because ka + p kb is the natural CT output
     order k2. A fixed q fuses the twiddles (TW_IN); a generic q cannot (format section 3: no TW
-    flag with GENERIC), so an in-place CMUL on S comes first and op 2 becomes op 3."""
+    flag with GENERIC), so an in-place CMUL on S comes first and op 2 becomes op 3.
+
+    Loop order: op 1 and the CMUL are AFFINE on S, and the executor stages neither (op 1 unless p
+    is generic), so their loop of stride 1 (jb) is dimension 0, as docs/plan.md section 3 asks
+    (unit_stream). Op 0 has stride 1 already. Op 2 scatters through C, so the executor stages it
+    and its loop order is free (good-thomas.md section 6.3, Batch stride)."""
     n2 = p * q
     if not (n2 > FACTOR_MAX and 2 <= n1 <= FACTOR_MAX and 2 <= p <= FACTOR_MAX
             and 2 <= q <= FACTOR_MAX):
@@ -176,9 +181,10 @@ def lower_gt_ct(n1, p, q, inverse=False, in_place=False):
     src0 = fm.OUT_ID if in_place else fm.IN_ID
     _dft(b, n1, dst=fm.aff(s, inner=n2, strides=[1]),
          src=fm.idx(src0, t_r, inner=n2, strides=[1]), counts=[n2])
-    # CT pass 1: invocation (k1, jb), element ja at S[n2 k1 + q ja + jb]. Same slot both sides.
-    pass1 = fm.aff(s, inner=q, strides=[n2, 1])
-    _dft(b, p, dst=pass1, src=pass1, counts=[n1, q])
+    # CT pass 1: invocation (jb, k1), element ja at S[n2 k1 + q ja + jb]. Same slot both sides.
+    # The loop of stride 1 (jb) comes first: dimension 0 is the innermost (unit_stream).
+    pass1 = fm.aff(s, inner=q, strides=[1, n2])
+    _dft(b, p, dst=pass1, src=pass1, counts=[q, n1])
     # Twiddles tw[q ka + jb] = omega_n2^(jb ka), shared by every k1 (stride 0 on that loop).
     tw = b.complex_table([fm.omega(n2, ka * jb, inverse) for ka in range(p) for jb in range(q)])
     out = fm.idx(fm.OUT_ID, t_c, inner=p, strides=[n2, 1])  # q = n2 k1 + ka + p kb
@@ -187,8 +193,9 @@ def lower_gt_ct(n1, p, q, inverse=False, in_place=False):
         b.dft(q, dst=out, src=src, counts=[n1, p], tw="in",
               twiddles=fm.aff(tw, inner=1, strides=[0, q]))
     else:
-        cell = fm.aff(s, strides=[n2, q, 1])  # one element per invocation (k1, ka, jb)
-        b.cmul(dst=cell, src=cell, aux=fm.aff(tw, strides=[0, q, 1]), counts=[n1, p, q])
+        # One element per invocation (jb, ka, k1), at S[n2 k1 + q ka + jb]: stride 1 first.
+        cell = fm.aff(s, strides=[1, q, n2])
+        b.cmul(dst=cell, src=cell, aux=fm.aff(tw, strides=[1, q, 0]), counts=[q, p, n1])
         _dft(b, q, dst=out, src=src, counts=[n1, p])
     return b
 
@@ -214,6 +221,24 @@ def predicted_work_gt_ct(n1, p, q):
     CMUL (n) when q has no codelet."""
     fused = q in fm.FIXED_RADICES
     return n1 * p * q * (op_cost(n1) + op_cost(p) + op_cost(q) + (0 if fused else 1))
+
+
+def staged(op):
+    """The executor stages this op one invocation at a time in contiguous blocks, so no codelet
+    runs on its strides: a DFT that is GENERIC or has an INDEXED DST or SRC (core/load.c and
+    core/exec.c; planner/validate.cpp's is_staged)."""
+    return op.opcode == fm.OP_DFT and ((op.op_flags & fm.DFT_GENERIC) != 0
+                                       or fm.SLOT_INDEXED in (op.dst.kind, op.src.kind))
+
+
+def unit_stream(op):
+    """docs/plan.md section 3 (Batch dimension): the innermost loop, dimension 0, has stride 1 on
+    SRC or on DST, so a codelet vectorised over it has one unit-stride stream. An op without a
+    loop and a staged op are exempt (decision D15; good-thomas.md, Batch stride). AUX never
+    counts. This is planner/validate.cpp's has_unit_stream, the rule the C++ port is held to."""
+    if op.ndims == 0 or staged(op):
+        return True
+    return any(s.kind != fm.SLOT_NONE and s.strides[0] == 1 for s in (op.src, op.dst))
 
 
 def _slot_text(s, aux_is_table):
@@ -319,7 +344,8 @@ def _test_verify_all(rep):
                 want_work = n1 * n2 if variant == "scratch" else 0
                 facts = (len(plan.ops), plan.work_elems, fm.plan_work(plan))
                 if (status != "OK" or fm.encode(fm.decode(blob)) != blob
-                        or facts != (2, want_work, predicted_work(n1, n2, variant))):
+                        or facts != (2, want_work, predicted_work(n1, n2, variant))
+                        or not all(unit_stream(op) for op in plan.ops)):
                     bad.append((n1, n2, inverse, status, detail, facts))
                 plans += 1
         rep.group(f"verify all splits, {_mode_name(variant, in_place)}", not bad,
@@ -356,7 +382,7 @@ def _test_numeric(rep, eligible):
 
 
 def _test_composition(rep):
-    """Good-Thomas with a Cooley-Tukey sub-plan for a factor above 64 (doc section 6)."""
+    """Good-Thomas with a Cooley-Tukey sub-plan for a factor above 64 (doc section 7)."""
     cases = ((9, 16, 8), (5, 8, 9), (3, 16, 16), (7, 4, 25))  # 9*128 fused TW; 5*72 needs CMUL
     worst, bad, info = 0.0, [], []
     for n1, p, q in cases:
@@ -371,6 +397,9 @@ def _test_composition(rep):
                 w = fm.plan_work(b.build())
                 if w != predicted_work_gt_ct(n1, p, q):
                     bad.append((n1, p, q, inverse, in_place, "W(P)", w))
+                no_unit = [k for k, op in enumerate(b.build().ops) if not unit_stream(op)]
+                if no_unit:
+                    bad.append((n1, p, q, inverse, in_place, "no unit stream in ops", no_unit))
                 x = _vec(b.n, 0.5)
                 err = fm.rel_err(fm.execute(fm.decode(blob), x), fm.dft_naive(x, inverse))
                 worst = max(worst, err)
