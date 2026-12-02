@@ -1257,7 +1257,7 @@ void expect_refused(const tree &t, bool in_place, v1_limit limit)
     }
 }
 
-// Good-Thomas in the variants direct and rotated is a whole plan of two leaves or nothing.
+// Good-Thomas in the variants direct and rotated lowers as good_thomas()'s own plan or not at all.
 TEST(Compose, OtherGoodThomasVariantsAreOutOfScopeInside)
 {
     for (const gt_variant v : {gt_variant::direct, gt_variant::rotated}) {

@@ -686,8 +686,9 @@ lowering_choice choose_lowering(const char *who, const tree &t, bool in_place)
     }
     if (has_other_variant(t)) {
         c.refused = v1_limit::scope;
-        c.why = "Good-Thomas in the direct and rotated variants is lowered only as the whole "
-                "plan, with two leaf factors, and direct only out of place";
+        c.why = "Good-Thomas in the variants direct and rotated is lowered only as good_thomas() "
+                "writes it: at the root, with the two leaves good_thomas_tree() gives it, and "
+                "direct only out of place";
         return c;
     }
     const plan_size size = general_size(t, in_place);
