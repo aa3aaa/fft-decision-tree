@@ -210,9 +210,11 @@ elements into a contiguous stage block, runs the codelet there and scatters the 
 (`core/exec.c`, the condition `core/load.c` counts the stage blocks by). No codelet runs on op 1's
 strides, so they cost nothing the rule is there to prevent. The exemption covers exactly the DFT
 ops that are GENERIC or have an INDEXED DST or SRC: here op 1 of `scratch` (and op 0, which has
-stride 1 anyway), both ops of `direct` and `rotated`, and the scatter of §7. An AFFINE op the
-executor does not stage, a codelet or a CMUL, gets its stride-1 loop as dimension 0: §7's first
-Cooley-Tukey pass and its twiddle CMUL.
+stride 1 anyway), both ops of `direct` and `rotated`, and in §7 the gather (op 0, stride 1
+anyway), the scatter (the last op) and, when P has no codelet, the first Cooley-Tukey pass. An
+AFFINE op the executor does not stage, a codelet or a CMUL, gets its stride-1 loop as dimension 0:
+§7's first Cooley-Tukey pass when P has a codelet, and its twiddle CMUL. The lowering gives that
+pass the same loop order when P is generic.
 
 ## 7. Composition: a factor above 64
 
@@ -231,9 +233,10 @@ shared by every k1 through stride 0). Op 2 writes table position 128·k1 + ka + 
 128·k1 + k2: the natural Cooley-Tukey output order is exactly C's layout, so the Good-Thomas
 scatter rides on the last pass at no cost.
 
-Loop order (§6.3, Batch stride): op 1 is an AFFINE codelet the executor does not stage, so its
-stride-1 loop jb is dimension 0, before k1. Op 2 scatters through C, so the executor stages it,
-and it keeps the order (k1, ka). Op 0 is §5's op 0.
+Loop order (§6.3, Batch stride): op 1 is an AFFINE codelet (P = 16) the executor does not stage,
+so its stride-1 loop jb is dimension 0, before k1. A P without a codelet makes op 1 GENERIC, which
+the executor stages, and the lowering keeps the order (jb, k1) there too. Op 2 scatters through
+C, so the executor stages it, and it keeps the order (k1, ka). Op 0 is §5's op 0.
 
 - D1: op 0 §3. Op 1: (1, 8) from jb, (8, 16) from inner, (128, 9) from k1: dense, extent 1152.
   Op 2: (1, 16) from ka, (16, 8) from inner, (128, 9) from k1: dense, extent 1152 = len C (D2).
