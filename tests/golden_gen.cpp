@@ -2,6 +2,8 @@
 // may change).
 //
 //   fcp_golden_gen --write DIR    writes the files into DIR, which must be new or empty
+//   fcp_golden_gen --check DIR    compares DIR with what --write would write (ctest
+//                                 golden_matches_planner, on core_tests/golden)
 //
 // Three tables below say what the blobs are: the plan trees that the planner lowers; the plans
 // built by hand, which are legal v1 that no planner path writes; and the negative blobs, each a
@@ -18,19 +20,27 @@
 #include "fcp/planner.hpp"
 
 #include <array>
+#include <bit>
+#include <cmath>
+#include <compare>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <map>
 #include <optional>
+#include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -525,7 +535,7 @@ file_set build_files(const std::vector<positive> &pos)
         }
         return p;
     };
-    std::map<vectors, bool> used;
+    std::set<vectors> used;
     for (const positive &p : pos) {
         bytes blob = format::serialize(p.plan);
         const auto v = vectors_of(load(p.name, blob, FCP_OK));
@@ -533,7 +543,7 @@ file_set build_files(const std::vector<positive> &pos)
             throw std::logic_error("golden: " + p.name + ": L is for exactly the plans that run");
         }
         if (v) {
-            used[*v] = true;
+            used.insert(*v);
         }
         add(p.name + ".blob", std::move(blob));
     }
@@ -543,7 +553,7 @@ file_set build_files(const std::vector<positive> &pos)
         load(g.name, blob, g.want);
         add(std::string(g.name) + ".blob", std::move(blob));
     }
-    for (const auto &[v, _] : used) {
+    for (const vectors &v : used) {
         const std::string text = vectors_text(v);
         add(vectors_name(v), bytes(text.begin(), text.end()));
     }
@@ -575,6 +585,153 @@ int write_golden(const std::filesystem::path &dir)
     return 0;
 }
 
+// ---- --check ------------------------------------------------------------------------------------
+
+// How far a COMPLEX table may be from today's planner's: ||a - b||_2 / ||b||_2, the tolerance that
+// tests/rader_test.cpp and tests/bluestein_test.cpp use for kernel tables.
+constexpr double kTableTolerance = 1e-13;
+
+std::optional<bytes> read_file(const std::filesystem::path &path)
+{
+    std::ifstream f(path, std::ios::binary);
+    if (!f) {
+        return std::nullopt;
+    }
+    bytes out{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+    return f.bad() ? std::nullopt : std::optional(std::move(out));
+}
+
+// What is different in a committed positive blob, or "".
+std::string plan_difference(const bytes &committed, const format::plan &want)
+{
+    format::plan got;
+    try {
+        got = format::parse(committed);
+    } catch (const std::invalid_argument &e) {
+        return e.what();
+    }
+    std::string tables;
+    for (std::size_t i = 0; i < got.tables.size() && i < want.tables.size(); ++i) {
+        format::table &g = got.tables[i];
+        const format::table &w = want.tables[i];
+        if (g.kind != format::kTabComplex || w.kind != format::kTabComplex || g.len() != w.len()) {
+            continue;
+        }
+        double num = 0.0;
+        double den = 0.0;
+        for (std::size_t k = 0; k < w.re.size(); ++k) {
+            num += std::norm(std::complex(g.re[k] - w.re[k], g.im[k] - w.im[k]));
+            den += std::norm(std::complex(w.re[k], w.im[k]));
+        }
+        if (num <= kTableTolerance * kTableTolerance * den) {
+            g = w; // close enough, so the exact comparison below passes over the values
+        } else {
+            tables += " table " + std::to_string(i) + " is off by " +
+                      std::to_string(std::sqrt(num / den) / kTableTolerance) +
+                      " times the tolerance;";
+        }
+    }
+    return got == want ? "" : "not the plan that is built today;" + tables;
+}
+
+// The bits of a vector file's numbers, or none if a line is not four numbers. The text is not
+// compared, since %a may spell a number in more than one way.
+std::vector<std::uint64_t> vector_bits(const bytes &file)
+{
+    std::istringstream in(std::string(file.begin(), file.end()));
+    std::vector<std::uint64_t> out;
+    for (std::string line; std::getline(in, line);) {
+        const char *p = line.c_str();
+        for (int c = 0; c < 4; ++c) {
+            char *end = nullptr;
+            out.push_back(std::bit_cast<std::uint64_t>(std::strtod(p, &end)));
+            if (end == p || *end != (c < 3 ? ' ' : '\0')) {
+                return {};
+            }
+            p = end + 1;
+        }
+    }
+    return out;
+}
+
+// The first line in which two texts differ, from both.
+std::string first_difference(const std::string &committed, const std::string &today)
+{
+    std::istringstream a(committed);
+    std::istringstream b(today);
+    std::string line_a;
+    std::string line_b;
+    while (line_a == line_b && (a || b)) {
+        std::getline(a, line_a);
+        std::getline(b, line_b);
+    }
+    return "The first difference, committed and today:\n  " + line_a + "\n  " + line_b;
+}
+
+int check_golden(const std::filesystem::path &dir)
+{
+    int differences = 0;
+    const auto differs = [&differences](const std::string &name, const std::string &what) {
+        std::fprintf(stderr, "golden: %s: %s\n", name.c_str(), what.c_str());
+        ++differences;
+    };
+    const std::vector<positive> pos = positives();
+    const file_set today = build_files(pos);
+    std::set<std::string> names = {"MANIFEST.tsv", "README.md"};
+    for (const auto &[name, _] : today) {
+        names.insert(name);
+    }
+    std::error_code ec; // a directory that is not there has no files
+    for (const auto &entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (names.count(entry.path().filename().string()) == 0) {
+            differs(entry.path().filename().string(), "not a golden file");
+        }
+    }
+    file_set committed;
+    for (const std::string &name : names) {
+        if (auto data = read_file(dir / name)) {
+            committed.emplace(name, std::move(*data));
+        } else {
+            differs(name, "missing");
+        }
+    }
+    for (const positive &p : pos) {
+        if (const auto it = committed.find(p.name + ".blob"); it != committed.end()) {
+            if (const std::string what = plan_difference(it->second, p.plan); !what.empty()) {
+                differs(it->first, what);
+            }
+        }
+    }
+    for (const negative &g : kNegatives) {
+        const auto base = committed.find(std::string(g.base) + ".blob");
+        const auto it = committed.find(std::string(g.name) + ".blob");
+        if (base != committed.end() && it != committed.end()) {
+            bytes want = base->second;
+            patch(want, g);
+            if (it->second != want) {
+                differs(it->first, "not its base with the one field changed");
+            }
+        }
+    }
+    for (const auto &[name, data] : committed) {
+        if (name.ends_with(".io") && vector_bits(data) != vector_bits(today.at(name))) {
+            differs(name, "not the reference's numbers");
+        }
+    }
+    if (committed.size() == names.size()) {
+        const bytes got = std::move(committed.extract("MANIFEST.tsv").mapped());
+        committed.erase("README.md");
+        const std::string want = manifest_text(committed, pos);
+        if (want != std::string(got.begin(), got.end())) {
+            differs("MANIFEST.tsv", "not the manifest of these files. " +
+                                        first_difference({got.begin(), got.end()}, want));
+        }
+    }
+    std::printf("golden: %zu files compared with what is built today, %d differences\n",
+                today.size(), differences);
+    return differences == 0 ? 0 : 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -583,10 +740,13 @@ int main(int argc, char **argv)
         if (argc == 3 && std::string_view(argv[1]) == "--write") {
             return write_golden(argv[2]);
         }
+        if (argc == 3 && std::string_view(argv[1]) == "--check") {
+            return check_golden(argv[2]);
+        }
     } catch (const std::exception &e) {
         std::fprintf(stderr, "%s\n", e.what());
         return 1;
     }
-    std::fprintf(stderr, "usage: fcp_golden_gen --write DIR\n");
+    std::fprintf(stderr, "usage: fcp_golden_gen --write DIR | --check DIR\n");
     return 2;
 }

@@ -40,6 +40,9 @@ No n here, and no length inside a tree, is a pre-registered test or stress lengt
 - `check_golden` in `tools/load_corpus.py`, a ctest fixture that runs before the C driver: the same for
   `tools/fmt_model.py` (the rule, not the number), with Python's SHA-256, and that this directory holds
   no other file.
+- `fcp_golden_gen --check`, the ctest `golden_matches_planner`: the same files against today's
+  planner, hand-built plans, reference and L. Everything is compared exactly but the values of COMPLEX
+  tables, which may differ by 1e-13 in relative 2-norm per table.
 
 The bits of an output are not compared, because v1 does not fix rounding.
 
@@ -68,4 +71,5 @@ diff -r -x README.md /tmp/golden core_tests/golden
 
 The committed files came from preset `dev` on macOS 26.6.2 (arm64) with Apple clang 21.0.0
 (clang-2100.4.1.1), and there the diff is empty. On another platform the last digits of COMPLEX table
-values may differ, because the planner's twiddles come from the C library's `cos` and `sin`.
+values may differ, because the planner's twiddles come from the C library's `cos` and `sin`. Then
+`golden_matches_planner` is the test that applies.

@@ -151,6 +151,9 @@ add_executable(fcp_golden_gen golden_gen.cpp)
 target_link_libraries(fcp_golden_gen PRIVATE fcp_planner fcp_core fcp_ref)
 target_compile_options(fcp_golden_gen PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_golden_gen PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+# The committed files against today's planner, tables and reference.
+add_test(NAME golden_matches_planner
+  COMMAND fcp_golden_gen --check ${PROJECT_SOURCE_DIR}/core_tests/golden)
 
 # The harness tests, macOS only like the harness.
 if(APPLE)
