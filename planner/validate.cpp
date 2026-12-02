@@ -63,6 +63,31 @@ bool smooth_in_range(std::uint64_t m, std::uint64_t lo)
     return std::binary_search(allowed.begin(), allowed.end(), m);
 }
 
+// The children of a cooley_tukey node with more than one: one per pass, in pass order, and only
+// when a twiddled pass is not the default (tree.hpp).
+template <class Bad> void check_pass_children(const tree &t, std::size_t free_pass, const Bad &bad)
+{
+    const std::size_t k = t.radices.size();
+    const std::string rule = "a split has at most one child, the twiddle-free pass's, or one per "
+                             "pass, in pass order";
+    if (t.children.size() != k) {
+        bad(rule + ": " + str(t.children.size()) + " children for " + str(k) + " passes");
+    }
+    bool twiddled = false; // a twiddled pass is not the default
+    for (std::size_t i = 0; i < k; ++i) {
+        const tree &c = t.children[i];
+        if (c.n != t.radices[i]) {
+            bad(rule + ": child " + str(i + 1) + " has n = " + str(c.n) + ", but pass " +
+                str(i + 1) + " has radix " + str(t.radices[i]));
+        }
+        twiddled = twiddled || (i != free_pass && !is_default_pass(c));
+    }
+    if (!twiddled) {
+        bad(rule + ", and every twiddled pass is the default here: such a split writes only the "
+                   "twiddle-free pass's child, if that is not the default");
+    }
+}
+
 void check_node(const tree &t)
 {
     const std::string name = name_of(t);
@@ -118,8 +143,9 @@ void check_node(const tree &t)
             if (r < 2) {
                 bad(pass + " is below 2");
             }
-            if (i != free_pass && r > kRadixMax) {
-                bad(pass + " is above 64, and only the twiddle-free pass can have a child");
+            if (i != free_pass && r > kRadixMax && nc != k) {
+                bad(pass + " is above 64, so that pass needs a child, and a split with one "
+                           "child gives it to the twiddle-free pass");
             }
             product = product > kLengthMax ? product : product * r; // stays below 2^64
         }
@@ -129,7 +155,8 @@ void check_node(const tree &t)
                 ", not n");
         }
         if (nc > 1) {
-            bad("a split has at most one child, the twiddle-free pass's");
+            check_pass_children(t, free_pass, bad);
+            break;
         }
         const unsigned rf = t.radices[free_pass];
         const std::string where = "the twiddle-free pass (pass " + str(free_pass + 1) + ")";
@@ -214,13 +241,16 @@ void check_node(const tree &t)
             }
         }
         if (t.fuse) {
+            // Pass 1 is its codelet, written out or not. One child alone is pass 1's, under DIT.
             const tree &second = t.children[1];
-            const bool foldable = second.kind == candidate::cooley_tukey &&
-                                  second.order == split_order::dit && second.children.empty() &&
-                                  !second.radices.empty() && fixed(second.radices[0]);
+            const bool foldable =
+                second.kind == candidate::cooley_tukey && second.order == split_order::dit &&
+                !second.radices.empty() && fixed(second.radices[0]) &&
+                (second.children.empty() || second.children[0].kind == candidate::codelet);
             if (!foldable) {
                 bad("fuse folds the kernel into the second transform's pass 1 (TW_IN), so that "
-                    "transform must be a DIT split whose pass 1 is a fixed radix without a child");
+                    "transform must be a DIT split whose pass 1 is a fixed radix without a child "
+                    "of its own");
             }
         }
         break;

@@ -6,6 +6,7 @@
 #include "fcp/planner/bluestein.hpp"
 
 #include "builder.hpp"
+#include "convolution.hpp"
 #include "fcp/planner.hpp"
 #include "fcp/planner/errors.hpp"
 #include "fcp/planner/kernel_fft.hpp"
@@ -115,37 +116,6 @@ choice resolve(const char *who, std::uint64_t n, const bluestein_options &opt)
     return c;
 }
 
-// c_j = omega_2n^(j^2 mod 2n) in the plan's direction. The exponent is exact: j < n < 2^32, so j^2
-// fits 64 bits, and omega takes it in [0, 2n).
-std::vector<std::complex<double>> chirp(std::uint64_t n, bool inverse)
-{
-    std::vector<std::complex<double>> c;
-    c.reserve(n);
-    for (std::uint64_t j = 0; j < n; ++j) {
-        c.push_back(omega(2 * n, j * j % (2 * n), inverse));
-    }
-    return c;
-}
-
-// F(h)/M, the spectrum of the cyclic kernel of conj(c): h_m = conj(c_m) for |m| < n with the
-// negative lags at the top, and 0 in between. The DFT is of the plan's direction; h is even, so the
-// other direction has the same values.
-std::vector<std::complex<double>> kernel(const std::vector<std::complex<double>> &c,
-                                         std::uint64_t M, bool inverse)
-{
-    std::vector<std::complex<double>> h(M);
-    h[0] = std::conj(c[0]);
-    for (std::size_t m = 1; m < c.size(); ++m) {
-        h[m] = std::conj(c[m]);
-        h[M - m] = h[m];
-    }
-    std::vector<std::complex<double>> k = kernel_fft(h, inverse);
-    for (std::complex<double> &v : k) {
-        v /= static_cast<double>(M);
-    }
-    return k;
-}
-
 // Emits the DFT of length M of the plan's direction, once for each of the two transforms. Both
 // read the same tables, which the model makes when it builds its _InnerDFT, before the first op.
 class transform {
@@ -196,6 +166,37 @@ class transform {
 
 } // namespace
 
+// c_j = omega_2n^(j^2 mod 2n) in the plan's direction. The exponent is exact: j < n < 2^32, so j^2
+// fits 64 bits, and omega takes it in [0, 2n).
+std::vector<std::complex<double>> bluestein_chirp(std::uint64_t n, bool inverse)
+{
+    std::vector<std::complex<double>> c;
+    c.reserve(n);
+    for (std::uint64_t j = 0; j < n; ++j) {
+        c.push_back(omega(2 * n, j * j % (2 * n), inverse));
+    }
+    return c;
+}
+
+// F(h)/M, the spectrum of the cyclic kernel of conj(c): h_m = conj(c_m) for |m| < n with the
+// negative lags at the top, and 0 in between. The DFT is of the plan's direction; h is even, so the
+// other direction has the same values.
+std::vector<std::complex<double>> bluestein_kernel(const std::vector<std::complex<double>> &c,
+                                                   std::uint64_t M, bool inverse)
+{
+    std::vector<std::complex<double>> h(M);
+    h[0] = std::conj(c[0]);
+    for (std::size_t m = 1; m < c.size(); ++m) {
+        h[m] = std::conj(c[m]);
+        h[M - m] = h[m];
+    }
+    std::vector<std::complex<double>> k = kernel_fft(h, inverse);
+    for (std::complex<double> &v : k) {
+        v /= static_cast<double>(M);
+    }
+    return k;
+}
+
 format::plan bluestein(std::uint64_t n, const bluestein_options &opt)
 {
     const choice c = resolve("bluestein", n, opt);
@@ -208,9 +209,9 @@ format::plan bluestein(std::uint64_t n, const bluestein_options &opt)
     std::uint8_t t_chirp = 0;
     std::uint8_t t_kernel = 0;
     {
-        const std::vector<std::complex<double>> values = chirp(n, opt.inverse);
+        const std::vector<std::complex<double>> values = bluestein_chirp(n, opt.inverse);
         t_chirp = b.complex_table(values);
-        t_kernel = b.complex_table(kernel(values, c.m, opt.inverse));
+        t_kernel = b.complex_table(bluestein_kernel(values, c.m, opt.inverse));
     }
     // rev[k] = -k mod M. Its bound is M, the whole buffer it reads, so that rule I1 asks for all of
     // that buffer to be written; it is no permutation of [0, n).

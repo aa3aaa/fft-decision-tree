@@ -30,10 +30,12 @@ enum class v1_limit : std::uint8_t {
     scope,        // a shape outside v1's composition scope (docs/lowerings/composition.md, M2)
 };
 
-// The tree is a correct DFT algorithm, but plan format v1 cannot express it. It derives from
+// The tree is a correct DFT algorithm, but it has no plan: it would pass a cap of plan format v1,
+// or its shape is one that the lowering does not write (v1_limit::scope). It derives from
 // std::runtime_error, and from neither std::logic_error nor std::invalid_argument, on purpose:
-//   - it is a documented property of the input, decided by the format's caps, and callers (the
-//     DP, the baselines, the exit test) are expected to catch it and skip or fall back;
+//   - it is a documented property of the input, decided by the format's caps and by that scope,
+//     and callers (the DP, the baselines, the exit test) are expected to catch it and skip or
+//     fall back;
 //   - not_implemented, std::invalid_argument (a malformed request) and the validator's
 //     std::logic_error are all logic_errors, so `catch (const std::logic_error &)` takes every
 //     bug and every stub and never an unlowerable tree, and the reverse holds too.

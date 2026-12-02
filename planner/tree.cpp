@@ -366,6 +366,12 @@ std::uint64_t depth_of(const tree &t)
 
 } // namespace
 
+bool is_default_pass(const tree &t)
+{
+    return t.kind == candidate::codelet || (t.kind == candidate::direct && t.n <= kRadixMax &&
+                                            !is_fixed_radix(static_cast<unsigned>(t.n)));
+}
+
 std::string_view stray_field(const tree &t)
 {
     const candidate k = t.kind;
@@ -422,6 +428,28 @@ tree stockham_node(std::vector<unsigned> radices, split_order order, std::option
     t.order = order;
     if (pass_child) {
         t.children.push_back(std::move(*pass_child));
+    }
+    return t;
+}
+
+tree stockham_passes_node(std::vector<unsigned> radices, split_order order,
+                          std::vector<tree> per_pass)
+{
+    const std::size_t k = radices.size();
+    if (per_pass.size() != k) {
+        throw std::invalid_argument("fcp::planner::stockham_passes_node: " + std::to_string(k) +
+                                    " radices and " + std::to_string(per_pass.size()) + " trees");
+    }
+    const std::size_t free_pass = order == split_order::dit ? 0 : k - 1;
+    bool all = false; // a twiddled pass is not the default
+    for (std::size_t i = 0; i < k; ++i) {
+        all = all || (i != free_pass && !is_default_pass(per_pass[i]));
+    }
+    tree t = stockham_node(std::move(radices), order);
+    if (all) {
+        t.children = std::move(per_pass);
+    } else if (k != 0 && !is_default_pass(per_pass[free_pass])) {
+        t.children.push_back(std::move(per_pass[free_pass]));
     }
     return t;
 }

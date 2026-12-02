@@ -33,8 +33,9 @@
 namespace fcp::planner {
 
 // B vectors of one length. A real region is element off + i of buffer buf for element index
-// i = j*B + c; a virtual one (table set) is element table[i] of buf, read through an INDEXED SRC,
-// whose addresses start at 0 (off must then be 0).
+// i = j*B + c; a virtual one (table set) is element table[i] of buf, read through an INDEXED SRC
+// or written through an INDEXED DST (a PERM table, which the op must cover: rule D2), whose
+// addresses start at 0 (off must then be 0).
 struct region {
     std::uint8_t buf = 0;
     std::uint32_t off = 0;
@@ -99,8 +100,9 @@ slot_spec kernel_aux(std::uint8_t table, std::uint32_t m);
 // One pass as one DFT op over the loops (c, b, a), counts (B, l, m) (rader.md section 6.2):
 //     y_k = sum_j omega_r^(j*k) x'_j,   x_j = src[(b + l*a + l*m*j)*B + c],
 //     y_k goes to dst[(b + l*k + l*r*a)*B + c],
-// so SRC has inner l*m*B and strides (1, B, l*B), DST inner l*B and strides (1, B, l*r*B). src may
-// be virtual; dst is real. With l = m = 1 it is a whole transform of length r in one op.
+// so SRC has inner l*m*B and strides (1, B, l*B), DST inner l*B and strides (1, B, l*r*B). Either
+// may be virtual: the pass reads and writes every index i < l*r*m*B once. With l = m = 1 it is a
+// whole transform of length r in one op.
 //
 // codelet_pass: a fixed radix r, with x'_j = x_j, or x'_j = x_j * aux_j (TW_IN) when `twiddles`
 // is set (twiddle_aux or kernel_aux).

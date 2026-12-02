@@ -2,8 +2,10 @@
 // (docs/prereg.md section 2). A first sketch.
 //
 // Candidates in a fixed, documented order (docs/plan.md section 3); padded candidates only when N
-// has a prime factor above 7; a candidate is skipped exactly when !lowerable. The objective is
-// add + mul + 2*fma of op_counts (counts.hpp) in integers, ties broken by the fixed order.
+// has a prime factor above 7. The caps hold for whole trees (compose.hpp), so lowerable() is asked
+// about the tree the DP chose, not about its candidates; an N whose tree has no plan is reported.
+// The objective is add + mul + 2*fma of op_counts (counts.hpp) in integers, ties broken by the
+// fixed order.
 #pragma once
 
 #include "fcp/planner/tree.hpp"

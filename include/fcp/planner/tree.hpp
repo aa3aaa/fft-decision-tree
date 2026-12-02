@@ -3,11 +3,12 @@
 // split, convolution length and options; it says nothing about placement (in place or not) or
 // direction, which are arguments of the lowering. A tree with its direction and placement is to
 // name exactly one plan (every lowering keeps to that), so a plan list can rebuild a blob from
-// its tree. So under IN_PLACE, a cooley_tukey node with an odd number of passes ends with its
-// last pass in place (stockham-ct.md section 5, ending (a): M1's default, odd_last::in_place).
-// M1's other ending, (b), the last pass into scratch and a COPY back (odd_last::copy), is no
-// tree's lowering: no candidate of docs/plan.md section 3 is that ending, so a planner of trees
-// never writes it. validate.hpp checks a tree and its plan.
+// its tree. So under IN_PLACE, a tree that stockham() writes, with an odd number of passes, ends
+// with its last pass in place (stockham-ct.md section 5, ending (a): M1's default,
+// odd_last::in_place); any other odd split takes a second scratch buffer there (composition.md
+// section 3). M1's other ending, (b), the last pass into scratch and a COPY back
+// (odd_last::copy), is no tree's lowering: no candidate of docs/plan.md section 3 is that ending,
+// so a planner of trees never writes it. validate.hpp checks a tree and its plan.
 #pragma once
 
 #include "fcp/plan.hpp"
@@ -45,14 +46,16 @@ enum class adapter_kind : std::uint8_t { to_scratch, in_place_by_copy };
 //                 COPY). This is the generic r leaf and the whole-plan direct DFT alike
 //                 (direct.hpp), and it is GENERIC even when n has a codelet. No children.
 //   cooley_tukey  radices: the ordered split r_1 ... r_k, k >= 2, product n, run as Stockham
-//                 passes (stockham-ct.md); order: DIT (TW_IN) or DIF (TW_OUT). Children: none,
-//                 or one, the sub-transform of the twiddle-free pass (pass 1 under DIT, pass k
-//                 under DIF), of length that pass's radix. Without a child that pass is one op:
-//                 the codelet for a fixed radix, the GENERIC DFT for any other radix <= 64. A
-//                 child is either a direct leaf of a fixed radix (the pass run GENERIC:
-//                 stockham_options::generic_pass) or a tree that is not a leaf (a nested Rader
-//                 block, rader.md section 6.3); a radix above 64 needs one. Every other pass
-//                 has a radix in [2, 64].
+//                 passes (stockham-ct.md); order: DIT (TW_IN) or DIF (TW_OUT). A pass is the DFT
+//                 of length its radix. By default that is one op, a leaf: the codelet for a
+//                 fixed radix, the GENERIC DFT (direct) for any other radix <= 64. A child
+//                 replaces it, of length that radix: a direct leaf of a fixed radix (the pass
+//                 run GENERIC: stockham_options::generic_pass) or a tree that is not a leaf (a
+//                 nested Rader block, rader.md section 6.3). A radix above 64 needs one.
+//                 Children, so that each tree has one form: none, when every pass is the
+//                 default; one, when only the twiddle-free pass (pass 1 under DIT, pass k under
+//                 DIF) is not; k, one per pass in pass order with the defaults written out, when
+//                 a twiddled pass is not.
 //   good_thomas   variant: scratch, direct or rotated (good-thomas.md). Children: k >= 2, one
 //                 per factor, n1 first; the factors are the children's n, pairwise coprime,
 //                 with product n.
@@ -60,7 +63,7 @@ enum class adapter_kind : std::uint8_t { to_scratch, in_place_by_copy };
 //                 a 7-smooth length in [2p - 3, next power of two] in form (b) (kind 6);
 //                 kernel_depth: K (below); fuse: the kernel CMUL folded into the second
 //                 transform's pass 1 (rader.md section 6.4), which is then a DIT cooley_tukey
-//                 node whose pass 1 is a fixed radix without a child. Children: exactly two, the
+//                 node whose pass 1 is its codelet, the default. Children: exactly two, the
 //                 first and the second transform of length M (the forward inner transform and
 //                 the inverse one of the convolution; both run in the plan's direction, rader.md
 //                 section 2). lower_rader.py's `child` option is the kind of the Rader nodes
@@ -103,6 +106,10 @@ struct planned_tree {
 // looks at t alone, not its children. to_text and validate_tree both refuse such a node.
 std::string_view stray_field(const tree &t);
 
+// Whether t is the leaf a cooley_tukey pass of radix t.n runs by default: the codelet, or the
+// direct DFT of a length without one.
+bool is_default_pass(const tree &t);
+
 // ---- Building trees --------------------------------------------------------------------------
 
 tree codelet_node(std::uint64_t r);
@@ -110,6 +117,11 @@ tree direct_node(std::uint64_t n);
 // n is the product of the radices (std::invalid_argument if it passes 2^64).
 tree stockham_node(std::vector<unsigned> radices, split_order order,
                    std::optional<tree> pass_child = std::nullopt);
+// The cooley_tukey node whose pass i runs per_pass[i], leaves included, in the canonical form
+// above: no child or one when the twiddled passes are all the default, else all k. Throws
+// std::invalid_argument unless there is one tree per radix.
+tree stockham_passes_node(std::vector<unsigned> radices, split_order order,
+                          std::vector<tree> per_pass);
 // n is the product of the factors' n (std::invalid_argument if it passes 2^64).
 tree gt_node(gt_variant variant, std::vector<tree> factors);
 // Form (a): m = p - 1.

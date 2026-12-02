@@ -92,7 +92,12 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   34 549 (p − 1 = 12·2879), does not fit, fused or not, so it needs form (b) or padded children.
   Rader form (a) also cannot lower p when p − 1 has two prime factors above 64; the smallest such
   p is 11927 (p − 1 = 2·67·89), where the model raises `ValueError` and the C++ planner throws
-  `unlowerable`.
+  `unlowerable`. Both are limits of `rader()` and the model alone: `lower()` has a plan for both p,
+  for 34 549 from the tree `rader_tree()` gives and for 11927 from one that it does not write
+  (Good-Thomas inside), with at most four SCRATCH buffers (`docs/lowerings/composition.md` §3).
+- **Whole-tree caps.** A nested tree can pass the 4096 ops or the 64 tables with every node in
+  range, and since tables are shared, the sum over its nodes does not say so. `lowerable()` is asked
+  about the whole tree (`docs/lowerings/composition.md` §7).
 - **No twiddles on a generic DFT.** A generic pass after the first applies its twiddles with a
   separate in-place CMUL: one more op and N element-steps (Rader p = 859: 2 of 12 ops).
 - **No per-op direction.** Lowerings that need the other direction fold the index reversal into
@@ -131,8 +136,8 @@ An adversarial review of M1 kept 58 findings. The ones that could happen by acci
   core's 1024-byte limit; `tools/check_vectorised.sh` exempts that pair. The planner's DIT plans
   use input twiddles; DIF plans with radix 16 run the scalar loop.
 - **Blob cap.** Stockham plans pass `FCP_MAX_BLOB_BYTES` (2^31) from n = 77 760 000 (DIT) and
-  110 716 875 (DIF), so `fcp_load` rejects them with `FCP_E_BLOB_SIZE`. The planner still builds
-  them, allocating several GB first, instead of refusing.
+  110 716 875 (DIF), so `fcp_load` rejects them with `FCP_E_BLOB_SIZE`. `stockham()` still builds
+  them, allocating several GB first, instead of refusing. `lower()` refuses them before any table.
 - **Fuzz monitors.** OOB reads of tables land in the arena's loader-owned memory, which ASan
   does not poison; the two-fill monitor sees only unwritten reads whose values reach OUT; and
   F1 ("writes every element of OUT") is not monitored for in-place plans.
