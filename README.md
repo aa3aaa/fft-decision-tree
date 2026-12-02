@@ -32,13 +32,15 @@ battery full and idle, so deviation 5 made an idle battery part of the preflight
 caused the earlier losses is not shown. The seventh, on 2 Dec (`results/dev/m1-aa-7`), the last that
 deviation 4 allows, kept 68 of its 69 lengths: mean |a| is 0.28%, with a 95% CI upper end of 0.36%.
 In M2 so far: the tree IR and its validator, the direct DFT, exact operation counts, C++ planners
-for Good-Thomas, Rader and Bluestein, each checked against its Python model, and the composer, which
+for Good-Thomas, Rader and Bluestein, each checked against its Python model, the composer, which
 lowers a tree of any of them nested in any other
-([docs/lowerings/composition.md](docs/lowerings/composition.md)). The baseline planners come next,
-and the cost model in M4; see [docs/plan.md](docs/plan.md). The plan's hours are human-effort
-estimates; this work is agent-driven, so its only measure is wall-clock time: M0 took about 6 h on
-26 Nov, and M1 ran from 26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine.
-The estimates for M2 to M5 are left as they are until M2 gives a closer measure.
+([docs/lowerings/composition.md](docs/lowerings/composition.md)), and the first baseline planner,
+B1', which minimises exact operation counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)).
+The other two baselines, B1 and B0, come next, and the cost model in M4; see
+[docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
+agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, and M1 ran from
+26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine. The estimates for M2 to
+M5 are left as they are until M2 gives a closer measure.
 
 ## Results
 
@@ -147,7 +149,7 @@ tests/        GoogleTest suite: planner, accuracy (the exit criterion), properti
 fuzz/         libFuzzer targets (load-and-execute), canaries and seed corpus
 tools/        the format model, the lowerings, the generators, checks, self-tests, hooks
 results/      prereg/ (the frozen lengths), dev/ (development runs)
-docs/         plan, prereg, format, threat model, lowerings, known gaps, provenance
+docs/         plan, prereg, format, threat model, lowerings, planners, known gaps, provenance
 ```
 
 ## Origin
