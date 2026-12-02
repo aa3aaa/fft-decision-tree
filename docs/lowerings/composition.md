@@ -33,8 +33,8 @@ for the smallest p with seven levels, 34549, where the emitter needs four.
 **Errors.** Both functions throw `std::invalid_argument` for a malformed tree (`validate_tree`'s
 message), for an `in_place_by_copy` adapter at the root of an out-of-place request, and for a
 recorded K other than the kernel FFT's. `lower` throws `unlowerable`, with the limit, for a correct
-tree that v1 does not hold, and `lowerable` returns false for exactly those. So a search can skip
-what `lowerable` refuses without skipping its own bugs. Both decide before any table is computed.
+tree that it has no plan for (§7), and `lowerable` returns false for exactly those. So a search that
+meets a refusal has not met its own bug. Both decide before any table is computed.
 
 ## 2. The contract of the general emitter
 
@@ -129,8 +129,9 @@ no twiddles (`good-thomas.md` §1 does the case k = 2).
 | 7 | COPY V | A₀ to position q − 1 of D |
 | 8 | ADDB (V, q) | output g^μ = D_μ + x₀, output 0 = A₀ + x₀, all through the scatter |
 
-The first op after the x₀ copy may overwrite `src`, so D can take its place. Steps 4 and 7 are what
-lets one ADDB end the block.
+After the x₀ copy only the first transform reads `src`, or in form (b) only the gather COPY. From the
+last of those reads on, its buffer is free, so D can take its place. Steps 4 and 7 are what lets one
+ADDB end the block.
 
 **Bluestein** (`bluestein.md` §2) with a convolution length M: CMUL by the chirp into a transient,
 ZERO of the M − n elements after it (if any), `emit(first, V, 1, ...)`, CMUL in place by the kernel,
@@ -185,16 +186,19 @@ bytes exactly, without emitting anything. Per node, with the children's:
 Tables and buffers are not sums over nodes, since they are shared, so the model walks the tree with the
 emitter's arguments and collects table names and buffer lengths. It is written apart from the emitter,
 and shares no code with it; `lower` compares the two on every composed plan, and so do the tests.
+The tests also add up the table above over the tree alone, and hold the plan's ops and W against that.
 `stockham` and `rader` have models of their own plans (`entry_size`), and no other entry point can pass
 a cap that its tree function does not already check.
 
 ## 7. What v1 does not lower
 
 **By shape**, one rule, `v1_limit::scope`: a Good-Thomas node of variant `direct` or `rotated` lowers
-only as the tree `good_thomas` names, two leaves and the whole plan, and `direct` only out of place.
-Anywhere else (three factors, a factor that is not a leaf, below another node or an adapter) the two
-variants are refused. They need a DFT with rotated outputs, or a scatter in two steps, that only a leaf
-has. No split of N is lost to this: the same split lowers as `scratch`. One thing is lost IN_PLACE: the
+only as the plan `good_thomas` writes: at the root, with the two leaves `good_thomas_tree` gives it, and
+`direct` only out of place. Anywhere else (three factors, a factor that is not a leaf, another leaf such
+as the GENERIC DFT of 2, below another node or an adapter) the two variants are refused. In general they
+need a DFT with rotated outputs, or a scatter in two steps, which only a leaf has. v1 could hold some of
+the refused trees, such as `good_thomas`'s own plan under an adapter, but the emitter leaves them out.
+No split of N is lost to this: the same split lowers as `scratch`. One thing is lost IN_PLACE: the
 adapter `in_place_by_copy` over `gt ... direct` has no plan, so there the plan is `scratch`, whose work
 area of n elements is the adapter's.
 
@@ -224,9 +228,11 @@ for the 563 odd primes, and Bluestein at the smallest M for all 4095 from 2.
 - **B0, B1 and B1′.** A composed plan's ops and W add up over the tree, so a DP on operation counts is
   additive. The caps are not: they hold for the whole plan, and tables are shared, so a tree of lowerable
   parts need not be lowerable. A DP therefore builds only trees in scope (`scratch` for Good-Thomas) and
-  calls `lowerable` on the tree it chose. If the answer is no, the DP's optimum has no plan, which is to
-  be reported, not passed over in silence. The one shape that lowers out of place and not IN_PLACE is the
-  `gt ... direct` above; beyond it only a cap can differ, through a second transient.
+  calls `lowerable` on the tree it chose. If the answer is no, the planner has no plan at that N, which
+  is reported: it neither looks for a second best nor passes the N over in silence. What such an N means
+  for the comparisons of `docs/prereg.md` is for a deviation entry to say, before the planners are
+  frozen. The one shape that lowers out of place and not IN_PLACE is the `gt ... direct` above; beyond
+  it only a cap can differ, through a second transient.
 - **The counting DP and the audit sample** (M4). Two things must be fixed before plans are counted. The
   grammar of well-formed trees is infinite (adapters on adapters, Bluestein for 2 over M = 4 over ...),
   so the count needs a finite one, such as `docs/plan.md` §3's, which offers padded candidates only for
@@ -278,10 +284,10 @@ the block's scatter composed with the CRT.
 ```
 
 Op 3 writes over T0, the block's source: op 1 and op 2 have read it. With the block first
-(`gt 804 scratch (rader 67 ...) (direct 12)`) the plan is 12 / 8 / 6 / 2424 / 31872 / 14544, and then op
-1 reads x₀ through the gather, since the block's source is IN through Good-Thomas's map. With form (b) at
-M = 135 it is 16 / 8 / 6 / 4884 / 26688 / 17136, or with the kernel folded into the second transform's
-first pass 15 / 8 / 6 / 4884 / 25068 / 17008, and L = 34.
+(`gt 804 scratch (rader 67 ...) (direct 12)`) the plan is 12 / 8 / 6 / 2424 / 31872 / 14544, and the x₀
+COPY, op 0 there, reads through the gather, since the block's source is IN through Good-Thomas's map.
+With form (b) at M = 135 it is 16 / 8 / 6 / 4884 / 26688 / 17136, or with the kernel folded into the
+second transform's first pass 15 / 8 / 6 / 4884 / 25068 / 17008, and L = 34.
 
 ### 8.3 A Rader block on a DIF pass
 
@@ -329,12 +335,14 @@ What is new is the arithmetic of positions and the choice of buffers, and a mode
 same recursion in another language. So the checks are of the plans themselves:
 
 - **Two implementations of the sizes.** `general_size` against the plan's own sizes as `fcp_load` has
-  them, over 19 531 trees of every non-test N ≤ 512 and 900 random ones.
+  them, over 19 531 trees of every non-test N ≤ 512 and 900 random ones; and the ops and W of the same
+  plans against §6's table added up over the tree, so that most plans of some other tree show.
 - **The core's verifier** on all of those plans.
 - **The DFT itself**: composed plans of every kind against the double-double reference, within 8·u·L, for
   N ≤ 512 and the worked examples, and the train lengths 20813 and 555179.
 - **Closed forms where there are any**: k-factor Good-Thomas's two maps against loops over the digits.
 - **Negative controls**: plans with one thing wrong, which the verifier or the error bound must refuse.
 
-`tests/compose_test.cpp` has them, and each test length appears in it only as one of all N ≤ 4096, which
-are planned and loaded there and never run (`docs/prereg.md` §2).
+`tests/compose_test.cpp` has them. A test length is the root of a tree in it only as one of all N ≤ 4096,
+which are planned and loaded there and never run. As a node inside another length's plan it may appear,
+and often does (`docs/prereg.md` §2, deviation 1).

@@ -92,8 +92,9 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   34 549 (p − 1 = 12·2879), does not fit, fused or not, so it needs form (b) or padded children.
   Rader form (a) also cannot lower p when p − 1 has two prime factors above 64; the smallest such
   p is 11927 (p − 1 = 2·67·89), where the model raises `ValueError` and the C++ planner throws
-  `unlowerable`. Both are limits of `rader()` and the model alone: `lower()` takes the same trees,
-  at most four SCRATCH buffers whatever the depth (`docs/lowerings/composition.md` §3).
+  `unlowerable`. Both are limits of `rader()` and the model alone: `lower()` has a plan for both p,
+  for 34 549 from the tree `rader_tree()` gives and for 11927 from one that it does not write
+  (Good-Thomas inside), with at most four SCRATCH buffers (`docs/lowerings/composition.md` §3).
 - **Whole-tree caps.** A nested tree can pass the 4096 ops or the 64 tables with every node in
   range, and since tables are shared, the sum over its nodes does not say so. `lowerable()` is asked
   about the whole tree (`docs/lowerings/composition.md` §7).
