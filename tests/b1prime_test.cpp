@@ -183,7 +183,7 @@ TEST(B1prime, TreeCountOfEveryNodeKind)
                  ir_violation);
 }
 
-// What the DP rests on (b1prime.md section 2): in the objective, the twiddles of a codelet cost
+// What the DP rests on (b1prime.md section 1): in the objective, the twiddles of a codelet cost
 // exactly what as many CMULs do. Not in the triple, and not by any law: a codelet that broke it
 // would have to stop the DP, as here.
 TEST(B1prime, TwiddledCodeletsCostExactlyTheirCmuls)
