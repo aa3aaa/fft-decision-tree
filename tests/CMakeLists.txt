@@ -106,7 +106,7 @@ gtest_discover_tests(fcp_m2_tests DISCOVERY_MODE PRE_TEST
   PROPERTIES FIXTURES_REQUIRED planner_corpus_m2)
 gtest_discover_tests(fcp_m2_tests DISCOVERY_MODE PRE_TEST
   TEST_FILTER "*ExitFull.*"
-  PROPERTIES FIXTURES_REQUIRED planner_corpus_m2 LABELS exit-full)
+  PROPERTIES FIXTURES_REQUIRED planner_corpus_m2 LABELS exit-full TIMEOUT 600)
 
 # M2's exit criterion: one source, two binaries, because gtest_discover_tests properties apply
 # to a whole binary. The routine test presets exclude the label exit-full; dev-exit-full and
@@ -124,15 +124,21 @@ target_compile_definitions(fcp_exit_tests PRIVATE
   FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_exit_tests DISCOVERY_MODE PRE_TEST
   PROPERTIES LABELS exit-sample TIMEOUT 600)
-add_executable(fcp_exit_full_tests exit_test.cpp)
+add_executable(fcp_exit_full_tests exit_test.cpp exit_reference_test.cpp)
 target_link_libraries(fcp_exit_full_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_include_directories(fcp_exit_full_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
 target_compile_options(fcp_exit_full_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_exit_full_tests PRIVATE
   FCP_EXIT_FULL=1
   FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+# The naive sums over the 154 test lengths are one case too, with over 9 times the work (n^2 times
+# inputs) of a sweep bucket.
 gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
+  TEST_FILTER "-ExitM2Full.ReferenceAgreesOnTheTestLengths"
   PROPERTIES LABELS exit-full TIMEOUT 600)
+gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
+  TEST_FILTER "ExitM2Full.ReferenceAgreesOnTheTestLengths"
+  PROPERTIES LABELS exit-full TIMEOUT 1800)
 
 # The harness tests, macOS only like the harness.
 if(APPLE)

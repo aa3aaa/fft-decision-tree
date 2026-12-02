@@ -297,4 +297,35 @@ inline std::vector<std::uint64_t> test_lengths()
     return {all.begin(), all.upper_bound(kLast)};
 }
 
+// ---- The reference above 16384 ------------------------------------------------------------------
+
+// The lengths of lengths.tsv on which docs/prereg.md section 4 has the double-double FFT, the
+// reference above this length, agree with the naive sum, the reference up to it
+// (exit_reference_test.cpp; no plan runs there).
+inline constexpr std::uint64_t kNaiveUpTo = 16384;
+
+// The train and stress lengths, in eight cases r0 to r7.
+inline std::vector<sweep_case> reference_cases()
+{
+    std::vector<std::uint64_t> ns;
+    for (const auto &[n, s] : prereg::lengths()) {
+        if (n <= kNaiveUpTo && (s == prereg::split::train || s == prereg::split::stress)) {
+            ns.push_back(n);
+        }
+    }
+    std::vector<sweep_case> out;
+    const auto lists = deal(ns, 8);
+    for (std::size_t i = 0; i < lists.size(); ++i) {
+        out.push_back({"r" + std::to_string(i), tier::full, lists[i]});
+    }
+    return out;
+}
+
+// The test lengths, in one case.
+inline std::vector<std::uint64_t> reference_test_lengths()
+{
+    const std::set<std::uint64_t> &all = prereg::test_lengths();
+    return {all.begin(), all.upper_bound(kNaiveUpTo)};
+}
+
 } // namespace fcp::exit_sweep

@@ -114,8 +114,9 @@ class sweep {
     void run(std::uint64_t n, bool every_plan)
     {
         ++lengths_;
-        const test::reference_set ref =
-            n <= 16384 ? test::reference_set(n) : test::reference_set(n, ref::kAccuracyInputs);
+        const test::reference_set ref = n <= exit_sweep::kNaiveUpTo
+                                            ? test::reference_set(n)
+                                            : test::reference_set(n, ref::kAccuracyInputs);
         const auto parts = [&](const auto &list) {
             for (const exit_sweep::part &p : list) {
                 const std::string threw =
@@ -353,6 +354,20 @@ TEST(FCP_EXIT_SUITE, EveryNFrom2To4096IsCovered)
     EXPECT_EQ(exit_sweep::find_case("b180").ns,
               (std::vector<std::uint64_t>{3913, 3760, 3398, 3245, 2880, 2729, 2366, 2213, 1847,
                                           1695, 1328, 1174, 802, 648}));
+
+    // The agreement of the two references (no plan runs): the 260 N <= 16384 of lengths.tsv.
+    std::set<std::uint64_t> agree;
+    for (const sweep_case &c : exit_sweep::reference_cases()) {
+        for (const std::uint64_t n : c.ns) {
+            EXPECT_FALSE(prereg::is_test_length(n));
+            EXPECT_TRUE(agree.insert(n).second) << n;
+        }
+    }
+    EXPECT_EQ(agree.size(), 106u);
+    const std::vector<std::uint64_t> agree_test = exit_sweep::reference_test_lengths();
+    EXPECT_EQ(agree_test.size(), 154u);
+    agree.insert(agree_test.begin(), agree_test.end());
+    EXPECT_EQ(agree.size(), 260u);
 }
 
 // The representatives each group of cases must run, as constants from a separate program that knows
@@ -410,7 +425,12 @@ TEST(FCP_EXIT_SUITE, RegisteredCasesAreTheTables)
         suite + ".RegisteredCasesAreTheTables", suite + ".RegistryHoldsTheThreeModelV1Baselines",
         suite + ".ChecksFailWhatTheyShould",
     };
-    if (!FCP_EXIT_FULL) {
+    if (FCP_EXIT_FULL) { // exit_reference_test.cpp
+        want.insert(suite + ".ReferenceAgreesOnTheTestLengths");
+        for (const sweep_case &c : exit_sweep::reference_cases()) {
+            want.insert(suite + "/Reference.DdFftAgreesWithNaive/" + c.name);
+        }
+    } else {
         want.insert(suite + ".TestLengthsWithinTheErrorBound");
     }
     for (const std::string &name :
