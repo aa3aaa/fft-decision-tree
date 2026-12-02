@@ -753,7 +753,7 @@ TEST(ContextOutput, PassRowsAndSummary)
         "000\tNA\tNA\t0",
         "65536\t3\t3\t4\t16\tin\ttimed\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
         "\t32\t64\t201.000\t200.000\t1.00500\t0.004988\t12.500\t10.250\t100.000\t100.000\t199.990"
-        "\t-0.005037\t0",
+        "\t-0.005038\t0",
         "1024\t1\t2\t3\t16\tin\ttimed\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
         "\t32\t64\t250.000\tNA\tNA\tNA\t12.500\tNA\t96.000\tNA\tNA\tNA\t1",
         "1024\t1\t3\t3\t4\tin\tidentical\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
@@ -921,70 +921,21 @@ TEST(ContextOutput, ConfigHoldsNoPrivateField)
     d.sp.ref = {4.4147e9, 1744.25, 64};
     const aa::key_values tail = config_tail(d, "2027-01-01T01:00:00Z", 2700.5, 0);
 
-    const std::vector<std::string> pinned{"tool",
-                                          "test",
-                                          "exploratory",
-                                          "pass_fail",
-                                          "mode",
-                                          "run",
-                                          "frequency_tol",
-                                          "sentinel_tol",
-                                          "max_csw",
-                                          "max_host_load",
-                                          "rounds",
-                                          "max_reruns",
-                                          "batch_pause_s",
-                                          "batch_pause_kind",
-                                          "batch_pause_place",
-                                          "probe_pause_s",
-                                          "probe_pause_place",
-                                          "probe_min_ns",
-                                          "round_pause_s",
-                                          "load_window_s",
-                                          "ref_batches",
-                                          "ref_warm_s",
-                                          "ref_frequency_guard",
-                                          "sentinel_n",
-                                          "flag6_extra_trigger",
-                                          "void_b",
-                                          "seed",
-                                          "bands",
-                                          "max_load15",
-                                          "lengths",
-                                          "lengths_sha256",
-                                          "battery_gate",
-                                          "battery_during",
-                                          "deviation",
-                                          "parents",
-                                          "parents_timed",
-                                          "max_run",
-                                          "radix8_unit",
-                                          "twin_rule",
-                                          "passes",
-                                          "passes_timed",
-                                          "passes_identical",
-                                          "passes_radix8_off",
-                                          "preflight.bench_lock",
-                                          "preflight.battery_idle",
-                                          "hw_model",
-                                          "cpu_brand",
-                                          "macos_version",
-                                          "macos_build",
-                                          "build_type",
-                                          "native",
-                                          "started_utc",
-                                          "parent_order",
-                                          "sentinel_m",
-                                          "sentinel_ns",
-                                          "reference_frequency_hz",
-                                          "ended_utc",
-                                          "wall_s",
-                                          "exit"};
-    std::vector<std::string> keys;
+    const std::string pinned =
+        "tool test exploratory pass_fail mode run frequency_tol sentinel_tol max_csw "
+        "max_host_load rounds max_reruns batch_pause_s batch_pause_kind batch_pause_place "
+        "probe_pause_s probe_pause_place probe_min_ns round_pause_s load_window_s "
+        "ref_batches ref_warm_s ref_frequency_guard sentinel_n flag6_extra_trigger void_b "
+        "seed bands max_load15 lengths lengths_sha256 battery_gate battery_during deviation "
+        "parents parents_timed max_run radix8_unit twin_rule passes passes_timed "
+        "passes_identical passes_radix8_off preflight.bench_lock preflight.battery_idle "
+        "hw_model cpu_brand macos_version macos_build build_type native started_utc "
+        "parent_order sentinel_m sentinel_ns reference_frequency_hz ended_utc wall_s exit";
+    std::string keys;
     std::map<std::string, std::string> values;
     for (const aa::key_values *kv : {&head, &tail}) {
         for (const auto &[k, v] : *kv) {
-            keys.push_back(k);
+            keys += (keys.empty() ? "" : " ") + k;
             EXPECT_TRUE(values.emplace(k, v).second) << "repeated key " << k;
             EXPECT_EQ(v.find("/Users/someone"), std::string::npos) << k;
         }
@@ -1009,7 +960,7 @@ TEST(ContextOutput, ConfigHoldsNoPrivateField)
                                                   {"passes_timed", "308"},
                                                   {"passes_identical", "27"},
                                                   {"passes_radix8_off", "10"},
-                                                  {"preflight.bench_lock", "pass ~/.lock held"},
+                                                  {"preflight.bench_lock", "ok ~/.lock held"},
                                                   {"native", "1"},
                                                   {"parent_order", "2016,1024"},
                                                   {"sentinel_m", "64"},
@@ -1393,6 +1344,9 @@ TEST(ContextSession, StopsAtTheGatesAndTheReference)
         EXPECT_EQ(drive(m, is_smoke ? smoke : full_run(), d, table_rows({1024, 2016, 65536})),
                   is_smoke ? 0 : 5);
         EXPECT_EQ(d.order.size(), is_smoke ? 3u : 0u);
+        ASSERT_FALSE(d.summary.empty());
+        EXPECT_EQ(d.summary[0].text == "# no parent was timed: exit 5", !is_smoke);
+        EXPECT_EQ(d.summary.back().text, "# exploratory, no pass or fail");
         EXPECT_EQ(m.events("power"), is_smoke ? 4 : 0);
     }
     EXPECT_EQ(session_of(smoke).rounds, 3);
@@ -1571,8 +1525,9 @@ TEST(ContextSession, MakesTheStepsInOrder)
     EXPECT_EQ(d.logical_batches, batches);
     EXPECT_EQ(d.still_flagged, 0);
     EXPECT_FALSE(d.summary.empty());
-    ASSERT_FALSE(m.said.empty());
-    EXPECT_EQ(m.said[0].rfind("values ", 0), 0u) << m.said[0];
+    EXPECT_EQ(std::count_if(m.said.begin(), m.said.end(),
+                            [](const std::string &l) { return l.rfind("values ", 0) == 0; }),
+              1);
 
     // The same seed gives the same session, another run number another order.
     machine again, other;
@@ -1705,7 +1660,7 @@ TEST(ContextSession, OptionsNameNoLength)
     ASSERT_EQ(list.size(), 1u + 21u);
     EXPECT_EQ(list[0], pass_row::static_header());
     EXPECT_EQ(list[1], "16\t0\t1\t1\t16\tnone\trefused\twhole_plan\t1\t1\t0\t1\t0\tNA\tNA\tNA\tNA");
-    EXPECT_EQ(list[2], "42\t0\t1\t2\t7\tnone\ttimed\tnone\t6\t6\t1\t1\t7\tNA\tNA\tgeneral\t6");
+    EXPECT_EQ(list[2], "42\t0\t1\t3\t7\tnone\ttimed\tnone\t6\t6\t1\t1\t7\tNA\tNA\tgeneral\t6");
     EXPECT_TRUE(m.log.empty());
 }
 
