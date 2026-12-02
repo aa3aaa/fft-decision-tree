@@ -1251,8 +1251,9 @@ TEST(Bluestein, LimitsThrow)
 {
     const std::uint64_t two26 = std::uint64_t{1} << 26;
     for (std::uint64_t n :
-         {std::uint64_t{27}, std::uint64_t{33}, two26 / 4, two26 / 4 + 1, two26 / 2, two26,
-          two26 + 1, std::uint64_t{20000000}, std::uint64_t{20000001}, std::uint64_t{23059204},
+         {std::uint64_t{1}, std::uint64_t{27}, std::uint64_t{33}, two26 / 4, two26 / 4 + 1,
+          two26 / 2, two26, two26 + 1, std::uint64_t{18323996}, std::uint64_t{18323997},
+          std::uint64_t{20000000}, std::uint64_t{20000001}, std::uint64_t{23059204},
           std::uint64_t{23059205}, std::uint64_t{4294967295}}) {
         prereg::require_non_test(n);
     }
@@ -1328,6 +1329,14 @@ TEST(Bluestein, LimitsThrow)
     EXPECT_NO_THROW(planner::bluestein_tree(23059204, make_options()));
     unlowerable(23059205, make_options(), blob);
     unlowerable(two26 / 2, make_options(), blob);
+    // The cap itself: at M = 40500000 the blob of 18323996 has exactly 2^31 bytes, and one more
+    // point adds 24 (16 of chirp, and 4 of gather padded to 8). Only the tree is asked for: a
+    // planner with a looser cap would go on to compute 2^31 bytes of tables.
+    EXPECT_EQ(blob_bytes(predicted(18323996, 40500000, false)), std::uint64_t{1} << 31);
+    EXPECT_EQ(blob_bytes(predicted(18323997, 40500000, false)), (std::uint64_t{1} << 31) + 24);
+    EXPECT_NO_THROW(planner::bluestein_tree(18323996, make_options(40500000)));
+    EXPECT_EQ(limit_of([] { planner::bluestein_tree(18323997, make_options(40500000)); }),
+              static_cast<int>(blob));
     // 2^26 has M = 2^27, whose two buffers are exactly the work area's 2^28 elements.
     unlowerable(two26, make_options(), blob);
     unlowerable(two26 + 1, make_options(), work);
