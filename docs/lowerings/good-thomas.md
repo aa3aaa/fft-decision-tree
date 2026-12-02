@@ -196,12 +196,25 @@ wherever u ≠ 1 turns a codelet into a generic op (3 × 5: 2n against 8n). Whic
 cost model's question (its re-indexing feature and the codelet κ for fixed and generic radices),
 not the format's.
 
-**Batch stride.** `docs/plan.md` §3 asks lowerings to make the innermost batch stride 1. The two
-ops of `scratch` cannot both have it: op 0 writes S with batch stride s0, op 1 reads it with batch
+**Batch stride.** `docs/plan.md` §3 asks lowerings to make the innermost batch stride 1: stride 1
+along dimension 0, the loop a codelet is vectorised over, on SRC or on DST. The two ops of
+`scratch` cannot both have it: op 0 writes S with batch stride s0, op 1 reads it with batch
 stride s1, and D1 forces {s0, s1} = {1, n2} (or {n1, 1} in the transposed layout). This lowering
-gives batch stride 1 to both slots of op 0 and contiguous elements (inner 1) to op 1. Whatever
-layout S has, one op walks it in memory with a batch stride of n1 or n2; the IR validator's
-assertion needs an exception for this op.
+gives batch stride 1 to both slots of op 0 and contiguous elements (inner 1) to op 1, whose two
+slots both step n2 per invocation. Whatever layout S has, one op walks it in memory with a batch
+stride of n1 or n2.
+
+The IR validator exempts that op (decision D15; `planner/validate.cpp`, `is_staged`). Op 1's DST
+is INDEXED, the scatter through C, so the executor stages it: it gathers each invocation's
+elements into a contiguous stage block, runs the codelet there and scatters the results
+(`core/exec.c`, the condition `core/load.c` counts the stage blocks by). No codelet runs on op 1's
+strides, so they cost nothing the rule is there to prevent. The exemption covers exactly the DFT
+ops that are GENERIC or have an INDEXED DST or SRC: here op 1 of `scratch` (and op 0, which has
+stride 1 anyway), both ops of `direct` and `rotated`, and in §7 the gather (op 0, stride 1
+anyway), the scatter (the last op) and, when P has no codelet, the first Cooley-Tukey pass. An
+AFFINE op the executor does not stage, a codelet or a CMUL, gets its stride-1 loop as dimension 0:
+§7's first Cooley-Tukey pass when P has a codelet, and its twiddle CMUL. The lowering gives that
+pass the same loop order when P is generic.
 
 ## 7. Composition: a factor above 64
 
@@ -212,13 +225,18 @@ k2 = ka + P·kb, batched over k1 by one more loop:
 | Op | Opcode | counts | DST | SRC | AUX |
 |---|---|---|---|---|---|
 | 0 | DFT 9, generic | [128] (j2) | AFFINE S; off 0, inner 128, strides [1] | INDEXED IN (buffer 1 with IN_PLACE) through R; off 0, inner 128, strides [1] | roots_9 |
-| 1 | DFT 16 | [9, 8] (k1, jb) | AFFINE S; off 0, inner 8, strides [128, 1] | the same slot (in place) | NONE |
+| 1 | DFT 16 | [8, 9] (jb, k1) | AFFINE S; off 0, inner 8, strides [1, 128] | the same slot (in place) | NONE |
 | 2 | DFT 8, TW_IN | [9, 16] (k1, ka) | INDEXED OUT through C; off 0, inner 16, strides [128, 1] | AFFINE S; off 0, inner 1, strides [128, 8] | TW; off 0, inner 1, strides [0, 8] |
 
 R and C are §4's tables with n2 = 128, and TW[8·ka + jb] = ω_128^(ka·jb) (COMPLEX, len 128,
 shared by every k1 through stride 0). Op 2 writes table position 128·k1 + ka + 16·kb =
 128·k1 + k2: the natural Cooley-Tukey output order is exactly C's layout, so the Good-Thomas
 scatter rides on the last pass at no cost.
+
+Loop order (§6.3, Batch stride): op 1 is an AFFINE codelet (P = 16) the executor does not stage,
+so its stride-1 loop jb is dimension 0, before k1. A P without a codelet makes op 1 GENERIC, which
+the executor stages, and the lowering keeps the order (jb, k1) there too. Op 2 scatters through
+C, so the executor stages it, and it keeps the order (k1, ka). Op 0 is §5's op 0.
 
 - D1: op 0 §3. Op 1: (1, 8) from jb, (8, 16) from inner, (128, 9) from k1: dense, extent 1152.
   Op 2: (1, 16) from ka, (16, 8) from inner, (128, 9) from k1: dense, extent 1152 = len C (D2).
@@ -229,10 +247,11 @@ scatter rides on the last pass at no cost.
   element-steps for each of its 128 invocations.
 
 If Q has no fixed codelet, the twiddles cannot be fused, because format §3 allows no TW flag with
-GENERIC. An in-place CMUL on S then comes first (counts [n1, P, Q], slot AFFINE S with off 0 and
-strides [n2, Q, 1], AUX TW with strides [0, Q, 1]; D1 pairs (1, Q), (Q, P), (n2, n1)), followed by
-the generic Q-point op: 4 ops and W(P) = (c(n1) + c(P) + 1 + Q)·n, with c as in §5 (tested with
-5 × 72, 12n, and 7 × 100, 28n).
+GENERIC. An in-place CMUL on S then comes first (counts [Q, P, n1], loops (jb, ka, k1), slot AFFINE
+S with off 0 and strides [1, Q, n2], AUX TW with strides [1, Q, 0]; D1 pairs (1, Q), (Q, P),
+(n2, n1)), followed by the generic Q-point op: 4 ops and W(P) = (c(n1) + c(P) + 1 + Q)·n, with c
+as in §5 (tested with 5 × 72, 12n, and 7 × 100, 28n). A CMUL is never staged, so its stride-1 loop
+jb is dimension 0, like op 1's.
 
 What the format allows in general:
 
@@ -325,12 +344,13 @@ Each item says what the lowering needed and, where the text should change, the e
 - **every** ordered coprime split with 2 ≤ n1, n2 ≤ 64 and n ≤ 1024 (1364 splits of 506 n), in
   both directions and in all five accepted combinations (`scratch`, `scratch` + IN_PLACE,
   `direct`, `rotated`, `rotated` + IN_PLACE): verify is OK, `encode(decode(blob))` is the blob,
-  and the plan has 2 ops, the work_elems above and the W(P) of §5;
+  the plan has 2 ops, the work_elems above and the W(P) of §5, and every op is staged or has
+  stride 1 along dimension 0 on SRC or DST (§6.3, Batch stride; `unit_stream`);
 - rel_err < 1e-12 against `dft_naive` for every split of 110 sampled n (all eligible n ≤ 128,
   15, 36, 112, 144, 320, the largest n 1023 and 24 more spread over (128, 1024]), in every
   combination and both directions;
 - the composition of §7 for 9 × 128, 5 × 72, 3 × 256 and 7 × 100, with and without IN_PLACE,
-  both directions, with the W(P) of §7;
+  both directions, with the W(P) of §7 and the same stride rule;
 - 11 planner-bug mutants, each rejected by its expected rule (D1, D2, D3, O3, O4, I1, F1, A1),
   among them `direct` built by hand under IN_PLACE (A1) and the same plan reading buffer 0 (D3);
 - 3 null controls (C with two entries swapped, R replaced by the identity, `rotated` with
