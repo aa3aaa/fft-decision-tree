@@ -17,6 +17,7 @@ add_library(fcp_planner STATIC
   compose_size.cpp
   compose.cpp
   counts.cpp
+  candidates.cpp
   b1prime.cpp
   b1.cpp
   b0.cpp
