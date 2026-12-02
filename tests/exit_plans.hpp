@@ -35,7 +35,8 @@ struct request {
     bool inverse = false;
     bool in_place = false;
     std::function<format::plan()> make;
-    const char *note = ""; // what the tree does not say: M1's copy ending
+    const char *note = "";     // what the tree does not say: M1's copy ending
+    std::string baseline = {}; // the registry entry that planned it and reported t, if one did
 };
 using sink = std::function<void(const request &)>;
 using mode_maker = std::function<format::plan(bool inverse, bool in_place)>;

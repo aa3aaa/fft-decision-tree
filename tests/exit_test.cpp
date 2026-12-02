@@ -18,11 +18,14 @@
 // it fails, its report after the loop may name lengths: work on a non-test length of the same
 // shape, and never run it, or any case, down to one test length.
 //
-// A baseline joins when its PR lands and clears its pending flag, without an edit here.
+// A baseline joins when its PR lands and clears its pending flag, without an edit here. Its plan
+// must be the lowering of the tree it reports, byte for byte, because that tree's depth is its
+// bound.
 #include "check_plan.hpp"
 #include "exit_cases.hpp"
 #include "exit_plans.hpp"
 #include "fcp/planner/baselines.hpp"
+#include "fcp/planner/compose.hpp"
 #include "prereg_lengths.hpp"
 
 #include <gtest/gtest.h>
@@ -78,7 +81,14 @@ std::string check_plan(const request &r, const test::reference_set &ref, double 
     const std::string threw = test::what_of([&] {
         const format::plan p = r.make();
         validate(r.t, p, r.inverse, r.in_place);
-        const test::loaded_plan lp(format::serialize(p));
+        const std::vector<std::uint8_t> blob = format::serialize(p);
+        // A planner that reports another tree, or a wrong K, would set its own bound. lower()
+        // throws for a wrong K.
+        if (!r.baseline.empty() && blob != format::serialize(lower(r.t, r.inverse, r.in_place))) {
+            why = "the plan is not the lowering of the tree reported with it";
+            return;
+        }
+        const test::loaded_plan lp(blob);
         why = test::load_error(lp, r.t.n, r.inverse, r.in_place);
         if (!why.empty()) {
             return;
@@ -98,8 +108,9 @@ std::string describe(const request &r)
 {
     std::string text;
     const std::string threw = test::what_of([&] { text = to_text(r.t); });
-    return std::string(kFamilyNames[r.f]) + " " + (threw.empty() ? text : "(no text)") +
-           (r.inverse ? " inv" : " fwd") + (r.in_place ? " in-place" : "") + r.note;
+    return std::string(kFamilyNames[r.f]) + (r.baseline.empty() ? "" : " " + r.baseline) + " " +
+           (threw.empty() ? text : "(no text)") + (r.inverse ? " inv" : " fwd") +
+           (r.in_place ? " in-place" : "") + r.note;
 }
 
 // ---- Running a list of lengths ------------------------------------------------------------------
@@ -133,13 +144,14 @@ class sweep {
         }
         const std::vector<std::uint64_t> one{n};
         for (const planner::baseline &b : baselines()) {
+            const std::string name(b.name);
             for (const bool inverse : {false, true}) {
                 for (const bool in_place : {false, true}) {
-                    add(tallies_[std::string(b.name)],
+                    add(baselines_[name].tally,
                         plan_each(b, one, inverse, in_place,
                                   [&](std::uint64_t, const planned_tree &got) {
                                       check({exit_sweep::baseline, got.chosen, inverse, in_place,
-                                             [&] { return got.plan; }},
+                                             [&] { return got.plan; }, "", name},
                                             ref);
                                   }));
                 }
@@ -147,41 +159,6 @@ class sweep {
         }
     }
 
-    // The plans that passed, per family.
-    const counts &passed() const
-    {
-        return passed_;
-    }
-
-    // Once, after the last length: what failed, what the baselines did, and the largest fraction of
-    // the bound per family on one line (shown by ctest -V).
-    void report(const std::string &name) const
-    {
-        EXPECT_EQ(failures_.count(), 0u) << failures_.text();
-        ASSERT_EQ(tallies_.size(), baselines().size());
-        for (const planner::baseline &b : baselines()) {
-            const baseline_tally &t = tallies_.at(std::string(b.name));
-            EXPECT_EQ(t.tried, 4 * lengths_) << t.report();
-            EXPECT_EQ(t.planned, b.pending ? 0u : t.tried) << t.report();
-            EXPECT_EQ(t.pending, b.pending ? t.tried : 0u) << t.report();
-            EXPECT_EQ(t.unlowerable, 0u) << t.report();
-            EXPECT_EQ(t.failed, 0u) << t.report();
-        }
-        std::string line = "exit sweep " + name + ", worst fraction of the bound:";
-        for (std::size_t f = 0; f < kFamilies; ++f) {
-            if (passed_[f] != 0) {
-                std::array<char, 48> one{};
-                std::snprintf(one.data(), one.size(), " %s %.3f", kFamilyNames[f], worst_[f]);
-                line += one.data();
-            }
-        }
-        std::printf("%s\n", line.c_str());
-        EXPECT_LE(*std::max_element(worst_.begin(), worst_.end()), kLooseness)
-            << "every plan is within 8uL, the exit criterion, if nothing else failed; this one "
-               "line is a regression alarm: the error grew far beyond what the sweep has seen";
-    }
-
-  private:
     void check(const request &r, const test::reference_set &ref)
     {
         double fraction = 0;
@@ -192,7 +169,65 @@ class sweep {
         }
         ++passed_[r.f];
         worst_[r.f] = std::max(worst_[r.f], fraction);
+        if (r.f == exit_sweep::baseline) {
+            baseline_run &b = baselines_[r.baseline];
+            ++b.passed;
+            b.worst = std::max(b.worst, fraction);
+        }
     }
+
+    // The plans that passed, per family.
+    const counts &passed() const
+    {
+        return passed_;
+    }
+
+    // Once, after the last length: what failed, what the baselines did, and the largest fraction of
+    // the bound per family and baseline on one line (shown by ctest -V).
+    void report(const std::string &name) const
+    {
+        EXPECT_EQ(failures_.count(), 0u) << failures_.text();
+        ASSERT_EQ(baselines_.size(), baselines().size());
+        for (const planner::baseline &b : baselines()) {
+            const baseline_run &run = baselines_.at(std::string(b.name));
+            const baseline_tally &t = run.tally;
+            EXPECT_EQ(t.tried, 4 * lengths_) << t.report();
+            EXPECT_EQ(t.planned, b.pending ? 0u : t.tried) << t.report();
+            EXPECT_EQ(t.pending, b.pending ? t.tried : 0u) << t.report();
+            EXPECT_EQ(t.unlowerable, 0u) << t.report();
+            EXPECT_EQ(t.failed, 0u) << t.report();
+            EXPECT_EQ(run.passed, t.planned) << "plans by " << b.name << " that passed";
+        }
+        std::string line = "exit sweep " + name + ", worst fraction of the bound:";
+        const auto add_worst = [&](const std::string &of, double fraction) {
+            std::array<char, 16> text{};
+            std::snprintf(text.data(), text.size(), " %.3f", fraction);
+            line += " " + of + text.data();
+        };
+        for (std::size_t f = 0; f < kFamilies; ++f) {
+            if (f == exit_sweep::baseline) {
+                for (const planner::baseline &b : baselines()) {
+                    const baseline_run &run = baselines_.at(std::string(b.name));
+                    if (run.passed != 0) {
+                        add_worst(std::string(b.name), run.worst);
+                    }
+                }
+            } else if (passed_[f] != 0) {
+                add_worst(kFamilyNames[f], worst_[f]);
+            }
+        }
+        std::printf("%s\n", line.c_str());
+        EXPECT_LE(*std::max_element(worst_.begin(), worst_.end()), kLooseness)
+            << "every plan is within 8uL, the exit criterion, if nothing else failed; this one "
+               "line is a regression alarm: the error grew far beyond what the sweep has seen";
+    }
+
+  private:
+    struct baseline_run {
+        baseline_tally tally;
+        std::size_t passed = 0;
+        double worst = 0;
+    };
 
     static void add(baseline_tally &sum, const baseline_tally &t)
     {
@@ -212,7 +247,7 @@ class sweep {
     std::size_t lengths_ = 0;
     counts passed_{};
     std::array<double, kFamilies> worst_{};
-    std::map<std::string, baseline_tally> tallies_;
+    std::map<std::string, baseline_run> baselines_;
     test::failure_list failures_;
 };
 
@@ -520,6 +555,24 @@ TEST(FCP_EXIT_SUITE, ChecksFailWhatTheyShould)
     with_nan.inputs[1].re[3] = std::numeric_limits<double>::quiet_NaN();
     fails(right, with_nan, "error nan");
     EXPECT_NE(fraction, fraction);
+
+    // A baseline's plan must be the lowering of the tree it reports: the bound of a deeper tree, or
+    // of a larger K, would pass the same plan.
+    const auto only_for_a_baseline = [&](request r, const std::string &with) {
+        EXPECT_EQ(check_plan(r, ref, fraction), "");
+        r.baseline = "control";
+        fails(r, ref, with);
+    };
+    request by = right;
+    by.baseline = "control";
+    EXPECT_EQ(check_plan(by, ref, fraction), "");
+    by = right;
+    by.t = with_kernel_depths(bluestein_tree(n, {}));
+    EXPECT_GT(accuracy_depth(by.t), accuracy_depth(right.t));
+    only_for_a_baseline(by, "not the lowering of the tree");
+    by.make = [&] { return bluestein(n, {}); };
+    by.t.kernel_depth = by.t.kernel_depth.value() + 1;
+    only_for_a_baseline(by, "the planner's kernel FFT has K");
 }
 
 } // namespace
