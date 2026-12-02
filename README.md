@@ -31,8 +31,9 @@ diagnostic on 1 Dec (`results/dev/clock-diag-2`) lost no top-band length to the 
 battery full and idle, so deviation 5 made an idle battery part of the preflight; that charging
 caused the earlier losses is not shown. The seventh, on 2 Dec (`results/dev/m1-aa-7`), the last that
 deviation 4 allows, kept 68 of its 69 lengths: mean |a| is 0.28%, with a 95% CI upper end of 0.36%.
-In M2 so far: the tree IR and its validator, the direct DFT, exact operation counts and the pieces
-the ports share; Good-Thomas, Rader and Bluestein come next, and the cost model in M4; see
+In M2 so far: the tree IR and its validator, the direct DFT, exact operation counts, and C++
+planners for Good-Thomas, Rader and Bluestein, each checked against its Python model. The composer,
+which nests the algorithms in one plan, comes next, and the cost model in M4; see
 [docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
 agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, and M1 ran from
 26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine. The estimates for M2 to

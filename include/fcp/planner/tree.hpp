@@ -199,7 +199,8 @@ tree from_text(std::string_view text);
 // each level of a Rader chain: with K = ceil(log2 M) at every level, rader.md's all-(a) chains have
 // L = 786 for 4079 and 1506 for 2879 (tests/tree_test.cpp), where counting each nested level once
 // would give 196 and 228. With the K the Rader lowering records (kernel_fft_depth), 4079 has
-// L = 1200 (tests/rader_test.cpp). This literal reading is still to be confirmed.
+// L = 1200 (tests/rader_test.cpp). The author confirmed the literal reading: the bound is loose for
+// long chains, and L follows the plan's longest path as written.
 //
 // Throws std::invalid_argument for a node with n == 0, a convolution without exactly two
 // children or without a recorded K, an adapter without exactly one child, or an L above
