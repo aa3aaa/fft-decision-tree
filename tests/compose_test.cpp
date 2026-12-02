@@ -317,9 +317,9 @@ class random_trees {
             return fixed_radix(n) && pick(3) != 0 ? codelet_node(n) : direct_node(n);
         }
         if (pick(12) == 0) {
-            return adapter_node(pick(2) == 0 ? adapter_kind::to_scratch
-                                             : adapter_kind::in_place_by_copy,
-                                make(n, depth + 1));
+            const adapter_kind kind =
+                pick(2) == 0 ? adapter_kind::to_scratch : adapter_kind::in_place_by_copy;
+            return adapter_node(kind, make(n, depth + 1));
         }
         if (n == 2 || (!is_prime(n) && pick(6) == 0)) {
             return convolution(n, 2, depth);
@@ -490,6 +490,74 @@ std::optional<v1_limit> limit_of(const std::function<void()> &f)
     return std::nullopt;
 }
 
+// The ops of the general emitter's plan for t, and its element-steps per vector, summed over the
+// tree alone by the table of composition.md section 6. This third count knows no table, buffer or
+// map. It is what ties a plan to its tree: the emitter and general_size walk the tree in the same
+// way, so a slip made in both (a child run twice, a codelet for a GENERIC leaf) leaves them equal.
+struct tree_total {
+    std::uint64_t ops = 0;
+    std::uint64_t work = 0;
+};
+
+tree_total total_of(const tree &t)
+{
+    tree_total s;
+    const auto add = [&s](const tree_total &x, std::uint64_t times) {
+        s.ops += x.ops;
+        s.work += times * x.work;
+    };
+    switch (t.kind) {
+    case candidate::codelet:
+        return {1, t.n};
+    case candidate::direct:
+        return {1, t.n * t.n};
+    case candidate::cooley_tukey: {
+        const std::size_t k = t.radices.size();
+        const std::size_t no_twiddles = t.order == split_order::dit ? 0 : k - 1;
+        for (std::size_t i = 0; i < k; ++i) {
+            tree pass = leaf_of(t.radices[i]);
+            if (t.children.size() == k) {
+                pass = t.children[i];
+            } else if (!t.children.empty() && i == no_twiddles) {
+                pass = t.children[0];
+            }
+            add(total_of(pass), t.n / t.radices[i]);
+            if (i != no_twiddles && pass.kind != candidate::codelet) {
+                add({1, t.n}, 1); // the twiddles' CMUL
+            }
+        }
+        return s;
+    }
+    case candidate::good_thomas:
+        for (const tree &c : t.children) {
+            add(total_of(c), t.n / c.n);
+        }
+        return s;
+    case candidate::rader_unpadded:
+    case candidate::rader_padded:
+        add(total_of(t.children[0]), 1);
+        add(total_of(t.children[1]), 1);
+        add({4, 3 + t.n}, 1);
+        if (!t.fuse) {
+            add({1, t.m}, 1); // the kernel's CMUL
+        }
+        if (t.kind == candidate::rader_padded) {
+            add({2, t.m}, 1); // the gather's COPY and the ZERO
+        }
+        return s;
+    case candidate::bluestein:
+        add(total_of(t.children[0]), 1);
+        add(total_of(t.children[1]), 1);
+        add({t.m > t.n ? 4u : 3u, t.n + 2 * t.m}, 1);
+        return s;
+    case candidate::adapter:
+        add(total_of(t.children[0]), 1);
+        add({1, t.n}, 1);
+        return s;
+    }
+    throw std::logic_error("total_of: unknown kind");
+}
+
 // Everything lowerable() promises of one tree, against the general emitter, which does not ask it,
 // and against fcp_load: "" or what is wrong. t has only the gt variant scratch. `lower_too`: also
 // what lower() gives for a composed tree, which is the general emitter's plan over again.
@@ -512,6 +580,10 @@ std::string disagreement(const tree &t, bool inverse, bool in_place, bool lower_
             const plan_size want = general_size(t, in_place);
             need(got == want, "sizes " + to_string(got) + ", general_size " + to_string(want));
             need(size_of(p) == got, "size_of " + to_string(size_of(p)));
+            const tree_total total = total_of(t);
+            need(got.ops == total.ops && got.work == total.work,
+                 "sizes " + to_string(got) + ", but the tree has " + std::to_string(total.ops) +
+                     " ops and W = " + std::to_string(total.work));
             need(got.buffers <= 6, "more than 4 SCRATCH buffers");
         }
         validate(t, p, inverse, in_place);
@@ -557,6 +629,14 @@ struct known_count {
     std::size_t plans = 0;
     std::size_t differ = 0; // the general emitter would write other bytes
 };
+
+// The counts are pinned, here and in the other aggregates, so that none can come to check less
+// unnoticed.
+void expect_count(const char *what, const known_count &count, std::size_t plans, std::size_t differ)
+{
+    EXPECT_EQ(count.plans, plans) << what;
+    EXPECT_EQ(count.differ, differ) << what;
+}
 
 void check_known(failure_list &failures, known_count &count, const tree &t, entry_point::function f,
                  const std::function<format::plan(bool inverse, bool in_place)> &own,
@@ -654,8 +734,8 @@ TEST(Compose, KnownTreesKeepTheirBytes)
             }
         }
     }
-    EXPECT_GT(leaves.plans, 0u);
-    EXPECT_GT(stockhams.differ, 0u);
+    expect_count("leaves", leaves, 200, 0);
+    expect_count("stockhams", stockhams, 3904, 976);
 
     known_count gt;
     known_count gt_ct;
@@ -690,8 +770,8 @@ TEST(Compose, KnownTreesKeepTheirBytes)
             }
         }
     }
-    EXPECT_GT(gt.plans, 0u);
-    EXPECT_GT(gt_ct.differ, 0u);
+    expect_count("gt", gt, 1820, 182);
+    expect_count("gt_ct", gt_ct, 240, 60);
     EXPECT_EQ(failures.count(), 0u) << failures.text();
 }
 
@@ -732,7 +812,7 @@ TEST(Compose, KnownConvolutionsKeepTheirBytes)
     }
     prereg::require_non_test(2879);
     check_rader(2879);
-    EXPECT_GT(raders.differ, 0u);
+    expect_count("raders", raders, 1152, 288);
 
     known_count bluesteins;
     for (const std::uint64_t n : non_test_lengths(1, 96)) {
@@ -756,7 +836,7 @@ TEST(Compose, KnownConvolutionsKeepTheirBytes)
             }
         }
     }
-    EXPECT_GT(bluesteins.differ, 0u);
+    expect_count("bluesteins", bluesteins, 1144, 277);
     EXPECT_EQ(failures.count(), 0u) << failures.text();
 }
 
@@ -872,7 +952,7 @@ TEST(Compose, LowerableAgreesWithLowerOnRandomTrees)
         }
     }
     EXPECT_EQ(failures.count(), 0u) << failures.text();
-    EXPECT_GT(composed, 450u);
+    EXPECT_EQ(composed, 784u);
 }
 
 // ---- Accuracy -----------------------------------------------------------------------------------
@@ -906,8 +986,9 @@ double worst_fraction(const std::vector<tree> &trees, const reference_set &r,
 }
 
 // The general emitter's plans, the named trees' included (their own plans are the entry points'
-// tests), for every non-test N in the range: all of its trees or every stride-th.
-void within_the_bound(std::uint64_t lo, std::uint64_t hi, std::size_t stride)
+// tests), for every non-test N in the range: all of its trees or every stride-th, `expected` in
+// all.
+void within_the_bound(std::uint64_t lo, std::uint64_t hi, std::size_t stride, std::size_t expected)
 {
     failure_list failures;
     double worst = 0;
@@ -928,31 +1009,32 @@ void within_the_bound(std::uint64_t lo, std::uint64_t hi, std::size_t stride)
         plans += trees.size();
     }
     EXPECT_EQ(failures.count(), 0u) << failures.text();
-    EXPECT_GT(plans, 0u);
+    EXPECT_EQ(plans, expected);
     ::testing::Test::RecordProperty("plans", static_cast<int>(plans));
     ::testing::Test::RecordProperty("worst_fraction_of_the_bound", std::to_string(worst));
 }
 
 TEST(Compose, ComposedTreesWithinTheBoundTo64)
 {
-    within_the_bound(2, 64, 1);
+    within_the_bound(2, 64, 1, 1120);
 }
 
 TEST(Compose, ComposedTreesWithinTheBoundTo256)
 {
-    within_the_bound(65, 256, 7);
+    within_the_bound(65, 256, 7, 956);
 }
 
 TEST(Compose, ComposedTreesWithinTheBoundTo512)
 {
-    within_the_bound(257, 512, 13);
+    within_the_bound(257, 512, 13, 902);
 }
 
 // ---- Hand-picked trees --------------------------------------------------------------------------
 
 // composition.md's worked examples and the composed trees the M2 plan names, each with its sizes,
 // its L by hand (decision D3; c(x) = ceil(log2 x)) and its error on the four inputs against the
-// naive sum, in both directions and placements.
+// naive sum, in both directions and placements. The last five are trees that a mix-up between
+// nodes, the same in the emitter and in general_size, would turn into another plan.
 TEST(Compose, WorkedExamples)
 {
     struct row {
@@ -1019,6 +1101,30 @@ TEST(Compose, WorkedExamples)
          false,
          {4, 3, 3, 1155, 16170, 10120},
          11},
+        // Two Good-Thomas nodes of one length whose index maps must not be shared: other factor
+        // orders (the gathers' and, in the Bluestein, the scatters' too), then another batch.
+        {"stockham 225 dit [15 15] (gt 15 scratch (codelet 3) (codelet 5)) "
+         "(gt 15 scratch (codelet 5) (codelet 3))",
+         false,
+         {5, 5, 4, 450, 1125, 8104},
+         8},
+        {"bluestein 10 M=21 (gt 21 scratch (codelet 3) (codelet 7)) "
+         "(gt 21 scratch (codelet 7) (codelet 3))",
+         false,
+         {8, 7, 5, 63, 136, 2224},
+         19}, // c(10) + 3 * c(21)
+        {"stockham 225 dit [15 15] (gt 15 scratch (codelet 3) (codelet 5)) "
+         "(gt 15 scratch (codelet 3) (codelet 5))",
+         false,
+         {5, 4, 4, 450, 1125, 7176},
+         8},
+        // Each transform and each leaf as the tree has it: two unlike transforms in one Rader
+        // block, c(19) + 3 * c(18), and GENERIC DFTs of radices that have a codelet.
+        {"rader 19 a M=18 (stockham 18 dif [2 9]) (stockham 18 dit [3 6])",
+         false,
+         {10, 7, 6, 57, 364, 2872},
+         20},
+        {"gt 165 scratch (direct 3) (direct 5) (direct 11)", false, {3, 5, 3, 165, 3135, 2248}, 8},
     };
     failure_list failures;
     double worst = 0;
@@ -1046,6 +1152,25 @@ TEST(Compose, WorkedExamples)
     }
     EXPECT_EQ(failures.count(), 0u) << failures.text();
     RecordProperty("worst_fraction_of_the_bound", std::to_string(worst));
+}
+
+// Where an adapter's COPY stands: before the child's ops or after them. The DFT and the sizes are
+// the same either way, so only the op list shows it.
+TEST(Compose, AdaptersCopyOnTheirOwnSide)
+{
+    using format::kOpCopy;
+    using format::kOpDft;
+    const auto opcodes = [](const char *s) {
+        std::vector<std::uint8_t> out;
+        for (const format::op &o : lower(T(s), false, false).ops) {
+            out.push_back(o.opcode);
+        }
+        return out;
+    };
+    EXPECT_EQ(opcodes("stockham 49 dit [7 7] (adapter 7 to_scratch (codelet 7))"),
+              (std::vector<std::uint8_t>{kOpCopy, kOpDft, kOpDft}));
+    EXPECT_EQ(opcodes("stockham 49 dit [7 7] (adapter 7 in_place_by_copy (codelet 7))"),
+              (std::vector<std::uint8_t>{kOpDft, kOpCopy, kOpDft}));
 }
 
 // One large hand-picked tree, forward and inverse, against the double-double FFT.
@@ -1214,6 +1339,18 @@ TEST(Compose, ARecordedKernelDepthIsChecked)
         EXPECT_THROW(lowerable(wrong, false), std::invalid_argument) << k;
         EXPECT_THROW(lower(wrong, false, false), std::invalid_argument) << k;
         EXPECT_EQ(with_kernel_depths(wrong), with_kernel_depths(unset)) << k;
+    }
+    // At any node: in a first child, and inside a convolution's own transform.
+    for (const char *s : {
+             "gt 35 scratch (rader 7 b M=12 K=99 (direct 12) (direct 12)) (codelet 5)",
+             "rader 23 a M=22 (stockham 22 dif [2 11] "
+             "(rader 11 b M=20 K=99 (direct 20) (direct 20))) (direct 22)",
+         }) {
+        const tree wrong = from_text(s);
+        prereg::require_non_test(wrong.n);
+        EXPECT_THROW(lowerable(wrong, false), std::invalid_argument) << s;
+        EXPECT_THROW(lower(wrong, false, false), std::invalid_argument) << s;
+        EXPECT_TRUE(lowerable(with_kernel_depths(wrong), false)) << s;
     }
 }
 
