@@ -162,6 +162,10 @@ TEST(B1prime, TreeCountOfEveryNodeKind)
         "8))",
         "bluestein 26 M=60 (gt 60 scratch (codelet 3) (codelet 4) (codelet 5)) (stockham 60 dit "
         "[4 15])",
+        // Padded at 7-smooth lengths, which B1' never makes.
+        "bluestein 1 M=1 (direct 1) (direct 1)",
+        "bluestein 10 M=20 (gt 20 scratch (codelet 4) (codelet 5)) (stockham 20 dit [4 5])",
+        "rader 7 b M=12 fuse (gt 12 scratch (codelet 3) (codelet 4)) (stockham 12 dit [3 4])",
         "adapter 12 to_scratch (stockham 12 dit [3 4])",
         "adapter 12 to_scratch (adapter 12 in_place_by_copy (gt 12 scratch (codelet 3) (codelet "
         "4)))",
@@ -421,7 +425,10 @@ struct lowered_counts {
     }
 };
 
-// Complete: no tree of these lengths is left out. Beyond, their number explodes (2.5e12 for 11).
+// Complete for the candidates 1 to 7 of docs/plan.md section 3: no tree of these lengths that is
+// made of them is left out. Beyond, their number explodes (2.5e12 for 11). What else lower() takes
+// is never cheaper: an adapter counts what its child counts (TreeCountOfEveryNodeKind), and for the
+// padded nodes of 7-smooth lengths see PaddedNodesNeverHelpSevenSmoothN.
 //
 // The numbers of trees are the model's. It took a direct Good-Thomas over any two leaves for a tree
 // with a plan, but lower() writes one only over the leaves good_thomas_tree() has, so at 6, 10 and
@@ -487,7 +494,8 @@ TEST(B1prime, MinimumOverAllLowerableTrees)
 //   (ii) that is not a codelet, since a twiddled codelet has a count of its own;
 //   (iii) that a Rader node can fold its kernel into. That adds the twiddles of its pass 1, which
 //   cost the same for every radix (TwiddledCodeletsCostExactlyTheirCmuls).
-// A node's count grows with each child's, so the cheapest of these is the cheapest of all trees.
+// A node's count grows with each child's, so the cheapest of these is the cheapest of all trees of
+// the candidates.
 void minimum_over_every_shape(std::uint64_t limit, std::size_t lengths, std::size_t shapes)
 {
     struct cheapest {
@@ -620,6 +628,45 @@ TEST(B1prime, MinimumEqualsTheBinaryClosure)
         }
         EXPECT_EQ(differ, 0u);
     });
+}
+
+// The minimum over the candidates is the minimum over all trees lower() takes (b1prime.md section
+// 2, point 4). It also takes padded nodes at 7-smooth lengths, which are no candidates. Over the
+// cheapest transforms, the cheapest of them still costs at least 2.47 times the minimum, at every
+// 7-smooth N that has one: at most 2^27, since no plan holds an M above 2^28.
+TEST(B1prime, PaddedNodesNeverHelpSevenSmoothN)
+{
+    count_dp dp(executed_rules());
+    std::size_t nodes = 0;
+    const auto cheapest_padded = [&](std::uint64_t n) {
+        std::uint64_t best = UINT64_MAX;
+        if (n > 2 && is_prime(n)) {
+            for (const std::uint64_t m : smooth7_in(2 * n - 3, next_pow2(2 * n - 3))) {
+                best = std::min(best, 2 * dp.cost(m) + 6 * m + 2 * n);
+                ++nodes;
+            }
+        }
+        for (const std::uint64_t m : smooth7_in(2 * n - 1, next_pow2(2 * n - 1))) {
+            best = std::min(best, 2 * dp.cost(m) + 6 * (2 * n + m));
+            ++nodes;
+        }
+        return best;
+    };
+    const std::vector<std::uint64_t> smooth = smooth7_in(1, std::uint64_t{1} << 27);
+    std::size_t too_cheap = 0;
+    for (const std::uint64_t n : smooth) {
+        const std::uint64_t padded = cheapest_padded(n);
+        const std::uint64_t minimum = dp.cost(n);
+        too_cheap += padded > minimum && 100 * padded >= 247 * minimum ? 0 : 1;
+    }
+    EXPECT_EQ(too_cheap, 0u);
+    EXPECT_EQ(smooth.size(), 3625u);
+    EXPECT_EQ(nodes, 548973u);
+    // Where a padded node is the minimum, this finds its cost: Rader (b), and Bluestein.
+    for (const std::uint64_t n : {839u, 2209u}) {
+        prereg::require_non_test(n);
+        EXPECT_EQ(cheapest_padded(n), dp.cost(n)) << n;
+    }
 }
 
 // ---- The trees ----------------------------------------------------------------------------------

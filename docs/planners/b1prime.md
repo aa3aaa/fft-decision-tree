@@ -69,8 +69,14 @@ In the objective, with C now a number, §1 becomes
    | Rader (b), N a prime above 7, M 7-smooth in [2N-3, next power of two] | 2 F(M) + 6M + 2N |
    | Bluestein, N with a prime factor above 7, M 7-smooth in [2N-1, next power of two] | 2 F(M) + 6(2N + M) |
 
-There is no cycle: a split and Good-Thomas go to proper divisors, Rader (a) to N - 1, and a padded
-length M is 7-smooth, so that it has no padded candidate itself.
+   There is no cycle: a split and Good-Thomas go to proper divisors, Rader (a) to N - 1, and a
+   padded length M is 7-smooth, so that it has no padded candidate itself.
+4. `lower()` takes two kinds of node that are no candidates, and F(N) is the minimum over the trees
+   with those too. An adapter costs what its child costs. A padded node at a 7-smooth N costs more
+   than F(N) even over the cheapest transforms: the cheapest one costs at least 2.47 F(N) at each of
+   the 3,625 such N up to 2^27, and above that its M would be over 2^28, which no plan holds. Now
+   take a smallest tree that costs less than F at its own length. None of its subtrees does, so by
+   3. its root is one of these two nodes. It can be neither, so there is no such tree.
 
 **What is kept per N** is the best of each of four groups: leaf, split, Good-Thomas, convolution.
 Any of the tied trees would do for the minimum; the groups are there to return a flat one:
@@ -84,10 +90,10 @@ Any of the tied trees would do for the minimum; the groups are there to return a
 The tree is then read off the choices. `b1prime_tree` counts it with `tree_count` and throws if its
 objective is not the cost the DP gave it, so a wrong term in either cannot pass quietly.
 
-The value is the minimum over a superset of the trees that have a plan, since it ignores the caps of
-format v1 (§4). What else `lower()` refuses, Good-Thomas in the variants `direct` and `rotated`
-inside a tree, costs the same as `scratch`, which it does not refuse. So where the chosen tree has a
-plan, no tree that has one is cheaper.
+F(N) ignores the caps of format v1 (§4), so it is the minimum over a superset of the trees that have
+a plan. What else `lower()` refuses, Good-Thomas in the variants `direct` and `rotated` inside a
+tree, costs the same as `scratch`, which it does not refuse. So where the chosen tree has a plan, no
+tree that has one is cheaper.
 
 ## 3. The order that breaks ties
 
