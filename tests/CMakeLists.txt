@@ -165,4 +165,11 @@ if(APPLE)
   target_compile_definitions(fcp_clockdiag2_tests PRIVATE
     FCP_AA6_LEDGER="${PROJECT_SOURCE_DIR}/results/dev/m1-aa-6/ledger.tsv")
   gtest_discover_tests(fcp_clockdiag2_tests DISCOVERY_MODE PRE_TEST)
+  # fcp_context's gate, plans and driver, with fakes only: it runs transforms, and times none.
+  add_executable(fcp_context_tests context_test.cpp)
+  target_link_libraries(fcp_context_tests PRIVATE fcp_context_lib fcp_core GTest::gtest_main)
+  target_compile_options(fcp_context_tests PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_context_tests PRIVATE
+    FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
+  gtest_discover_tests(fcp_context_tests DISCOVERY_MODE PRE_TEST)
 endif()

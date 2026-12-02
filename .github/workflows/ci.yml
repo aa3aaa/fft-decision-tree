@@ -141,12 +141,12 @@ jobs:
       - run: cmake --build --preset ci-linux
       - run: ctest --preset ci-linux-exit-full -j 4 -I ${{ matrix.shard }},,4
 
-  # On main and on demand only: its minutes counted 10x while the repository was private, and it has
-  # little room under its limit.
+  # On main and on demand only: its minutes counted 10x while the repository was private. With the
+  # exit sweep the job took 17 of its old 20 minutes, so the limit is 30.
   macos:
     if: (github.event_name == 'workflow_dispatch' && inputs.macos) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Select the newest Xcode whose clang has -fbounds-safety

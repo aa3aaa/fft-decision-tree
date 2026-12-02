@@ -42,7 +42,9 @@ B1 and B0, come next and join the sweep as they land, and the cost model comes i
 [docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
 agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, and M1 ran from
 26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine. The estimates for M2 to
-M5 are left as they are until M2 gives a closer measure.
+M5 are left as they are until M2 gives a closer measure. M2's "context matters" test, a codelet at
+its in-parent strides against unit strides, is written, not run
+([docs/context-test.md](docs/context-test.md)).
 
 ## Results
 
@@ -157,7 +159,7 @@ core/         the trusted C17 core (freestanding): load.c, exec.c, codelets/ (ge
 planner/      the untrusted C++20 planner: format serialisation, twiddles, the Stockham lowering
 ref/          the double-double reference DFT and the pre-registered accuracy inputs
 bench/        the benchmark harness, its preflight, the A/A check, the clock diagnostics
-              fcp_clockdiag and fcp_clockdiag2 (macOS only)
+              fcp_clockdiag and fcp_clockdiag2, the context test fcp_context (macOS only)
 core_tests/   plain-C17 test driver for the core, the only runner in the MSan build, where
               GoogleTest would need an instrumented libc++; the sanitizer and bounds canaries
 tests/        GoogleTest suite: planner, the exit sweep (accuracy), properties, harness
