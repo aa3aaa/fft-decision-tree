@@ -64,8 +64,10 @@ std::vector<std::uint32_t> rader_output_map(std::uint64_t p);
 //   - scope: a transform length with two prime factors above 64, at any level, since only pass 1
 //     can be a nested block. The smallest such p is 11927 (p - 1 = 2*67*89), with either child
 //     form;
-//   - buffers: more than 6 nesting levels of form (a), which take 1 + 2 SCRATCH buffers per level
-//     and there are 14. The smallest such p is 34549 (p - 1 = 12*2879); child form (b) lowers it;
+//   - buffers: more than 14 SCRATCH buffers. d levels take at most 1 + 2d, and one fewer when the
+//     innermost one is of form (a), fused, with two passes. So six levels of form (a) always fit,
+//     seven fit only with that fusion, and eight never do. The smallest p refused is 34549
+//     (p - 1 = 12*2879, seven levels), fused or not; child form (b) lowers it;
 //   - work_elems: N2 >= 2^28, or a work area past 2^28 elements;
 //   - the builder's other caps.
 format::plan rader(std::uint64_t p, const rader_options &opt);
