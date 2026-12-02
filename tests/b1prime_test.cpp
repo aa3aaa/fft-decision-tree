@@ -211,6 +211,14 @@ TEST(B1prime, TwiddledCodeletsCostExactlyTheirCmuls)
     EXPECT_THROW(count_dp{wrong}, std::logic_error);
 }
 
+// Whether p is the plan that was asked for. No count and no tree depends on the last two.
+bool is_for(const planned_tree &p, std::uint64_t n, bool inverse, bool in_place)
+{
+    const std::uint32_t flags =
+        (inverse ? format::kFlagInverse : 0) | (in_place ? format::kFlagInPlace : 0);
+    return p.chosen.n == n && p.plan.n == n && p.plan.flags == flags;
+}
+
 // Every N up to 4096 is planned once, with each direction and placement at odd and at even N.
 TEST(B1prime, PredictedCountEqualsLoweredCount)
 {
@@ -220,10 +228,12 @@ TEST(B1prime, PredictedCountEqualsLoweredCount)
     for (std::uint64_t n = 2; n <= 4096; ++n) {
         ++lengths;
         wrong += fails([&] {
-            const planned_tree p = b1prime(n, (n >> 1 & 1) != 0, (n >> 2 & 1) != 0);
+            const bool inverse = (n >> 1 & 1) != 0;
+            const bool in_place = (n >> 2 & 1) != 0;
+            const planned_tree p = b1prime(n, inverse, in_place);
             const op_count of_plan = op_counts(p.plan);
             controls.see(p.chosen, of_plan);
-            return p.chosen.n == n && tree_count(p.chosen) == of_plan;
+            return is_for(p, n, inverse, in_place) && tree_count(p.chosen) == of_plan;
         });
     }
     EXPECT_EQ(wrong, 0u) << "of " << lengths << " lengths";
@@ -238,6 +248,7 @@ TEST(B1prime, PredictedCountEqualsLoweredCountAtThePins)
         for (const bool both : {false, true}) {
             const planned_tree p = b1prime(at.n, both, both);
             const op_count count = tree_count(p.chosen);
+            EXPECT_TRUE(is_for(p, at.n, both, both)) << at.n;
             EXPECT_EQ(count, op_counts(p.plan)) << at.n;
             EXPECT_EQ(objective(count), at.objective) << at.n;
         }
@@ -716,6 +727,27 @@ TEST(B1prime, StructureMatchesManifest)
         const std::string path = testing::TempDir() + "b1prime_structure.actual.inc";
         std::ofstream(path) << got;
         ADD_FAILURE() << differ << " rows differ; the actual rows are in " << path;
+    }
+}
+
+// Two rules of the tie order that decide no tree up to 4096 and no row of the manifest: one pass
+// before several for the rest of a split, and the smaller M. The trees are the model's.
+TEST(B1prime, TiesThatOnlyLongerLengthsHave)
+{
+    const std::vector<std::pair<std::uint64_t, std::string>> trees = {
+        // [900 60 6] costs the same.
+        {324000, "stockham 324000 dit [900 360] (gt 900 scratch (codelet 4) (stockham 225 dit "
+                 "[15 15] (gt 15 scratch (codelet 3) (codelet 5)) (gt 15 scratch (codelet 3) "
+                 "(codelet 5)))) (gt 360 scratch (codelet 5) (stockham 72 dit [12 6] (gt 12 "
+                 "scratch (codelet 3) (codelet 4)) (gt 6 scratch (codelet 2) (codelet 3))))"},
+        // M = 41472 costs the same.
+        {20183, "rader 20183 b M=40960 (stockham 40960 dit [5120 8] (gt 5120 scratch (codelet 5) "
+                "(stockham 1024 dit [16 8 8]))) (stockham 40960 dit [5120 8] (gt 5120 scratch "
+                "(codelet 5) (stockham 1024 dit [16 8 8])))"},
+    };
+    for (const auto &[n, text] : trees) {
+        prereg::require_non_test(n);
+        EXPECT_EQ(text_without_k(b1prime_tree(n).chosen), text);
     }
 }
 

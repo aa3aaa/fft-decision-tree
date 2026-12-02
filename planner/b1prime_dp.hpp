@@ -41,9 +41,9 @@ class count_dp {
 
   private:
     struct choice {
-        std::uint64_t cost = 0;
-        candidate kind = candidate::direct;
-        std::uint64_t part = 0; // the first factor of a split, the M of a convolution
+        std::uint64_t cost;
+        candidate kind;
+        std::uint64_t part; // the first factor of a split, the M of a convolution
     };
     // The best of each group of candidates, in the order ties are broken; empty where there is
     // none.
