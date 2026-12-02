@@ -258,8 +258,9 @@ def check_golden(golden):
     """Holds the committed golden files to their manifest and to the model. Every row: the size and
     the SHA-256; every blob: the status, and for a plan that verifies n, flags, work_elems, W(P)
     and its output within 8uL of the reference. The directory must hold exactly the manifest's
-    files, MANIFEST.tsv and README.md (C17 cannot list a directory, so only this check sees a stray
-    file), and the rows must cover OK and every rule. Prints each failure; returns how many."""
+    files, MANIFEST.tsv and README.md, not counting names that start with a dot (C17 cannot list a
+    directory, so golden_blobs does not see a stray file), and the rows must cover OK and every
+    rule. Prints each failure; returns how many."""
     bad = []
     try:
         with open(os.path.join(golden, "MANIFEST.tsv"), newline="") as f:
@@ -281,7 +282,7 @@ def check_golden(golden):
         else:
             rows[fields[0]] = dict(zip(GOLDEN_COLUMNS, fields))
     listed = set(rows) | {"MANIFEST.tsv", "README.md"}
-    present = set(os.listdir(golden))
+    present = {f for f in os.listdir(golden) if not f.startswith(".")}  # not a .DS_Store
     bad += ["%s: in the manifest, not in the directory" % f for f in sorted(listed - present)]
     bad += ["%s: in the directory, not in the manifest" % f for f in sorted(present - listed)]
 
@@ -298,8 +299,12 @@ def check_golden(golden):
             bad.append("%s: %d bytes, the manifest says %s" % (name, len(data), row["bytes"]))
         if row["sha256"] != hashlib.sha256(data).hexdigest():
             bad.append("%s: not the manifest's SHA-256" % name)
-        if row["status"] == "-":
+        if name.endswith(".io"):  # by the name, so that a '-' for the status cannot skip a blob
+            bad += ["%s: a vector file with %s = %s" % (name, c, row[c])
+                    for c in GOLDEN_COLUMNS[3:11] if row[c] != "-"]
             continue
+        if not row["status"].isdigit():
+            bad.append("%s: a blob with status %s" % (name, row["status"]))
         status, detail = M.verify(data, FOOTPRINTS)
         covered.add(status)
         try:

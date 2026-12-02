@@ -683,8 +683,9 @@ int check_golden(const std::filesystem::path &dir)
     }
     std::error_code ec; // a directory that is not there has no files
     for (const auto &entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (names.count(entry.path().filename().string()) == 0) {
-            differs(entry.path().filename().string(), "not a golden file");
+        const std::string name = entry.path().filename().string();
+        if (!name.starts_with(".") && names.count(name) == 0) { // not a .DS_Store
+            differs(name, "not a golden file");
         }
     }
     file_set committed;

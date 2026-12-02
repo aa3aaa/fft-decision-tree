@@ -181,6 +181,13 @@ static int is_dash(const char *field)
     return strcmp(field, "-") == 0;
 }
 
+/* A vector file is known by its name, so that a '-' for the status cannot skip a blob. */
+static int is_vectors(const char *file)
+{
+    const size_t n = strlen(file);
+    return n > 3 && strcmp(file + n - 3, ".io") == 0;
+}
+
 /* ---- Running a plan ---------------------------------------------------------------------- */
 
 static double *nan_array(uint64_t n)
@@ -343,7 +350,11 @@ FCPT_CASE(golden_blobs)
         sha256_hex(data, bytes, hex);
         if (strcmp(hex, field[F_SHA256]) != 0)
             fail(t, field[F_FILE], "wrong SHA-256");
-        if (!is_dash(field[F_STATUS])) { /* '-' is a vector file, read by the plans that use it */
+        if (is_vectors(field[F_FILE])) { /* read by the plans that use it */
+            for (int i = F_STATUS; i <= F_IO; ++i)
+                if (!is_dash(field[i]))
+                    fail(t, field[F_FILE], "a column of a vector file is not '-'");
+        } else {
             ++blobs;
             const fcp_status s = check_blob(t, field, data, bytes, &ran);
             if (s < sizeof seen)
