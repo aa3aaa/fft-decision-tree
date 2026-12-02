@@ -134,6 +134,11 @@ std::vector<std::uint64_t> default_parents(const length_table &t);
 std::vector<pass_spec> passes_of(const length_table &t, const format::plan &parent,
                                  bool radix8_unit, bool with_blobs);
 
+// The pass that the parent's twin repeats: the timed pass number rank mod (how many are timed),
+// counting both from 0 and rank over the parents with a timed pass, ascending. It returns the
+// pass's number from 1, or 0 when none is timed.
+int twin_pass(const std::vector<pass_spec> &parent, std::size_t rank);
+
 struct pass_counts {
     int parents = 0, parents_timed = 0; // timed: at least one timed pass
     int passes = 0, timed = 0, identical = 0, radix8_off = 0, refused = 0;

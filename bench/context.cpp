@@ -59,6 +59,11 @@ std::vector<pass_spec> passes_of(const length_table &, const format::plan &, boo
     return {};
 }
 
+int twin_pass(const std::vector<pass_spec> &, std::size_t)
+{
+    return 0;
+}
+
 void pass_counts::add(const std::vector<pass_spec> &) {}
 
 std::string pass_row::static_header()
