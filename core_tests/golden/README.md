@@ -9,13 +9,16 @@ contract. This directory is a check on it, not a second definition.
 - `<stem>-<combo>.blob`: a positive blob, which `fcp_load` accepts. The combo is the header's flags:
   `fwd` (0), `inv` (1), `fwd-ip` (2), `inv-ip` (3). Most come from the C++ planner: every family and
   variant it has, and then what adds another radix, slot or loop shape. The stems `hand-*` and
-  `limit-*` are built by hand: legal v1 that no planner path writes (SUM, ADDB with r > 1, plans at
-  the format's caps).
+  `limit-*` are built by hand: legal v1 plans that the planner does not write (SUM, ADDB with r > 1,
+  twiddle factors and roots that do not start at the first table entry, SCRATCH buffers out of order,
+  plans at the format's caps).
 - `h1-*.blob` to `f1-*.blob`: a negative blob, named after the rule that rejects it. It is a positive
   blob with one field changed. Every rule has at least one. The others change what a later version
-  would extend (the version, sizes, flags, kinds, opcodes, radices, reserved fields) or go one past a
-  cap (n, work_elems, the numbers of buffers, tables and ops, ndims, a loop count, the generic radix,
-  W).
+  would extend (the version, sizes, flags, kinds, opcodes, radices, reserved and unused fields), go
+  one past a cap (n, work_elems, the numbers of buffers, tables and ops, ndims, a loop count, a
+  stride, an inner, the radix of GENERIC, SUM and ADDB, W) or below a minimum, or break a rule in
+  another way that it names. The change may break a later rule too. The status is that of the first
+  broken rule, in the order of `docs/format.md` section 6.
 - `n<n>-fwd.io`, `n<n>-inv.io`: an input and its DFT, shared by all blobs of that n and direction.
   Each line is `x_re x_im y_re y_im` in C hex floats. x is the first accuracy input of
   `docs/prereg.md` section 4, and y is the double-double reference (`ref/`), rounded to double.

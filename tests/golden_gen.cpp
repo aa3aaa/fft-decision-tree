@@ -138,6 +138,14 @@ constexpr planner_stem kPlannerStems[] = {
     {"gt-33-bluestein", "gt 33 scratch (codelet 3) (bluestein 11 M=21 K=5 (direct 21) (direct 21))",
      kPair},
     {"gt-35-rader", "gt 35 scratch (rader 5 a M=4 K=2 (codelet 4) (codelet 4)) (codelet 7)", kPair},
+    // TW_OUT from an INDEXED SRC, a GENERIC DFT from one INDEXED slot to another, and an INDEXED
+    // DST in a buffer that is longer than the index table's bound.
+    {"gt-12-dif", "gt 12 scratch (stockham 4 dif [2 2]) (codelet 3)", kPair},
+    {"gt-6-rotated", "gt 6 rotated (direct 3) (codelet 2)", kOutOfPlace},
+    {"ct-12-nested",
+     "stockham 12 dit [6 2] (gt 6 scratch (codelet 2) (codelet 3)) "
+     "(bluestein 2 M=3 K=2 (codelet 3) (codelet 3))",
+     kPair},
 };
 
 format::slot affine(std::uint8_t target, std::uint32_t off = 0, std::uint32_t inner = 0,
@@ -150,6 +158,40 @@ format::slot affine(std::uint8_t target, std::uint32_t off = 0, std::uint32_t in
     s.inner = inner;
     s.strides[0] = stride;
     return s;
+}
+
+format::slot indexed(std::uint8_t target, std::uint8_t index, std::uint32_t off = 0,
+                     std::uint32_t inner = 0, std::uint32_t stride = 0)
+{
+    format::slot s = affine(target, off, inner, stride);
+    s.kind = format::kSlotIndexed;
+    s.index = index;
+    return s;
+}
+
+format::table index_table(std::vector<std::uint32_t> entries, std::uint32_t bound, bool perm)
+{
+    format::table t;
+    t.kind = format::kTabIndexU32;
+    t.flags = perm ? format::kTabPerm : std::uint8_t{0};
+    t.bound = bound;
+    t.entries = std::move(entries);
+    return t;
+}
+
+void set_entry(format::table &t, std::size_t at, std::complex<double> v)
+{
+    t.re.at(at) = v.real();
+    t.im.at(at) = v.imag();
+}
+
+// A COMPLEX table of `len` entries, all `fill`.
+format::table complex_table(std::size_t len, double fill)
+{
+    format::table t;
+    t.re.assign(len, fill);
+    t.im.assign(len, fill);
+    return t;
 }
 
 // An op with at most one loop.
@@ -219,6 +261,122 @@ format::plan addb_1()
     return p;
 }
 
+// CMUL by the second of two table entries; the first is not 1.
+format::plan cmul_1()
+{
+    format::plan p = hand_plan(1, {});
+    p.tables = {complex_table(2, 3.0)};
+    set_entry(p.tables[0], 1, 1.0);
+    p.ops = {make_op(format::kOpCmul, 1, 0, 1, affine(format::kOutId), affine(format::kInId),
+                     affine(0, 1))};
+    return p;
+}
+
+// The GENERIC DFT of 5 with its roots at 1, 3, 5, 7 and 9 of a table of 11.
+format::plan roots_5()
+{
+    format::plan p = hand_plan(5, {});
+    p.tables = {complex_table(11, 3.0)};
+    for (std::uint32_t m = 0; m < 5; ++m) {
+        set_entry(p.tables[0], 1 + 2 * m, planner::omega(5, m, false));
+    }
+    p.ops = {make_op(format::kOpDft, 5, format::kDftGeneric, 1, affine(format::kOutId, 0, 1),
+                     affine(format::kInId, 0, 1), affine(0, 1, 2))};
+    return p;
+}
+
+// 2 x 3 in two passes: TW_OUT in place on the SCRATCH, then a scatter into OUT. The last op is
+// the only one that the executor stages, and only its DST is INDEXED.
+format::plan twout_6()
+{
+    format::plan p = hand_plan(6, {6});
+    p.tables = {complex_table(6, 0.0), index_table({0, 2, 4, 1, 3, 5}, 6, true)};
+    for (std::uint32_t i = 0; i < 3; ++i) {
+        for (std::uint32_t k = 0; k < 2; ++k) {
+            set_entry(p.tables[0], i + 3 * k, planner::omega(6, i * k, false));
+        }
+    }
+    const format::slot passes = affine(2, 0, 3, 1);
+    p.ops = {
+        make_op(format::kOpCopy, 1, 0, 6, affine(2, 0, 0, 1), affine(format::kInId, 0, 0, 1)),
+        make_op(format::kOpDft, 2, format::kDftTwOut, 3, passes, passes, affine(0, 0, 3, 1)),
+        make_op(format::kOpDft, 3, 0, 2, indexed(format::kOutId, 1, 0, 1, 3), affine(2, 0, 1, 3))};
+    return p;
+}
+
+// 3 x 2 with a gather and TW_IN in one op. Its twiddle factors start at 1 and are 3 apart.
+format::plan twin_6()
+{
+    format::plan p = hand_plan(6, {6});
+    p.tables = {complex_table(7, 3.0), index_table({0, 3, 1, 4, 2, 5}, 6, false)};
+    for (std::uint32_t k = 0; k < 3; ++k) {
+        for (std::uint32_t j = 0; j < 2; ++j) {
+            set_entry(p.tables[0], 1 + k + 3 * j, planner::omega(6, j * k, false));
+        }
+    }
+    p.ops = {make_op(format::kOpDft, 3, 0, 2, affine(2, 0, 1, 3), affine(format::kInId, 0, 2, 1)),
+             make_op(format::kOpDft, 2, format::kDftTwIn, 3, affine(format::kOutId, 0, 3, 1),
+                     indexed(2, 1, 0, 1, 2), affine(0, 1, 3, 1))};
+    return p;
+}
+
+// An INDEXED slot reads [0, bound) of its buffer: not the whole buffer, and not as many elements
+// as the index table has. Only element 0 of the SCRATCH is written when the second op reads it
+// through the table, and that op writes element 1.
+format::plan index_1()
+{
+    format::plan p = hand_plan(1, {2});
+    p.tables = {index_table({0, 0}, 1, false)};
+    p.ops = {make_op(format::kOpCopy, 1, 0, 1, affine(2), affine(format::kInId)),
+             make_op(format::kOpCopy, 1, 0, 1, affine(2, 1), indexed(2, 0, 1)),
+             make_op(format::kOpCopy, 1, 0, 1, affine(format::kOutId), affine(2, 1))};
+    return p;
+}
+
+// In place, with SCRATCH buffers [4, 6), [6, 7) and [1, 3) of a work area of 8, in this order and
+// the second unused. ADDB writes the buffer that its AUX is in, next to it.
+format::plan scratch_1()
+{
+    format::plan p = hand_plan(1, {2, 1, 2});
+    p.flags = format::kFlagInPlace;
+    p.work_elems = 8;
+    p.buffers[2].work_off = 4;
+    p.buffers[3].work_off = 6;
+    p.buffers[4].work_off = 1;
+    p.ops = {make_op(format::kOpZero, 1, 0, 1, affine(2)),
+             make_op(format::kOpCopy, 1, 0, 1, affine(4, 1), affine(format::kOutId)),
+             make_op(format::kOpAddb, 1, 0, 1, affine(2, 1), affine(4, 1), affine(2)),
+             make_op(format::kOpCopy, 1, 0, 1, affine(format::kOutId), affine(2, 1))};
+    return p;
+}
+
+// SUM and ADDB of radix 64: the sum of 63 zeros and x_0, then that sum added in place to all 64
+// elements. OUT is one of those that were zero. The SCRATCH has a 65th element that no op touches.
+format::plan limit_radix_64()
+{
+    format::plan p = hand_plan(1, {65, 1});
+    const format::slot all = affine(2, 0, 1);
+    p.ops = {make_op(format::kOpZero, 1, 0, 63, affine(2, 0, 0, 1)),
+             make_op(format::kOpCopy, 1, 0, 1, affine(2, 63), affine(format::kInId)),
+             make_op(format::kOpSum, 64, 0, 1, affine(3), all),
+             make_op(format::kOpAddb, 64, 0, 1, all, all, affine(3)),
+             make_op(format::kOpCopy, 1, 0, 1, affine(format::kOutId), affine(2, 62))};
+    return p;
+}
+
+// A stride and an inner of 2^28 - 1, the largest that a buffer has room for. The first two ops
+// read the two ends of IN into a SCRATCH that is not read.
+format::plan limit_strides()
+{
+    format::plan p = hand_plan(k2to28, {3, 1});
+    p.ops = {make_op(format::kOpCopy, 1, 0, 2, affine(2, 0, 0, 1),
+                     affine(format::kInId, 0, 0, k2to28 - 1)),
+             make_op(format::kOpSum, 2, 0, 1, affine(3), affine(format::kInId, 0, k2to28 - 1)),
+             make_op(format::kOpCopy, 1, 0, k2to28, affine(format::kOutId, 0, 0, 1),
+                     affine(format::kInId, 0, 0, 1))};
+    return p;
+}
+
 // n, a buffer's length and a count at their caps.
 format::plan limit_n_copy()
 {
@@ -275,6 +433,15 @@ const hand_stem kHandStems[] = {
      "rader 5 a M=4 K=2 (codelet 4) (codelet 4), with a SUM and one ADDB of radix 5", 9,
      sum_addb_5},
     {"hand-addb-1", "ZERO into SCRATCH, then OUT = IN + SCRATCH by ADDB", 0, addb_1},
+    {"hand-cmul-1", "CMUL with AUX at off 1", 0, cmul_1},
+    {"hand-roots-5", "GENERIC DFT with its roots at off 1, inner 2", 3, roots_5},
+    {"hand-twout-6", "2 x 3 with TW_OUT in place, then an INDEXED DST", 3, twout_6},
+    {"hand-twin-6", "3 x 2 with TW_IN from an INDEXED SRC", 3, twin_6},
+    {"hand-index-1", "INDEXED SRC with bound 1, a table of 2 and a SCRATCH of 2", 0, index_1},
+    {"hand-scratch-1", "SCRATCH out of order and with gaps, AUX next to DST in one buffer", 0,
+     scratch_1},
+    {"limit-radix-64", "SUM and an in-place ADDB of radix 64", 0, limit_radix_64},
+    {"limit-strides", "SRC with a stride and an inner of 2^28 - 1", std::nullopt, limit_strides},
     {"limit-n-copy", "one COPY of 2^28 elements", std::nullopt, limit_n_copy},
     {"limit-entries-copy", "one COPY in a plan of 16 buffers and 64 tables", 0, limit_entries_copy},
     {"limit-work-64", "GENERIC DFTs of radix 64 and a ZERO with W = 2^34 in all", std::nullopt,
@@ -297,8 +464,9 @@ std::vector<positive> positives()
         }
     }
     for (const hand_stem &s : kHandStems) {
-        out.push_back(
-            {std::string(s.stem) + "-fwd", std::string("hand: ") + s.what, s.depth, s.build()});
+        format::plan p = s.build();
+        out.push_back({std::string(s.stem) + "-" + std::string(kComboName.at(p.flags)),
+                       std::string("hand: ") + s.what, s.depth, std::move(p)});
     }
     for (const positive &p : out) {
         require_golden_length(p.plan.n);
@@ -322,30 +490,58 @@ struct negative {
 constexpr negative kNegatives[] = {
     {"h1-version-2", "copy-1-fwd", 4, 2, 2, FCP_E_H1_HEADER, "a later version"},
     {"h1-header-size", "copy-1-fwd", 6, 2, 72, FCP_E_H1_HEADER, "a longer header"},
+    {"h1-magic", "copy-1-fwd", 3, 1, 50, FCP_E_H1_HEADER, "the last byte of the magic"},
     {"h2-flag-bit-2", "copy-1-fwd", 20, 4, 4, FCP_E_H2_SIZE_FLAGS, "the first undefined flag"},
     {"h2-reserved-48", "copy-1-fwd", 48, 1, 1, FCP_E_H2_SIZE_FLAGS, "a reserved header byte"},
     {"h2-total-size", "copy-1-fwd", 8, 8, 232, FCP_E_H2_SIZE_FLAGS, "not the blob's length"},
-    {"h3-n", "limit-n-copy-fwd", 16, 4, k2to28 + 1, FCP_E_H3_LIMITS,
-     "n above its cap (also breaks B1)"},
+    {"h2-reserved-63", "copy-1-fwd", 63, 1, 1, FCP_E_H2_SIZE_FLAGS,
+     "the last reserved header byte"},
+    {"h3-n", "limit-n-copy-fwd", 16, 4, k2to28 + 1, FCP_E_H3_LIMITS, "n above its cap"},
     {"h3-work-elems", "limit-work-64-fwd", 24, 4, k2to28 + 1, FCP_E_H3_LIMITS,
      "work_elems above its cap"},
     {"h3-n-buffers", "limit-entries-copy-fwd", 28, 1, 17, FCP_E_H3_LIMITS,
      "n_buffers above its cap"},
     {"h3-n-tables", "limit-entries-copy-fwd", 29, 1, 65, FCP_E_H3_LIMITS, "n_tables above its cap"},
     {"h3-n-ops", "copy-1-fwd", 30, 2, 4097, FCP_E_H3_LIMITS, "n_ops above its cap"},
+    {"h3-n-0", "copy-1-fwd", 16, 4, 0, FCP_E_H3_LIMITS, "n = 0"},
+    {"h3-n-buffers-1", "copy-1-fwd", 28, 1, 1, FCP_E_H3_LIMITS, "no OUT"},
+    {"h3-n-ops-0", "copy-1-fwd", 30, 2, 0, FCP_E_H3_LIMITS, "no ops"},
     {"h4-off-tables", "dit-2x2x3-fwd", 36, 4, 120, FCP_E_H4_OFFSETS, "a gap before the tables"},
+    {"h4-off-buffers", "copy-1-fwd", 32, 4, 72, FCP_E_H4_OFFSETS, "off_buffers is not 64"},
+    {"h4-off-ops", "copy-1-fwd", 40, 4, 104, FCP_E_H4_OFFSETS, "a gap before the ops"},
+    {"h4-off-data", "hand-cmul-1-fwd", 44, 4, 256, FCP_E_H4_OFFSETS, "a gap before the table data"},
     {"b1-kind-3", "dit-2x2x3-fwd", 96, 1, 3, FCP_E_B1_BUFFER, "a new buffer kind"},
     {"b1-reserved", "copy-1-fwd", 65, 1, 1, FCP_E_B1_BUFFER, "a reserved byte of a buffer"},
+    {"b1-reserved-word", "copy-1-fwd", 76, 4, 1, FCP_E_B1_BUFFER, "the reserved word of a buffer"},
+    {"b1-work-off", "copy-1-fwd", 88, 4, 1, FCP_E_B1_BUFFER, "work_off on OUT"},
+    {"b1-in-len", "copy-1-fwd", 68, 4, 2, FCP_E_B1_BUFFER, "IN is not n long"},
+    {"b1-out-len", "codelet-5-fwd", 84, 4, 4, FCP_E_B1_BUFFER, "OUT is not n long"},
+    {"b1-scratch-len", "hand-addb-1-fwd", 100, 4, 0, FCP_E_B1_BUFFER, "an empty SCRATCH"},
     {"s1-work-off", "dit-2x2x3-fwd", 104, 4, 1, FCP_E_S1_SCRATCH_RANGE,
      "a SCRATCH that ends past work_elems"},
     {"s2-work-off", "rader-11-a-fwd", 120, 4, 10, FCP_E_S2_SCRATCH_OVERLAP,
      "a SCRATCH that starts in the one before"},
+    {"s2-apart", "hand-scratch-1-fwd-ip", 104, 4, 2, FCP_E_S2_SCRATCH_OVERLAP,
+     "a SCRATCH that starts in one two entries later"},
     {"t1-kind-3", "rader-11-a-fwd", 152, 1, 3, FCP_E_T1_TABLE, "a new table kind"},
     {"t1-flag-bit-1", "rader-11-a-fwd", 201, 1, 3, FCP_E_T1_TABLE,
      "the first undefined table flag"},
     {"t1-complex-flag", "rader-11-a-fwd", 153, 1, 1, FCP_E_T1_TABLE, "a flag on a COMPLEX table"},
     {"t1-reserved", "rader-11-a-fwd", 154, 2, 1, FCP_E_T1_TABLE, "the reserved field of a table"},
+    {"t1-reserved-word", "hand-cmul-1-fwd", 108, 4, 1, FCP_E_T1_TABLE,
+     "the reserved word of a table"},
+    {"t1-len-0", "hand-cmul-1-fwd", 100, 4, 0, FCP_E_T1_TABLE, "an empty table"},
+    {"t1-complex-bound", "hand-cmul-1-fwd", 104, 4, 1, FCP_E_T1_TABLE,
+     "a bound on a COMPLEX table"},
+    {"t1-perm-bound", "hand-twout-6-fwd", 144, 4, 7, FCP_E_T1_TABLE,
+     "a PERM table whose bound is not its length"},
     {"t2-padding", "rader-11-a-fwd", 1140, 1, 1, FCP_E_T2_TABLE_DATA, "padding that is not zero"},
+    {"t2-data-off", "hand-cmul-1-fwd", 112, 8, 240, FCP_E_T2_TABLE_DATA,
+     "a table that starts before the data does"},
+    {"t2-short", "hand-roots-5-fwd", 100, 4, 10, FCP_E_T2_TABLE_DATA,
+     "16 bytes after the last table"},
+    {"t2-long", "hand-cmul-1-fwd", 100, 4, 3, FCP_E_T2_TABLE_DATA,
+     "a table that ends past the blob"},
     {"t3-entry", "rader-11-a-fwd", 736, 4, 11, FCP_E_T3_INDEX_BOUND, "an entry equal to its bound"},
     {"t4-repeat", "rader-11-a-fwd", 1096, 4, 1, FCP_E_T4_PERM, "a PERM table with an entry twice"},
     {"o1-opcode-7", "copy-1-fwd", 96, 1, 7, FCP_E_O1_OP, "the first free opcode"},
@@ -362,26 +558,92 @@ constexpr negative kNegatives[] = {
     {"o1-slot-reserved-byte", "copy-1-fwd", 163, 1, 1, FCP_E_O1_OP, "the reserved byte of a slot"},
     {"o1-slot-reserved-word", "gt-12-scratch-fwd", 252, 4, 1, FCP_E_O1_OP,
      "the reserved word of an INDEXED slot, a base offset that v1 does not have"},
+    {"o1-op-reserved-31", "copy-1-fwd", 127, 1, 1, FCP_E_O1_OP, "the last reserved byte of an op"},
+    {"o1-copy-radix", "copy-1-fwd", 97, 1, 2, FCP_E_O1_OP, "COPY with radix 2"},
+    {"o1-cmul-radix", "hand-cmul-1-fwd", 121, 1, 2, FCP_E_O1_OP, "CMUL with radix 2"},
+    {"o1-cmul-flag", "hand-cmul-1-fwd", 122, 1, 1, FCP_E_O1_OP, "CMUL with op_flags"},
+    {"o1-zero-radix", "hand-addb-1-fwd", 113, 1, 2, FCP_E_O1_OP, "ZERO with radix 2"},
+    {"o1-zero-flag", "hand-addb-1-fwd", 114, 1, 1, FCP_E_O1_OP, "ZERO with op_flags"},
+    {"o1-sum-1", "copy-1-fwd", 96, 1, 5, FCP_E_O1_OP, "SUM with radix 1"},
+    {"o1-sum-65", "limit-strides-fwd", 257, 1, 65, FCP_E_O1_OP, "SUM with a radix above its cap"},
+    {"o1-sum-flag", "limit-strides-fwd", 258, 1, 1, FCP_E_O1_OP, "SUM with op_flags"},
+    {"o1-addb-0", "hand-addb-1-fwd", 241, 1, 0, FCP_E_O1_OP, "ADDB with radix 0"},
+    {"o1-addb-65", "hand-addb-1-fwd", 241, 1, 65, FCP_E_O1_OP, "ADDB with a radix above its cap"},
+    {"o1-addb-flag", "hand-addb-1-fwd", 242, 1, 1, FCP_E_O1_OP, "ADDB with op_flags"},
+    {"o1-count-1", "copy-1-fwd", 99, 1, 1, FCP_E_O1_OP, "a loop of one iteration"},
+    {"o1-count-unused", "copy-1-fwd", 100, 4, 2, FCP_E_O1_OP, "a count past ndims"},
+    {"o1-affine-index", "copy-1-fwd", 130, 1, 1, FCP_E_O1_OP, "an index table on an AFFINE slot"},
+    {"o1-none-off", "copy-1-fwd", 196, 4, 1, FCP_E_O1_OP, "off on a slot of kind NONE"},
+    {"o1-inner-unused", "copy-1-fwd", 168, 4, 1, FCP_E_O1_OP, "inner on a slot of one element"},
+    {"o1-inner", "codelet-5-fwd", 168, 4, k2to28 + 1, FCP_E_O1_OP, "inner above its cap"},
+    {"o1-stride", "limit-n-copy-fwd", 172, 4, k2to28 + 1, FCP_E_O1_OP, "a stride above its cap"},
+    {"o1-dst-stride-unused", "copy-1-fwd", 140, 4, 1, FCP_E_O1_OP, "a DST stride past ndims"},
+    {"o1-src-stride-unused", "copy-1-fwd", 172, 4, 1, FCP_E_O1_OP, "a SRC stride past ndims"},
+    {"o1-aux-stride-unused", "hand-cmul-1-fwd", 228, 4, 1, FCP_E_O1_OP, "an AUX stride past ndims"},
+    {"o1-dst-reserved-word", "gt-12-scratch-fwd", 348, 4, 1, FCP_E_O1_OP,
+     "the reserved word of DST"},
+    {"o1-aux-reserved-word", "hand-cmul-1-fwd", 244, 4, 1, FCP_E_O1_OP, "the reserved word of AUX"},
     {"o2-slot-kind-3", "codelet-5-fwd", 160, 1, 3, FCP_E_O2_SLOT, "a new slot kind"},
     {"o2-aux-indexed", "rader-11-a-fwd", 704, 1, 2, FCP_E_O2_SLOT, "an INDEXED AUX"},
     {"o2-roots-stride", "gt-12-rotated-fwd", 380, 4, 1, FCP_E_O2_SLOT,
      "GENERIC roots with a stride"},
+    {"o2-src-target", "copy-1-fwd", 161, 1, 2, FCP_E_O2_SLOT, "SRC names no buffer"},
+    {"o2-aux-target", "hand-addb-1-fwd", 337, 1, 3, FCP_E_O2_SLOT, "AUX names no buffer"},
+    {"o2-aux-table", "hand-cmul-1-fwd", 217, 1, 1, FCP_E_O2_SLOT, "AUX names no table"},
+    {"o2-aux-table-kind", "hand-twout-6-fwd", 385, 1, 1, FCP_E_O2_SLOT, "AUX names an index table"},
+    {"o2-index-table", "hand-twout-6-fwd", 450, 1, 2, FCP_E_O2_SLOT, "INDEXED names no table"},
+    {"o2-index-kind", "hand-twout-6-fwd", 450, 1, 0, FCP_E_O2_SLOT,
+     "INDEXED names a COMPLEX table"},
+    {"o2-zero-src", "hand-addb-1-fwd", 176, 1, 1, FCP_E_O2_SLOT, "ZERO with a SRC"},
+    {"o2-copy-aux", "copy-1-fwd", 192, 1, 1, FCP_E_O2_SLOT, "COPY with an AUX"},
     {"o3-src-off", "codelet-5-fwd", 164, 4, 1, FCP_E_O3_BOUNDS, "a read past the end of IN"},
+    {"o3-dst-off", "copy-1-fwd", 132, 4, 1, FCP_E_O3_BOUNDS, "a write past the end of OUT"},
+    {"o3-index-off", "gt-12-scratch-fwd", 228, 4, 1, FCP_E_O3_BOUNDS,
+     "an INDEXED slot past the end of its index table"},
+    {"o3-aux-table", "hand-cmul-1-fwd", 220, 4, 2, FCP_E_O3_BOUNDS, "AUX past the end of a table"},
+    {"o3-aux-buffer", "hand-addb-1-fwd", 340, 4, 1, FCP_E_O3_BOUNDS,
+     "AUX past the end of a buffer"},
     {"o4-target-len", "rader-11-a-fwd", 289, 1, 3, FCP_E_O4_INDEX_TARGET,
-     "an index table for a longer buffer (also breaks I1)"},
+     "an index table for a longer buffer"},
+    {"o4-dst", "rader-11-a-fwd", 641, 1, 3, FCP_E_O4_INDEX_TARGET,
+     "a DST with a bound above its buffer's length"},
     {"d1-inner-0", "codelet-5-fwd", 136, 4, 0, FCP_E_D1_DENSE,
      "a DST that puts its 5 elements at one address"},
+    {"d1-gap", "hand-twout-6-fwd", 292, 4, 2, FCP_E_D1_DENSE, "a DST that skips element 2"},
+    {"d1-overlap", "hand-twout-6-fwd", 328, 4, 2, FCP_E_D1_DENSE,
+     "a DST that writes element 2 twice"},
+    {"d1-stride-2", "limit-strides-fwd", 172, 4, 2, FCP_E_D1_DENSE,
+     "a DST that writes every second element"},
     {"d2-not-perm", "rader-11-a-fwd", 201, 1, 0, FCP_E_D2_SCATTER,
      "a scatter through a table without PERM"},
-    {"d3-dst-in", "codelet-5-fwd", 129, 1, 0, FCP_E_D3_DST_TARGET,
-     "a write to IN (also breaks F1)"},
+    {"d2-part", "gt-12-scratch-fwd", 292, 4, 2, FCP_E_D2_SCATTER,
+     "a scatter of part of a PERM table"},
+    {"d3-dst-in", "codelet-5-fwd", 129, 1, 0, FCP_E_D3_DST_TARGET, "a write to IN"},
     {"d3-in-place-src-in", "codelet-5-fwd-ip", 161, 1, 0, FCP_E_D3_DST_TARGET,
      "a slot that names IN, with IN_PLACE"},
+    {"d3-in-place-aux-in", "gt-35-rader-inv-ip", 1121, 1, 0, FCP_E_D3_DST_TARGET,
+     "an AUX that names IN, with IN_PLACE"},
     {"a1-overlap", "dit-2x2x3-fwd", 329, 1, 2, FCP_E_A1_ALIAS,
-     "SRC and DST overlap without being the same slot (also breaks I1)"},
+     "SRC and DST overlap without being the same slot"},
+    {"a1-off", "limit-radix-64-fwd", 580, 4, 1, FCP_E_A1_ALIAS,
+     "in place, but SRC has another off"},
+    {"a1-inner", "codelet-5-fwd-ip", 168, 4, 0, FCP_E_A1_ALIAS,
+     "in place, but SRC has another inner"},
+    {"a1-stride", "hand-twout-6-fwd", 364, 4, 0, FCP_E_A1_ALIAS,
+     "in place, but SRC has another stride"},
+    {"a1-index", "gt-12-direct-fwd", 338, 1, 0, FCP_E_A1_ALIAS,
+     "in place, but SRC has another index table"},
+    {"a1-kind", "gt-12-rotated-fwd", 336, 1, 1, FCP_E_A1_ALIAS,
+     "in place, but SRC is AFFINE and DST is INDEXED"},
     {"a2-aux-is-dst", "rader-11-a-fwd", 705, 1, 1, FCP_E_A2_AUX_ALIAS, "AUX in DST's buffer"},
     {"a2-aux-same-slot", "hand-addb-1-fwd", 337, 1, 1, FCP_E_A2_AUX_ALIAS, "AUX equal to DST"},
     {"i1-unwritten", "dit-2x2x3-fwd", 201, 1, 2, FCP_E_I1_UNINIT, "a read of unwritten SCRATCH"},
+    {"i1-aux", "hand-scratch-1-fwd-ip", 180, 4, 1, FCP_E_I1_UNINIT,
+     "a read of unwritten SCRATCH by AUX"},
+    {"i1-count", "limit-radix-64-fwd", 132, 4, 62, FCP_E_I1_UNINIT,
+     "a read of 64 elements, 63 of them written"},
+    {"i1-in-place", "hand-twout-6-fwd", 193, 1, 1, FCP_E_I1_UNINIT,
+     "unwritten SCRATCH read and written by one op"},
     {"w1-one-over", "limit-work-64-fwd", 268, 4, 4097, FCP_E_W1_WORK,
      "W = 2^34 + 1, nearly all of it from a GENERIC op's r^2"},
     {"f1-in-place", "by-copy-12-fwd-ip", 412, 4, 11, FCP_E_F1_OUT,
