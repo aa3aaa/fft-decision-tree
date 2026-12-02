@@ -196,9 +196,10 @@ tree from_text(std::string_view text);
 // ceil(log2 p) + 3*ceil(log2 M). A nested convolution sits inside both transforms of its parent,
 // so it counts twice along the path. That is D3 as written: a convolution's error is the sum of
 // its three transforms' errors, and a block nested in both adds to each. It roughly doubles L at
-// each level of a Rader chain: rader.md's all-(a) chains have L = 786 for 4079 and 1506 for 2879
-// (tests/tree_test.cpp), where counting each nested level once would give 196 and 228. This
-// literal reading is to be confirmed before the Rader accuracy tests (P5) rely on L.
+// each level of a Rader chain: with K = ceil(log2 M) at every level, rader.md's all-(a) chains have
+// L = 786 for 4079 and 1506 for 2879 (tests/tree_test.cpp), where counting each nested level once
+// would give 196 and 228. With the K the Rader lowering records (kernel_fft_depth), 4079 has
+// L = 1200 (tests/rader_test.cpp). This literal reading is still to be confirmed.
 //
 // Throws std::invalid_argument for a node with n == 0, a convolution without exactly two
 // children or without a recorded K, an adapter without exactly one child, or an L above
