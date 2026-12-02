@@ -3,7 +3,7 @@
 `docs/plan.md`'s M2 row asks for a "context matters" test: a codelet at stride 1 against the strides
 it has inside a plan. `fcp_context` (`bench/context.hpp`) is that test. This page fixes what it
 measures and reports before any run. **It has not been run.** It is exploratory (`docs/prereg.md`
-§6): it has no pass or fail, its times are never used as T for any N, and no Stage A grid is drawn
+§7): it has no pass or fail, its times are never used as T for any N, and no Stage A grid is drawn
 from them.
 
 ## What may be timed
@@ -44,8 +44,40 @@ ctx, with that ctx's m. The twinned pass is number rank mod (timed passes of the
 0, with rank the parent's place among the 68 in ascending order: 22 first, 41 middle and 5 last
 passes.
 
+One difference from `fcp_aa`: the ledger's rows stay in memory during a parent, and the files are
+written between parents only, as in clock-diag-2. So no file write falls inside a round.
+
 Run K (1 to 9) uses the seed `0x4643504354585431` + K − 1. A run has 616 probes and 23,312 batches
 before any re-run. From clock-diag-2's batches that is an estimated 42 to 46 minutes.
+
+## What a run writes
+Run K goes to `results/dev/m2-context-<K>/`. The directory must exist, and the tool never overwrites
+a file.
+- `config.tsv`: the values in force, the pass counts, the preflight's lines, the machine and the
+  build. At the end come the parents' order, the reference and `exit`.
+- `ledger.tsv`: `fcp_aa`'s 18 columns, then `t_us`. n is the parent, and the id is `p<pass>.ctx`,
+  `p<pass>.unit`, `p<pass>.twin`, `sentinel` or `round` (the mark of a round try that was flagged).
+- `passes.tsv`: one row per pass. n = 16's row is written just before the first parent, the others
+  after their parent.
+- `power.tsv`: the battery at the preflight, before each timed parent and at the end.
+- `summary.tsv`: the groups, the null and `incomplete`, written at the end.
+
+| Exit | Meaning | Files |
+|---|---|---|
+| 0 | every parent ran, whatever the ratios | written |
+| 1 | a sentinel batch stayed flagged in the preflight; no parent timed | kept |
+| 2 | a usage, length, build or `--out` refusal | none |
+| 3 | a write failed; if that was `config.tsv` at the start, nothing was timed | partial |
+| 5 | the reference guard failed in a full run; no parent timed | kept |
+| 6 | the preflight or QoS failed | none |
+| 8 | the directory is missing, a file is there already, or one could not be created | none |
+
+After exit 1 or 5, or exit 3 at the start, `summary.tsv` says that no parent was timed, if it could
+still be written.
+
+`--smoke` times three parents (1024, 2016 and 65536) for 3 rounds, to see that the tool works. It
+refuses a directory under `results/`, no number from it is used, and like a run it waits for the
+author's word. `--list` prints what a run would time and times nothing.
 
 ## What is reported
 - **Per pass** (`passes.tsv`): the two medians T, ratio = T_ctx / T_unit and c = ln ratio (above 1,
@@ -70,6 +102,10 @@ before any re-run. From clock-diag-2's batches that is an estimated 42 to 46 min
 - The twiddle slice does not keep the parent's distance between the real and the imaginary stream.
   It is the same on both sides.
 - The twin is a null of the ctx side only, and says little about last passes.
+- Each side has its own m, the power of two that its probe finds, so the two sides of a pass can
+  differ in m (`m_ctx`, `m_unit`). The twin has its ctx's m, so the null holds no effect of that.
+- The 100 ms spin falls between the untimed call and the timed batch, so the batch's first call may
+  find its buffers out of the caches. This weighs most at m = 1, on either side.
 - One parent's blobs stay in memory while it is timed, as in `fcp_aa`; §3 reads them from files.
 
 ## Choices for the author before the first run
@@ -80,8 +116,10 @@ The code has these defaults.
 3. The parents are the 69, with `planner::plan`'s plans.
 4. 31 rounds, so that T is §3's T.
 5. One twin per parent.
-6. The run of record is the first launch that reaches its first parent, whatever it shows. If more
-   than 25% of the timed passes are missing, `summary.tsv` says `incomplete 1`, and a second run
-   (`--run 2`) needs the author's word. Both are committed.
+6. The run of record is the first launch that reaches its first parent, so has a row in
+   `passes.tsv`, whatever it shows. If more than 25% of the timed passes are missing, `summary.tsv`
+   says `incomplete 1`. A run of record whose `config.tsv` has no `exit` line was interrupted, and
+   one with `exit 3` lost a write; both count as incomplete too. After an incomplete run, a second
+   run (`--run 2`) needs the author's word, and the files of both are committed as they are.
 7. This page is on GitHub before any run.
 8. First passes have no third candidate that would split the code path from the memory effect.

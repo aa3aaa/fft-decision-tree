@@ -3,10 +3,13 @@
 // exploratory and has no pass or fail. docs/context-test.md fixes what is measured and what is
 // reported before any run.
 //
-// A node is one pass of a parent's plan. The gate lets through single codelet passes of 7-smooth
-// train-length parents only (docs/prereg.md section 2), so no test length, no stress length, no
-// unlisted length, no GENERIC node and no run of several passes is ever timed, and the tool has no
-// option that names a length.
+// A node is one pass of a parent's plan, and timing it counts as timing its radix in that context
+// (docs/prereg.md section 2, node rule). The gate lets through single codelet passes of 7-smooth
+// train-length parents only, so no test, stress or unlisted length is ever a parent, and no GENERIC
+// node and no run of several passes is ever timed. Of the codelets' radices only 8 is a test
+// length. Its passes are timed only with --radix8-unit, and then on both sides: the Kernels rule of
+// the same section lets this test time that codelet at in-parent strides, and the unit side is the
+// author's choice 1 in docs/context-test.md. No option names a length.
 //
 // Everything here is pure logic or a driver behind injected hooks: no clock, file or system call of
 // its own, so the unit tests drive it with fakes and time nothing.
