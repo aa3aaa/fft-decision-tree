@@ -42,7 +42,7 @@ No n here, and no length inside a tree, is a pre-registered test or stress lengt
   its header values, its W and its output, within 8uL of the reference.
 - `check_golden` in `tools/load_corpus.py`, a ctest fixture that runs before the C driver: the same for
   `tools/fmt_model.py` (the rule, not the number), with Python's SHA-256, and that this directory holds
-  no other file.
+  no other file, names that start with a dot apart.
 - `fcp_golden_gen --check`, the ctest `golden_matches_planner`: the same files against today's
   planner, hand-built plans, reference and L. Everything is compared exactly but the values of COMPLEX
   tables, which may differ by 1e-13 in relative 2-norm per table.
@@ -57,8 +57,9 @@ model, with the reason in the commit message. A golden file is never regenerated
 green.
 
 From the freeze on, a blob, a vector file and its manifest row are never changed or deleted; files are
-only added. A change of meaning then needs a new `version`. If the planner stops writing a form, the
-generator's table changes, not the golden blob.
+only added. A change of meaning then needs a new `version`. If the planner stops writing a form, its
+golden blob stays as it is, and `tests/golden_gen.cpp` must go on building the old plan, under the
+same name and source. It has no code for that yet: the first such change adds it.
 
 The freeze is declared in `docs/format.md`, not here.
 
