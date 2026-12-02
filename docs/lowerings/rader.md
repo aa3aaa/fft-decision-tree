@@ -25,7 +25,8 @@ names (O3, D1, A1, ...) are those of `docs/format.md` §6, "the format" means th
   - A transform length with two prime factors above 64, at any level: only pass 1 can be a
     nested block (§6.3). The smallest such p is 11927 (p − 1 = 2·67·89), with either child form.
   - More than 6 nesting levels: d levels use 1 + 2d SCRATCH buffers (§4), and there are 14. Only
-    a chain of unpadded children reaches this, far above the tested range (§10, G1).
+    a chain of unpadded children reaches this. The smallest such p is 34 549 (p − 1 = 12·2879,
+    and 2879 has six levels of its own), above the range tested here (§10, G1).
 
 ## 2. The math
 
@@ -125,7 +126,8 @@ V can share one buffer between levels because only AFFINE slots touch it and no 
 while reading it (the regions of different levels are disjoint). Ta, Tb and R cannot: they are
 the inputs (INDEXED SRC, hull [0, bound)) and outputs (INDEXED DST, which writes [0, len)) of
 nested blocks, and an INDEXED slot always reaches from element 0 of its buffer (§10, G1). So a
-plan with d levels uses at most 1 + 2d SCRATCH buffers (+1 for R in form (b)).
+plan with d levels uses at most 1 + 2d SCRATCH buffers in either form: a level has Ta and Tb in
+form (a), R and Ta in form (b).
 
 **Tables** (equal tables are shared; the two nested blocks of one level have the same P and K):
 
@@ -425,9 +427,11 @@ INDEXED gather from a region at an offset claims everything below it. In this lo
 block, whose last op is an INDEXED scatter, can only write a whole temp buffer, so it can only be
 pass 1 and never the pass that writes V; (ii) Ta, Tb and R cannot be regions of one SCRATCH buffer,
 so each nesting level costs two SCRATCH buffers, and 14 allow six levels. 2879 needs exactly six (13
-buffers). A seven-level chain below the 2^28 limit (a Cunningham chain of length 7, for example
-ending at p = 71 850 239) would need 15, and the planner would have to switch some nested level to
-form (b) (the `child` option sets every nested level). No test case is blocked. The change proposed was (format §2.4): the slot row at offset 28
+buffers). A seven-level chain needs 15. A level only needs q − 1 to have one prime factor above 64,
+with any cofactor, so the smallest such p is 34 549 (p − 1 = 12·2879), not a Cunningham chain, where
+every cofactor is 2. There the planner has to switch some nested level to form (b) (the `child` option
+sets every nested level, and lowers 34 549 in two). No length of the 2..4096 sweep is blocked. The
+change proposed was (format §2.4): the slot row at offset 28
 becomes `| 28 | u32 | base | INDEXED: added to every table entry; otherwise 0 |`; the INDEXED bullet
 becomes "**INDEXED:** element `base + index_table[q]` of the target buffer. The address q indexes
 the table."; O4 becomes "every INDEXED slot has base + bound ≤ its target buffer's len (computed in
