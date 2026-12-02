@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -79,6 +80,11 @@ std::string check_plan(const request &r, const test::reference_set &ref, double 
     fraction = 0;
     std::string why;
     const std::string threw = test::what_of([&] {
+        if (ref.inputs.size() != ref::kAccuracyInputs ||
+            ref.outputs.size() != ref::kAccuracyInputs) {
+            why = "the reference does not hold the four pre-registered inputs";
+            return;
+        }
         const format::plan p = r.make();
         validate(r.t, p, r.inverse, r.in_place);
         const std::vector<std::uint8_t> blob = format::serialize(p);
@@ -124,7 +130,6 @@ class sweep {
     // Every plan of n. Nothing is reported before report().
     void run(std::uint64_t n, bool every_plan)
     {
-        ++lengths_;
         const test::reference_set ref = n <= exit_sweep::kNaiveUpTo
                                             ? test::reference_set(n)
                                             : test::reference_set(n, ref::kAccuracyInputs);
@@ -159,17 +164,29 @@ class sweep {
         }
     }
 
+    // One plan. The same one again is a failure: it would stand in the counts for a plan that did
+    // not run.
     void check(const request &r, const test::reference_set &ref)
     {
+        const std::string what = describe(r);
+        if (!asked_.insert(what).second) {
+            failures_.add(what + ": asked for twice");
+            return;
+        }
         double fraction = 0;
         const std::string why = check_plan(r, ref, fraction);
         if (!why.empty()) {
-            failures_.add(describe(r) + ": " + why);
+            failures_.add(what + ": " + why);
             return;
         }
+        lengths_.insert(r.t.n);
         ++passed_[r.f];
         worst_[r.f] = std::max(worst_[r.f], fraction);
-        if (r.f == exit_sweep::baseline) {
+        if (r.f == exit_sweep::split) {
+            ++split_orders_.at(static_cast<std::size_t>(r.t.order));
+        } else if (r.f == exit_sweep::gt_variants) {
+            ++gt_forms_.at(static_cast<std::size_t>(r.t.variant));
+        } else if (r.f == exit_sweep::baseline) {
             baseline_run &b = baselines_[r.baseline];
             ++b.passed;
             b.worst = std::max(b.worst, fraction);
@@ -181,17 +198,30 @@ class sweep {
     {
         return passed_;
     }
+    const test::failure_list &failures() const
+    {
+        return failures_;
+    }
 
-    // Once, after the last length: what failed, what the baselines did, and the largest fraction of
-    // the bound per family and baseline on one line (shown by ctest -V).
-    void report(const std::string &name) const
+    // Once, after the last of the lengths ns: what failed, which lengths ran, what the baselines
+    // did, and the largest fraction of the bound per family and baseline on one line (shown by
+    // ctest -V).
+    void report(const std::string &name, const std::vector<std::uint64_t> &ns) const
     {
         EXPECT_EQ(failures_.count(), 0u) << failures_.text();
+        EXPECT_EQ(lengths_, std::set<std::uint64_t>(ns.begin(), ns.end()))
+            << "lengths with a plan that passed, and all there are";
+        // Two families hold two forms each, which their counts cannot tell apart.
+        const std::size_t splits = passed_[exit_sweep::split] / 2;
+        EXPECT_EQ(split_orders_, (std::array<std::size_t, 2>{splits, splits})) << "dit, dif";
+        const std::size_t flat = passed_[exit_sweep::gt_variants] / 6;
+        EXPECT_EQ(gt_forms_, (std::array<std::size_t, 3>{0, 2 * flat, 4 * flat}))
+            << "scratch, direct, rotated";
         ASSERT_EQ(baselines_.size(), baselines().size());
         for (const planner::baseline &b : baselines()) {
             const baseline_run &run = baselines_.at(std::string(b.name));
             const baseline_tally &t = run.tally;
-            EXPECT_EQ(t.tried, 4 * lengths_) << t.report();
+            EXPECT_EQ(t.tried, 4 * ns.size()) << t.report();
             EXPECT_EQ(t.planned, b.pending ? 0u : t.tried) << t.report();
             EXPECT_EQ(t.pending, b.pending ? t.tried : 0u) << t.report();
             EXPECT_EQ(t.unlowerable, 0u) << t.report();
@@ -244,9 +274,12 @@ class sweep {
         }
     }
 
-    std::size_t lengths_ = 0;
+    std::set<std::string> asked_; // every request, described
+    std::set<std::uint64_t> lengths_;
     counts passed_{};
     std::array<double, kFamilies> worst_{};
+    std::array<std::size_t, 2> split_orders_{}; // of `split`, by split_order
+    std::array<std::size_t, 3> gt_forms_{};     // of `gt_variants`, by gt_variant
     std::map<std::string, baseline_run> baselines_;
     test::failure_list failures_;
 };
@@ -305,7 +338,7 @@ TEST_P(Sweep, WithinTheErrorBound)
         add_every(want, {2656, 460, 376, 1540, 3054});
     }
     EXPECT_EQ(text_of(s.passed()), text_of(want)) << "plans that passed, and all there are";
-    s.report(c.name);
+    s.report(c.name, c.ns);
 }
 
 FCP_EXIT_INSTANTIATE(FCP_EXIT_SUITE, Sweep,
@@ -327,7 +360,7 @@ TEST(ExitM2, TestLengthsWithinTheErrorBound)
         add_every(want, {1600, 380, 436, 1076, 2324}); // the 26 test lengths to 64
     }
     EXPECT_EQ(text_of(s.passed()), text_of(want)) << "plans that passed, and all there are";
-    s.report("test lengths");
+    s.report("test lengths", ns);
 }
 #endif
 
@@ -508,8 +541,8 @@ TEST(FCP_EXIT_SUITE, RegistryHoldsTheThreeModelV1Baselines)
     }
 }
 
-// check_plan's own controls, on a train length: a right plan passes, and each way a plan can be
-// wrong fails.
+// The controls of check_plan and of the sweep's own check, on a train length: a right plan passes,
+// and each way a plan can be wrong fails.
 TEST(FCP_EXIT_SUITE, ChecksFailWhatTheyShould)
 {
     const std::uint64_t n = 100;
@@ -550,11 +583,38 @@ TEST(FCP_EXIT_SUITE, ChecksFailWhatTheyShould)
     };
     fails(wrong, ref, "bound 56.0");
     EXPECT_GT(fraction, 1.0);
-    // A NaN in an output: no comparison with the bound is true.
-    test::reference_set with_nan = ref;
-    with_nan.inputs[1].re[3] = std::numeric_limits<double>::quiet_NaN();
-    fails(right, with_nan, "error nan");
-    EXPECT_NE(fraction, fraction);
+    // A NaN in an output: no comparison with the bound is true. Each input shows it, so all four
+    // run, and a set of fewer is refused.
+    for (std::size_t i = 0; i < ref.inputs.size(); ++i) {
+        test::reference_set with_nan = ref;
+        with_nan.inputs[i].re[3] = std::numeric_limits<double>::quiet_NaN();
+        fails(right, with_nan, "error nan");
+        EXPECT_NE(fraction, fraction) << i;
+    }
+    test::reference_set fewer = ref;
+    fewer.inputs.pop_back();
+    fails(right, fewer, "four pre-registered inputs");
+    fewer = ref;
+    fewer.outputs.pop_back();
+    fails(right, fewer, "four pre-registered inputs");
+    // An output that no op writes is the fill, a NaN, and not a 0 that can be the right answer.
+    const test::loaded_plan lp(format::serialize(right.make()));
+    EXPECT_TRUE(std::isnan(test::max_error(
+        [&](const ref::vec &x, double fill) {
+            ref::vec y = lp.run(x, fill);
+            y.re[7] = fill;
+            return y;
+        },
+        ref, false)));
+    // A plan that fcp_load refuses: without its first pass, the second one reads what nothing
+    // wrote.
+    wrong = right;
+    wrong.make = [&] {
+        format::plan p = right.make();
+        p.ops.erase(p.ops.begin());
+        return p;
+    };
+    fails(wrong, ref, "FCP_E_I1_UNINIT");
 
     // A baseline's plan must be the lowering of the tree it reports: the bound of a deeper tree, or
     // of a larger K, would pass the same plan.
@@ -573,6 +633,15 @@ TEST(FCP_EXIT_SUITE, ChecksFailWhatTheyShould)
     by.make = [&] { return bluestein(n, {}); };
     by.t.kernel_depth = by.t.kernel_depth.value() + 1;
     only_for_a_baseline(by, "the planner's kernel FFT has K");
+
+    // The same request twice: the second one is a failure and does not count.
+    sweep s;
+    s.check(right, ref);
+    EXPECT_EQ(s.failures().count(), 0u) << s.failures().text();
+    s.check(right, ref);
+    EXPECT_EQ(s.failures().count(), 1u);
+    EXPECT_NE(s.failures().text().find("asked for twice"), std::string::npos);
+    EXPECT_EQ(s.passed()[exit_sweep::stockham], 1u);
 }
 
 } // namespace

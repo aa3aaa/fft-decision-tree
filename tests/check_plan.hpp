@@ -98,13 +98,16 @@ struct reference_set {
     }
 };
 
-// The largest error of a loaded plan over the inputs, against the reference. Memory the plan should
-// not read (OUT, the work area) starts as a NaN, so a read of it shows up.
-inline double max_error(const test::loaded_plan &lp, const reference_set &r, bool inverse)
+// The output for x. Memory the plan should not read (OUT, the work area) starts as `fill`.
+using runner = std::function<ref::vec(const ref::vec &x, double fill)>;
+
+// The largest error of a plan over the inputs, against the reference. The fill is a NaN, so a read
+// of it, or an output never written, shows up.
+inline double max_error(const runner &run, const reference_set &r, bool inverse)
 {
     double worst = 0;
     for (std::size_t i = 0; i < r.inputs.size(); ++i) {
-        const ref::vec y = lp.run(inverse ? conj(r.inputs[i]) : r.inputs[i], test::nan_fill(0x47));
+        const ref::vec y = run(inverse ? conj(r.inputs[i]) : r.inputs[i], nan_fill(0x47));
         const double err = ref::rel_error(y, inverse ? conj(r.outputs[i]) : r.outputs[i]);
         if (std::isnan(err)) {
             return err; // NaN: above every bound, and no later input can lower it
@@ -112,6 +115,11 @@ inline double max_error(const test::loaded_plan &lp, const reference_set &r, boo
         worst = std::max(worst, err);
     }
     return worst;
+}
+
+inline double max_error(const loaded_plan &lp, const reference_set &r, bool inverse)
+{
+    return max_error([&](const ref::vec &x, double fill) { return lp.run(x, fill); }, r, inverse);
 }
 
 // "" when the plan loads with the requested header, else why not.

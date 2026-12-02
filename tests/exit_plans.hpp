@@ -3,7 +3,8 @@
 // every_plan_to_64(), every call of every entry point and the composer's enumeration, for N <= 64.
 //
 // Nothing here checks a plan; each goes to a sink as a request, with the tree it must be the plan
-// of, whose accuracy depth gives its bound.
+// of, whose accuracy depth gives its bound. No two requests of an N are the same (exit_test.cpp
+// fails a repeat): the tree, the mode and the note together say which plan it is.
 #pragma once
 
 #include "composed_trees.hpp"
@@ -35,7 +36,7 @@ struct request {
     bool inverse = false;
     bool in_place = false;
     std::function<format::plan()> make;
-    const char *note = "";     // what the tree does not say: M1's copy ending
+    std::string note = {};     // what the tree does not say: see stockham_note()
     std::string baseline = {}; // the registry entry that planned it and reported t, if one did
 };
 using sink = std::function<void(const request &)>;
@@ -73,6 +74,15 @@ inline planner::split_order order_of(planner::twiddles tw)
 
 // ---- The families -------------------------------------------------------------------------------
 
+// What stockham() is asked for and its tree does not say: DIF for a single pass, which has the same
+// tree as DIT, and M1's copy ending.
+inline std::string stockham_note(const std::vector<unsigned> &order, planner::twiddles tw,
+                                 bool copy)
+{
+    return std::string(order.size() == 1 && tw == planner::twiddles::dif ? " asked as dif" : "") +
+           (copy ? " copy ending" : "");
+}
+
 // M1's exit test: the planner's own plan, and every variant of each distinct radix order of three.
 inline void stockham_plans(std::uint64_t n, const sink &out)
 {
@@ -81,9 +91,14 @@ inline void stockham_plans(std::uint64_t n, const sink &out)
     if (!planner::is_smooth7(n)) {
         return;
     }
-    in_modes(stockham,
-             planner::stockham_tree(n, planner::greedy_desc(n), planner::split_order::dit, false),
-             out, [&](bool inverse, bool in_place) { return planner::plan(n, inverse, in_place); });
+    in_modes(
+        stockham,
+        planner::stockham_tree(n, planner::greedy_desc(n), planner::split_order::dit, false),
+        [&](request r) {
+            r.note = " by plan()";
+            out(r);
+        },
+        [&](bool inverse, bool in_place) { return planner::plan(n, inverse, in_place); });
     if (n == 1) {
         return;
     }
@@ -103,7 +118,7 @@ inline void stockham_plans(std::uint64_t n, const sink &out)
                 in_modes(
                     stockham, t,
                     [&](request r) {
-                        r.note = copy ? " copy ending" : "";
+                        r.note = stockham_note(order, tw, copy);
                         out(r);
                     },
                     [&](bool inverse, bool in_place) {
@@ -339,7 +354,7 @@ inline void every_stockham_plan(std::uint64_t n, const sink &out)
             out({every_stockham,
                  planner::stockham_tree(n, order, order_of(opt.tw), opt.generic_pass), opt.inverse,
                  opt.in_place, [&] { return planner::stockham(n, order, opt); },
-                 copy ? " copy ending" : ""});
+                 stockham_note(order, opt.tw, copy)});
         }
     }
 }
