@@ -1,0 +1,84 @@
+fcp_aa --out results/dev/m1-aa-7 --max-load15 1.5 (dev; release build of 9cdd9a1, pinned copy; deviation 5)
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 0, IsCharging 0, CurrentCapacity 80, adapter 17 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.09 1.35 1.45 (15-min limit 1.50)
+preflight ok   bench_lock             held /Users/andre/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+seed 0x4643504141545731  lengths 69  sentinel 1024  lengths table 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3
+values frequency_tol 0.02; sentinel_tol 0.06; max_csw 0; max_host_load 0.5; rounds 31; max_reruns 3; batch_pause_s 0.1; batch_pause_kind spin; batch_pause_place untimed_then_pause_then_timed; probe_pause_s 0.1; probe_pause_place once_before_first_doubling; probe_min_ns 100000; round_pause_s 1 (spin); load_window_s 1 (spin opens each length); ref_batches 31; ref_warm_s 0.3; ref_frequency_guard 4.415e9 0.01; sentinel_n 1024; flag6_extra_trigger 1; void_b logical_batches_with_sentinel; seed 0x4643504141545731; bootstrap_seed 0x4643504141425331; bootstrap_reps 10000; bound 0.01; coverage_min_present 20; coverage_max_missing 0.10; coverage_max_band_missing 0.25; bands 8,256,4096,65536,1048576; max_load15 1.5; lengths 69; lengths_sha256 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3; battery_gate AC Power, ExternalConnected 1, InstantAmperage 0 to 100 mA, FullyCharged 1 or IsCharging 0, InstantAmperage or ExternalConnected unread fails, FullyCharged and IsCharging both unread fails, adapter watts recorded not checked; battery_during ExternalConnected 1 and InstantAmperage -100 to 100 mA, read before each length and at the end, one per UpdateTime, listed with no threshold; deviation 5
+sentinel m 64  1750.7 ns/call  4.415 GHz
+n    10584  m      4  plan      28906.2 ns  twin      29010.4 ns  a +0.0036  reruns 0/1
+n     1024  m     64  plan       1753.3 ns  twin       1750.0 ns  a -0.0019  reruns 0/1
+n       25  m   4096  plan         42.8 ns  twin         42.8 ns  a +0.0007  reruns 0/1
+n     1344  m     64  plan       2612.6 ns  twin       2610.0 ns  a -0.0010  reruns 0/0
+n     2016  m     32  plan       4589.8 ns  twin       4591.1 ns  a +0.0003  reruns 0/0
+n      126  m    512  plan          0.0 ns  twin          0.0 ns  a +0.0000  MISSING  reruns 0/3
+n      100  m   1024  plan        153.4 ns  twin        153.8 ns  a +0.0026  reruns 0/0
+n   420175  m      1  plan    1788916.7 ns  twin    1807208.3 ns  a +0.0102  reruns 1/2
+n    65536  m      1  plan     434125.0 ns  twin     430208.3 ns  a -0.0091  reruns 0/0
+n    10368  m      4  plan      30052.1 ns  twin      30041.7 ns  a -0.0003  reruns 0/1
+n      168  m    512  plan        236.3 ns  twin        235.7 ns  a -0.0028  reruns 0/0
+n     1215  m     32  plan       3139.3 ns  twin       3143.2 ns  a +0.0012  reruns 0/2
+n   518616  m      1  plan    2167583.3 ns  twin    2168250.0 ns  a +0.0003  reruns 0/0
+n       70  m   1024  plan        115.1 ns  twin        115.4 ns  a +0.0025  reruns 1/0
+n   393660  m      1  plan    2049750.0 ns  twin    2048458.3 ns  a -0.0006  reruns 1/0
+n    16384  m      2  plan      52916.7 ns  twin      52562.5 ns  a -0.0067  reruns 0/2
+n     4320  m     16  plan      11929.7 ns  twin      11968.8 ns  a +0.0033  reruns 0/1
+n       16  m   4096  plan         27.2 ns  twin         27.0 ns  a -0.0068  reruns 0/0
+n  1048576  m      1  plan   12751000.0 ns  twin   12777083.3 ns  a +0.0020  reruns 4/0
+n    54880  m      1  plan     180166.7 ns  twin     179583.3 ns  a -0.0032  reruns 0/0
+n   524288  m      1  plan    5450625.0 ns  twin    5493708.3 ns  a +0.0079  reruns 1/0
+n    18144  m      2  plan      60750.0 ns  twin      60833.3 ns  a +0.0014  reruns 0/0
+n       72  m   1024  plan        111.4 ns  twin        111.7 ns  a +0.0029  reruns 0/0
+n      784  m    128  plan       1434.6 ns  twin       1435.9 ns  a +0.0009  reruns 0/0
+n     2400  m     32  plan       5561.2 ns  twin       5553.4 ns  a -0.0014  reruns 0/0
+n       42  m   2048  plan         81.5 ns  twin         81.0 ns  a -0.0063  reruns 0/0
+n    21168  m      2  plan      66062.5 ns  twin      65937.5 ns  a -0.0019  reruns 0/0
+n     1600  m     64  plan       3102.9 ns  twin       3100.9 ns  a -0.0006  reruns 0/0
+n      350  m    256  plan        632.3 ns  twin        632.0 ns  a -0.0005  reruns 0/0
+n      240  m    256  plan        395.3 ns  twin        395.0 ns  a -0.0008  reruns 0/1
+n      675  m    128  plan       1430.7 ns  twin       1432.9 ns  a +0.0016  reruns 0/1
+n      256  m    512  plan        368.7 ns  twin        368.3 ns  a -0.0009  reruns 0/0
+n   714420  m      1  plan    3577500.0 ns  twin    3571750.0 ns  a -0.0016  reruns 0/0
+n      448  m    256  plan        728.0 ns  twin        727.9 ns  a -0.0002  reruns 0/1
+n    50176  m      1  plan     158375.0 ns  twin     158791.7 ns  a +0.0026  reruns 0/0
+n     1176  m     64  plan       2130.9 ns  twin       2127.6 ns  a -0.0015  reruns 0/0
+n     2401  m     32  plan       5259.1 ns  twin       5269.5 ns  a +0.0020  reruns 0/4
+n      245  m    256  plan        406.6 ns  twin        405.6 ns  a -0.0024  reruns 0/0
+n   204120  m      1  plan     813625.0 ns  twin     813208.3 ns  a -0.0005  reruns 0/0
+n    16807  m      4  plan      46364.6 ns  twin      46197.9 ns  a -0.0036  reruns 0/0
+n    25600  m      2  plan      75145.8 ns  twin      75645.8 ns  a +0.0066  reruns 0/0
+n   317520  m      1  plan    1378833.3 ns  twin    1374208.3 ns  a -0.0034  reruns 0/0
+n    45360  m      1  plan     156291.7 ns  twin     156708.3 ns  a +0.0027  reruns 0/2
+n   165888  m      1  plan     714708.3 ns  twin     714125.0 ns  a -0.0008  reruns 1/1
+n     6912  m      8  plan      18880.2 ns  twin      18906.2 ns  a +0.0014  reruns 0/0
+n      450  m    128  plan        907.6 ns  twin        907.9 ns  a +0.0004  reruns 0/1
+n   235298  m      1  plan     886916.7 ns  twin     890125.0 ns  a +0.0036  reruns 0/2
+n   663552  m      1  plan    3792083.3 ns  twin    3838250.0 ns  a +0.0121  reruns 0/0
+n   500000  m      1  plan    2534000.0 ns  twin    2526458.3 ns  a -0.0030  reruns 0/0
+n      140  m    512  plan        213.0 ns  twin        212.7 ns  a -0.0011  reruns 0/0
+n    36015  m      1  plan     114958.3 ns  twin     114916.7 ns  a -0.0004  reruns 0/0
+n       21  m   4096  plan         39.1 ns  twin         39.2 ns  a +0.0029  reruns 0/1
+n       63  m   1024  plan        111.7 ns  twin        111.9 ns  a +0.0018  reruns 0/1
+n     4050  m      8  plan      12130.2 ns  twin      12072.9 ns  a -0.0047  reruns 1/0
+n     4608  m     16  plan      12328.1 ns  twin      12382.8 ns  a +0.0044  reruns 0/0
+n    67228  m      1  plan     214875.0 ns  twin     214833.3 ns  a -0.0002  reruns 0/0
+n    15120  m      4  plan      45645.8 ns  twin      45781.2 ns  a +0.0030  reruns 0/1
+n   214326  m      1  plan    1035625.0 ns  twin    1037041.7 ns  a +0.0014  reruns 1/1
+n      192  m    512  plan        302.8 ns  twin        302.6 ns  a -0.0008  reruns 0/1
+n   113400  m      1  plan     429291.7 ns  twin     429291.7 ns  a +0.0000  reruns 1/0
+n       35  m   2048  plan         52.9 ns  twin         53.1 ns  a +0.0031  reruns 0/0
+n    62208  m      1  plan     228000.0 ns  twin     226458.3 ns  a -0.0068  reruns 0/0
+n       12  m   4096  plan         33.7 ns  twin         34.2 ns  a +0.0171  reruns 0/0
+n       64  m   2048  plan         89.4 ns  twin         89.6 ns  a +0.0023  reruns 0/1
+n      720  m    128  plan       1384.8 ns  twin       1385.1 ns  a +0.0002  reruns 0/0
+n       10  m   4096  plan         29.2 ns  twin         29.1 ns  a -0.0045  reruns 1/0
+n      560  m    128  plan        979.5 ns  twin        979.2 ns  a -0.0003  reruns 0/0
+n      500  m    128  plan        905.9 ns  twin        905.3 ns  a -0.0007  reruns 0/0
+n   236196  m      1  plan    1364166.7 ns  twin    1362875.0 ns  a -0.0009  reruns 0/0
+battery: 70 reads, 13 distinct updates, 13 in condition, share 1.0000 (information; no threshold applies)
+void (b): 0 of 6426 logical batches still flagged after their re-runs, share 0.000000 (information; not part of the A/A pass)
+A/A over 68 lengths (1 missing): mean a +0.00039, 95% CI [-0.00056, +0.00137], mean |a| 0.00281, 95% CI [0.00213, 0.00359], max |a| 0.01708, coverage ok: PASS (bound 0.01)
