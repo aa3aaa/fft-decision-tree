@@ -69,9 +69,10 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 | `tidy` | Homebrew clang-tidy | clang-tidy on the core, warnings as errors |
 | `ci-linux*` | clang 18 | what CI runs on Ubuntu, including MSan |
 
-`ctest --preset dev`, like every routine test preset, runs a part of the exit sweep: the test lengths,
-every N up to 512, one bucket of the larger N, and the stress lengths up to 4097. The rest, 255
-buckets and 65537, is in the test preset `dev-exit-full`, and in CI in the job `linux-exit`, on
+Every routine test preset that builds the GoogleTest suite (`dev`, `release`, `asan`, `ci-linux` and
+`ci-linux-asan`; not `bounds-safety` or `ci-linux-msan`) runs a part of the exit sweep: the test
+lengths, every N up to 512, one bucket of the larger N, and the stress lengths up to 4097. The rest,
+255 buckets and 65537, is in the test preset `dev-exit-full`, and in CI in the job `linux-exit`, on
 demand:
 
 ```bash

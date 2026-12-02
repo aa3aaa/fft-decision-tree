@@ -4,8 +4,8 @@
 // cannot leave the sweep unseen. exit_plans.hpp makes the plans.
 //
 // Test lengths (docs/prereg.md section 2) are in test_lengths() alone, which one case runs. The
-// other cases are split in two tiers: `routine` runs in every test preset (fcp_exit_tests), `full`
-// in the exit-full presets only (fcp_exit_full_tests).
+// other cases are split in two tiers: `routine` runs in every routine test preset that builds the
+// GoogleTest suite (fcp_exit_tests), `full` in the exit-full presets only (fcp_exit_full_tests).
 #pragma once
 
 #include "prereg_lengths.hpp"
@@ -242,8 +242,8 @@ inline std::vector<std::uint64_t> stress_lengths()
     return prereg::lengths_in(1, 1u << 20, prereg::split::stress);
 }
 
-// The number of buckets over 513 to 4096, and the one that runs in every preset: of its 14 lengths,
-// three are primes, two are 7-smooth and two have a Good-Thomas split into factors <= 64.
+// The number of buckets over 513 to 4096, and the one in the routine tier: of its 14 lengths, three
+// are primes, two are 7-smooth and two have a Good-Thomas split into factors <= 64.
 inline constexpr std::size_t kBuckets = 256;
 inline constexpr std::size_t kRoutineBucket = 180;
 

@@ -6,8 +6,9 @@
 //
 // The file is built twice, because ctest properties from gtest_discover_tests apply to a whole
 // binary:
-//   - fcp_exit_tests (FCP_EXIT_FULL 0, label exit-sample) runs in every test preset: all test
-//     lengths, every N to 512, one bucket of the larger N, and the stress lengths to 4097;
+//   - fcp_exit_tests (FCP_EXIT_FULL 0, label exit-sample) runs in every routine test preset that
+//     builds the GoogleTest suite, so not under MSan or -fbounds-safety: all test lengths, every N
+//     to 512, one bucket of the larger N, and the stress lengths to 4097;
 //   - fcp_exit_full_tests (FCP_EXIT_FULL 1, label exit-full) holds the other 255 buckets and 65537.
 //     The routine test presets in CMakePresets.json exclude its label; `ctest --preset
 //     dev-exit-full` (or ci-linux-exit-full) runs the label exit-full and nothing else.

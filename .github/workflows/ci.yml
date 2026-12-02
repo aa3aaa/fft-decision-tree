@@ -5,8 +5,10 @@ name: ci
 on:
   push:
     branches: ['**']
-  # By hand, on any branch: `gh workflow run ci --ref <branch> -f exit_full=true`. A dispatch on a
-  # branch cancels that branch's running push run (see concurrency), and runs its jobs itself.
+  # By hand, on any branch: `gh workflow run ci --ref <branch> -f exit_full=true`. On a branch other
+  # than main, a dispatch cancels the branch's running push run, whose jobs it runs itself, and a
+  # later push cancels the dispatch, the sweep included. On main it waits for the push run of the
+  # same commit (see concurrency).
   workflow_dispatch:
     inputs:
       macos:
@@ -118,8 +120,9 @@ jobs:
           if-no-files-found: ignore
 
   # M2's exit criterion in full: the label exit-full, which no other job runs. On demand only, with
-  # the input exit_full, and on the commit a milestone tag names. The four shards take every fourth
-  # case each; ctest adds the fixtures a case needs to its shard.
+  # the input exit_full: a tag starts nothing, so dispatch it by hand on the commit that a milestone
+  # tag will name. The four shards take every fourth case each; ctest adds the fixtures a case needs
+  # to its shard.
   linux-exit:
     if: github.event_name == 'workflow_dispatch' && inputs.exit_full
     runs-on: ubuntu-24.04

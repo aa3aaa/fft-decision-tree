@@ -153,9 +153,15 @@ repository.
 `tests/exit_test.cpp` holds every N from 2 to 4096 and the stress lengths to 8·u·L. What that does
 not show:
 
-- **Above N = 64 it runs a fixed list of plans per family, not every tree.** Good-Thomas takes the
-  first split of each N, Rader and Bluestein two M each, and the composer's other nestings have
-  their own tests up to N = 256 (`tests/compose_test.cpp`).
+- **Above N = 64 it runs a fixed list of plans per family, not every tree**
+  (`tests/exit_plans.hpp`). A 7-smooth N takes at most three radix orders, and any other composite N
+  one pass list, DIT and DIF. Good-Thomas takes the first coprime split, the direct and rotated
+  forms of the first split with both factors ≤ 64, and, from three prime powers up, all of them in
+  one node. Rader takes form (a) with nested blocks of either form, and form (b) at the smallest M
+  and at the power of two; Bluestein takes the same two. The composer's other nestings have their
+  own tests, on a sample of them from N = 65 to 512 (`tests/compose_test.cpp`).
+- **It does not run under MSan or `-fbounds-safety`.** Those builds have no GoogleTest, so only the
+  plans of `core_tests/` run there.
 - **It checks the bound, not the last digits.** The right plans of the routine cases use at most
   0.084 of their bound, so a loss of precision of one digit can pass. Each case also fails above
   0.25 of the bound, as an alarm, not as the criterion.
