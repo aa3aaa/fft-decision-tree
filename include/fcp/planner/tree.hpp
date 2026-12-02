@@ -3,11 +3,12 @@
 // split, convolution length and options; it says nothing about placement (in place or not) or
 // direction, which are arguments of the lowering. A tree with its direction and placement is to
 // name exactly one plan (every lowering keeps to that), so a plan list can rebuild a blob from
-// its tree. So under IN_PLACE, a cooley_tukey node with an odd number of passes ends with its
-// last pass in place (stockham-ct.md section 5, ending (a): M1's default, odd_last::in_place).
-// M1's other ending, (b), the last pass into scratch and a COPY back (odd_last::copy), is no
-// tree's lowering: no candidate of docs/plan.md section 3 is that ending, so a planner of trees
-// never writes it. validate.hpp checks a tree and its plan.
+// its tree. So under IN_PLACE, a tree that stockham() writes, with an odd number of passes, ends
+// with its last pass in place (stockham-ct.md section 5, ending (a): M1's default,
+// odd_last::in_place); any other odd split takes a second scratch buffer there (composition.md
+// section 3). M1's other ending, (b), the last pass into scratch and a COPY back
+// (odd_last::copy), is no tree's lowering: no candidate of docs/plan.md section 3 is that ending,
+// so a planner of trees never writes it. validate.hpp checks a tree and its plan.
 #pragma once
 
 #include "fcp/plan.hpp"
