@@ -19,6 +19,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -996,8 +997,9 @@ struct machine {
     std::uint64_t t = t0;
     double thread_ns = 0;
     double f_sentinel = 4.415e9;
-    bool sentinel_csw = false; // every sentinel batch with a context switch
-    std::set<std::string> low; // who runs at 4.1 GHz (flag 2) in every batch
+    bool sentinel_csw = false;             // every sentinel batch with a context switch
+    int sentinel_calls = 0, csw_from = -1; // or four of them, from this one on (counted from 0)
+    std::set<std::string> low;             // who runs at 4.1 GHz (flag 2) in every batch
     bool files_exist = false, qos_ok = true, create_fails = false;
     std::string resolved;
     std::vector<check> checks{{"ac_power", true, "AC"},
@@ -1139,7 +1141,10 @@ bench_env fake_env(machine &m)
                                                     : 4.415e9;
         b.cycles = b.pcycles = c->call_cycles * mm;
         b.instructions = c->call_instructions * mm;
-        b.csw = c->who == "sentinel" && m.sentinel_csw ? 1 : 0;
+        if (c->who == "sentinel") {
+            const int k = m.sentinel_calls++;
+            b.csw = m.sentinel_csw || (m.csw_from >= 0 && k >= m.csw_from && k < m.csw_from + 4);
+        }
         m.advance(b.ticks);
         return b;
     };
@@ -1541,10 +1546,12 @@ TEST(ContextSession, MakesTheStepsInOrder)
 
 TEST(ContextSession, RatiosFromAKnownMachine)
 {
-    // Every ctx takes twice its unit; 2016's fourth pass has a unit side that is always at the low
+    // Every ctx takes twice its unit; 2016's third pass has a unit side that is always at the low
     // clock, and 4320's fifth a twin that is.
     machine m;
     m.low = {"2016:unit3", "4320:twin5"};
+    // One opening sentinel stays flagged through its four tries, so its round is run again.
+    m.csw_from = 60;
     run_data d;
     ASSERT_EQ(drive(m, full_run(), d), 0);
     int present = 0, missing = 0, nulls = 0;
@@ -1578,7 +1585,23 @@ TEST(ContextSession, RatiosFromAKnownMachine)
     const null_stat n = summarise_null(d.passes);
     EXPECT_NEAR(n.mean, 0, 1e-12);
     EXPECT_NEAR(n.max_abs, 0, 1e-12);
-    EXPECT_EQ(d.still_flagged, 2 * 31);
+    // The logical batches, counted again from the ledger: the tries of one batch are one, and it is
+    // still flagged when none was accepted.
+    std::map<std::tuple<std::uint64_t, int, int, std::string>, bool> logical;
+    for (const clockdiag2::ledger_rec &rec : d.ledger) {
+        if (rec.r.id != "round") {
+            logical[{rec.r.n, rec.r.round, rec.r.round_try, rec.r.id}] |= rec.r.accepted;
+        }
+    }
+    int flagged = 0, sentinels = 0;
+    for (const auto &[key, accepted] : logical) {
+        flagged += accepted ? 0 : 1;
+        sentinels += !accepted && std::get<3>(key) == "sentinel" ? 1 : 0;
+    }
+    EXPECT_EQ(sentinels, 1);
+    EXPECT_GE(flagged, 2 * 31 + 1);
+    EXPECT_EQ(d.still_flagged, flagged);
+    EXPECT_EQ(d.logical_batches, static_cast<int>(logical.size()));
     const std::vector<group_row> groups = summarise(d.passes);
     ASSERT_GE(groups.size(), 2u);
     EXPECT_EQ(groups[0].passes, 12);
