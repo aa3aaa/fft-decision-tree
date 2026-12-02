@@ -23,6 +23,8 @@ is given from the activity log beside it.
 | clock diagnostic 2 merged into `main` | merge `bfc7689559911ed0bff15a52e63ff87ab15e2a17` | `eea3090ff16582ad09cd1a1d0fe7c2edfd6de6b7` | 2026-11-29T23:54:02Z | activity log (PR merge) |
 | deviation 5 pushed (branch `m1/deviation-5`, created at `2c9e811`) | — | `2c9e811734161e742e093a3a280e9f772274ef8e` | 2026-11-30T23:38:59Z | activity log (branch creation) |
 | deviation 5 merged into `main` | merge `9cdd9a115fe8c507b61b8449722663db0b2d5b46` | `2c9e811734161e742e093a3a280e9f772274ef8e` | 2026-11-30T23:39:35Z | activity log (PR merge) |
+| the context test's page (`docs/context-test.md`) and tool pushed, before any run of it (branch `m2/context`, created at `61b1b39`; not a deviation, and the test is exploratory) | — | `61b1b39d75e33f0613fcb4e4e0a3f0cd4f615eac` | 2026-12-02T20:10:24Z | activity log (branch creation) |
+| the context test merged into `main` | merge `2a35437b2e6c0e3ea1f5078dc10b976e32eae5a4` | `8f5e62679d72f9fa44b5fa58c593e8490cd5d275` | 2026-12-02T23:38:13Z | activity log (PR merge) |
 
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
