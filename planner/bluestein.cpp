@@ -6,9 +6,14 @@
 
 namespace fcp::planner {
 
-format::plan bluestein(std::uint64_t, std::uint64_t, bool, bool)
+format::plan bluestein(std::uint64_t, const bluestein_options &)
 {
     throw not_implemented("fcp::planner::bluestein: not implemented yet (M2 PR P6)");
+}
+
+tree bluestein_tree(std::uint64_t, const bluestein_options &)
+{
+    throw not_implemented("fcp::planner::bluestein_tree: not implemented yet (M2 PR P6)");
 }
 
 } // namespace fcp::planner
