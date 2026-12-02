@@ -14,6 +14,7 @@ add_library(fcp_planner STATIC
   goodthomas.cpp
   rader.cpp
   bluestein.cpp
+  compose_size.cpp
   compose.cpp
   counts.cpp
   b1prime.cpp
