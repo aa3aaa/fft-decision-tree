@@ -1,6 +1,6 @@
 # Plain-C17 driver for the core's tests: the only test runner in the MSan build, where GoogleTest
 # would need an instrumented libc++, so it must stay free of C++.
-add_executable(fcp_core_tests driver.c test_status.c test_load.c)
+add_executable(fcp_core_tests driver.c test_status.c test_load.c test_golden.c)
 target_link_libraries(fcp_core_tests PRIVATE fcp_core m)
 # -Wmissing-prototypes: an FCPT_CASE missing from FCPT_CASES has no prototype, so a case that
 # would never run is a build error.
@@ -15,6 +15,11 @@ add_test(NAME load_corpus
 set_tests_properties(load_corpus PROPERTIES FIXTURES_SETUP load_corpus)
 set_tests_properties(core_tests PROPERTIES FIXTURES_REQUIRED load_corpus)
 target_compile_definitions(fcp_core_tests PRIVATE FCP_CORPUS_DIR_DEFAULT="${FCP_CORPUS_DIR}")
+
+# The committed golden blobs, for golden_blobs and golden_op_limit (test_golden.c). The fixture
+# above checks the same files against the model (check_golden in tools/load_corpus.py).
+target_compile_definitions(fcp_core_tests PRIVATE
+  FCP_GOLDEN_DIR_DEFAULT="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
 # Null controls for the sanitizer builds: a planted bug per sanitizer that must be reported, and a
 # check that the core archive itself (not only the test binaries) carries the instrumentation.

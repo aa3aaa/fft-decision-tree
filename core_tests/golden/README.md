@@ -32,6 +32,17 @@ No n here, and no length inside a tree, is a pre-registered test or stress lengt
 | io | the vector file; `-` exactly when the plan is not run, because `work` is above 2^20 |
 | source | the plan tree, or `hand:` and what it is; for a negative blob, its base and `<offset>/<width> <old> -> <new>` in bytes, little-endian |
 
+## Checks
+
+- `core_tests/test_golden.c`, in the C driver, which the MSan and `-fbounds-safety` builds run too:
+  each file's size and SHA-256, each blob's status by number and by name, and for a plan that loads
+  its header values, its W and its output, within 8uL of the reference.
+- `check_golden` in `tools/load_corpus.py`, a ctest fixture that runs before the C driver: the same for
+  `tools/fmt_model.py` (the rule, not the number), with Python's SHA-256, and that this directory holds
+  no other file.
+
+The bits of an output are not compared, because v1 does not fix rounding.
+
 ## Rules
 
 Until the freeze, the format is a draft and a golden file may be regenerated, but only together with
