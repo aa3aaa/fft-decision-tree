@@ -1,20 +1,26 @@
 # Bluestein (chirp-z): the lowering on paper
 
-Status: **draft (M1)**, written against plan format v1 as drafted in `docs/format.md`. The
-executable form is `tools/lowerings/lower_bluestein.py`. It builds every plan below through
-`tools/fmt_model.py`, verifies it, decodes it, runs the decoded plan and compares the result with
-a naive DFT. It also checks the closed forms of §6 against every plan it builds.
+Status: **on paper and in the model (M1), and ported to C++ (M2).** It is written against plan
+format v1 as drafted in `docs/format.md`. The model is `tools/lowerings/lower_bluestein.py`. It
+builds every plan below through `tools/fmt_model.py`, verifies it, decodes it, runs the decoded
+plan and compares the result with a naive DFT. It also checks the closed forms of §6 against every
+plan it builds. The port is `planner/bluestein.cpp` (API in `fcp/planner/bluestein.hpp`).
+`tests/bluestein_test.cpp` holds its bytes to the model's, up to the rounding of the COMPLEX table
+values, and its results to the error bound 8uL of `docs/plan.md` §3.
 
 ## 1. What is lowered
 
-- **Input.** Any length n (1 ≤ n ≤ 2^26, see §8) and a convolution length M ≥ 2n − 1. The
-  planner chooses M by cost. The test uses two choices: the smallest 7-smooth M ≥ 2n − 1, and
-  the next power of two ≥ 2n − 1.
+- **Input.** Any length n ≥ 1 whose plan fits the format (every n ≤ 2^24, and none above
+  23 059 204: §8, G4) and a convolution length M ≥ 2n − 1. The planner is to choose M by cost
+  among the 7-smooth lengths from 2n − 1 to the next power of two, and the C++ lowering takes any
+  of these, by default the smallest. The model's test uses two choices: the smallest 7-smooth
+  M ≥ 2n − 1, and the next power of two ≥ 2n − 1.
 - **Output.** 2k + 4 ops. One CMUL (op 0) and one ZERO (op 1) prepare the chirped, zero-padded
   input. Two length-M DFTs of k ops each sit around a CMUL by the kernel spectrum. A last CMUL
   writes X to OUT in natural order. A length-M DFT is one generic DFT op when M ≤ 64 (k = 1), and
   otherwise k fixed-radix Stockham passes, one per factor of M = r₀·r₁·…·r_{k−1} with every
-  r_p ∈ {2, 3, 4, 5, 7, 8, 16}.
+  r_p ∈ {2, 3, 4, 5, 7, 8, 16}. Both the model and the C++ can be asked for the passes at M ≤ 64
+  too.
 - **Notation.** s = −1 forward and +1 with INVERSE, the header's direction, and
   ω_N = exp(s·2πi/N), as in format §3. F is the length-M DFT of direction s,
   (F z)_k = Σ_m z_m·ω_M^{mk}. The transforms are unnormalised. "mod" is the non-negative
@@ -228,10 +234,12 @@ a pass.
 IN_PLACE, F1 holds under the model's stricter reading too (only elements written by ops count),
 because this op writes them.
 
-**Negative controls** (in the test). Dropping op 1 fails I1: the first transform reads [0, M)
-of A, but only [0, n) is written. Replacing the gather in the last op with an AFFINE read
+**Negative controls** (in the model's test). Dropping op 1 fails I1: the first transform reads
+[0, M) of A, but only [0, n) is written. Replacing the gather in the last op with an AFFINE read
 verifies, but the result is wrong (relative error above 1). So the gather is what makes the two
 same-direction transforms a convolution, and the verifier does not check values (format §7).
+`Bluestein.NegativeControls` repeats both on the C++ plans, with more mutants of the tables and
+the buffers and with null controls.
 
 ## 6. Sizes and work
 
@@ -249,11 +257,15 @@ n ≥ 2:
 
   where T = k·M for Stockham, since each pass contributes (M/r)·r = M, and T = M² for the generic
   DFT (one invocation of M² element-steps). So W(P) = 2(k + 1)·M + n with Stockham passes and
-  2(M² + M) + n with the generic DFT. W1 never binds: with M ≤ 2^27 (§8) and at most 27 passes,
-  W(P) ≤ 56·2^27 + 2^26 < 2^33, and the generic DFT has M ≤ 64, so W(P) < 2^14 there.
+  2(M² + M) + n with the generic DFT. W1 never binds: a plan that fits the format has M < 2^26 (§8,
+  G4) and so at most 16 passes, hence W(P) < 34·2^26 + 2^25 < 2^32, and the generic DFT has
+  M ≤ 64, so W(P) < 2^14 there.
 
-The test checks ops, buffers, tables, work_elems, W(P) and the table bytes against these closed
-forms for every plan it builds. Some sizes (radices largest first):
+The model's test checks ops, buffers, tables, work_elems, W(P) and the table bytes against these
+closed forms for every plan it builds. `Bluestein.SizesMatchTheClosedForms` does the same for the
+C++ plans of the non-test n ≤ 512 and of 1031, 2039, 4095 and 4097, and checks the bytes of the
+whole blob (64 + 16 per buffer + 24 per table + 128 per op + the table bytes) and the rows below.
+Some sizes (radices largest first):
 
 | n | M choice | M | length-M DFT | ops | work_elems | tables | table bytes | W(P) |
 |---|---|---|---|---|---|---|---|---|
@@ -354,14 +366,23 @@ lowering needs. It supports the model's proposed D1 text:
 > sort (stride, count) over the dimensions with count > 1, plus (inner, e) when DST touches
 > e > 1 elements per invocation; an empty list (one element per op) is dense; …
 
-**G4 (limit, not a blocker).** H3 allows n ≤ 2^28, but work_elems ≤ 2^28 must hold the two
-M-element buffers, so M ≤ 2^27 and this lowering reaches only n ≤ 2^26. An in-place variant
-(§9) needs work_elems = M and reaches n ≤ 2^27. Above that, no Bluestein or padded-Rader plan
-fits at all, because M ≥ 2n − 1 > 2^28 exceeds any buffer. The prereg lengths stop at 2^20, so
-nothing in the evaluation hits this. Proposed sentence for format §5:
+**G4 (limit, not a blocker; corrected in M2).** H3 allows n ≤ 2^28, but work_elems ≤ 2^28 must
+hold the two M-element buffers, so M ≤ 2^27 and n ≤ 2^26. This section used to stop there. The
+blob's 2^31 bytes (format §5) bind first, because every table is stored in it: 16n of chirp, 16M
+of kernel, 4n of gather and, for M > 64, the twiddles, of which the last pass alone has 16M. So
+M < 2^26. From the closed forms of §6:
 
-> A convolution lowering (Bluestein, padded Rader) needs M ≥ 2n − 1 elements per buffer and
-> usually two buffers, so under work_elems ≤ 2^28 it covers n ≤ 2^26 (2^27 in place).
+- every n ≤ 2^24 fits at every 7-smooth M from 2n − 1 to the next power of two;
+- 2^24 + 1 is the smallest n that some M in that range rules out (M = 2^26, for one);
+- 20 000 001 is the smallest n whose smallest M is ruled out: M = 40 007 520 = 2^5·3^6·5·7^3 needs
+  2 160 217 576 bytes, while M = 40 140 800 = 2^15·5^2·7^2 needs 1 842 913 160 and fits;
+- above n = 23 059 204 no M fits.
+
+The C++ lowering refuses these from its arguments, before it computes a table
+(`Bluestein.LimitsThrow`). The in-place variant of §9 would halve the work area and not the
+tables, so it would not reach further. The prereg lengths stop at 2^20, so nothing in the
+evaluation hits this. The sentence proposed here for format §5 (n ≤ 2^26, or 2^27 in place)
+counted the work area only, and is withdrawn.
 
 ## 9. Not done here
 
