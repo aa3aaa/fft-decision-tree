@@ -1,5 +1,5 @@
-// The candidates of docs/plan.md section 3 for one length, and the trees they make: what the
-// planners enumerate (B1' here; B1, B0 and the fitted DP later). Planner-internal.
+// The candidates of docs/plan.md section 3 for one length, which every planner enumerates (B1'
+// here; B1, B0 and the fitted DP later), and the trees B1' makes of them. Planner-internal.
 //
 // Candidates 1 and 2 (the leaves) need no list: is_fixed_radix(n) and n <= kRadixMax. An ordered
 // split is [first factor, rest], so 3 and 4 need the divisors of n; 5 to 7 need their convolution
@@ -29,6 +29,11 @@ bool offers_padded(std::uint64_t n);
 // and none for any other n. A length above 2^28 is left out, since no plan holds it. Throws
 // std::invalid_argument for another kind.
 std::vector<std::uint64_t> convolution_lengths(candidate kind, std::uint64_t n);
+
+// The joins below make B1''s choice among trees that tie in its objective (docs/planners/b1prime.md
+// section 3): DIT, a flat Good-Thomas in the variant scratch, one tree for both transforms, the
+// kernel folded in where it can be. A planner that needs another one takes tree.hpp's nodes: a
+// pinned binary Good-Thomas (B0), or DIF, where the choices no longer tie (the fitted DP).
 
 // The DIT split whose pass i runs passes[i], a leaf or any other tree of that radix's length.
 tree join_split(std::vector<tree> passes);

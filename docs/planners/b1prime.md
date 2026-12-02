@@ -161,19 +161,30 @@ but its twiddles alone are more than 2^31 bytes.
 `tests/b1prime_test.cpp`:
 
 - `tree_count` against `op_counts` of the lowered plan, field by field: every node kind, every
-  N ≤ 4096, the 20 lengths that B0 is pinned on, and every tree of the enumerations below. Each rule
-  of §1 made one add too high is seen.
-- The minimum against three enumerations that share no code with the DP: every tree of 11 small N
-  (12,138 that have a plan); every shape of a node over the cheapest children, for N ≤ 64 (N ≤ 128
-  in the exit-full job), each lowered and counted; and §2's table as plain arithmetic for N ≤ 4096.
+  N ≤ 4096, the 20 lengths that B0 is pinned on, and every tree of the enumerations below that has a
+  plan. One that has none, because of a Good-Thomas in the variant `direct` or `rotated`, must count
+  what it counts with `scratch`. Each rule of §1 made one add too high is seen.
+- The minimum against three enumerations. They use neither the DP nor `candidates.cpp`. All
+  they share with those is the number theory underneath (`smooth7_in`, `next_pow2`, `is_prime`),
+  which `tests/numtheory_test.cpp` checks on its own:
+  - every tree of the candidates for 11 small N, 12,138 that have a plan;
+  - every shape of a node over the cheapest children, each lowered and counted, for N ≤ 64, and for
+    N ≤ 128 in an exit-full case;
+  - §2's table as plain arithmetic, for N ≤ 4096.
+- The padded nodes that are no candidates cost more than the minimum (§2, point 4).
 - The trees against a Python model of the DP, written before the C++: the sum of the counts and the
   SHA-256 of the 4096 trees for N ≤ 4096, the 93 trees and counts in `tests/b1prime_structure.inc`,
   and two longer ones for the rules of §3 that decide nothing up to 4096 (one pass before several,
   and the smallest M). Only these see a change of the tie order, since no count does.
 - The bytes of those 93 plans, all but the values of their twiddles and kernels. Those are pinned as
   the C++ first wrote them, so they only show a later change.
-- The same tree from any order of calls; no padded node for any 7-smooth N up to 2^20; a plan for
-  every pre-registered length.
+- The same tree from any order of calls, and in the plans of every direction and placement; no
+  padded node for any 7-smooth N up to 2^20.
+- A plan for every pre-registered length. The routine case asks `lowerable()`, in both placements;
+  four exit-full cases plan and load all 406.
+
+No CI job and no routine preset runs the five exit-full cases. They run with
+`ctest --preset dev-exit-full -R B1primeExitFull`.
 
 The cases over all N ≤ 4096 and over the pre-registered lengths have test lengths among their roots.
 They are fixed aggregates that build plans, run none, and report counts, never a length
@@ -181,6 +192,13 @@ They are fixed aggregates that build plans, run none, and report counts, never a
 
 ## 6. What other planners can take from it
 
-`candidates.hpp` holds for B1, B0 and the fitted DP as it is. `count_dp` is B1' alone: it rests on
-each node costing the sum of its children's counts, and on the ties of §1. B1's formulas need have
-neither, and under a model with a cost per op the length is no longer the whole state.
+- `proper_divisors`, `offers_padded` and `convolution_lengths` are the candidates of `docs/plan.md`
+  §3 and hold for every planner.
+- The `join_` functions make the trees of §3 here: every split DIT, every Good-Thomas flat and in
+  the variant `scratch`, one tree for both transforms, the kernel folded in where it can be. B1 can
+  use them as they are. B0 pins a binary Good-Thomas, which `join_gt` would flatten, so it takes
+  `gt_node` for that. Under the fitted model these choices no longer tie, so its DP has to add DIF,
+  every order of the passes and the adapters.
+- `count_dp` is B1' alone: it rests on each node costing the sum of its children's counts, and on
+  the ties of §1. B1's formulas need have neither, and under a model with a cost per op the length
+  is no longer the whole state.

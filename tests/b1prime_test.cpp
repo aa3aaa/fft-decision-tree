@@ -1,6 +1,6 @@
 // B1' (fcp/planner/b1prime.hpp; docs/planners/b1prime.md): the closed forms of the executed counts
-// against the lowered plans, the DP's minima against enumerations that share nothing with it, and
-// the trees it chooses among the many that tie.
+// against the lowered plans, the DP's minima against enumerations that use neither it nor
+// candidates.cpp, and the trees it chooses among the many that tie.
 //
 // docs/prereg.md section 2 (deviation 1): the cases that take every N up to some bound, or all the
 // pre-registered lengths, have test lengths among their roots. Each is one large fixed aggregate,
@@ -307,8 +307,9 @@ TEST(B1prime, PredictedCountEqualsLoweredCountAtThePins)
 // ---- Minimality ---------------------------------------------------------------------------------
 //
 // The enumerations below are written from validate_tree's grammar and docs/plan.md section 3's
-// candidates, and use nothing of the planner's own candidates or DP. They count a tree by lowering
-// it, never by a closed form.
+// candidates, and use neither candidates.cpp nor the DP. All they share with those is the number
+// theory underneath: smooth7_in, next_pow2 and is_prime. They count a tree by lowering it, never by
+// a closed form.
 
 using factors = std::vector<std::uint64_t>;
 
