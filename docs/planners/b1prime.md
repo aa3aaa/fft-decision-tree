@@ -26,14 +26,19 @@ of a direct DFT (4 add, 4 mul):
 | `adapter` | C(child) |
 
 - COPY and ZERO count 0: the gathers, the zero padding, the copy of x_0, the in-place endings.
-- **Nothing depends on where the node stands.** Every op of a node that runs on V vectors has loop
-  counts that are a multiple of V, so there it counts V · C. Placement, temporaries and shared
-  tables change buffers, the work bound W and the size of the plan, never a count.
+- **Where a node stands changes only which twiddles are folded into it.** Every op of a node that
+  runs on V vectors has loop counts that are a multiple of V, so there it executes V · C. On top of
+  that come the twiddles that its parent folds into its codelets, (0, 2r, 2r) per invocation: of a
+  codelet on a twiddled pass, and of pass 1 of the second transform of a Rader node with `fuse`. The
+  table counts them in the parent. Placement, temporaries and shared tables change buffers, the work
+  bound W and the size of the plan, never a count.
 - Direction changes nothing either: the forward and inverse rows of the codelet table are equal, and
   so are the twiddles-in and twiddles-out rows.
 
-So `tree_count` of a node is the op count that stands in for the node's time when its length is a
-test length (`docs/prereg.md` §2, rehearsal mode).
+In rehearsal mode (`docs/prereg.md` §2) an op count stands in for the time of a node whose length is
+a test length. It is that of the run that is not timed: V · C, with the folded twiddles if that run
+has them. For example, in `stockham 64 dit [4 16]` the codelet 16 runs on 4 vectors and costs
+4 · 168 in the objective on its own, but 4 · (168 + 96) on this pass.
 
 **The twiddles of a codelet cost what CMULs do.** For each of the seven radices, the twiddled
 codelet executes the codelet's own operations and (0, 2r, 2r) more. In the objective that is 6r, the

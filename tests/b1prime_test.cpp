@@ -188,6 +188,21 @@ TEST(B1prime, TreeCountOfEveryNodeKind)
     EXPECT_THROW(tree_count(codelet_node(6)), ir_violation);
     EXPECT_THROW(tree_count(gt_node(gt_variant::scratch, {codelet_node(2), direct_node(6)})),
                  ir_violation);
+    // A count past 2^64 - 1 throws and does not wrap: 2^31 as 31 passes, each a Bluestein for 2
+    // over one for 4 over one for 8 and so on.
+    const std::uint64_t huge = std::uint64_t{1} << 31;
+    prereg::require_non_test(huge);
+    const auto twos = [](std::size_t k) {
+        return stockham_node(std::vector<unsigned>(k, 2), split_order::dit);
+    };
+    tree nested = twos(31);
+    for (unsigned k = 30; k >= 1; --k) {
+        nested = bluestein_node(std::uint64_t{1} << k, std::uint64_t{2} << k, nested, twos(k + 1));
+    }
+    const tree t = stockham_passes_node(std::vector<unsigned>(31, 2), split_order::dit,
+                                        std::vector<tree>(31, nested));
+    EXPECT_EQ(t.n, huge);
+    EXPECT_THROW(tree_count(t), std::overflow_error);
 }
 
 // What the DP rests on (b1prime.md section 1): in the objective, the twiddles of a codelet cost
@@ -216,6 +231,29 @@ TEST(B1prime, TwiddledCodeletsCostExactlyTheirCmuls)
     count_rules wrong = rules;
     wrong.cmul.add += 1;
     EXPECT_THROW(count_dp{wrong}, std::logic_error);
+}
+
+// What a node executes inside a plan (b1prime.hpp): its tree_count for every vector, and on top the
+// twiddles, or the kernel, that its parent folds into its codelets.
+TEST(B1prime, FoldedTwiddlesComeOnTopOfTheNodesCount)
+{
+    for (const std::uint64_t n : {4u, 16u, 64u, 256u, 257u}) {
+        prereg::require_non_test(n);
+    }
+    const op_count folded{0, 2, 2}; // per element
+    const op_count addb{2, 0, 0};
+    const op_count four = tree_count(codelet_node(4));
+    const op_count sixteen = tree_count(codelet_node(16));
+    EXPECT_EQ(objective(sixteen), 168u);
+    EXPECT_EQ(objective(16 * folded), 96u);
+    for (const split_order order : {split_order::dit, split_order::dif}) {
+        const tree split = stockham_node({4, 16}, order);
+        EXPECT_EQ(op_counts(lower(split, false, false)), 16 * four + 4 * sixteen + 64 * folded);
+    }
+    const tree transform = stockham_node({16, 16}, split_order::dit);
+    const tree rader = rader_a_node(257, transform, transform, std::nullopt, true);
+    EXPECT_EQ(op_counts(lower(rader, false, false)),
+              2 * tree_count(transform) + 257 * addb + 256 * folded);
 }
 
 // Whether p is the plan that was asked for. No count and no tree depends on the last two.

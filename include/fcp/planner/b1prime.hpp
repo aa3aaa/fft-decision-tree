@@ -28,9 +28,16 @@ inline constexpr bool kB1primePending = false;
 
 // What lower(t, *, *) executes for one vector, that is, for t on its own: the closed forms of
 // docs/planners/b1prime.md section 1. t is any tree validate_tree accepts, lowerable or not; other
-// trees throw what it throws. A node run on k vectors inside a plan executes k * tree_count(node)
-// wherever it stands, so this is also the op count that stands in for the time of a node whose
-// length is a test length in rehearsal mode (docs/prereg.md section 2).
+// trees throw what it throws. Throws std::overflow_error past 2^64 - 1, which no tree with a plan
+// comes near.
+//
+// Inside a plan, a node run on k vectors executes k * tree_count(node), and on top of it the
+// twiddles its parent folds into its codelets: {0, 2r, 2r}, 6r in the objective, per invocation
+//   - of a codelet of radix r that is a twiddled pass of a split;
+//   - of pass 1, of radix r, of the second transform of a Rader node with `fuse`.
+// In rehearsal mode (docs/prereg.md section 2) an op count stands in for the time of a node whose
+// length is a test length. It is that of the run that is not timed: k * tree_count(node), and these
+// twiddles where that run has them.
 op_count tree_count(const tree &t);
 
 struct counted_tree {
