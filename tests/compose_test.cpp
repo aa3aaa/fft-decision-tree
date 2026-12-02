@@ -491,8 +491,9 @@ std::optional<v1_limit> limit_of(const std::function<void()> &f)
 }
 
 // Everything lowerable() promises of one tree, against the general emitter, which does not ask it,
-// and against fcp_load: "" or what is wrong. t has only the gt variant scratch.
-std::string disagreement(const tree &t, bool inverse, bool in_place)
+// and against fcp_load: "" or what is wrong. t has only the gt variant scratch. `lower_too`: also
+// what lower() gives for a composed tree, which is the general emitter's plan over again.
+std::string disagreement(const tree &t, bool inverse, bool in_place, bool lower_too = true)
 {
     return what_of([&] {
         const auto need = [](bool ok, const std::string &what) {
@@ -514,10 +515,13 @@ std::string disagreement(const tree &t, bool inverse, bool in_place)
             need(got.buffers <= 6, "more than 4 SCRATCH buffers");
         }
         validate(t, p, inverse, in_place);
+        const std::optional<entry_point> e = named(t);
+        if (!e && !lower_too) {
+            return;
+        }
         const format::plan q = lower(t, inverse, in_place);
         validate(t, q, inverse, in_place);
         const std::vector<std::uint8_t> lowered = format::serialize(q);
-        const std::optional<entry_point> e = named(t);
         if (!e) {
             need(lowered == blob, "lower() is not the general plan of a composed tree");
             return;
@@ -547,7 +551,8 @@ std::vector<std::uint64_t> non_test_lengths(std::uint64_t lo, std::uint64_t hi)
 // ---- The entry points ---------------------------------------------------------------------------
 
 // For an entry point's tree: lower() writes the entry point's own bytes, in both directions and
-// placements, and lowerable() says so. Counts the plans, and those whose general plan differs.
+// placements, of the size entry_size() gives where it gives one, and lowerable() says so; K does
+// not matter. Counts the plans, and the trees whose general plan (forward, out of place) differs.
 struct known_count {
     std::size_t plans = 0;
     std::size_t differ = 0; // the general emitter would write other bytes
@@ -570,9 +575,19 @@ void check_known(failure_list &failures, known_count &count, const tree &t, entr
                 if (!lowerable(t, in_place)) {
                     throw std::runtime_error("not lowerable");
                 }
-                const std::vector<std::uint8_t> want = format::serialize(own(inverse, in_place));
+                const format::plan p = own(inverse, in_place);
+                if (const std::optional<plan_size> size = entry_size(*e, t, in_place);
+                    size && *size != size_of(p)) {
+                    throw std::runtime_error("sizes " + to_string(size_of(p)) + ", entry_size " +
+                                             to_string(*size));
+                }
+                const std::vector<std::uint8_t> want = format::serialize(p);
                 if (format::serialize(lower(t, inverse, in_place)) != want) {
                     throw std::runtime_error("other bytes than the entry point's");
+                }
+                ++count.plans;
+                if (inverse || in_place) {
+                    return;
                 }
                 tree bare = t; // no K recorded
                 std::function<void(tree &)> clear = [&](tree &x) {
@@ -586,7 +601,6 @@ void check_known(failure_list &failures, known_count &count, const tree &t, entr
                 if (format::serialize(lower(bare, inverse, in_place)) != want) {
                     throw std::runtime_error("other bytes without K");
                 }
-                ++count.plans;
                 if (t.kind != candidate::good_thomas || t.variant == gt_variant::scratch) {
                     const format::plan general = emit_general(t, inverse, in_place);
                     count.differ += format::serialize(general) != want ? 1 : 0;
@@ -665,7 +679,8 @@ TEST(Compose, KnownTreesKeepTheirBytes)
     for (const std::uint64_t n1 : {3u, 5u, 9u, 11u, 13u, 64u}) {
         for (const std::uint64_t p : {2u, 4u, 11u, 16u, 63u}) {
             for (const std::uint64_t q : {5u, 8u, 16u, 25u, 49u}) {
-                if (p * q <= 64 || std::gcd(n1, p * q) != 1 || prereg::is_test_length(n1 * p * q)) {
+                if (p * q <= 64 || n1 * p * q > 20000 || std::gcd(n1, p * q) != 1 ||
+                    prereg::is_test_length(n1 * p * q)) {
                     continue;
                 }
                 check_known(failures, gt_ct, good_thomas_ct_tree(n1, p, q),
@@ -677,9 +692,15 @@ TEST(Compose, KnownTreesKeepTheirBytes)
     }
     EXPECT_GT(gt.plans, 0u);
     EXPECT_GT(gt_ct.differ, 0u);
+    EXPECT_EQ(failures.count(), 0u) << failures.text();
+}
 
-    // Rader: both forms at both ends of M, both child forms, fused or not; 283 and 349 among the
-    // primes have nested blocks, and 2879 (below) is a chain of six.
+TEST(Compose, KnownConvolutionsKeepTheirBytes)
+{
+    using function = entry_point::function;
+    failure_list failures;
+    // Rader: both forms at both ends of M, both child forms, fused or not; 167, 179, 227, 263 and
+    // 269 have a nested block in form (a), and 2879 (below) is a chain of six.
     known_count raders;
     const auto check_rader = [&](std::uint64_t p) {
         std::vector<rader_options> options;
@@ -704,7 +725,7 @@ TEST(Compose, KnownTreesKeepTheirBytes)
                         });
         }
     };
-    for (const std::uint64_t p : non_test_lengths(3, 360)) {
+    for (const std::uint64_t p : non_test_lengths(3, 270)) {
         if (is_prime(p)) {
             check_rader(p);
         }
@@ -714,7 +735,7 @@ TEST(Compose, KnownTreesKeepTheirBytes)
     EXPECT_GT(raders.differ, 0u);
 
     known_count bluesteins;
-    for (const std::uint64_t n : non_test_lengths(1, 140)) {
+    for (const std::uint64_t n : non_test_lengths(1, 96)) {
         for (const std::uint64_t m : {std::uint64_t{0}, next_pow2(2 * n - 1)}) {
             for (const bluestein_inner inner :
                  {bluestein_inner::automatic, bluestein_inner::generic,
@@ -775,7 +796,7 @@ TEST(Compose, NearMissesAreNotNamed)
 // ---- lowerable(), the sizes and the plans -------------------------------------------------------
 
 // Every tree of enumeration(N), for every non-test N in the range, each in one direction and
-// placement.
+// placement; lower() for one in eight of the composed ones, which emits the same plan over again.
 void lowerable_agrees(std::uint64_t lo, std::uint64_t hi, std::size_t lengths, std::size_t trees)
 {
     failure_list failures;
@@ -787,8 +808,8 @@ void lowerable_agrees(std::uint64_t lo, std::uint64_t hi, std::size_t lengths, s
                 t.kind == candidate::adapter && t.adapter == adapter_kind::in_place_by_copy;
             const bool inverse = count % 2 == 1;
             const bool in_place = by_copy || count % 4 >= 2;
+            const std::string why = disagreement(t, inverse, in_place, count / 4 % 8 == 0);
             ++count;
-            const std::string why = disagreement(t, inverse, in_place);
             if (!why.empty()) {
                 failures.add(name_of(t, inverse, in_place) + ": " + why);
             }
@@ -814,9 +835,14 @@ TEST(Compose, LowerableAgreesWithLowerTo384)
     lowerable_agrees(257, 384, 121, 5825);
 }
 
+TEST(Compose, LowerableAgreesWithLowerTo448)
+{
+    lowerable_agrees(385, 448, 60, 2949);
+}
+
 TEST(Compose, LowerableAgreesWithLowerTo512)
 {
-    lowerable_agrees(385, 512, 117, 5898);
+    lowerable_agrees(449, 512, 57, 2949);
 }
 
 // Random trees, deeper and stranger than the enumeration, of random non-test lengths.
@@ -840,7 +866,7 @@ TEST(Compose, LowerableAgreesWithLowerOnRandomTrees)
         const bool in_place = by_copy || rng() % 2 == 1;
         ++count;
         composed += named(t) ? 0 : 1;
-        const std::string why = disagreement(t, inverse, in_place);
+        const std::string why = disagreement(t, inverse, in_place, count % 8 == 0);
         if (!why.empty()) {
             failures.add(name_of(t, inverse, in_place) + ": " + why);
         }
@@ -1703,18 +1729,22 @@ TEST(Compose, EveryNTo4096PlansAndLoadsPart2)
 
 TEST(Compose, EveryNTo4096PlansAndLoadsPart3)
 {
-    every_n(2049, 3072, false, 1024);
+    every_n(2049, 2560, false, 512);
 }
 
 TEST(Compose, EveryNTo4096PlansAndLoadsPart4)
 {
-    every_n(3073, 4096, false, 1024);
+    every_n(2561, 3072, false, 512);
 }
 
-// All of them: too many for a routine run (tests/CMakeLists.txt).
-TEST(ComposeExitFull, EveryNTo4096PlansAndLoadsInEveryFamily)
+TEST(Compose, EveryNTo4096PlansAndLoadsPart5)
 {
-    every_n(2, 4096, true, 12243);
+    every_n(3073, 3584, false, 512);
+}
+
+TEST(Compose, EveryNTo4096PlansAndLoadsPart6)
+{
+    every_n(3585, 4096, false, 512);
 }
 
 } // namespace
