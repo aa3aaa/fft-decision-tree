@@ -98,8 +98,10 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 - **No per-op direction.** Lowerings that need the other direction fold the index reversal into
   an INDEX_U32 table. A REVERSE flag is deferred to the M2 freeze.
 - **Coverage.** A convolution lowering (Bluestein, padded Rader) needs M ≥ 2n − 1 elements per
-  buffer and usually two buffers, so under work_elems ≤ 2^28 it covers n ≤ 2^26 (2^27 in place).
-  H3's n ≤ 2^28 is wider than the set of n known to be plannable.
+  buffer and usually two buffers, so work_elems ≤ 2^28 alone would allow n ≤ 2^26. For Bluestein
+  the blob's 2^31 bytes bind first: every n ≤ 2^24 fits at every M offered, and no n above
+  23 059 204 fits at any (`docs/lowerings/bluestein.md` §8, G4). The matching limit for padded
+  Rader has not been worked out. H3's n ≤ 2^28 is wider than the set of n known to be plannable.
 
 ## Loader and executor monitors (M1)
 
