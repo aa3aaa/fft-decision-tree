@@ -185,8 +185,8 @@ but its twiddles alone are more than 2^31 bytes.
 
 No routine preset runs the five exit-full cases. CI runs them in the job `linux-exit`, on demand, and
 `ctest --preset dev-exit-full -R B1primeExitFull` runs them here. None of these cases runs a plan:
-the exit sweep (`tests/exit_test.cpp`) holds its plans to the error bound, for every N ≤ 4096 and the
-stress lengths.
+the exit sweep (`tests/exit_test.cpp`) runs the plans of `b1prime` and checks them against the error
+bound, for every N from 2 to 4096 and the stress lengths.
 
 The cases over all N ≤ 4096 and over the pre-registered lengths have test lengths among their roots.
 They are fixed aggregates that build plans, run none, and report counts, never a length
