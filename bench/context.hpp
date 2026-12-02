@@ -230,6 +230,8 @@ command parse_args(const std::vector<std::string> &args, options &o);
 
 // fcp_aa's session (session_config{}), with kSmokeRounds rounds in smoke.
 session_config session_of(const options &o);
+// kDefaultSeed + run - 1: the seed config.tsv records and the session's only generator starts from.
+std::uint64_t seed_of(const options &o);
 // The default parents, or kSmokeParents.
 std::vector<std::uint64_t> parents_of(const length_table &t, const options &o);
 
@@ -277,7 +279,8 @@ struct hooks {
     std::function<int()> threads;
     std::function<bool(std::string &why)> create_files; // after the preflight
     std::function<host_facts()> host;
-    std::function<void(const aa::key_values &)> config;
+    // Writes and flushes lines of config.tsv; false when the file is not whole.
+    std::function<bool(const aa::key_values &)> config;
     std::function<void(const run_data &)> flush;  // after the preflight and between parents
     std::function<void(const std::string &)> say; // one stdout line
     bench_env env;
@@ -288,10 +291,11 @@ struct hooks {
 
 // Runs the session and returns its exit code (clock-diag-2's, where they mean the same): 0 every
 // parent ran, whatever the ratios; 1 a sentinel batch stayed flagged in the preflight; 2 a table,
-// length, build or --out refusal; 5 the reference guard failed in a full run (smoke reports it and
+// length, build or --out refusal; 3 config.tsv, the record of the values in force, could not be
+// written, so nothing was timed; 5 the reference guard failed in a full run (smoke reports it and
 // runs on); 6 the preflight or QoS failed; 8 the output directory missing, an output file there, or
-// one that cannot be created. 2, 6 and 8 time nothing and leave nothing behind. A failed write is
-// the caller's to see, exit 3.
+// one that cannot be created. 2, 6 and 8 time nothing and leave nothing behind. 1, 3 and 5 time no
+// parent and say so in summary.tsv. A write that fails later is the caller's to see, also exit 3.
 //
 // Order: the refusals of exit 2, files_absent, the passes' counts, preflight, qos, create_files,
 // config, then fcp_aa's steps: rng(seed), a spin of kRefWarmS, the sentinel's preflight, the

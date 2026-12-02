@@ -663,6 +663,11 @@ session_config session_of(const options &o)
     return cfg;
 }
 
+std::uint64_t seed_of(const options &o)
+{
+    return kDefaultSeed + static_cast<std::uint64_t>(o.run) - 1;
+}
+
 std::vector<std::uint64_t> parents_of(const length_table &t, const options &o)
 {
     if (o.smoke) {
@@ -677,7 +682,7 @@ namespace {
 aa::key_values values_of(const options &o, const pass_counts &counts)
 {
     aa::run_settings run;
-    run.seed = kDefaultSeed + static_cast<std::uint64_t>(o.run) - 1;
+    run.seed = seed_of(o);
     run.max_load15 = o.max_load15;
     run.lengths = static_cast<std::size_t>(counts.parents_timed);
     run.lengths_sha256 = std::string(builtin_lengths_sha256());
@@ -854,19 +859,23 @@ int run_context(const length_table &t, const options &o, const std::string &home
     power_row gate_row; // read by the preflight, before the session has a clock: t_us is NA
     gate_row.kind = "gate";
     gate_row.p = gate;
+    gate_row.threads = h.threads(); // as fcp_aa's gate row has it
     d.power.push_back(gate_row);
-    h.config(config_head(o, d.counts, checks, h.host(), home));
-    say(aa::values_line(values_of(o, d.counts)));
-
-    // fcp_aa's steps: the rng, the spin, the sentinel's preflight and the reference guard.
-    const session_config cfg = session_of(o);
-    ref::SplitMix64 rng(kDefaultSeed + static_cast<std::uint64_t>(o.run) - 1);
+    // A stop once the files exist: they say that no parent was timed.
     auto stop_untimed = [&](int exit, const std::string &what) {
         d.summary.push_back({"# no parent was timed: exit " + std::to_string(exit)});
         d.summary.push_back({kNoVerdict});
         h.flush(d);
         return stop(exit, what);
     };
+    if (!h.config(config_head(o, d.counts, checks, h.host(), home))) {
+        return stop_untimed(3, "cannot write config.tsv; nothing timed");
+    }
+    say(aa::values_line(values_of(o, d.counts)));
+
+    // fcp_aa's steps: the rng, the spin, the sentinel's preflight and the reference guard.
+    const session_config cfg = session_of(o);
+    ref::SplitMix64 rng(seed_of(o));
     h.env.spin(aa::kRefWarmS);
     candidate sentinel{
         "sentinel", h.make_factory(make_blob(t, h.parent_plan(aa::kSentinelN), aa::kSentinelN)), 0};

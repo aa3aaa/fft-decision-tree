@@ -9,9 +9,10 @@
 // No option names a length. A run does the preflight itself and holds the bench lock until it
 // exits. It opens each file "wx" in an existing directory and never overwrites one. Exit codes: 0
 // every parent ran, whatever the ratios; 1 a sentinel batch flagged in the preflight; 2 a usage,
-// length, build or --out refusal; 3 the session ran but a write failed; 5 the reference guard
-// failed in a full run; 6 the preflight or QoS failed; 8 the output directory missing, an output
-// file there, or one that could not be created (nothing is left behind).
+// length, build or --out refusal; 3 a write failed, and nothing was timed if that was config.tsv's
+// first part; 5 the reference guard failed in a full run; 6 the preflight or QoS failed; 8 the
+// output directory missing, an output file there, or one that could not be created (nothing is left
+// behind).
 #include "clockdiag.hpp"
 #include "clockdiag_sys.hpp"
 #include "context.hpp"
@@ -97,7 +98,7 @@ int run_session(const context::options &o)
             cf.line(kv.first + "\t" + kv.second);
         }
         cf.flush();
-        check_file(cf);
+        return check_file(cf);
     };
 
     context::hooks h;
@@ -177,9 +178,9 @@ int run_session(const context::options &o)
     h.make_factory = [](const context::blob_ptr &blob) { return plan_factory(blob); };
 
     context::run_data d;
-    int exit = context::run_context(length_table::builtin(), o, home, t_start, h, d);
+    const int session = context::run_context(length_table::builtin(), o, home, t_start, h, d);
     if (files.empty()) {
-        return exit; // refused before the files were created: nothing to close
+        return session; // refused before the files were created: nothing to close
     }
     // The data files are closed first, then config.tsv gets the exit as it then stands. Only its
     // own close can fail after that line, and the process's exit is then the record.
@@ -190,12 +191,12 @@ int run_session(const context::options &o)
         }
         write_failed = !check_file(kv.second) || write_failed;
     }
-    exit = clockdiag::final_exit(exit, write_failed);
+    int exit = clockdiag::final_exit(session, write_failed);
     write_config(
         context::config_tail(d, utc_now(), ticks_to_ns(now_ticks() - t_start) / 1e9, exit));
     files["config.tsv"].close();
     exit = clockdiag::final_exit(exit, !check_file(files["config.tsv"]));
-    if (exit == 3) {
+    if (exit == 3 && session == 0) {
         std::fprintf(stderr,
                      "fcp_context: exit 3: the session ran, but its output is incomplete\n");
     }

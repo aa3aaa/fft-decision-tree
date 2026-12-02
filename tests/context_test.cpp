@@ -1004,7 +1004,7 @@ struct machine {
     bool sentinel_csw = false;             // every sentinel batch with a context switch
     int sentinel_calls = 0, csw_from = -1; // or four of them, from this one on (counted from 0)
     std::set<std::string> low;             // who runs at 4.1 GHz (flag 2) in every batch
-    bool files_exist = false, qos_ok = true, create_fails = false;
+    bool files_exist = false, qos_ok = true, create_fails = false, config_fails = false;
     std::string resolved;
     std::vector<check> checks{{"ac_power", true, "AC"},
                               {"bench_lock", true, "/Users/someone/.fcp-bench.lock held"},
@@ -1256,6 +1256,7 @@ hooks fake_hooks(machine &m)
     h.config = [&m](const aa::key_values &kv) {
         m.log.push_back("config");
         m.config.insert(m.config.end(), kv.begin(), kv.end());
+        return !m.config_fails;
     };
     h.flush = [&m](const run_data &d) {
         m.log.push_back("flush");
@@ -1377,6 +1378,19 @@ TEST(ContextSession, StopsAtTheGatesAndTheReference)
     // the two lines of summary.tsv in them, flushed last.
     const std::vector<machine::sizes> untimed{{0, 0, 1, 2}};
     {
+        // config.tsv is the record of the values in force, so not even the sentinel runs without
+        // it.
+        machine m;
+        m.config_fails = true;
+        run_data d;
+        EXPECT_EQ(drive(m, full_run(), d), 3);
+        EXPECT_EQ(m.log, (log{"absent", "preflight", "qos", "create", "host", "config", "flush"}));
+        EXPECT_EQ(m.flushed, untimed);
+        ASSERT_EQ(d.summary.size(), 2u);
+        EXPECT_EQ(d.summary[0].text, "# no parent was timed: exit 3");
+        EXPECT_EQ(m.said_with("cannot write config.tsv"), 1);
+    }
+    {
         machine m;
         m.sentinel_csw = true;
         run_data d;
@@ -1436,6 +1450,8 @@ TEST(ContextSession, TheProcedureIsFcpAas)
         EXPECT_DOUBLE_EQ(c.probe_pause_s, 0.1);
         EXPECT_DOUBLE_EQ(c.probe_min_ns, 100e3);
     }
+    EXPECT_EQ(seed_of(full_run(1)), 0x4643504354585431ULL);
+    EXPECT_EQ(seed_of(full_run(9)), 0x4643504354585439ULL);
 }
 
 // One instance's life in the log: made, one untimed call, the 0.1 s spin, the timed batches,
@@ -1596,10 +1612,11 @@ TEST(ContextSession, MakesTheStepsInOrder)
     EXPECT_NE(m_of["2016:ctx1"], m_of["2016:unit1"]); // each side has its own m
 
     // The battery rows: the gate's sample, one per timed parent and the final one, each with the
-    // values its hooks gave.
+    // values its hooks gave. The gate's has the thread count after the preflight, as fcp_aa's has.
     ASSERT_EQ(d.power.size(), 1u + 5u + 1u);
     EXPECT_EQ(d.power.front().kind, "gate");
     EXPECT_DOUBLE_EQ(d.power.front().p.instant_amperage_ma, 0);
+    EXPECT_EQ(d.power.front().threads, 3);
     EXPECT_TRUE(std::isnan(d.power.front().t_us));
     ASSERT_EQ(m.power_us.size(), 5u + 1u);
     for (std::size_t i = 0; i < m.power_us.size(); ++i) {
@@ -1608,7 +1625,7 @@ TEST(ContextSession, MakesTheStepsInOrder)
         EXPECT_DOUBLE_EQ(r.t_us, m.power_us[i]) << i;
         EXPECT_NEAR(r.read_us, 500, 0.1) << i;
         EXPECT_DOUBLE_EQ(r.thermal, 20 + static_cast<double>(i)) << i;
-        EXPECT_EQ(r.threads, 3 + static_cast<int>(i)) << i;
+        EXPECT_EQ(r.threads, 4 + static_cast<int>(i)) << i;
     }
     for (std::size_t i = 0; i < d.order.size(); ++i) {
         EXPECT_EQ(d.power[1 + i].kind, "length_start");
