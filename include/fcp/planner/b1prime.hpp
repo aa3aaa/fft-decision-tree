@@ -20,9 +20,8 @@
 
 namespace fcp::planner {
 
-// True until PR P10 lands, which sets it false. The registry (baselines.hpp) lists B1prime as
-// pending while it is true; it lives here so that only this baseline's own PR edits it.
-inline constexpr bool kB1primePending = true;
+// False since PR P10. The registry (baselines.hpp) lists B1prime as pending while it is true.
+inline constexpr bool kB1primePending = false;
 
 // What lower(t, *, *) executes for one vector, that is, for t on its own: the closed forms of
 // docs/planners/b1prime.md section 1. t is any tree validate_tree accepts, lowerable or not; other
