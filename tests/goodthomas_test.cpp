@@ -899,7 +899,9 @@ TEST(GoodThomas, MutantsRejectedOrWrong)
 
 TEST(GoodThomas, RefusesWhatItCannotLower)
 {
-    for (std::uint64_t n : {24u, 4u, 6u, 35u, 5u, 130u, 65u, 2u, 192u, 3u, 64u, 200u, 100u, 390u}) {
+    // Every length below, each factor included: n1, n2 (or p and q), their product, and n.
+    for (std::uint64_t n :
+         {24u, 4u, 6u, 35u, 1u, 5u, 7u, 130u, 65u, 2u, 192u, 3u, 16u, 64u, 200u, 25u, 100u, 390u}) {
         prereg::require_non_test(n);
     }
     // Factors sharing a factor (gcd(4, 6) = 2), below 2 or above 64.
@@ -919,7 +921,7 @@ TEST(GoodThomas, RefusesWhatItCannotLower)
     // direct has no IN_PLACE form (good-thomas.md section 6.1); its tree has no placement.
     EXPECT_THROW(planner::good_thomas(5, 7, gt_variant::direct, false, true),
                  std::invalid_argument);
-    EXPECT_NO_THROW(planner::good_thomas_tree(5, 7, gt_variant::direct));
+    EXPECT_NO_THROW(require_non_test_tree(planner::good_thomas_tree(5, 7, gt_variant::direct)));
     // A variant out of range.
     EXPECT_THROW(planner::good_thomas(5, 7, static_cast<gt_variant>(3), false, false),
                  std::invalid_argument);
