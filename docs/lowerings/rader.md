@@ -392,8 +392,8 @@ Some plans (forward; INVERSE is identical in size):
 
 (p = 4079 in form (b) has M = 8192 = 16·16·16·2, so W(P) = 9·8192 + 8192 + 4079 = 85 999 by the
 formula. The model's test (§11) does not run it, because M > 2^12. The C++ tests do:
-`Rader.ResourcesMatchTheClosedForms` finds the 85 999, and `Rader.StressPrimesWithinTheBound` runs
-the plan against the reference.)
+`Rader.ResourcesMatchTheClosedForms` finds the 85 999, and the exit sweep's case `n4079`
+(tests/exit_test.cpp) runs the plan against the reference.)
 
 **Nesting is expensive.** For p = 2q + 1, form (a) has two transforms of length 2q, and each
 contains a nested block of q on two vectors, so W(p) ≈ 4·W(q) + O(p), roughly quadratic along

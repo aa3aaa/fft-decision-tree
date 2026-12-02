@@ -5,7 +5,20 @@ name: ci
 on:
   push:
     branches: ['**']
+  # By hand, on any branch: `gh workflow run ci --ref <branch> -f exit_full=true`. On a branch other
+  # than main, a dispatch cancels the branch's running push run, whose jobs it runs itself, and a
+  # later push cancels the dispatch, the sweep included. On main it waits for the push run of the
+  # same commit (see concurrency).
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Run the macOS job
+        type: boolean
+        default: true
+      exit_full:
+        description: Run the exit-full sweep (M2's exit criterion in full, 4 Linux shards)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,14 +48,29 @@ jobs:
       - run: cmake --preset ci-linux
       - run: cmake --build --preset ci-linux
       - run: ctest --preset ci-linux
-      - name: exit-full cases are registered under the exit-full preset only
+      - name: The exit sweep is registered, each case under its own preset only
         # The routine presets exclude the label exit-full (CMakePresets.json). A broken split in
         # tests/CMakeLists.txt would drop such a case from every run, or run it routinely, and
         # leave ctest green; this lists both presets without running anything.
         run: |
-          tools/require_tests.sh ci-linux-exit-full ScaffoldExitFull.IsRegisteredUnderExitFullOnly \
-            ExitM2Full.RegistryHoldsTheThreeModelV1Baselines
-          if ctest --preset ci-linux -N | grep -E 'Test +#[0-9]+: [A-Za-z0-9_]*(ExitFull|ExitM2Full)\.'; then
+          tools/require_tests.sh ci-linux ExitM2.TestLengthsWithinTheErrorBound \
+            ExitM2.EveryNFrom2To4096IsCovered ExitM2.PlansPerFamilyAreTheOnesPinned \
+            ExitM2.RegisteredCasesAreTheTables ExitM2.ChecksFailWhatTheyShould \
+            ExitM2/Sweep.WithinTheErrorBound/{to64,to512_0,to512_1,b180} \
+            ExitM2/Sweep.WithinTheErrorBound/n{509,1019,1031,2039,4079,4095,4097}
+          tools/require_tests.sh ci-linux-exit-full ExitM2Full.EveryNFrom2To4096IsCovered \
+            ExitM2Full.RegisteredCasesAreTheTables \
+            ExitM2Full/Sweep.WithinTheErrorBound/{b000,b255,n65537} \
+            ExitM2Full/Reference.DdFftAgreesWithNaive/r{0,7} \
+            ExitM2Full.ReferenceAgreesOnTheTestLengths \
+            B1primeExitFull.MinimumOverEveryShapeTo128
+          buckets=$(ctest --preset ci-linux-exit-full -N |
+            grep -cE 'Test +#[0-9]+: ExitM2Full/Sweep\.WithinTheErrorBound/b[0-9]{3}$' || true)
+          if [ "$buckets" -ne 255 ]; then
+            echo "::error::$buckets exit-full buckets are registered, not 255"
+            exit 1
+          fi
+          if ctest --preset ci-linux -N | grep -E 'Test +#[0-9]+: [^ ]*(ExitFull|ExitM2Full)[./]'; then
             echo "::error::an exit-full case is registered under the routine preset ci-linux"
             exit 1
           fi
@@ -68,7 +96,8 @@ jobs:
           cmake --build --preset ci-linux-asan
           ctest --preset ci-linux-asan
           tools/require_tests.sh ci-linux-asan canary_asan canary_ubsan core_is_instrumented \
-            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1
+            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 \
+            ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
       - name: MSan on the core and the C driver (with canary)
         run: |
           cmake --preset ci-linux-msan
@@ -90,9 +119,32 @@ jobs:
           path: build/ci-linux-fuzz/fuzz-work/
           if-no-files-found: ignore
 
-  # macOS minutes count 10x on a private repository, so this job runs on main and on demand only.
+  # M2's exit criterion in full: the label exit-full, which no other job runs. On demand only, with
+  # the input exit_full: a tag starts nothing, so dispatch it by hand on the commit that a milestone
+  # tag will name. The four shards take every fourth case each; ctest adds the fixtures a case needs
+  # to its shard.
+  linux-exit:
+    if: github.event_name == 'workflow_dispatch' && inputs.exit_full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Toolchain
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq ninja-build clang-18 libclang-rt-18-dev
+      - run: cmake --preset ci-linux
+      - run: cmake --build --preset ci-linux
+      - run: ctest --preset ci-linux-exit-full -j 4 -I ${{ matrix.shard }},,4
+
+  # On main and on demand only: its minutes counted 10x while the repository was private, and it has
+  # little room under its limit.
   macos:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'workflow_dispatch' && inputs.macos) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -138,7 +190,8 @@ jobs:
           cmake --build --preset asan
           ctest --preset asan
           tools/require_tests.sh asan canary_asan canary_ubsan core_is_instrumented \
-            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1
+            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 \
+            ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
       - name: -fbounds-safety core (with the trap canary)
         run: |
           cmake --preset bounds-safety

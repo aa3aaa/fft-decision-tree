@@ -1,9 +1,10 @@
 // Property tests of the planner's plans run by the core (docs/plan.md section 6, item 10).
 //
-// Hand-rolled: each property draws cases from SplitMix64, a case being a 7-smooth n <= 4096 and a
-// seed that picks the plan variant (radix order, DIT or DIF, placement, odd-k ending) and the
-// random inputs. A failing case is shrunk toward a smaller n (same seed) and then toward unit
-// impulses, and the failure names the case so it replays:
+// Hand-rolled: each property draws cases from SplitMix64, a case being a 7-smooth n <= 4096 that is
+// no test length (docs/prereg.md section 2) and a seed that picks the plan variant (radix order,
+// DIT or DIF, placement, odd-k ending) and the random inputs. A failing case is shrunk toward a
+// smaller n (same seed) and then toward unit impulses, and the failure names the case so it
+// replays (a test length is refused, since a replay is a run of one length):
 //     FCP_PROP_SEED=<base seed>       run every property from another base seed
 //     FCP_PROP_CASES=<count>          cases per property (default per property)
 //     FCP_PROP_CASE=<n>:<seed>[:<j>]  run only this case (impulse at j when given)
@@ -14,6 +15,7 @@
 #include "fcp/plan.hpp"
 #include "fcp/planner.hpp"
 #include "plan_runner.hpp"
+#include "prereg_lengths.hpp"
 #include "reference.hpp"
 #include "rng.hpp"
 
@@ -36,12 +38,13 @@ using namespace fcp;
 using cplx = std::complex<double>;
 constexpr double kU = 0x1p-53;
 
+// The 7-smooth n <= 4096 that are not test lengths.
 const std::vector<std::uint64_t> &lengths()
 {
     static const std::vector<std::uint64_t> all = [] {
         std::vector<std::uint64_t> v;
         for (std::uint64_t n = 1; n <= 4096; ++n) {
-            if (planner::is_smooth7(n)) {
+            if (planner::is_smooth7(n) && !prereg::is_test_length(n)) {
                 v.push_back(n);
             }
         }
@@ -195,6 +198,7 @@ void run_property(const char *name, const check_fn &check, std::uint64_t default
         pcase c;
         char *p = nullptr;
         c.n = std::strtoull(one, &p, 0);
+        prereg::require_non_test(c.n);
         c.seed = (p != nullptr && *p == ':') ? std::strtoull(p + 1, &p, 0) : 0;
         c.impulse = (p != nullptr && *p == ':') ? std::strtoll(p + 1, nullptr, 0) : -1;
         const std::string why = check(c);
@@ -474,76 +478,36 @@ TEST(Property, ShrinkerFindsTheSmallestFailingCase)
     EXPECT_NE(msg.find(":0   ("), std::string::npos) << msg;
 }
 
-// ---- Every plan for n <= 64 ------------------------------------------------------------------
-
-// Every ordered factorisation of n into fixed radices.
-void factorisations(std::uint64_t n, std::vector<unsigned> &prefix,
-                    std::vector<std::vector<unsigned>> &out)
+// No case is drawn for a test length, and FCP_PROP_CASE takes none: the accuracy of their plans is
+// checked in one case (docs/prereg.md section 2), ExitM2.TestLengthsWithinTheErrorBound, and a
+// replay would run one length on its own.
+TEST(Property, NoCaseIsATestLength)
 {
-    if (n == 1) {
-        out.push_back(prefix);
-        return;
-    }
-    for (unsigned r : {2u, 3u, 4u, 5u, 7u, 8u, 16u}) {
-        if (n % r == 0) {
-            prefix.push_back(r);
-            factorisations(n / r, prefix, out);
-            prefix.pop_back();
-        }
-    }
-}
+    std::size_t drawn = 0;
+    std::size_t test = 0;
+    run_property(
+        "no-test-length",
+        [&](const pcase &c) -> std::string {
+            ++drawn;
+            test += prereg::is_test_length(c.n) ? 1 : 0;
+            return "";
+        },
+        2000);
+    EXPECT_GT(drawn, 0u);
+    EXPECT_EQ(test, 0u);
 
-// Every Stockham plan the lowering can build for each 7-smooth n <= 64: every radix order, DIT
-// and DIF, every placement and odd-k ending, the GENERIC variant of the twiddle-free pass, both
-// directions, on the four accuracy inputs.
-TEST(Property, EveryPlanUpToSixtyFourWithinTheBound)
-{
-    std::size_t plans = 0;
-    for (std::uint64_t n : lengths()) {
-        if (n < 2 || n > 64) {
-            continue;
-        }
-        const double bound = e_of(n);
-        const std::vector<ref::vec> inputs = ref::accuracy_inputs(n);
-        std::vector<ref::vec_dd> fwd;
-        std::vector<ref::vec_dd> inv;
-        for (const ref::vec &x : inputs) {
-            fwd.push_back(ref::dft_naive(x, -1));
-            inv.push_back(ref::dft_naive(x, 1));
-        }
-        std::vector<unsigned> prefix;
-        std::vector<std::vector<unsigned>> orders;
-        factorisations(n, prefix, orders);
-        for (const auto &order : orders) {
-            for (int bits = 0; bits < 32; ++bits) {
-                planner::stockham_options opt;
-                opt.inverse = (bits & 1) != 0;
-                opt.in_place = (bits & 2) != 0;
-                opt.tw = (bits & 4) != 0 ? planner::twiddles::dif : planner::twiddles::dit;
-                opt.odd = (bits & 8) != 0 ? planner::odd_last::copy : planner::odd_last::in_place;
-                opt.generic_pass = (bits & 16) != 0;
-                if ((bits & 8) != 0 && (!opt.in_place || order.size() % 2 == 0)) {
-                    continue; // the same plan as without the copy ending
-                }
-                std::string name =
-                    "n " + std::to_string(n) + " bits " + std::to_string(bits) + " order";
-                for (unsigned r : order) {
-                    name += " " + std::to_string(r);
-                }
-                SCOPED_TRACE(name);
-                test::loaded_plan lp(format::serialize(planner::stockham(n, order, opt)));
-                ASSERT_EQ(lp.status(), FCP_OK) << fcp_status_name(lp.status());
-                for (std::size_t i = 0; i < inputs.size(); ++i) {
-                    const double err =
-                        ref::rel_error(lp.run(inputs[i]), opt.inverse ? inv[i] : fwd[i]);
-                    ASSERT_LE(err, bound) << "input " << i;
-                }
-                ++plans;
-            }
-        }
-    }
-    RecordProperty("plans", std::to_string(plans));
-    EXPECT_GT(plans, 1000u);
+    ASSERT_EQ(::setenv("FCP_PROP_CASE", "8:0", 1), 0); // testB
+    std::size_t checked = 0;
+    EXPECT_THROW(run_property(
+                     "refused",
+                     [&](const pcase &) -> std::string {
+                         ++checked;
+                         return "";
+                     },
+                     1),
+                 std::logic_error);
+    ::unsetenv("FCP_PROP_CASE");
+    EXPECT_EQ(checked, 0u);
 }
 
 } // namespace

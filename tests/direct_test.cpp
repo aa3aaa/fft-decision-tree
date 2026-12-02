@@ -6,7 +6,7 @@
 // planner.
 //
 // The test lengths up to 64 (docs/prereg.md section 2) are not here: the one aggregate case of
-// the exit sweep (M2 PR P12) runs them. This case takes every other n in [1, 64], filtered
+// the exit sweep (exit_test.cpp) runs them. This case takes every other n in [1, 64], filtered
 // through the table, and reports its failures once, at the end.
 #include "fcp/fcp.h"
 #include "fcp/plan.hpp"

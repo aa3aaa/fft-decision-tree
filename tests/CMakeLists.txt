@@ -34,11 +34,11 @@ target_compile_definitions(fcp_planner_tests PRIVATE
 gtest_discover_tests(fcp_planner_tests DISCOVERY_MODE PRE_TEST
   PROPERTIES FIXTURES_REQUIRED planner_corpus)
 
-# M1's exit criterion (one test per 7-smooth n <= 4096) and the property tests.
-add_executable(fcp_accuracy_tests accuracy_test.cpp property_test.cpp)
+# The property tests.
+add_executable(fcp_accuracy_tests property_test.cpp)
 target_link_libraries(fcp_accuracy_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_compile_options(fcp_accuracy_tests PRIVATE ${FCP_WARNINGS})
-# The accuracy test runs the pre-registered test lengths in one case (docs/prereg.md section 2).
+# They draw no pre-registered test length (docs/prereg.md section 2).
 target_compile_definitions(fcp_accuracy_tests
   PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
 gtest_discover_tests(fcp_accuracy_tests DISCOVERY_MODE PRE_TEST)
@@ -84,7 +84,6 @@ add_executable(fcp_m2_tests
   b1prime_test.cpp
   b1_test.cpp
   b0_test.cpp
-  scaffold_test.cpp
 )
 target_link_libraries(fcp_m2_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 # The planner's internal headers (planner/builder.hpp, planner/passes.hpp), for the builder and
@@ -106,27 +105,45 @@ gtest_discover_tests(fcp_m2_tests DISCOVERY_MODE PRE_TEST
   PROPERTIES FIXTURES_REQUIRED planner_corpus_m2)
 gtest_discover_tests(fcp_m2_tests DISCOVERY_MODE PRE_TEST
   TEST_FILTER "*ExitFull.*"
-  PROPERTIES FIXTURES_REQUIRED planner_corpus_m2 LABELS exit-full)
+  PROPERTIES FIXTURES_REQUIRED planner_corpus_m2 LABELS exit-full TIMEOUT 600)
 
 # M2's exit criterion: one source, two binaries, because gtest_discover_tests properties apply
 # to a whole binary. The routine test presets exclude the label exit-full; dev-exit-full and
-# ci-linux-exit-full run only it (CMakePresets.json).
+# ci-linux-exit-full run only it (CMakePresets.json). Both compile the planner's pass list
+# (planner/passes.hpp) into their trees.
+#
+# TIMEOUT overrides the presets' 120 s for every case here: the one case over the test lengths may
+# not be split (docs/prereg.md section 2), and no case may be judged by what it took.
+#
+# NO_PRETTY_VALUES keeps a case's name the same under every CMake: without it, the older one on the
+# CI runners adds "# GetParam() = ..." to the name, and CI's list of expected cases misses them.
 add_executable(fcp_exit_tests exit_test.cpp)
 target_link_libraries(fcp_exit_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
+target_include_directories(fcp_exit_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
 target_compile_options(fcp_exit_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_exit_tests PRIVATE
   FCP_EXIT_FULL=0
   FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_exit_tests DISCOVERY_MODE PRE_TEST
-  PROPERTIES LABELS exit-sample)
-add_executable(fcp_exit_full_tests exit_test.cpp)
+  NO_PRETTY_VALUES
+  PROPERTIES LABELS exit-sample TIMEOUT 600)
+add_executable(fcp_exit_full_tests exit_test.cpp exit_reference_test.cpp)
 target_link_libraries(fcp_exit_full_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
+target_include_directories(fcp_exit_full_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
 target_compile_options(fcp_exit_full_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_exit_full_tests PRIVATE
   FCP_EXIT_FULL=1
   FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+# The naive sums over the 154 test lengths are one case too, with over 9 times the work (n^2 times
+# inputs) of a sweep bucket.
 gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
-  PROPERTIES LABELS exit-full)
+  NO_PRETTY_VALUES
+  TEST_FILTER "-ExitM2Full.ReferenceAgreesOnTheTestLengths"
+  PROPERTIES LABELS exit-full TIMEOUT 600)
+gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
+  NO_PRETTY_VALUES
+  TEST_FILTER "ExitM2Full.ReferenceAgreesOnTheTestLengths"
+  PROPERTIES LABELS exit-full TIMEOUT 1800)
 
 # The harness tests, macOS only like the harness.
 if(APPLE)
