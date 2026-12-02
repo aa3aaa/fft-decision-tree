@@ -478,8 +478,9 @@ TEST(Property, ShrinkerFindsTheSmallestFailingCase)
     EXPECT_NE(msg.find(":0   ("), std::string::npos) << msg;
 }
 
-// No case is drawn for a test length (docs/prereg.md section 2), and FCP_PROP_CASE takes none: a
-// property plans one length at a time, and only the exit sweep's one case runs those.
+// No case is drawn for a test length, and FCP_PROP_CASE takes none: the accuracy of their plans is
+// checked in one case (docs/prereg.md section 2), ExitM2.TestLengthsWithinTheErrorBound, and a
+// replay would run one length on its own.
 TEST(Property, NoCaseIsATestLength)
 {
     std::size_t drawn = 0;
