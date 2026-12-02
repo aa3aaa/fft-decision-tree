@@ -107,6 +107,25 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   the blob's 2^31 bytes bind first: every n ≤ 2^24 fits at every M offered, and no n above
   23 059 204 fits at any (`docs/lowerings/bluestein.md` §8, G4). The matching limit for padded
   Rader has not been worked out. H3's n ≤ 2^28 is wider than the set of n known to be plannable.
+- **What the golden blobs do not cover** (`core_tests/golden/`). The positive blobs are 84 plans that
+  the planner writes today and five built by hand, not every legal combination. None of them has:
+  - DST and SRC in the same buffer with disjoint hulls;
+  - a CMUL with an INDEXED DST and an affine SRC, or in place on an INDEXED slot;
+  - a COPY with an INDEXED DST, or an INDEXED ZERO;
+  - a SUM other than from an INDEXED SRC to an affine DST;
+  - an ADDB in place, or with an INDEXED SRC;
+  - a GENERIC DFT between two different INDEXED slots;
+  - a twiddled codelet with an INDEXED SRC;
+  - a radix other than 4 in a SUM, 1 and 5 in an ADDB, and 2, 4, 10, 11, 12, 21 and 64 in a GENERIC
+    DFT.
+
+  No negative blob goes past the radix cap of SUM or ADDB, the cap of 2^28 on strides and `inner`, or
+  the cap of 2^31 on the blob. None sets an unused slot field or the last reserved word of a buffer
+  or table entry, and of the reserved bytes of the header, a buffer and an op only one each is set. A
+  later change that only touches one of these cells can pass the goldens.
+- **Who wrote the golden expectations.** The outputs of the positive blobs are tied to the
+  double-double reference (`ref/`). The statuses of the negative blobs are confirmed only by the core
+  and by `tools/fmt_model.py`, and the same author wrote both from `docs/format.md`.
 
 ## Loader and executor monitors (M1)
 
@@ -122,7 +141,9 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 - The differential test (`core_tests/test_load.c`) compares the C loader with
   `tools/fmt_model.py`, which was written from the same document by the same author. A misreading
   that both share is not caught by it; the adversarial reviews of `docs/format.md` are the check
-  on that.
+  on that. A later change of meaning made in both is seen by the golden blobs where they cover it;
+  a misreading that was there when they were written is in them too, unless it makes an output
+  wrong.
 
 ## The M1 review (27 Nov 2026)
 

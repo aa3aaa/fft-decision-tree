@@ -3,7 +3,9 @@
 A plan is a flat byte string, the **blob**, that the untrusted planner writes and the trusted core
 checks (`fcp_load`) before it runs it (`fcp_execute`). This document is the contract between the
 two. The verifier's rules (§6) are what `fcp_load` enforces. Each has its own status code, and
-each will get a negative test in `core_tests/`.
+each has a negative blob in `core_tests/golden/`. That directory holds fixed blobs and what each
+must give. Until the freeze they may be regenerated, but only together with a change of the format;
+its README has the rules.
 
 Status: **draft (M1)**. The format is frozen at the end of M2. Until then, any change bumps
 nothing but this document and the code together. `tools/fmt_model.py` is the executable reading

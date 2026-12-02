@@ -159,7 +159,8 @@ ref/          the double-double reference DFT and the pre-registered accuracy in
 bench/        the benchmark harness, its preflight, the A/A check, the clock diagnostics
               fcp_clockdiag and fcp_clockdiag2 (macOS only)
 core_tests/   plain-C17 test driver for the core, the only runner in the MSan build, where
-              GoogleTest would need an instrumented libc++; the sanitizer and bounds canaries
+              GoogleTest would need an instrumented libc++; the sanitizer and bounds canaries;
+              golden/, fixed blobs of plan format v1 and what each must give
 tests/        GoogleTest suite: planner, the exit sweep (accuracy), properties, harness
 fuzz/         libFuzzer targets (load-and-execute), canaries and seed corpus
 tools/        the format model, the lowerings, the generators, checks, self-tests, hooks
