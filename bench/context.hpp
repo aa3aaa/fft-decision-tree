@@ -41,7 +41,7 @@ inline constexpr std::uint32_t kMaxRun = 1024;
 // A run is reported as incomplete when more than this share of its timed passes is missing.
 inline constexpr double kIncompleteShare = 0.25;
 // The codelets (docs/prereg.md section 2, Kernels). 8 is the only one that is a test length.
-inline constexpr std::array<unsigned, 7> kCodeletRadices{};
+inline constexpr std::array<unsigned, 7> kCodeletRadices{2, 3, 4, 5, 7, 8, 16};
 // Smoke mode: three parents, three rounds, output never under results/.
 inline constexpr std::array<std::uint64_t, 3> kSmokeParents{1024, 2016, 65536};
 inline constexpr int kSmokeRounds = 3;

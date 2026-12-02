@@ -493,7 +493,7 @@ TEST(ContextInstance, UnitDoesTheSameButterflies)
             }
         }
     }
-    EXPECT_EQ(passes, 82 + 27); // the 27 pairs with the same bytes have N <= 1024
+    EXPECT_EQ(passes, 121); // 82 of them with N <= 1024
     EXPECT_EQ(ran, passes);
     EXPECT_EQ(outputs, passes);
     EXPECT_EQ(twiddles, passes);
