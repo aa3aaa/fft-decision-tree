@@ -25,16 +25,18 @@ std::uint32_t u32(std::uint64_t v, const char *what)
     return static_cast<std::uint32_t>(v);
 }
 
-// A pass reads src, real or virtual, and writes dst, real.
-void check_regions(const region &src, const region &dst)
+void check_region(const region &r)
 {
-    if (dst.table) {
-        throw std::invalid_argument("fcp::planner::passes: a pass writes a real region");
-    }
-    if (src.table && src.off != 0) {
+    if (r.table && r.off != 0) {
         throw std::invalid_argument(
             "fcp::planner::passes: a virtual region has no offset (INDEXED addresses start at 0)");
     }
+}
+
+// r as a slot, AFFINE for a real region and INDEXED for a virtual one.
+slot_spec slot_of(const region &r, std::uint32_t inner, const std::vector<std::uint32_t> &strides)
+{
+    return r.table ? idx(r.buf, *r.table, 0, inner, strides) : aff(r.buf, r.off, inner, strides);
 }
 
 // The (c, b, a) slots of rader.md section 6.2's table.
@@ -49,7 +51,8 @@ pass_slots slots_of(const pass_shape &s, const region &src, const region &dst)
     if (s.r < 2 || s.l < 1 || s.m < 1 || s.B < 1) {
         throw std::invalid_argument("fcp::planner::passes: a pass needs r >= 2 and l, m, B >= 1");
     }
-    check_regions(src, dst);
+    check_region(src);
+    check_region(dst);
     const std::uint64_t B = s.B;
     const std::uint64_t l = s.l;
     const std::uint64_t m = s.m;
@@ -59,9 +62,8 @@ pass_slots slots_of(const pass_shape &s, const region &src, const region &dst)
     const std::vector<std::uint32_t> d_strides{1, s.B, u32(l * s.r * B, "l*r*B")};
     pass_slots out;
     out.counts = {s.B, s.l, s.m};
-    out.src = src.table ? idx(src.buf, *src.table, 0, s_inner, s_strides)
-                        : aff(src.buf, src.off, s_inner, s_strides);
-    out.dst = aff(dst.buf, dst.off, d_inner, d_strides);
+    out.src = slot_of(src, s_inner, s_strides);
+    out.dst = slot_of(dst, d_inner, d_strides);
     return out;
 }
 
@@ -187,7 +189,10 @@ void batched_dft(builder &b, std::uint64_t n64, std::uint32_t B, const region &s
     if (n64 * B > 0xFFFFFFFFu) {
         throw std::invalid_argument("fcp::planner::batched_dft: n*B passes 2^32");
     }
-    check_regions(src, dst);
+    if (dst.table) {
+        throw std::invalid_argument("fcp::planner::batched_dft: the output region is real");
+    }
+    check_region(src);
     auto need = [](const auto &hook, const char *name) {
         if (!hook) {
             throw std::invalid_argument(std::string("fcp::planner::batched_dft: no ") + name +

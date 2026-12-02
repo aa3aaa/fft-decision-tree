@@ -5,6 +5,7 @@
 #include "fcp/planner/rader.hpp"
 
 #include "builder.hpp"
+#include "convolution.hpp"
 #include "fcp/planner.hpp"
 #include "fcp/planner/errors.hpp"
 #include "fcp/planner/kernel_fft.hpp"
@@ -219,8 +220,6 @@ std::uint8_t lowerer::index_table(std::vector<std::uint32_t> entries, bool is_pe
     return is_perm ? b_.index_table(std::move(entries), perm) : b_.index_table(std::move(entries));
 }
 
-// K_k = (1/n2) sum_{u<n2} h'_u omega_n2^(-u k), h'_u = omega_q^(g^(u mod (q - 1))): the periodic
-// kernel's spectrum, by the DFT of the direction opposite to the plan's.
 std::uint8_t lowerer::kernel(std::uint64_t q, std::uint64_t n2,
                              const std::vector<std::uint32_t> &power)
 {
@@ -229,16 +228,8 @@ std::uint8_t lowerer::kernel(std::uint64_t q, std::uint64_t n2,
     if (it != kernels_.end()) {
         return it->second;
     }
-    std::vector<std::complex<double>> h;
-    h.reserve(n2);
-    for (std::uint64_t u = 0; u < n2; ++u) {
-        h.push_back(omega(q, power[u % power.size()], b_.inverse()));
-    }
-    std::vector<std::complex<double>> k = kernel_fft(h, !b_.inverse());
-    for (std::complex<double> &v : k) {
-        v /= static_cast<double>(n2);
-    }
-    return kernels_.emplace(key, b_.complex_table(k)).first->second;
+    const std::uint8_t id = b_.complex_table(rader_kernel(q, n2, power, b_.inverse()));
+    return kernels_.emplace(key, id).first->second;
 }
 
 std::uint8_t lowerer::twiddles(std::uint32_t l, unsigned r)
@@ -402,6 +393,22 @@ tree block_tree(std::uint64_t q, rader_form form, std::uint64_t m, const rader_o
 }
 
 } // namespace
+
+std::vector<std::complex<double>> rader_kernel(std::uint64_t q, std::uint64_t N,
+                                               const std::vector<std::uint32_t> &power,
+                                               bool inverse)
+{
+    std::vector<std::complex<double>> h;
+    h.reserve(N);
+    for (std::uint64_t u = 0; u < N; ++u) {
+        h.push_back(omega(q, power[u % power.size()], inverse));
+    }
+    std::vector<std::complex<double>> k = kernel_fft(h, !inverse);
+    for (std::complex<double> &v : k) {
+        v /= static_cast<double>(N);
+    }
+    return k;
+}
 
 std::vector<std::uint32_t> rader_input_map(std::uint64_t p)
 {

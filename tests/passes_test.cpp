@@ -153,6 +153,28 @@ TEST(Passes, OnePassHasTheBatchedLayout)
     offset_table.off = 5; // a virtual region has no offset: INDEXED addresses start at 0
     EXPECT_THROW(codelet_pass(b, {8, 1, 3, 1}, offset_table, real_region(t)),
                  std::invalid_argument);
+    EXPECT_THROW(codelet_pass(b, {8, 1, 3, 1}, real_region(t), offset_table),
+                 std::invalid_argument);
+
+    // A virtual output, as the composer's last passes have: INDEXED DST through a PERM table, with
+    // the same strides (3 groups of 8 outputs, 2 vectors).
+    std::vector<std::uint32_t> reversed(48);
+    for (std::uint32_t i = 0; i < 48; ++i) {
+        reversed[i] = 47 - i;
+    }
+    const std::uint8_t scatter = b.index_table(reversed, perm);
+    codelet_pass(b, {8, 1, 3, 2}, real_region(s), table_region(t, scatter));
+    {
+        const format::op &o = b.peek().ops.back();
+        EXPECT_EQ(o.counts, (std::array<std::uint32_t, 4>{2, 3, 1, 1}));
+        EXPECT_EQ(o.src.kind, format::kSlotAffine);
+        EXPECT_EQ(o.dst.kind, format::kSlotIndexed);
+        EXPECT_EQ(o.dst.target, t);
+        EXPECT_EQ(o.dst.index, scatter);
+        EXPECT_EQ(o.dst.off, 0u);
+        EXPECT_EQ(o.dst.inner, 2u);
+        EXPECT_EQ(o.dst.strides, st(1, 16));
+    }
 
     // The fused kernel on pass 1: K at a + m*j.
     const std::uint8_t k = b.complex_table(std::vector<std::complex<double>>(24, {1.0, 0.0}));
