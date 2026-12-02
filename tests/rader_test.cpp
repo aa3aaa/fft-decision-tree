@@ -155,15 +155,38 @@ std::vector<std::uint64_t> big_factors(std::uint64_t n)
     return out;
 }
 
+unsigned ceil_log2(std::uint64_t n)
+{
+    unsigned k = 0;
+    while ((std::uint64_t{1} << k) < n) {
+        ++k;
+    }
+    return k;
+}
+
+// The K a block with transforms of length n must record, by decision D3 on kernel_fft's own tree
+// (kernel_fft.hpp), worked out here: ceil(log2 n), plus, when n has a prime factor f above 64,
+// three transforms of length the power of two >= 2f - 1 for the largest one. A K above this one
+// would loosen the bound 8*u*L without a failure.
+unsigned expected_kernel_depth(std::uint64_t n)
+{
+    unsigned extra = 0;
+    for (std::uint64_t f : big_factors(n)) {
+        extra = std::max(extra, 3 * ceil_log2(2 * f - 1));
+    }
+    return ceil_log2(n) + extra;
+}
+
 // What rader.md says the plan of (p, o) holds at each nesting level, outermost first, worked out
 // here from the factorisations alone: the block's prime, its form and the length N2 of its
-// transforms, and whether its kernel is folded (option fuse, at N2 > 64 with a fixed pass 1,
-// which is N2 7-smooth).
+// transforms, whether its kernel is folded (option fuse, at N2 > 64 with a fixed pass 1, which is
+// N2 7-smooth), and its K.
 struct level {
     std::uint64_t q = 0;
     rader_form form = rader_form::a;
     std::uint64_t n2 = 0;
     bool fuse = false;
+    unsigned kernel_depth = 0;
     friend bool operator==(const level &, const level &) = default;
 };
 
@@ -175,7 +198,8 @@ std::vector<level> expected_levels(std::uint64_t p, const rader_options &o)
     std::uint64_t m = o.m;
     for (;;) {
         const std::uint64_t n2 = form == rader_form::a ? q - 1 : (m != 0 ? m : smallest_m(q));
-        out.push_back({q, form, n2, o.fuse && n2 > kRadixMax && smooth7(n2)});
+        out.push_back(
+            {q, form, n2, o.fuse && n2 > kRadixMax && smooth7(n2), expected_kernel_depth(n2)});
         const std::vector<std::uint64_t> big = big_factors(n2);
         if (big.empty()) {
             return out;
@@ -194,7 +218,7 @@ std::vector<level> levels_of(const tree &root)
     const tree *t = &root;
     for (;;) {
         out.push_back({t->n, t->kind == candidate::rader_unpadded ? rader_form::a : rader_form::b,
-                       t->m, t->fuse});
+                       t->m, t->fuse, t->kernel_depth.value()});
         if (t->children.size() != 2 || t->children[0] != t->children[1]) {
             throw std::logic_error("a Rader node's transforms are not two equal trees");
         }
@@ -667,6 +691,14 @@ TEST(Rader, TreesNameTheChoices)
          "(stockham 82 dit [41 2])))",
          // 8, then twice (8 + the nested block's 3 * 7), and K
          8 + 2 * (8 + 3 * 7) + 32},
+        // The same with a padded child, M = 168 = 8*7*3: the nested block adds 3 * 8.
+        {167, make_options(rader_form::a, 0, rader_form::b),
+         "rader 167 a M=166 K=32 "
+         "(stockham 166 dit [83 2] (rader 83 b M=168 K=8 (stockham 168 dit [8 7 3]) "
+         "(stockham 168 dit [8 7 3]))) "
+         "(stockham 166 dit [83 2] (rader 83 b M=168 K=8 (stockham 168 dit [8 7 3]) "
+         "(stockham 168 dit [8 7 3])))",
+         8 + 2 * (8 + 3 * 8) + 32},
     };
     for (const row &r : rows) {
         SCOPED_TRACE(r.text);
@@ -1463,9 +1495,14 @@ TEST(Rader, LimitsThrow)
     EXPECT_NO_THROW(planner::validate_tree(planner::rader_tree(11927, b)));
 
     // 34548 = 12*2879, and 2879 starts a chain of six levels (rader.md section 11): seven levels
-    // of form (a) need 15 SCRATCH buffers. The tree exists; only the plan does not fit. With
+    // of form (a) need 15 SCRATCH buffers. Fusion would save the innermost level's Tb, but not
+    // here: its 88 = 11*8 has a generic pass 1. The tree exists; only the plan does not fit. With
     // children of form (b) there are two levels, and the plan loads.
     EXPECT_EQ(limit_of([&] { planner::rader(34549, a); }), buffers);
+    EXPECT_EQ(limit_of([&] {
+                  planner::rader(34549, make_options(rader_form::a, 0, rader_form::a, true));
+              }),
+              buffers);
     const tree seven = planner::rader_tree(34549, a);
     require_non_test_tree(seven);
     EXPECT_NO_THROW(planner::validate_tree(seven));
@@ -1514,17 +1551,20 @@ struct accuracy_run {
     std::size_t plans = 0;
     double worst = 0;                        // the largest error as a fraction of its bound
     std::map<std::string, double> by_family; // the same per p and forms, "4079_a_child_b" say
+    std::map<std::string, std::set<unsigned>> depths; // the L of each family's plans
 };
 
 // Every algorithm (shapes_of) of p, in both placements and both directions, against the reference
-// within 8*u*L, L the tree's accuracy depth (decision D3). Each plan is loaded with fcp_load and
-// its header checked first.
+// within 8*u*L, L the tree's accuracy depth (decision D3). The tree comes from the code under test,
+// so its levels, K included, must first be the ones worked out here. Each plan is loaded with
+// fcp_load and its header checked first.
 void check_accuracy(std::uint64_t p, accuracy_run &run)
 {
     const reference_set r(p);
     for (rader_options o : shapes_of(p)) {
-        double &family = run.by_family[std::to_string(p) + (o.form == rader_form::a ? "_a" : "_b") +
-                                       (o.child == rader_form::b ? "_child_b" : "")];
+        const std::string name = std::to_string(p) + (o.form == rader_form::a ? "_a" : "_b") +
+                                 (o.child == rader_form::b ? "_child_b" : "");
+        double &family = run.by_family[name];
         for (bool in_place : {false, true}) {
             for (bool inverse : {false, true}) {
                 o.in_place = in_place;
@@ -1534,7 +1574,12 @@ void check_accuracy(std::uint64_t p, accuracy_run &run)
                 const std::string why = what_of([&] {
                     const format::plan plan = planner::rader(p, o);
                     const tree t = planner::rader_tree(p, o);
-                    limit = ref::error_bound(planner::accuracy_depth(t));
+                    if (levels_of(t) != expected_levels(p, o)) {
+                        throw std::runtime_error("the tree's nesting levels are wrong");
+                    }
+                    const unsigned L = planner::accuracy_depth(t);
+                    run.depths[name].insert(L);
+                    limit = ref::error_bound(L);
                     const test::loaded_plan lp(format::serialize(plan));
                     const std::string load = load_error(lp, p, inverse, in_place);
                     if (!load.empty()) {
@@ -1588,6 +1633,15 @@ TEST(Rader, StressPrimesWithinTheBound)
     }
     EXPECT_EQ(run.failures.count(), 0u) << run.failures.text();
     EXPECT_EQ(run.plans, 4u * 31); // 6, 6, 7, 6 and 6 algorithms
+    // The L of each bound, from decision D3 and the factorisations, by a script. Form (b) has one L
+    // at both Ms of 1031 (2100 and 4096).
+    const std::map<std::string, std::set<unsigned>> want_depths = {
+        {"509_a", {102}},   {"509_a_child_b", {108}},  {"509_b", {39}},
+        {"1019_a", {256}},  {"1019_a_child_b", {130}}, {"1019_b", {43}},
+        {"1031_a", {110}},  {"1031_a_child_b", {116}}, {"1031_b", {47}},
+        {"2039_a", {569}},  {"2039_a_child_b", {143}}, {"2039_b", {47}},
+        {"4079_a", {1200}}, {"4079_a_child_b", {156}}, {"4079_b", {51}}};
+    EXPECT_EQ(run.depths, want_depths);
     RecordProperty("worst_fraction_of_bound", std::to_string(run.worst));
     for (const auto &[family, fraction] : run.by_family) {
         RecordProperty("worst_fraction_of_bound_" + family, scientific(fraction));
