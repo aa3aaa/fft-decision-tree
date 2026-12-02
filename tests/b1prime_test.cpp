@@ -222,10 +222,12 @@ bool is_for(const planned_tree &p, std::uint64_t n, bool inverse, bool in_place)
     return p.chosen.n == n && p.plan.n == n && p.plan.flags == flags;
 }
 
-// Every N up to 4096 is planned once, with each direction and placement at odd and at even N.
+// Every N up to 4096 is planned once, with each direction and placement at odd and at even N. The
+// plan's tree, K included, must be that of the DP, which knows neither.
 TEST(B1prime, PredictedCountEqualsLoweredCount)
 {
     rule_controls controls;
+    count_dp dp(executed_rules());
     std::size_t lengths = 0;
     std::size_t wrong = 0;
     for (std::uint64_t n = 2; n <= 4096; ++n) {
@@ -236,7 +238,8 @@ TEST(B1prime, PredictedCountEqualsLoweredCount)
             const planned_tree p = b1prime(n, inverse, in_place);
             const op_count of_plan = op_counts(p.plan);
             controls.see(p.chosen, of_plan);
-            return is_for(p, n, inverse, in_place) && tree_count(p.chosen) == of_plan;
+            return is_for(p, n, inverse, in_place) && tree_count(p.chosen) == of_plan &&
+                   p.chosen == with_kernel_depths(dp.best(n));
         });
     }
     EXPECT_EQ(wrong, 0u) << "of " << lengths << " lengths";
@@ -663,17 +666,15 @@ TEST(B1prime, Deterministic)
     EXPECT_EQ(differ, 0u);
 }
 
+// Two calls give the same bytes. That direction and placement change no tree is checked by the two
+// PredictedCount cases, on plans they build anyway: planning the longer pins is most of the work of
+// this file.
 TEST(B1prime, DeterministicPlansAtThePins)
 {
     for (const pin &at : kPins) {
         prereg::require_non_test(at.n);
-        planned_tree first = b1prime(at.n, false, false);
-        const std::vector<std::uint8_t> blob = format::serialize(first.plan);
-        first.plan = {}; // the largest blob has tens of MB: hold no more than two plans at a time
+        const std::vector<std::uint8_t> blob = format::serialize(b1prime(at.n, false, false).plan);
         EXPECT_TRUE(format::serialize(b1prime(at.n, false, false).plan) == blob) << at.n;
-        EXPECT_EQ(b1prime(at.n, true, false).chosen, first.chosen) << at.n;
-        EXPECT_EQ(b1prime(at.n, false, true).chosen, first.chosen) << at.n;
-        EXPECT_EQ(b1prime(at.n, true, true).chosen, first.chosen) << at.n;
     }
 }
 
