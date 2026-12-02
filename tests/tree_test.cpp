@@ -369,6 +369,46 @@ TEST(Tree, MakeFunctionsFillTheirKind)
                  std::invalid_argument); // 2^65
 }
 
+// stockham_passes_node writes each split in its one form (tree.hpp): the children as given only
+// when a twiddled pass is not the default.
+TEST(Tree, StockhamPassesNodeIsCanonical)
+{
+    for (std::uint64_t n : {44u, 178u, 1024u}) {
+        fcp::prereg::require_non_test(n);
+    }
+    const tree c2 = codelet_node(2);
+    const tree c4 = codelet_node(4);
+    const tree c16 = codelet_node(16);
+    const tree d16 = direct_node(16);
+    const tree r89 = rader_a(stockham_node({11, 8}, split_order::dit), 7);
+    EXPECT_FALSE(is_default_pass(d16));
+    EXPECT_TRUE(is_default_pass(c16));
+    EXPECT_TRUE(is_default_pass(direct_node(11)));
+    EXPECT_FALSE(is_default_pass(r89));
+
+    const auto dit = split_order::dit;
+    const auto dif = split_order::dif;
+    EXPECT_TRUE(same(stockham_passes_node({16, 16, 4}, dit, {c16, c16, c4}), s1024()));
+    EXPECT_TRUE(same(stockham_passes_node({11, 4}, dif, {direct_node(11), c4}),
+                     stockham_node({11, 4}, dif)));
+    // Only the twiddle-free pass is not the default: one child (pass 1 under DIT, k under DIF).
+    EXPECT_TRUE(same(stockham_passes_node({16, 16, 4}, dit, {d16, c16, c4}),
+                     stockham_node({16, 16, 4}, dit, d16)));
+    EXPECT_TRUE(
+        same(stockham_passes_node({2, 89}, dif, {c2, r89}), stockham_node({2, 89}, dif, r89)));
+    // A twiddled pass is not the default: all of them, and the validator accepts the tree.
+    for (const tree &t : {stockham_passes_node({16, 16, 4}, dif, {d16, c16, c4}),
+                          stockham_passes_node({2, 89}, dit, {c2, r89}),
+                          stockham_passes_node({89, 2}, dif, {r89, c2})}) {
+        EXPECT_EQ(t.children.size(), t.radices.size());
+        EXPECT_NO_THROW(validate_tree(t)) << to_text(t);
+        EXPECT_TRUE(same(from_text(to_text(t)), t));
+    }
+    // The depth takes the deepest child: c(178) + E(89) = 8 + 21, as for [89 2] above.
+    EXPECT_EQ(accuracy_depth(stockham_passes_node({2, 89}, dit, {c2, r89})), 29u);
+    EXPECT_THROW(stockham_passes_node({16, 16, 4}, dit, {c16, c16}), std::invalid_argument);
+}
+
 // The tree of each Stockham plan the M1 lowering writes (planner.hpp, stockham_options).
 TEST(Tree, StockhamTreeOfTheM1Lowering)
 {

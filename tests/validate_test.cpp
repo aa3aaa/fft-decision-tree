@@ -465,6 +465,16 @@ TEST(Validate, RejectsMalformedTrees)
              "bluestein 1031 M=2100 K=12 (stockham 2100 dit [7 5 5 4 3]) "
              "(stockham 2100 dit [7 5 5 4 3])",
              "bluestein 1 M=1 (direct 1) (direct 1)",
+             // One child per pass: a twiddled pass that is not the default, with the defaults of
+             // the others written out.
+             "stockham 178 dit [2 89] (codelet 2) (rader 89 a M=88 (stockham 88 dit [11 8]) "
+             "(stockham 88 dit [11 8]))",
+             "stockham 178 dif [89 2] (rader 89 a M=88 (stockham 88 dit [11 8]) "
+             "(stockham 88 dit [11 8])) (codelet 2)",
+             "stockham 44 dit [11 4] (direct 11) (direct 4)",
+             "stockham 1024 dit [16 16 4] (codelet 16) (stockham 16 dit [4 4]) (codelet 4)",
+             "rader 89 a M=88 fuse (stockham 88 dit [8 11]) (stockham 88 dit [4 2 11] (codelet 4) "
+             "(codelet 2) (rader 11 a M=10 (direct 10) (direct 10)))",
              "adapter 1024 in_place_by_copy (stockham 1024 dit [16 16 4])",
          }) {
         const tree t = from_text(s);
@@ -486,6 +496,15 @@ TEST(Validate, RejectsMalformedTrees)
         {"stockham 44 dit [11 4] (direct 11)", "default"},
         {"stockham 64 dit [16 4] (codelet 16)", "default"},
         {"stockham 64 dit [16 4] (direct 16) (direct 16)", "at most one child"},
+        {"stockham 64 dit [16 4] (codelet 16) (codelet 4)", "every twiddled pass is the default"},
+        {"stockham 64 dit [16 4] (direct 16) (codelet 4)", "every twiddled pass is the default"},
+        {"stockham 64 dif [4 16] (codelet 4) (direct 16)", "every twiddled pass is the default"},
+        {"stockham 44 dif [11 4] (direct 11) (direct 4)", "every twiddled pass is the default"},
+        {"stockham 1024 dit [16 16 4] (codelet 16) (direct 16)", "2 children for 3 passes"},
+        {"stockham 178 dit [2 89] (rader 89 a M=88 (stockham 88 dit [11 8]) "
+         "(stockham 88 dit [11 8])) (codelet 2)",
+         "child 1 has n = 89, but pass 1 has radix 2"},
+        {"stockham 178 dit [2 89] (codelet 2) (direct 89)", "at most 64"},
         {"codelet 6", "2, 3, 4, 5, 7, 8 or 16"},
         {"codelet 16 (codelet 16)", "no children"},
         {"direct 65", "64"},
@@ -505,6 +524,11 @@ TEST(Validate, RejectsMalformedTrees)
         {"rader 89 a M=88 fuse (stockham 88 dit [11 8]) (stockham 88 dit [11 8])", "fuse"},
         {"rader 89 a M=88 fuse (stockham 88 dit [8 11]) (stockham 88 dif [8 11])", "fuse"},
         {"rader 43 a M=42 fuse (direct 42) (direct 42)", "fuse"},
+        {"rader 89 a M=88 fuse (stockham 88 dit [8 11]) (stockham 88 dit [4 2 11] (direct 4))",
+         "fuse"},
+        {"rader 89 a M=88 fuse (stockham 88 dit [8 11]) (stockham 88 dit [4 2 11] (direct 4) "
+         "(codelet 2) (rader 11 a M=10 (direct 10) (direct 10)))",
+         "fuse"},
         {"bluestein 1031 M=2058 (direct 1) (direct 1)", "7-smooth"},
         {"bluestein 1031 M=4116 (direct 1) (direct 1)", "7-smooth"},
         {"bluestein 1031 M=2062 (direct 1) (direct 1)", "7-smooth"},

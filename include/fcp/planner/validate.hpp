@@ -53,8 +53,9 @@ void check_unit_streams(const format::plan &p);
 //   - M in its allowed set: p - 1 in form (a); the 7-smooth lengths in [2p - 3, next power of
 //     two] in form (b) and [2n - 1, next power of two] for Bluestein (docs/plan.md section 3);
 //   - the children: their number, and each child's n (the pass's radix, the factor, M, or n);
-//   - a cooley_tukey pass child only where tree.hpp allows one, and one for a radix above 64;
-//     every other radix in [2, 64]; fuse only where the kernel can be folded (tree.hpp).
+//   - a cooley_tukey node's children in the one form tree.hpp gives them (none, the twiddle-free
+//     pass's, or one per pass), and a child for a radix above 64; every other radix in [2, 64];
+//     fuse only where the kernel can be folded (tree.hpp).
 void validate_tree(const tree &t);
 
 // validate_tree, then the header against the tree (n == t.n, and flags exactly INVERSE as
