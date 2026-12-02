@@ -50,14 +50,15 @@ example 1030 = 2 * 5 * 103), a nested Rader block for q on B > 1 vectors at once
 That is why the block is written for B vectors. Form (a) has two limits, and the lowering raises
 ValueError at either (rader.md section 1): a transform length with two prime factors above 64
 (only pass 1 can be a nested block; the smallest such p is 11927, p - 1 = 2 * 67 * 89), and a
-chain of more than 6 nesting levels (1 + 2 d SCRATCH buffers for d levels, and there are 14).
+chain that needs more than 14 SCRATCH buffers (seven levels, unless the innermost is fused with
+two passes; the smallest such p is 34549, p - 1 = 12 * 2879, refused fused or not).
 Batched data is element-major: element j of vector beta at off + j B + beta (batch stride 1).
 A nested block's input may be virtual (the caller's gather table): its G is then composed with
 that table, and its x0 values are gathered into V first (ADDB's AUX must be AFFINE).
 
 Buffers: one SCRATCH buffer holds every level's V region (V is only touched by AFFINE slots),
 and each nesting level has its own Ta and Tb (and R in form (b)), because INDEXED slots reach
-from element 0 of their buffer. So a plan uses 1 + 2 d (+1) SCRATCH buffers for d levels; the
+from element 0 of their buffer. So a plan uses at most 1 + 2 d SCRATCH buffers for d levels; the
 deepest chain below 4096 (2879 -> 1439 -> 719 -> 359 -> 179 -> 89) has d = 6, 13 of the 14.
 
 Options: inverse (the INVERSE flag), in_place (the IN_PLACE flag: x[0] is copied to scratch

@@ -86,11 +86,13 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 
 - **No base offset for INDEXED slots.** An INDEXED DST writes all of [0, len) of its target and an
   INDEXED read claims [0, bound), so a gather or scatter cannot target a sub-range of a buffer.
-  Unpadded Rader nesting then costs two SCRATCH buffers per level, and 14 SCRATCH buffers allow
-  six levels: p = 2879 needs exactly six. A deeper chain (a Cunningham chain of length 7, for
-  example ending at p = 71 850 239) needs form (b) or padded children. Rader form (a) also cannot
-  lower p when p − 1 has two prime factors above 64; the smallest such p is 11927
-  (p − 1 = 2·67·89), where the lowering raises `ValueError`.
+  Unpadded Rader nesting then costs up to two SCRATCH buffers per level, and 14 SCRATCH buffers
+  always allow six levels: p = 2879 has exactly six. Seven levels fit only when the innermost one
+  is fused with two passes (`docs/lowerings/rader.md` §4). The smallest p with seven levels,
+  34 549 (p − 1 = 12·2879), does not fit, fused or not, so it needs form (b) or padded children.
+  Rader form (a) also cannot lower p when p − 1 has two prime factors above 64; the smallest such
+  p is 11927 (p − 1 = 2·67·89), where the model raises `ValueError` and the C++ planner throws
+  `unlowerable`.
 - **No twiddles on a generic DFT.** A generic pass after the first applies its twiddles with a
   separate in-place CMUL: one more op and N element-steps (Rader p = 859: 2 of 12 ops).
 - **No per-op direction.** Lowerings that need the other direction fold the index reversal into

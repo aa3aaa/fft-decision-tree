@@ -24,8 +24,11 @@ names (O3, D1, A1, ...) are those of `docs/format.md` §6, "the format" means th
   so it has neither.
   - A transform length with two prime factors above 64, at any level: only pass 1 can be a
     nested block (§6.3). The smallest such p is 11927 (p − 1 = 2·67·89), with either child form.
-  - More than 6 nesting levels: d levels use 1 + 2d SCRATCH buffers (§4), and there are 14. Only
-    a chain of unpadded children reaches this, far above the tested range (§10, G1).
+  - More than 14 SCRATCH buffers: d levels use at most 1 + 2d, one fewer when the innermost level
+    is fused with two passes (§4). So six levels always fit, seven fit only with that fusion, and
+    eight never do. Only a chain of unpadded children reaches this. The smallest p refused is
+    34 549 (p − 1 = 12·2879, and 2879 has six levels of its own), fused or not, above the range
+    tested here (§10, G1).
 
 ## 2. The math
 
@@ -125,7 +128,11 @@ V can share one buffer between levels because only AFFINE slots touch it and no 
 while reading it (the regions of different levels are disjoint). Ta, Tb and R cannot: they are
 the inputs (INDEXED SRC, hull [0, bound)) and outputs (INDEXED DST, which writes [0, len)) of
 nested blocks, and an INDEXED slot always reaches from element 0 of its buffer (§10, G1). So a
-plan with d levels uses at most 1 + 2d SCRATCH buffers (+1 for R in form (b)).
+plan with d levels uses at most 1 + 2d SCRATCH buffers in either form: a level has Ta and Tb in
+form (a), R and Ta in form (b). A form (a) level whose kernel is fused (§6.4) and whose N2 has two
+passes needs no Tb: without the CMUL, Ta is free for T2's only intermediate. Only the innermost
+level can be one, because fusion needs a fixed-radix pass 1 and the outer levels' pass 1 is a
+nested block.
 
 **Tables** (equal tables are shared; the two nested blocks of one level have the same P and K):
 
@@ -383,8 +390,10 @@ Some plans (forward; INVERSE is identical in size):
 | 4079 | (a) | 4078 | 5 levels | 235 | 890 135 | 61 059 | 11 | 32 | 574 848 |
 | 2879 | (a) | 2878 | 6 levels | 347 | 2 699 351 | 51 587 | 13 | 40 | 489 456 |
 
-(p = 4079 in form (b) would have M = 8192 = 16·16·16·2, so W(P) = 9·8192 + 8192 + 4079 = 85 999
-by the formula; it is not run, because M > 2^12.)
+(p = 4079 in form (b) has M = 8192 = 16·16·16·2, so W(P) = 9·8192 + 8192 + 4079 = 85 999 by the
+formula. The model's test (§11) does not run it, because M > 2^12. The C++ tests do:
+`Rader.ResourcesMatchTheClosedForms` finds the 85 999, and `Rader.StressPrimesWithinTheBound` runs
+the plan against the reference.)
 
 **Nesting is expensive.** For p = 2q + 1, form (a) has two transforms of length 2q, and each
 contains a nested block of q on two vectors, so W(p) ≈ 4·W(q) + O(p), roughly quadratic along
@@ -425,9 +434,14 @@ INDEXED gather from a region at an offset claims everything below it. In this lo
 block, whose last op is an INDEXED scatter, can only write a whole temp buffer, so it can only be
 pass 1 and never the pass that writes V; (ii) Ta, Tb and R cannot be regions of one SCRATCH buffer,
 so each nesting level costs two SCRATCH buffers, and 14 allow six levels. 2879 needs exactly six (13
-buffers). A seven-level chain below the 2^28 limit (a Cunningham chain of length 7, for example
-ending at p = 71 850 239) would need 15, and the planner would have to switch some nested level to
-form (b) (the `child` option sets every nested level). No test case is blocked. The change proposed was (format §2.4): the slot row at offset 28
+buffers). A seven-level chain needs 15, or 14 when its innermost level is fused with two passes, which
+only 113 (112 = 16·7) and 257 (256 = 16·16) have. A level only needs q − 1 to have one prime factor
+above 64, with any cofactor, so the smallest p with seven levels is 34 549 (p − 1 = 12·2879), not a
+Cunningham chain, where every cofactor is 2. Its innermost level is 89, and 88 = 11·8 has a generic
+pass 1, so it does not fit with fusion either. There the planner has to switch some nested level to
+form (b) (the `child` option sets every nested level, and lowers 34 549 in two). No length of the
+2..4096 sweep is blocked. The
+change proposed was (format §2.4): the slot row at offset 28
 becomes `| 28 | u32 | base | INDEXED: added to every table entry; otherwise 0 |`; the INDEXED bullet
 becomes "**INDEXED:** element `base + index_table[q]` of the target buffer. The address q indexes
 the table."; O4 becomes "every INDEXED slot has base + bound ≤ its target buffer's len (computed in
