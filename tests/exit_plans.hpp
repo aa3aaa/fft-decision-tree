@@ -241,11 +241,12 @@ inline void bluestein_plans(family f, std::uint64_t n, const std::vector<std::ui
     }
 }
 
-// The smallest M and the power of two.
+// The smallest M, asked for as a planner does (0), and the power of two where it is another.
 inline std::vector<std::uint64_t> ends_of(std::uint64_t lo)
 {
     const std::vector<std::uint64_t> all = test::smooth_m(lo);
-    return all.size() == 1 ? all : std::vector<std::uint64_t>{all.front(), all.back()};
+    return all.size() == 1 ? std::vector<std::uint64_t>{0}
+                           : std::vector<std::uint64_t>{0, all.back()};
 }
 
 // What no family above runs beyond 64: a Bluestein block as a pass, and both adapters.
