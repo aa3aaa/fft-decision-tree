@@ -1404,46 +1404,32 @@ TEST(Bluestein, NonTestNWithinTheBound)
     RecordProperty("worst_fraction_of_bound", scientific(run.worst));
 }
 
-// The same for 509, 1031, 2039, 4095 and 4097, in cases small enough that none does much more
-// double-double work than Rader's 4079 alone. Of their Ms, 4096 and 8192 are test lengths: inner
-// lengths only.
-void check_stress(const std::vector<std::uint64_t> &ns, const std::vector<std::uint64_t> &ms,
-                  unsigned depth, std::size_t algorithms)
+// The M and the L of the bounds at the stress lengths, which the exit sweep runs (exit_test.cpp).
+// One aggregate, and no plan: of these Ms, 4096 and 8192 are test lengths, inner lengths only.
+TEST(Bluestein, StressLengthsAndDepths)
 {
-    accuracy_run run;
-    std::set<std::uint64_t> lengths;
-    for (std::uint64_t n : ns) {
-        prereg::require_non_test(n);
-        for (const bluestein_options &o : shapes_of(n)) {
-            lengths.insert(length_of(n, o));
-            EXPECT_EQ(expected_depth(n, length_of(n, o)), depth);
+    struct item {
+        std::uint64_t n;
+        std::set<std::uint64_t> ms; // the smallest and the power of two
+        unsigned depth;             // ceil(log2 n) + 3 ceil(log2 M)
+    };
+    const std::vector<item> items = {
+        {509, {1024}, 9 + 3 * 10},          // 2n - 1 = 1017
+        {1031, {2100, 4096}, 11 + 3 * 12},  // 2n - 1 = 2061
+        {2039, {4096}, 11 + 3 * 12},        // 2n - 1 = 4077
+        {4095, {8192}, 12 + 3 * 13},        // 2n - 1 = 8189
+        {4097, {8232, 16384}, 13 + 3 * 14}, // 2n - 1 = 8193
+    };
+    for (const item &it : items) {
+        prereg::require_non_test(it.n);
+        std::set<std::uint64_t> ms;
+        for (const bluestein_options &o : shapes_of(it.n)) {
+            ms.insert(length_of(it.n, o));
+            EXPECT_EQ(expected_depth(it.n, length_of(it.n, o)), it.depth) << it.n;
+            EXPECT_EQ(planner::accuracy_depth(planner::bluestein_tree(it.n, o)), it.depth) << it.n;
         }
-        check_accuracy(n, run);
+        EXPECT_EQ(ms, it.ms) << it.n;
     }
-    EXPECT_EQ(run.failures.count(), 0u) << run.failures.text();
-    EXPECT_EQ(lengths, (std::set<std::uint64_t>(ms.begin(), ms.end())));
-    EXPECT_EQ(run.plans, 4 * algorithms);
-    testing::Test::RecordProperty("worst_fraction_of_bound", scientific(run.worst));
-}
-
-TEST(Bluestein, Stress509WithinTheBound)
-{
-    check_stress({509}, {1024}, 9 + 3 * 10, 1); // 2n - 1 = 1017, and both choices are 1024
-}
-
-TEST(Bluestein, Stress1031And2039WithinTheBound)
-{
-    check_stress({1031, 2039}, {2100, 4096}, 11 + 3 * 12, 3); // 2039: both choices are 4096
-}
-
-TEST(Bluestein, Stress4095WithinTheBound)
-{
-    check_stress({4095}, {8192}, 12 + 3 * 13, 1); // 2n - 1 = 8189, and both choices are 8192
-}
-
-TEST(Bluestein, Stress4097WithinTheBound)
-{
-    check_stress({4097}, {8232, 16384}, 13 + 3 * 14, 2);
 }
 
 } // namespace
