@@ -1,9 +1,10 @@
 // Property tests of the planner's plans run by the core (docs/plan.md section 6, item 10).
 //
-// Hand-rolled: each property draws cases from SplitMix64, a case being a 7-smooth n <= 4096 and a
-// seed that picks the plan variant (radix order, DIT or DIF, placement, odd-k ending) and the
-// random inputs. A failing case is shrunk toward a smaller n (same seed) and then toward unit
-// impulses, and the failure names the case so it replays:
+// Hand-rolled: each property draws cases from SplitMix64, a case being a 7-smooth n <= 4096 that is
+// no test length (docs/prereg.md section 2) and a seed that picks the plan variant (radix order,
+// DIT or DIF, placement, odd-k ending) and the random inputs. A failing case is shrunk toward a
+// smaller n (same seed) and then toward unit impulses, and the failure names the case so it
+// replays (a test length is refused, since a replay is a run of one length):
 //     FCP_PROP_SEED=<base seed>       run every property from another base seed
 //     FCP_PROP_CASES=<count>          cases per property (default per property)
 //     FCP_PROP_CASE=<n>:<seed>[:<j>]  run only this case (impulse at j when given)
@@ -14,6 +15,7 @@
 #include "fcp/plan.hpp"
 #include "fcp/planner.hpp"
 #include "plan_runner.hpp"
+#include "prereg_lengths.hpp"
 #include "reference.hpp"
 #include "rng.hpp"
 
@@ -36,12 +38,13 @@ using namespace fcp;
 using cplx = std::complex<double>;
 constexpr double kU = 0x1p-53;
 
+// The 7-smooth n <= 4096 that are not test lengths.
 const std::vector<std::uint64_t> &lengths()
 {
     static const std::vector<std::uint64_t> all = [] {
         std::vector<std::uint64_t> v;
         for (std::uint64_t n = 1; n <= 4096; ++n) {
-            if (planner::is_smooth7(n)) {
+            if (planner::is_smooth7(n) && !prereg::is_test_length(n)) {
                 v.push_back(n);
             }
         }
@@ -195,6 +198,7 @@ void run_property(const char *name, const check_fn &check, std::uint64_t default
         pcase c;
         char *p = nullptr;
         c.n = std::strtoull(one, &p, 0);
+        prereg::require_non_test(c.n);
         c.seed = (p != nullptr && *p == ':') ? std::strtoull(p + 1, &p, 0) : 0;
         c.impulse = (p != nullptr && *p == ':') ? std::strtoll(p + 1, nullptr, 0) : -1;
         const std::string why = check(c);
@@ -472,6 +476,37 @@ TEST(Property, ShrinkerFindsTheSmallestFailingCase)
     const std::string msg = failures.GetTestPartResult(0).message();
     EXPECT_NE(msg.find("shrunk to 12:"), std::string::npos) << msg;
     EXPECT_NE(msg.find(":0   ("), std::string::npos) << msg;
+}
+
+// No case is drawn for a test length (docs/prereg.md section 2), and FCP_PROP_CASE takes none: a
+// property plans one length at a time, and only the exit sweep's one case runs those.
+TEST(Property, NoCaseIsATestLength)
+{
+    std::size_t drawn = 0;
+    std::size_t test = 0;
+    run_property(
+        "no-test-length",
+        [&](const pcase &c) -> std::string {
+            ++drawn;
+            test += prereg::is_test_length(c.n) ? 1 : 0;
+            return "";
+        },
+        2000);
+    EXPECT_GT(drawn, 0u);
+    EXPECT_EQ(test, 0u);
+
+    ASSERT_EQ(::setenv("FCP_PROP_CASE", "8:0", 1), 0); // testB
+    std::size_t checked = 0;
+    EXPECT_THROW(run_property(
+                     "refused",
+                     [&](const pcase &) -> std::string {
+                         ++checked;
+                         return "";
+                     },
+                     1),
+                 std::logic_error);
+    ::unsetenv("FCP_PROP_CASE");
+    EXPECT_EQ(checked, 0u);
 }
 
 // ---- Every plan for n <= 64 ------------------------------------------------------------------
