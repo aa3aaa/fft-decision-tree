@@ -5,8 +5,8 @@
 // docs/prereg.md section 2 (deviation 1): the cases that take every N up to some bound, or all the
 // pre-registered lengths, have test lengths among their roots. Each is one large fixed aggregate,
 // plans only (nothing here runs a plan), and reports counts, never a length, also when it fails:
-// fails() drops the message of an exception, which may name one. Every other case takes lengths
-// that went through require_non_test.
+// fails() drops the message of an exception, which may name one. Every length that another case
+// uses on its own went through require_non_test.
 #include "b1prime_dp.hpp"
 #include "candidates.hpp"
 
@@ -178,6 +178,9 @@ TEST(B1prime, TreeCountOfEveryNodeKind)
             }
         }
     }
+    for (const std::uint64_t n : {6u, 12u}) {
+        prereg::require_non_test(n);
+    }
     EXPECT_THROW(tree_count(codelet_node(6)), ir_violation);
     EXPECT_THROW(tree_count(gt_node(gt_variant::scratch, {codelet_node(2), direct_node(6)})),
                  ir_violation);
@@ -249,6 +252,7 @@ TEST(B1prime, PredictedCountEqualsLoweredCountAtThePins)
             const planned_tree p = b1prime(at.n, both, both);
             const op_count count = tree_count(p.chosen);
             EXPECT_TRUE(is_for(p, at.n, both, both)) << at.n;
+            EXPECT_EQ(p.chosen, b1prime_tree(at.n).chosen) << at.n; // its recorded K too
             EXPECT_EQ(count, op_counts(p.plan)) << at.n;
             EXPECT_EQ(objective(count), at.objective) << at.n;
         }
@@ -377,17 +381,34 @@ void each_node(std::uint64_t n, const tree_lists &of, const std::function<void(c
     }
 }
 
+// The tree with every Good-Thomas in the variant scratch, which lower() never refuses.
+tree in_scratch(tree t)
+{
+    if (t.kind == candidate::good_thomas) {
+        t.variant = gt_variant::scratch;
+    }
+    for (tree &c : t.children) {
+        c = in_scratch(std::move(c));
+    }
+    return t;
+}
+
 // The lowered count of every tree it is shown that has a plan out of place, and whether tree_count
-// agrees.
+// agrees. The others have a direct or rotated Good-Thomas that no entry point names: tree_count is
+// compared with that of the tree in_scratch, which is among the trees it is shown, with a plan.
 struct lowered_counts {
     std::size_t trees = 0;
+    std::size_t refused = 0;
     std::size_t wrong = 0;
     rule_controls controls;
 
     std::optional<std::uint64_t> operator()(const tree &t)
     {
         if (!lowerable(t, false)) {
-            return std::nullopt; // a direct or rotated Good-Thomas that no entry point names
+            ++refused;
+            const tree same = in_scratch(t);
+            wrong += lowerable(same, false) && tree_count(t) == tree_count(same) ? 0 : 1;
+            return std::nullopt;
         }
         ++trees;
         const op_count count = op_counts(lower(t, false, false));
@@ -451,6 +472,7 @@ TEST(B1prime, MinimumOverAllLowerableTrees)
         EXPECT_EQ(objective(b1prime_tree(want.n).count), minimum) << want.n;
     }
     EXPECT_EQ(counted.trees, 12138u);
+    EXPECT_NE(counted.refused, 0u);
     EXPECT_EQ(counted.wrong, 0u);
     // Nothing here has a factor 14 or 32.
     EXPECT_EQ(counted.controls.unseen(), (std::set<std::string>{"twiddled[16]", "twiddled[7]"}));
@@ -514,6 +536,7 @@ void minimum_over_every_shape(std::uint64_t limit, std::size_t lengths, std::siz
         return dp.cost(of_n.first) != of_n.second.cost;
     });
     EXPECT_EQ(differ, 0);
+    EXPECT_NE(counted.refused, 0u);
     EXPECT_EQ(counted.wrong, 0u);
     EXPECT_EQ(counted.controls.unseen(), std::set<std::string>{});
     EXPECT_EQ(found.size(), lengths);
@@ -756,7 +779,10 @@ TEST(B1prime, TiesThatOnlyLongerLengthsHave)
 TEST(B1prime, ConvolutionLengths)
 {
     using list = std::vector<std::uint64_t>;
-    for (const std::uint64_t n : {2u, 7u, 11u, 26u}) {
+    const std::uint64_t cap = std::uint64_t{1} << 28;
+    const std::uint64_t prime = cap / 2 + 29; // the first above 2^27
+    for (const std::uint64_t n : {std::uint64_t{2}, std::uint64_t{7}, std::uint64_t{11},
+                                  std::uint64_t{26}, cap / 2 - 1, cap / 2 + 1, prime}) {
         prereg::require_non_test(n);
     }
     EXPECT_EQ(convolution_lengths(candidate::rader_unpadded, 11), (list{10}));
@@ -772,9 +798,10 @@ TEST(B1prime, ConvolutionLengths)
     EXPECT_EQ(convolution_lengths(candidate::rader_padded, 7), list{});
     EXPECT_EQ(convolution_lengths(candidate::bluestein, 7), list{});
     // No plan holds an M above 2^28.
-    const std::uint64_t cap = std::uint64_t{1} << 28;
     EXPECT_EQ(convolution_lengths(candidate::bluestein, cap / 2 - 1), (list{cap}));
     EXPECT_EQ(convolution_lengths(candidate::bluestein, cap / 2 + 1), list{});
+    EXPECT_EQ(convolution_lengths(candidate::rader_unpadded, prime), (list{prime - 1}));
+    EXPECT_EQ(convolution_lengths(candidate::rader_padded, prime), list{});
     EXPECT_THROW(convolution_lengths(candidate::direct, 11), std::invalid_argument);
 }
 
@@ -810,13 +837,21 @@ TEST(B1prime, LengthsOutsideTheRangeAndTheCaps)
 {
     const std::uint64_t cap = std::uint64_t{1} << 28;
     for (const std::uint64_t n : {std::uint64_t{0}, cap + 1}) {
+        prereg::require_non_test(n);
         EXPECT_THROW(b1prime_tree(n), std::invalid_argument);
         EXPECT_THROW(b1prime(n, false, false), std::invalid_argument);
     }
+    prereg::require_non_test(1);
     const counted_tree one = b1prime_tree(1);
     EXPECT_EQ(one.chosen, direct_node(1));
     EXPECT_EQ(one.count, op_count{});
     EXPECT_EQ(to_text(b1prime(1, false, true).chosen), "direct 1");
+    // Above 2^27 every padded M is too long, so a prime has Rader (a) alone.
+    const std::uint64_t prime = cap / 2 + 29;
+    prereg::require_non_test(prime);
+    const tree of_prime = b1prime_tree(prime).chosen;
+    EXPECT_EQ(of_prime.kind, candidate::rader_unpadded);
+    EXPECT_EQ(of_prime.m, prime - 1);
     // 2^28 has a tree, but its twiddles alone pass 2^31 bytes: b1prime says which cap it is.
     prereg::require_non_test(cap);
     EXPECT_EQ(b1prime_tree(cap).chosen.n, cap);
