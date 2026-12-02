@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <set>
@@ -699,7 +700,10 @@ void measure(pass_row &r, double t_ctx, double t_unit, double ins_ctx, double in
     r.ins_unit = ins_unit;
 }
 
-// Nine rows: a first pass, middle passes, last passes, one missing, and one of each untimed kind.
+// Eight rows: a first pass, two middle passes, a last pass, a middle pass with its unit cell
+// missing, and one of each untimed kind. The second middle pass has c = 0.008464, between the mean
+// |a| and the largest |a| of the two twins, and the largest |a| is of a negative a: only the
+// largest |a| as the threshold leaves that pass inside the null.
 std::vector<pass_row> sample_rows()
 {
     std::vector<pass_row> v;
@@ -707,14 +711,14 @@ std::vector<pass_row> sample_rows()
     measure(v.back(), 300, 200, 90, 45);
     v.push_back(make_row(2016, 2, 5, 7, true, true));
     measure(v.back(), 220, 200, 96, 100);
-    v.back().T_twin = 222.2; // a = ln 1.01
-    v.back().null_a = std::log(1.01);
+    v.back().T_twin = 217.8; // a = ln 0.99
+    v.back().null_a = std::log(0.99);
     v.push_back(make_row(65536, 4, 4, 16, true, true));
     measure(v.back(), 180, 200, 99, 100);
     v.push_back(make_row(65536, 3, 4, 16, true, true));
-    measure(v.back(), 201, 200, 100, 100); // inside the null
-    v.back().T_twin = 199.99;
-    v.back().null_a = std::log(199.99 / 201);
+    measure(v.back(), 201.7, 200, 100, 100); // inside the null
+    v.back().T_twin = 202.7;
+    v.back().null_a = std::log(202.7 / 201.7);
     v.push_back(make_row(1024, 2, 3, 16, true, true)); // the unit cell is missing
     v.back().m_ctx = 32;
     v.back().m_unit = 64;
@@ -747,14 +751,14 @@ TEST(ContextOutput, PassRowsAndSummary)
         "2016\t1\t1\t5\t16\tnone\ttimed\tnone\t16,18\t288\t1\t16\t1\tNA\tNA\tgeneral\t16"
         "\t32\t64\t300.000\t200.000\t1.50000\t0.405465\t12.500\t10.250\t90.000\t45.000\tNA\tNA\t0",
         "2016\t1\t2\t5\t7\tin\ttimed\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
-        "\t32\t64\t220.000\t200.000\t1.10000\t0.095310\t12.500\t10.250\t96.000\t100.000\t222.200"
-        "\t0.009950\t0",
+        "\t32\t64\t220.000\t200.000\t1.10000\t0.095310\t12.500\t10.250\t96.000\t100.000\t217.800"
+        "\t-0.010050\t0",
         "65536\t3\t4\t4\t16\tin\ttimed\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
         "\t32\t64\t180.000\t200.000\t0.90000\t-0.105361\t12.500\t10.250\t99.000\t100."
         "000\tNA\tNA\t0",
         "65536\t3\t3\t4\t16\tin\ttimed\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
-        "\t32\t64\t201.000\t200.000\t1.00500\t0.004988\t12.500\t10.250\t100.000\t100.000\t199.990"
-        "\t-0.005038\t0",
+        "\t32\t64\t201.700\t200.000\t1.00850\t0.008464\t12.500\t10.250\t100.000\t100.000\t202.700"
+        "\t0.004946\t0",
         "1024\t1\t2\t3\t16\tin\ttimed\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
         "\t32\t64\t250.000\tNA\tNA\tNA\t12.500\tNA\t96.000\tNA\tNA\tNA\t1",
         "1024\t1\t3\t3\t4\tin\tidentical\tnone\t16,18\t288\t1\t16\t1\t16\t1\tvector\t16"
@@ -772,29 +776,29 @@ TEST(ContextOutput, PassRowsAndSummary)
     EXPECT_EQ(group_row::header(),
               "group\tkey\tpasses\tpresent\tratio_median\tratio_geomean\t"
               "ratio_min\tratio_max\tins_ratio_median\tabove_null\tbelow_null");
-    // By hand. path same: ratios 1.1, 0.9 and 1.005, median 1.005, geometric mean
-    // (1.1 * 0.9 * 1.005)^(1/3) = 0.998314; instructions 0.96, 0.99 and 1. The null's largest |a|
-    // is ln 1.01, so 1.1 is above it, 0.9 below it and 1.005 inside. A first pass counts in path
-    // changed only, and in no band.
+    // By hand. path same: ratios 1.1, 0.9 and 1.0085, median 1.0085, geometric mean
+    // (1.1 * 0.9 * 1.0085)^(1/3) = 0.999471; instructions 0.96, 0.99 and 1. The null's largest |a|
+    // is -ln 0.99 = 0.010050, so 1.1 is above it, 0.9 below it and 1.0085 inside. A first pass
+    // counts in path changed only, and in no band.
     const std::string none = "\t0\t0\tNA\tNA\tNA\tNA\tNA\t0\t0";
     const std::string first = "\t1\t1\t1.50000\t1.50000\t1.50000\t1.50000\t2.00000\t1\t0";
     const std::string seven = "\t1\t1\t1.10000\t1.10000\t1.10000\t1.10000\t0.96000\t1\t0";
     std::vector<std::string> groups{
-        "path\tsame\t4\t3\t1.00500\t0.99831\t0.90000\t1.10000\t0.99000\t1\t1",
+        "path\tsame\t4\t3\t1.00850\t0.99947\t0.90000\t1.10000\t0.99000\t1\t1",
         "path\tchanged" + first,
         "band\t0" + none,
         "band\t1\t2\t1\t1.10000\t1.10000\t1.10000\t1.10000\t0.96000\t1\t0",
         "band\t2" + none,
-        "band\t3\t2\t2\t0.95250\t0.95105\t0.90000\t1.00500\t0.99500\t0\t1",
+        "band\t3\t2\t2\t0.95425\t0.95271\t0.90000\t1.00850\t0.99500\t0\t1",
         "position\tfirst" + first,
-        "position\tmiddle\t3\t2\t1.05250\t1.05143\t1.00500\t1.10000\t0.98000\t1\t0",
+        "position\tmiddle\t3\t2\t1.05425\t1.05326\t1.00850\t1.10000\t0.98000\t1\t0",
         "position\tlast\t1\t1\t0.90000\t0.90000\t0.90000\t0.90000\t0.99000\t0\t1"};
     for (const char *k : {"2", "3", "4", "5", "7", "8", "16"}) {
         const std::string key = std::string("kernel\t") + k;
         const bool r16 = std::string(k) == "16";
         groups.push_back(key + "/none" + (r16 ? first : none));
         groups.push_back(key + "/in" +
-                         (r16 ? "\t3\t2\t0.95250\t0.95105\t0.90000\t1.00500\t0.99500\t0\t1"
+                         (r16 ? "\t3\t2\t0.95425\t0.95271\t0.90000\t1.00850\t0.99500\t0\t1"
                           : std::string(k) == "7" ? seven
                                                   : none));
     }
@@ -806,9 +810,9 @@ TEST(ContextOutput, PassRowsAndSummary)
 
     const null_stat nul = summarise_null(rows);
     EXPECT_EQ(nul.count, 2);
-    EXPECT_NEAR(nul.max_abs, std::log(1.01), 1e-15);
+    EXPECT_NEAR(nul.max_abs, -std::log(0.99), 1e-15);
     std::vector<std::string> lines = groups;
-    lines.push_back("# null: 2 twins, mean a 0.002456, mean |a| 0.007494, max |a| 0.009950");
+    lines.push_back("# null: 2 twins, mean a -0.002552, mean |a| 0.007498, max |a| 0.010050");
     lines.push_back("# still flagged after their re-runs: 5 of 752 logical batches (information)");
     lines.push_back("# incomplete 0");
     lines.push_back("# exploratory, no pass or fail");
@@ -822,7 +826,7 @@ TEST(ContextOutput, PassRowsAndSummary)
     const std::vector<group_row> g2 = summarise(no_null);
     ASSERT_EQ(g2.size(), groups.size());
     EXPECT_EQ(g2[0].format(),
-              "path\tsame\t4\t3\t1.00500\t0.99831\t0.90000\t1.10000\t0.99000\tNA\tNA");
+              "path\tsame\t4\t3\t1.00850\t0.99947\t0.90000\t1.10000\t0.99000\tNA\tNA");
     EXPECT_EQ(summarise_null(no_null).line(), "null: no twin was timed");
     EXPECT_EQ(summarise({}).size(), groups.size());
 
@@ -1003,7 +1007,7 @@ struct machine {
     bool files_exist = false, qos_ok = true, create_fails = false;
     std::string resolved;
     std::vector<check> checks{{"ac_power", true, "AC"},
-                              {"bench_lock", true, "held"},
+                              {"bench_lock", true, "/Users/someone/.fcp-bench.lock held"},
                               {"no_fuzz_processes", true, "none"}};
     std::vector<std::unique_ptr<fake_ctx>> ctxs;
     std::map<const void *, int> made; // factories per blob; alive keeps every address taken
@@ -1011,7 +1015,20 @@ struct machine {
     std::map<std::uint64_t, format::plan> plans;
     aa::key_values config;
     std::vector<std::string> said;
+    // The values the hooks gave, for the rows that must hold them: the n-th thermal read gives
+    // 20 + n and the n-th thread count 3 + n, both from 0, and a battery read takes 0.5 ms.
+    int thermal_reads = 0, thread_reads = 0;
+    std::vector<double> power_us, batch_end_us;
+    struct sizes {
+        std::size_t ledger = 0, passes = 0, power = 0, summary = 0;
+        bool operator==(const sizes &) const = default;
+    };
+    std::vector<sizes> flushed; // how many rows each flush could write
 
+    double us() const // since the session's origin, which drive() puts at t0
+    {
+        return ticks_to_ns(t - t0) / 1e3;
+    }
     void advance(std::uint64_t ticks)
     {
         t += ticks;
@@ -1020,6 +1037,26 @@ struct machine {
     int events(const std::string &e) const
     {
         return static_cast<int>(std::count(log.begin(), log.end(), e));
+    }
+    // What the session wrote to config.tsv under this key: "" for none, "twice" for a repeat.
+    std::string config_value(const std::string &key) const
+    {
+        std::string out;
+        int found = 0;
+        for (const auto &[k, v] : config) {
+            if (k == key) {
+                out = v;
+                ++found;
+            }
+        }
+        return found > 1 ? "twice" : out;
+    }
+    // Lines of stdout with this text in them.
+    int said_with(const std::string &text) const
+    {
+        return static_cast<int>(std::count_if(said.begin(), said.end(), [&](const std::string &l) {
+            return l.find(text) != std::string::npos;
+        }));
     }
 };
 
@@ -1146,6 +1183,7 @@ bench_env fake_env(machine &m)
             b.csw = m.sentinel_csw || (m.csw_from >= 0 && k >= m.csw_from && k < m.csw_from + 4);
         }
         m.advance(b.ticks);
+        m.batch_end_us.push_back(m.us());
         return b;
     };
     e.spin = [&m](double secs) {
@@ -1200,10 +1238,12 @@ hooks fake_hooks(machine &m)
     };
     h.power = [&m] {
         m.log.push_back("power");
+        m.power_us.push_back(m.us());
+        m.advance(ticks_for(5e-4));
         return idle_battery();
     };
-    h.thermal = [] { return 0.0; };
-    h.threads = [] { return 1; };
+    h.thermal = [&m] { return 20.0 + m.thermal_reads++; };
+    h.threads = [&m] { return 3 + m.thread_reads++; };
     h.create_files = [&m](std::string &why) {
         m.log.push_back("create");
         why = m.create_fails ? "cannot create out/ledger.tsv" : "";
@@ -1217,7 +1257,10 @@ hooks fake_hooks(machine &m)
         m.log.push_back("config");
         m.config.insert(m.config.end(), kv.begin(), kv.end());
     };
-    h.flush = [&m](const run_data &) { m.log.push_back("flush"); };
+    h.flush = [&m](const run_data &d) {
+        m.log.push_back("flush");
+        m.flushed.push_back({d.ledger.size(), d.passes.size(), d.power.size(), d.summary.size()});
+    };
     h.say = [&m](const std::string &s) { m.said.push_back(s); };
     h.env = fake_env(m);
     h.to_ns = [](std::uint64_t x) { return ticks_to_ns(x); };
@@ -1281,7 +1324,8 @@ TEST(ContextSession, RefusesBeforeAnyHook)
     };
     cases.push_back({"not a Release build with FCP_NATIVE", full_run(), table_rows(kFew), ""});
     cases.back().o.release_native = false;
-    for (const char *bad : {"", "results/raw/x", "results/prereg", "a/../b", "RESULTS/Raw"}) {
+    for (const char *bad : {"", "results/raw/x", "results/prereg", "a/../b", "RESULTS/Raw",
+                            "/Users/someone/x/results/raw/y"}) {
         cases.push_back({bad, full_run(), table_rows(kFew), ""});
         cases.back().o.out = bad;
     }
@@ -1294,6 +1338,9 @@ TEST(ContextSession, RefusesBeforeAnyHook)
         EXPECT_EQ(drive(m, c.o, d, c.rows), 2) << c.what;
         EXPECT_TRUE(m.log.empty()) << c.what << ": " << m.log.front();
         EXPECT_TRUE(d.passes.empty()) << c.what;
+        EXPECT_EQ(m.said.size(), 1u) << c.what; // why, without the home directory's path
+        EXPECT_EQ(m.said_with("refus"), 1) << c.what;
+        EXPECT_EQ(m.said_with("/Users/someone"), 0) << c.what;
     }
     machine m;
     m.files_exist = true;
@@ -1326,6 +1373,9 @@ TEST(ContextSession, StopsAtTheGatesAndTheReference)
         EXPECT_EQ(drive(m, full_run(), d), 8);
         EXPECT_EQ(m.log, (log{"absent", "preflight", "qos", "create"}));
     }
+    // From here the files exist. A stop before the first parent leaves the gate's battery row and
+    // the two lines of summary.tsv in them, flushed last.
+    const std::vector<machine::sizes> untimed{{0, 0, 1, 2}};
     {
         machine m;
         m.sentinel_csw = true;
@@ -1333,6 +1383,10 @@ TEST(ContextSession, StopsAtTheGatesAndTheReference)
         EXPECT_EQ(drive(m, full_run(), d), 1);
         EXPECT_TRUE(d.order.empty());
         EXPECT_EQ(m.events("power"), 0);
+        EXPECT_EQ(m.log.back(), "flush");
+        EXPECT_EQ(m.flushed, untimed);
+        ASSERT_EQ(d.summary.size(), 2u);
+        EXPECT_EQ(d.summary[0].text, "# no parent was timed: exit 1");
     }
     options smoke;
     smoke.smoke = true;
@@ -1353,11 +1407,35 @@ TEST(ContextSession, StopsAtTheGatesAndTheReference)
         EXPECT_EQ(d.summary[0].text == "# no parent was timed: exit 5", !is_smoke);
         EXPECT_EQ(d.summary.back().text, "# exploratory, no pass or fail");
         EXPECT_EQ(m.events("power"), is_smoke ? 4 : 0);
+        EXPECT_EQ(m.log.back(), "flush");
+        ASSERT_FALSE(m.flushed.empty());
+        EXPECT_EQ(m.flushed.back().summary, d.summary.size());
+        EXPECT_EQ(m.flushed == untimed, !is_smoke);
+        EXPECT_EQ(m.config_value("mode"), is_smoke ? "smoke" : "full");
+        EXPECT_EQ(m.config_value("rounds"), is_smoke ? "3" : "31");
     }
-    EXPECT_EQ(session_of(smoke).rounds, 3);
-    EXPECT_EQ(session_of(full_run()).rounds, 31);
-    EXPECT_DOUBLE_EQ(session_of(full_run()).batch_pause_s, 0.1);
-    EXPECT_DOUBLE_EQ(session_of(full_run()).probe_pause_s, 0.1);
+}
+
+// The values in force, against docs/prereg.md section 3 and deviation 4 and not against the
+// harness's own defaults.
+TEST(ContextSession, TheProcedureIsFcpAas)
+{
+    options smoke;
+    smoke.smoke = true;
+    for (const bool is_smoke : {false, true}) {
+        const session_config c = session_of(is_smoke ? smoke : full_run());
+        EXPECT_EQ(c.rounds, is_smoke ? 3 : 31);
+        EXPECT_EQ(c.max_reruns, 3);
+        EXPECT_DOUBLE_EQ(c.th.frequency_tol, 0.02); // flag 2
+        EXPECT_DOUBLE_EQ(c.th.sentinel_tol, 0.06);  // flag 6, as deviation 4 set it
+        EXPECT_EQ(c.th.max_csw, 0u);                // flag 3
+        EXPECT_DOUBLE_EQ(c.th.max_host_load, 0.5);  // flag 4
+        EXPECT_DOUBLE_EQ(c.round_pause_s, 1);
+        EXPECT_DOUBLE_EQ(c.load_window_s, 1);
+        EXPECT_DOUBLE_EQ(c.batch_pause_s, 0.1);
+        EXPECT_DOUBLE_EQ(c.probe_pause_s, 0.1);
+        EXPECT_DOUBLE_EQ(c.probe_min_ns, 100e3);
+    }
 }
 
 // One instance's life in the log: made, one untimed call, the 0.1 s spin, the timed batches,
@@ -1398,6 +1476,21 @@ std::vector<std::pair<std::string, life>> lives_of(const std::vector<std::string
     return out;
 }
 
+// The order the parents must have, made here from the seed that config.tsv records. The sentinel's
+// probe and its 31 batches come first. Each draws two offsets below 32 (fake_factory), one number
+// per offset because 32 divides 2^64. Then the parents are shuffled from the end.
+std::vector<std::uint64_t> order_from(const std::string &seed, std::vector<std::uint64_t> v)
+{
+    ref::SplitMix64 rng(std::strtoull(seed.c_str(), nullptr, 16));
+    for (int i = 0; i < 2 * (1 + 31); ++i) {
+        rng.next();
+    }
+    for (std::size_t i = v.size() - 1; i > 0; --i) {
+        std::swap(v[i], v[static_cast<std::size_t>(rng.below(i + 1))]);
+    }
+    return v;
+}
+
 TEST(ContextSession, MakesTheStepsInOrder)
 {
     machine m;
@@ -1419,10 +1512,12 @@ TEST(ContextSession, MakesTheStepsInOrder)
     EXPECT_EQ(d.counts.timed, 16);
     EXPECT_EQ(d.counts.passes, 21);
 
-    // The order is a shuffle of the five timed parents; the refused pass of 16 is the first row.
-    std::vector<std::uint64_t> sorted = d.order;
-    std::sort(sorted.begin(), sorted.end());
-    ASSERT_EQ(sorted, (std::vector<std::uint64_t>{42, 72, 1024, 2016, 4320}));
+    // The order is the recorded seed's shuffle of the five timed parents; the refused pass of 16 is
+    // the first row.
+    const std::vector<std::uint64_t> ascending{42, 72, 1024, 2016, 4320};
+    EXPECT_EQ(m.config_value("seed"), "0x4643504354585431");
+    ASSERT_EQ(d.order, order_from(m.config_value("seed"), ascending));
+    EXPECT_NE(d.order, ascending);
     ASSERT_EQ(d.passes.size(), 21u);
     EXPECT_EQ(d.passes[0].spec.n, 16u);
     EXPECT_EQ(d.passes[0].spec.status, pass_status::refused);
@@ -1460,7 +1555,6 @@ TEST(ContextSession, MakesTheStepsInOrder)
         ASSERT_EQ(next().second.who, "sentinel") << i;
     }
     ASSERT_EQ(next().first, "flush");
-    const std::vector<std::uint64_t> ascending{42, 72, 1024, 2016, 4320};
     std::map<std::string, std::uint64_t> m_of;
     for (std::uint64_t n : d.order) {
         ASSERT_EQ(next().first, "power") << n;
@@ -1501,10 +1595,21 @@ TEST(ContextSession, MakesTheStepsInOrder)
     EXPECT_EQ(next().first, "end");
     EXPECT_NE(m_of["2016:ctx1"], m_of["2016:unit1"]); // each side has its own m
 
-    // The battery rows: the gate's sample, one per timed parent and the final one.
+    // The battery rows: the gate's sample, one per timed parent and the final one, each with the
+    // values its hooks gave.
     ASSERT_EQ(d.power.size(), 1u + 5u + 1u);
     EXPECT_EQ(d.power.front().kind, "gate");
     EXPECT_DOUBLE_EQ(d.power.front().p.instant_amperage_ma, 0);
+    EXPECT_TRUE(std::isnan(d.power.front().t_us));
+    ASSERT_EQ(m.power_us.size(), 5u + 1u);
+    for (std::size_t i = 0; i < m.power_us.size(); ++i) {
+        const power_row &r = d.power[1 + i];
+        EXPECT_EQ(r.sample, static_cast<int>(i) + 1);
+        EXPECT_DOUBLE_EQ(r.t_us, m.power_us[i]) << i;
+        EXPECT_NEAR(r.read_us, 500, 0.1) << i;
+        EXPECT_DOUBLE_EQ(r.thermal, 20 + static_cast<double>(i)) << i;
+        EXPECT_EQ(r.threads, 3 + static_cast<int>(i)) << i;
+    }
     for (std::size_t i = 0; i < d.order.size(); ++i) {
         EXPECT_EQ(d.power[1 + i].kind, "length_start");
         EXPECT_EQ(d.power[1 + i].n, d.order[i]);
@@ -1512,8 +1617,10 @@ TEST(ContextSession, MakesTheStepsInOrder)
     }
     EXPECT_EQ(d.power.back().kind, "final");
 
-    // The ledger: ids p<pass>.<side> and the sentinel only, each the plan its label says.
+    // The ledger: ids p<pass>.<side> and the sentinel only, each the plan its label says, and t_us
+    // the time its batch ended.
     int wrong = 0;
+    std::size_t end = 0;
     for (std::size_t i = 0; i < d.ledger.size(); ++i) {
         const ledger_row &r = d.ledger[i].r;
         std::string who = r.id;
@@ -1522,7 +1629,11 @@ TEST(ContextSession, MakesTheStepsInOrder)
             who = std::to_string(r.n) + ":" + r.id.substr(dot + 1) + r.id.substr(1, dot - 1);
         }
         wrong += r.b.layout == who ? 0 : 1;
-        wrong += i > 0 && d.ledger[i].t_us < d.ledger[i - 1].t_us ? 1 : 0;
+        while (end < m.batch_end_us.size() && m.batch_end_us[end] != d.ledger[i].t_us) {
+            ++end; // a probe's batch, or the preflight's: neither is in the ledger
+        }
+        wrong += end < m.batch_end_us.size() ? 0 : 1;
+        ++end;
     }
     EXPECT_EQ(wrong, 0);
     const int batches = 31 * (5 * 2 + 2 * 16); // a sentinel and a twin per parent, 16 pairs
@@ -1530,9 +1641,46 @@ TEST(ContextSession, MakesTheStepsInOrder)
     EXPECT_EQ(d.logical_batches, batches);
     EXPECT_EQ(d.still_flagged, 0);
     EXPECT_FALSE(d.summary.empty());
-    EXPECT_EQ(std::count_if(m.said.begin(), m.said.end(),
-                            [](const std::string &l) { return l.rfind("values ", 0) == 0; }),
-              1);
+
+    // What the files hold when: the gate row and the row of 16 before the first parent, everything
+    // at the end.
+    ASSERT_EQ(m.flushed.size(), 1u + 5u + 1u);
+    EXPECT_EQ(m.flushed.front(), (machine::sizes{0, 1, 1, 0}));
+    EXPECT_EQ(m.flushed.back(),
+              (machine::sizes{d.ledger.size(), d.passes.size(), d.power.size(), d.summary.size()}));
+
+    // config.tsv as the driver wrote it.
+    const std::map<std::string, std::string> recorded{
+        {"mode", "full"},           {"run", "1"},
+        {"radix8_unit", "0"},       {"max_load15", "1"},
+        {"lengths", "5"},           {"parents", "6"},
+        {"parents_timed", "5"},     {"passes", "21"},
+        {"passes_timed", "16"},     {"passes_identical", "3"},
+        {"passes_radix8_off", "1"}, {"preflight.bench_lock", "ok ~/.fcp-bench.lock held"},
+        {"hw_model", "Mac16,12"},   {"started_utc", "start"}};
+    for (const auto &[k, v] : recorded) {
+        EXPECT_EQ(m.config_value(k), v) << k;
+    }
+
+    // stdout: the preflight's three lines, the values in force, the sentinel, one line per parent,
+    // the battery report over the six reads after the gate's, and the summary's two path lines and
+    // null. No line holds the home directory's path.
+    const std::vector<group_row> groups = summarise(d.passes);
+    ASSERT_GE(groups.size(), 2u);
+    EXPECT_EQ(groups[0].group + " " + groups[0].key, "path same");
+    EXPECT_EQ(groups[1].group + " " + groups[1].key, "path changed");
+    ASSERT_EQ(m.said.size(), 3u + 1u + 1u + 5u + 1u + 4u);
+    EXPECT_EQ(m.said[3].rfind("values ", 0), 0u) << m.said[3];
+    EXPECT_NE(m.said[3].find("; seed 0x4643504354585431; "), std::string::npos) << m.said[3];
+    EXPECT_EQ(m.said[4].rfind("sentinel m ", 0), 0u) << m.said[4];
+    EXPECT_EQ(m.said[10].rfind("battery: 6 reads, 6 distinct updates, 6 in condition", 0), 0u)
+        << m.said[10];
+    EXPECT_EQ(m.said[11], "exploratory, no pass or fail; " + group_row::header());
+    EXPECT_EQ(m.said[12], groups[0].format());
+    EXPECT_EQ(m.said[13], groups[1].format());
+    EXPECT_EQ(m.said[14], summarise_null(d.passes).line());
+    EXPECT_EQ(m.said_with("~/.fcp-bench.lock held"), 1);
+    EXPECT_EQ(m.said_with("/Users/someone"), 0);
 
     // The same seed gives the same session, another run number another order.
     machine again, other;
@@ -1542,6 +1690,46 @@ TEST(ContextSession, MakesTheStepsInOrder)
     EXPECT_TRUE(again.log == m.log);
     ASSERT_EQ(drive(other, full_run(2), d3), 0);
     EXPECT_FALSE(other.log == m.log);
+    EXPECT_EQ(other.config_value("run"), "2");
+    EXPECT_EQ(other.config_value("seed"), "0x4643504354585432");
+    EXPECT_EQ(d3.order, order_from(other.config_value("seed"), ascending));
+    EXPECT_NE(d3.order, d.order);
+}
+
+TEST(ContextSession, Radix8IsTimedOnlyWithTheFlag)
+{
+    // 72's first pass has radix 8. MakesTheStepsInOrder has the session without the flag, where no
+    // event names that pass. With it both sides are timed, and config.tsv says so.
+    machine m;
+    options o = full_run();
+    o.radix8_unit = true;
+    o.max_load15 = 1.5;
+    run_data d;
+    ASSERT_EQ(drive(m, o, d), 0);
+    EXPECT_EQ(d.counts.radix8_off, 0);
+    EXPECT_EQ(d.counts.timed, 17);
+    EXPECT_EQ(m.config_value("radix8_unit"), "1");
+    EXPECT_EQ(m.config_value("max_load15"), "1.5");
+    EXPECT_EQ(m.config_value("passes_timed"), "17");
+    EXPECT_EQ(m.config_value("passes_radix8_off"), "0");
+    int radix8 = 0, timed = 0;
+    for (const pass_row &r : d.passes) {
+        timed += r.spec.status == pass_status::timed ? 1 : 0;
+        if (r.spec.status == pass_status::refused || r.spec.ctx.radix != 8) {
+            continue;
+        }
+        ++radix8;
+        EXPECT_EQ(r.spec.n, 72u);
+        EXPECT_EQ(r.spec.pass, 1);
+        EXPECT_EQ(r.spec.status, pass_status::timed);
+        EXPECT_FALSE(r.missing);
+        EXPECT_NEAR(std::exp(r.c), 2, 1e-12);
+    }
+    EXPECT_EQ(radix8, 1);
+    EXPECT_EQ(timed, 17);
+    EXPECT_EQ(m.events("make 72:unit1"), 1 + 31); // the probe and one batch per round
+    // Its ctx too. The twin of 72 repeats a ctx of 72, so it has its own name in the log.
+    EXPECT_EQ(m.events("make 72:ctx1"), 1 + 31);
 }
 
 TEST(ContextSession, RatiosFromAKnownMachine)
