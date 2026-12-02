@@ -8,6 +8,7 @@
 // passed to below() are angles and draws, not transform lengths.
 #include "dd.hpp"
 #include "reference.hpp"
+#include "rel_diff.hpp"
 #include "rng.hpp"
 
 #include <gtest/gtest.h>
@@ -31,6 +32,7 @@ using fcp::ref::dd;
 using fcp::ref::div;
 using fcp::ref::mul;
 using fcp::ref::sub;
+using fcp::test::rel_diff;
 
 // |x| as a double, for a double-double that is a tiny error term.
 double mag(dd x)
@@ -303,10 +305,10 @@ TEST(RelError, ZeroForTheRoundedReferenceAndScalesWithAPerturbation)
 // length (docs/prereg.md §2 lets those have cases of their own). None is testA or testB.
 //
 // Not here: prereg §4's own condition on dft_dd_fft, agreement with the naive sum to 2^-80 on
-// every n <= 16384 in lengths.tsv, about 5.2e9 n^2 of naive sums in all. It belongs to the exit
-// sweep's exit-full tier (M2 design, PR P12), in two parts: the 106 train and stress lengths
-// (1.8e9 n^2) in exit-full buckets, and the 154 testA and testB lengths (3.4e9 n^2) as one fixed
-// aggregate case with its own TIMEOUT. Both run before any result at 65537 is claimed.
+// every n <= 16384 in lengths.tsv, about 5.2e9 n^2 of naive sums in all. The exit sweep's exit-full
+// tier has it (exit_reference_test.cpp), in two parts: the 106 train and stress lengths (1.8e9 n^2)
+// in eight cases, and the 154 testA and testB lengths (3.4e9 n^2) as one fixed aggregate case with
+// its own TIMEOUT. Both run before any result at 65537 is claimed.
 
 // hi and lo equal as bit patterns, so +0 and -0 differ.
 bool same_bits(dd a, dd b)
@@ -341,26 +343,6 @@ std::vector<fcp::ref::vec> some_inputs(std::size_t n, std::size_t count)
         in.push_back(random_vec(n, 0x4d414e59 + 8 * n + in.size()));
     }
     return in;
-}
-
-// docs/prereg.md §4's norm between two double-double results: ||a - b||_2 / ||b||_2 over the real
-// and imaginary parts together, each difference taken in double-double. NaN when b is zero or the
-// lengths differ, so a check that it is small cannot pass on a vacuous comparison.
-double rel_diff(const fcp::ref::vec_dd &a, const fcp::ref::vec_dd &b)
-{
-    const std::size_t n = b.re.size();
-    if (a.re.size() != n || a.im.size() != n || b.im.size() != n) {
-        return std::nan("");
-    }
-    double num = 0.0;
-    double den = 0.0;
-    for (std::size_t k = 0; k < n; ++k) {
-        const double dr = sub(a.re[k], b.re[k]).hi;
-        const double di = sub(a.im[k], b.im[k]).hi;
-        num += dr * dr + di * di;
-        den += b.re[k].hi * b.re[k].hi + b.im[k].hi * b.im[k].hi;
-    }
-    return den > 0.0 ? std::sqrt(num / den) : std::nan("");
 }
 
 // The errors a case saw, passing or failing, for the test's XML record (not printed): the largest
@@ -451,7 +433,7 @@ TEST(DftNaive, ManyChecksItsArguments)
 
 TEST(DftDdFft, AgreesWithNaiveTo2ToTheMinus80)
 {
-    // docs/prereg.md §4's norm (rel_diff above) at most 2^-80 against the naive sum. n = 1 and 2
+    // docs/prereg.md §4's norm (rel_diff.hpp) at most 2^-80 against the naive sum. n = 1 and 2
     // (M = 1 and 4); primes, 7-smooth and composite non-smooth n; powers of two and their
     // neighbours, where 2n - 1 rounds up to 2n or to 4n; both directions. The input is
     // accuracy_inputs(n)'s first vector. The naive sum comes from dft_naive_many, which

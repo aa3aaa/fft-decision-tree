@@ -1549,9 +1549,7 @@ TEST(Rader, LimitsThrow)
 struct accuracy_run {
     failure_list failures;
     std::size_t plans = 0;
-    double worst = 0;                        // the largest error as a fraction of its bound
-    std::map<std::string, double> by_family; // the same per p and forms, "4079_a_child_b" say
-    std::map<std::string, std::set<unsigned>> depths; // the L of each family's plans
+    double worst = 0; // the largest error as a fraction of its bound
 };
 
 // Every algorithm (shapes_of) of p, in both placements and both directions, against the reference
@@ -1562,9 +1560,6 @@ void check_accuracy(std::uint64_t p, accuracy_run &run)
 {
     const reference_set r(p);
     for (rader_options o : shapes_of(p)) {
-        const std::string name = std::to_string(p) + (o.form == rader_form::a ? "_a" : "_b") +
-                                 (o.child == rader_form::b ? "_child_b" : "");
-        double &family = run.by_family[name];
         for (bool in_place : {false, true}) {
             for (bool inverse : {false, true}) {
                 o.in_place = in_place;
@@ -1577,9 +1572,7 @@ void check_accuracy(std::uint64_t p, accuracy_run &run)
                     if (levels_of(t) != expected_levels(p, o)) {
                         throw std::runtime_error("the tree's nesting levels are wrong");
                     }
-                    const unsigned L = planner::accuracy_depth(t);
-                    run.depths[name].insert(L);
-                    limit = ref::error_bound(L);
+                    limit = ref::error_bound(planner::accuracy_depth(t));
                     const test::loaded_plan lp(format::serialize(plan));
                     const std::string load = load_error(lp, p, inverse, in_place);
                     if (!load.empty()) {
@@ -1593,7 +1586,6 @@ void check_accuracy(std::uint64_t p, accuracy_run &run)
                     continue;
                 }
                 ++run.plans;
-                family = std::max(family, err / limit);
                 run.worst = std::max(run.worst, err / limit);
             }
         }
@@ -1619,33 +1611,37 @@ TEST(Rader, NonTestPrimesWithinTheBound)
     RecordProperty("worst_fraction_of_bound", std::to_string(run.worst));
 }
 
-// The same for the stress primes of docs/plan.md section 3: 509, 1019, 2039 and 4079, each
-// 4q + 1 or 2q + 1 over the one before (127 at the end), and 1031 with a nested 103. In form (a)
-// they nest up to five levels; 4079 in form (b) has M = 8192. One aggregate: the Ms are test
-// lengths, as nodes. The bound grows with every nested level (decision D3 counts a nested
-// convolution twice per level), so at 4079 (a) it is far looser than in form (b).
-TEST(Rader, StressPrimesWithinTheBound)
+// The L of the bounds at the stress primes of docs/plan.md section 3, which the exit sweep runs
+// (exit_test.cpp): 509, 1019, 2039 and 4079, each 4q + 1 or 2q + 1 over the one before (127 at the
+// end), and 1031 with a nested 103. In form (a) they nest up to five levels; 4079 in form (b) has
+// M = 8192. One aggregate, and no plan: the Ms are test lengths, as nodes. The bound grows with
+// every nested level (decision D3 counts a nested convolution twice per level), so at 4079 (a) it
+// is far looser than in form (b).
+TEST(Rader, StressPrimeDepths)
 {
-    accuracy_run run;
+    std::map<std::string, std::set<unsigned>> depths;
+    std::size_t algorithms = 0;
     for (std::uint64_t p : {509u, 1019u, 1031u, 2039u, 4079u}) {
         prereg::require_non_test(p);
-        check_accuracy(p, run);
+        for (const rader_options &o : shapes_of(p)) {
+            const tree t = planner::rader_tree(p, o);
+            EXPECT_EQ(levels_of(t), expected_levels(p, o)) << name_of(p, o);
+            depths[std::to_string(p) + (o.form == rader_form::a ? "_a" : "_b") +
+                   (o.child == rader_form::b ? "_child_b" : "")]
+                .insert(planner::accuracy_depth(t));
+            ++algorithms;
+        }
     }
-    EXPECT_EQ(run.failures.count(), 0u) << run.failures.text();
-    EXPECT_EQ(run.plans, 4u * 31); // 6, 6, 7, 6 and 6 algorithms
-    // The L of each bound, from decision D3 and the factorisations, by a script. Form (b) has one L
-    // at both Ms of 1031 (2100 and 4096).
+    EXPECT_EQ(algorithms, 31u); // 6, 6, 7, 6 and 6
+    // From decision D3 and the factorisations, by a script. Form (b) has one L at both Ms of 1031
+    // (2100 and 4096).
     const std::map<std::string, std::set<unsigned>> want_depths = {
         {"509_a", {102}},   {"509_a_child_b", {108}},  {"509_b", {39}},
         {"1019_a", {256}},  {"1019_a_child_b", {130}}, {"1019_b", {43}},
         {"1031_a", {110}},  {"1031_a_child_b", {116}}, {"1031_b", {47}},
         {"2039_a", {569}},  {"2039_a_child_b", {143}}, {"2039_b", {47}},
         {"4079_a", {1200}}, {"4079_a_child_b", {156}}, {"4079_b", {51}}};
-    EXPECT_EQ(run.depths, want_depths);
-    RecordProperty("worst_fraction_of_bound", std::to_string(run.worst));
-    for (const auto &[family, fraction] : run.by_family) {
-        RecordProperty("worst_fraction_of_bound_" + family, scientific(fraction));
-    }
+    EXPECT_EQ(depths, want_depths);
 }
 
 } // namespace
