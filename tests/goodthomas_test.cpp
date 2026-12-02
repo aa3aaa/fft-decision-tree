@@ -408,25 +408,23 @@ TEST(PlannerCorpus, GoodThomasMatchesTheModel)
 
     // The corpus is what tools/corpus/goodthomas.py documents (GROUP_COUNTS), so an empty or short
     // one fails here: the numeric sample (110 n, every coprime split of each in the five modes
-    // and both directions, 2860 cases) and the four lower_gt_ct shapes (16 cases).
+    // and both directions, 2860 cases) and six lower_gt_ct shapes, each with and without IN_PLACE
+    // in both directions (24 cases).
     std::map<std::string, std::size_t> groups;
     std::map<std::uint64_t, std::size_t> per_n;
-    std::set<std::tuple<std::uint64_t, std::uint64_t, std::uint64_t>> shapes;
-    std::size_t generic_q = 0;
+    std::map<std::tuple<std::uint64_t, std::uint64_t, std::uint64_t>, std::size_t> shapes;
     for (const corpus_case &c : cases) {
         ++groups[c.group];
         if (c.group == "sample" && c.form == "gt") {
             ++per_n[c.n];
         }
         if (c.group == "ct" && c.form == "gtct") {
-            if (shapes.emplace(c.n1, c.p, c.q).second && !fixed_radix(c.q)) {
-                ++generic_q;
-            }
+            ++shapes[{c.n1, c.p, c.q}];
         }
     }
     EXPECT_EQ(groups.size(), 2u);
     EXPECT_EQ(groups["sample"], 2860u);
-    EXPECT_EQ(groups["ct"], 16u);
+    EXPECT_EQ(groups["ct"], 24u);
     EXPECT_EQ(per_n.size(), 110u);
     std::size_t incomplete = 0;
     for (const auto &[n, count] : per_n) {
@@ -435,8 +433,25 @@ TEST(PlannerCorpus, GoodThomasMatchesTheModel)
         }
     }
     EXPECT_EQ(incomplete, 0u);
-    EXPECT_EQ(shapes.size(), 4u);
-    EXPECT_EQ(generic_q, 2u); // two with the twiddle CMUL, two with TW_IN
+    // Each lower_gt_ct path: q fixed (TW_IN) or generic (the twiddle CMUL), and p fixed or generic
+    // (the first pass's roots table, made before the twiddles), p = q generic included (two roots
+    // tables of one radix).
+    std::size_t generic_q = 0;
+    std::size_t generic_p = 0;
+    std::size_t generic_pq = 0;
+    std::size_t short_shapes = 0;
+    for (const auto &[shape, count] : shapes) {
+        const auto &[n1, p, q] = shape;
+        generic_q += fixed_radix(q) ? 0 : 1;
+        generic_p += fixed_radix(p) ? 0 : 1;
+        generic_pq += !fixed_radix(p) && p == q ? 1 : 0;
+        short_shapes += count != 4 ? 1 : 0; // IN_PLACE or not, two directions
+    }
+    EXPECT_EQ(shapes.size(), 6u);
+    EXPECT_EQ(short_shapes, 0u);
+    EXPECT_EQ(generic_q, 3u);  // 5x72, 7x100 and 3x121 with the twiddle CMUL, the rest TW_IN
+    EXPECT_EQ(generic_p, 2u);  // 4x77 and 3x121
+    EXPECT_EQ(generic_pq, 1u); // 3x121
 
     failure_list failures;
     std::size_t complex_values = 0;

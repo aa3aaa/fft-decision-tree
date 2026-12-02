@@ -20,8 +20,8 @@ The cases, in this order:
   - sample: every coprime split of every n in the model's numeric sample (sample_lengths: 110 n,
     286 splits), in the five modes the format accepts (MODES: scratch, scratch with IN_PLACE,
     direct, rotated, rotated with IN_PLACE) and both directions: 2860 cases;
-  - ct: the four lower_gt_ct shapes of the self-test (_test_composition), with and without
-    IN_PLACE, both directions: 16 cases.
+  - ct: the four lower_gt_ct shapes of the self-test (_test_composition) and two with a generic
+    p (CT_SHAPES), with and without IN_PLACE, both directions: 24 cases.
 GROUP_COUNTS holds those counts, cases() checks them before it yields anything, and the C++ test
 asserts them too, so an empty or short corpus cannot pass.
 
@@ -34,11 +34,15 @@ a case list, not a model.
 
 import lower_goodthomas as GT  # tools/lowerings, on sys.path through tools/planner_corpus.py
 
-# The shapes of lower_goodthomas.py's _test_composition, (n1, p, q): fixed q with TW_IN (9 * 128,
-# 3 * 256) and generic q with the twiddle CMUL (5 * 72, 7 * 100).
-CT_SHAPES = ((9, 16, 8), (5, 8, 9), (3, 16, 16), (7, 4, 25))
+# The shapes (n1, p, q). First those of lower_goodthomas.py's _test_composition, each with a fixed
+# p: fixed q with TW_IN (9 * 128, 3 * 256) and generic q with the twiddle CMUL (5 * 72, 7 * 100).
+# Then two with a generic p, so the corpus holds the order lower_gt_ct makes the first pass's
+# roots table in, before the twiddles: 4 * (11 * 7) = 308 with a fixed q, and 3 * (11 * 11) = 363
+# with p = q generic, which makes two roots tables of radix 11. Both n, and every factor of
+# them, are non-test lengths.
+CT_SHAPES = ((9, 16, 8), (5, 8, 9), (3, 16, 16), (7, 4, 25), (4, 11, 7), (3, 11, 11))
 
-GROUP_COUNTS = {"sample": 2860, "ct": 16}
+GROUP_COUNTS = {"sample": 2860, "ct": 24}
 SAMPLE_LENGTHS = 110
 
 
