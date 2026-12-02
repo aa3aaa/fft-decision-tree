@@ -34,9 +34,11 @@ deviation 4 allows, kept 68 of its 69 lengths: mean |a| is 0.28%, with a 95% CI 
 In M2 so far: the tree IR and its validator, the direct DFT, exact operation counts, C++ planners
 for Good-Thomas, Rader and Bluestein, each checked against its Python model, the composer, which
 lowers a tree of any of them nested in any other
-([docs/lowerings/composition.md](docs/lowerings/composition.md)), and the first baseline planner,
-B1', which minimises exact operation counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)).
-The other two baselines, B1 and B0, come next, and the cost model in M4; see
+([docs/lowerings/composition.md](docs/lowerings/composition.md)), the first baseline planner, B1',
+which minimises exact operation counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)), and
+the exit sweep (`tests/exit_test.cpp`), which holds every N from 2 to 4096 and the stress lengths to
+the bound, by every family that applies and every baseline that has landed. The other two baselines,
+B1 and B0, come next and join the sweep as they land, and the cost model comes in M4; see
 [docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
 agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, and M1 ran from
 26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine. The estimates for M2 to
@@ -66,6 +68,18 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 | `fuzz` | Apple clang + LLVM libFuzzer | libFuzzer targets with ASan + UBSan |
 | `tidy` | Homebrew clang-tidy | clang-tidy on the core, warnings as errors |
 | `ci-linux*` | clang 18 | what CI runs on Ubuntu, including MSan |
+
+`ctest --preset dev`, like every routine test preset, runs a part of the exit sweep: the test lengths,
+every N up to 512, one bucket of the larger N, and the stress lengths up to 4097. The rest, 255
+buckets and 65537, is in the test preset `dev-exit-full`, and in CI in the job `linux-exit`, on
+demand:
+
+```bash
+ctest --preset dev-exit-full -j 2
+gh workflow run ci --ref <branch> -f exit_full=true
+```
+
+Fuzzing:
 
 ```bash
 tools/run_fuzzers.sh build/fuzz 60
@@ -145,7 +159,7 @@ bench/        the benchmark harness, its preflight, the A/A check, the clock dia
               fcp_clockdiag and fcp_clockdiag2 (macOS only)
 core_tests/   plain-C17 test driver for the core, the only runner in the MSan build, where
               GoogleTest would need an instrumented libc++; the sanitizer and bounds canaries
-tests/        GoogleTest suite: planner, accuracy (the exit criterion), properties, harness
+tests/        GoogleTest suite: planner, the exit sweep (accuracy), properties, harness
 fuzz/         libFuzzer targets (load-and-execute), canaries and seed corpus
 tools/        the format model, the lowerings, the generators, checks, self-tests, hooks
 results/      prereg/ (the frozen lengths), dev/ (development runs)

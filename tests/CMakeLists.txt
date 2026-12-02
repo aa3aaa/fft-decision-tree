@@ -84,7 +84,6 @@ add_executable(fcp_m2_tests
   b1prime_test.cpp
   b1_test.cpp
   b0_test.cpp
-  scaffold_test.cpp
 )
 target_link_libraries(fcp_m2_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 # The planner's internal headers (planner/builder.hpp, planner/passes.hpp), for the builder and

@@ -147,3 +147,18 @@ An adversarial review of M1 kept 58 findings. The ones that could happen by acci
 
 The full list, with the status of each finding, is kept with the review's output outside the
 repository.
+
+## The exit sweep (M2)
+
+`tests/exit_test.cpp` holds every N from 2 to 4096 and the stress lengths to 8·u·L. What that does
+not show:
+
+- **Above N = 64 it runs a fixed list of plans per family, not every tree.** Good-Thomas takes the
+  first split of each N, Rader and Bluestein two M each, and the composer's other nestings have
+  their own tests up to N = 256 (`tests/compose_test.cpp`).
+- **It checks the bound, not the last digits.** The right plans of the routine cases use at most
+  0.084 of their bound, so a loss of precision of one digit can pass. Each case also fails above
+  0.25 of the bound, as an alarm, not as the criterion.
+- **The full tier runs by hand.** A push runs all test lengths, N ≤ 512, the stress lengths to 4097
+  and one bucket of 256 above 512. A bug that only shows at some other N there waits for
+  `ctest --preset dev-exit-full` (arm64) or the job `linux-exit` (x86-64).
