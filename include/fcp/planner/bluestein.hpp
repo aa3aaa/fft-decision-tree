@@ -22,7 +22,7 @@ namespace fcp::planner {
 enum class bluestein_inner : std::uint8_t {
     automatic, // generic for M <= 64, stockham above
     generic,   // one GENERIC DFT op of radix M, also where M has a codelet; needs M <= 64
-    stockham,  // one op per fixed-radix pass; at M in {2, 3, 4, 5, 7, 8, 16}, one codelet
+    stockham,  // one op per fixed-radix pass; at M in {3, 4, 5, 7, 8, 16}, one codelet
 };
 
 struct bluestein_options {
