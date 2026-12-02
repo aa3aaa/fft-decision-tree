@@ -427,7 +427,7 @@ void each_node(std::uint64_t n, const tree_lists &of, const std::function<void(c
     }
 }
 
-// The tree with every Good-Thomas in the variant scratch, which lower() never refuses.
+// The tree with every Good-Thomas in the variant scratch, the one lower() takes anywhere in a tree.
 tree in_scratch(tree t)
 {
     if (t.kind == candidate::good_thomas) {

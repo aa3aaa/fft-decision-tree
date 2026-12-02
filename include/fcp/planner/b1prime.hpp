@@ -7,10 +7,9 @@
 // are everywhere, and a fixed order decides them, so the tree is the same in every run and build.
 //
 // What it promises:
-//   - for N <= 2^20, the minimum over all trees lowerable() accepts, and always a plan. Some of
-//   them
-//     have nodes that are no candidates, adapters and padded nodes at 7-smooth lengths. None of
-//     these is ever cheaper (b1prime.md section 2);
+//   - for N <= 2^20, the minimum over all trees lowerable() accepts, and always a plan. Those with
+//     nodes that are no candidates, adapters and padded nodes at 7-smooth lengths, are included:
+//     none is ever cheaper (b1prime.md section 2);
 //   - for N <= 2^28, the minimum over all trees whose convolution lengths are at most 2^28 (which
 //     leaves something out only above 2^27), or unlowerable: the caps of format v1 hold for whole
 //     trees, so the DP cannot skip on them, and it looks for no second best.
