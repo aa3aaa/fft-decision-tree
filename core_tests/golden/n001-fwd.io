@@ -1,0 +1,1 @@
+-0x1.01bf6de4ae848p-3 0x1.a8ffc7c240ee6p-1 -0x1.01bf6de4ae848p-3 0x1.a8ffc7c240ee6p-1
