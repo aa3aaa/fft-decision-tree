@@ -33,7 +33,9 @@ typedef void (*fcpt_fn)(fcpt_ctx *t);
     X(execute_argument_checks)                                                                     \
     X(load_w1_charges_generic_r_squared)                                                           \
     X(load_work_counts_generic_r_squared)                                                          \
-    X(load_corpus_matches_model)
+    X(load_corpus_matches_model)                                                                   \
+    X(golden_blobs)                                                                                \
+    X(golden_op_limit)
 
 #define FCPT_CASE(name) void fcpt_case_##name(fcpt_ctx *t)
 #define FCPT_DECLARE(name) FCPT_CASE(name);

@@ -18,9 +18,15 @@ of the model's own self-test.
 The C loader must give the same status as the model for every blob, and on OK the same W(P),
 and the executor must reproduce the model's output.
 
-    python3 -I tools/load_corpus.py OUT_DIR [--plans N] [--seed S]
+Before it writes anything, check_golden holds the model to the committed golden blobs
+(core_tests/golden/README.md), so a ctest run that gets past this fixture has had both readers of
+the format on the same fixed files: the core's side is core_tests/test_golden.c.
+
+    python3 -I tools/load_corpus.py OUT_DIR [--plans N] [--seed S] [--golden DIR]
 """
 import argparse
+import hashlib
+import math
 import os
 import random
 import sys
@@ -203,6 +209,116 @@ FOOTPRINTS = codelet_footprints()
 EXECUTE_MAX_WORK = 1 << 20  # core_tests/test_load.c CORPUS_MAX_EXEC_WORK
 
 
+GOLDEN_COLUMNS = ("file", "bytes", "sha256", "status", "name", "n", "flags", "work_elems", "work",
+                  "L", "io", "source")
+
+
+def golden_staging(plan):
+    """The elements fcp_plan_work_elems adds to the header's work_elems (docs/format.md section 4):
+    128 when a DFT op is GENERIC or has an INDEXED slot."""
+    return 128 if any(op.opcode == M.OP_DFT and (op.op_flags & M.DFT_GENERIC
+                                                 or M.SLOT_INDEXED in (op.dst.kind, op.src.kind))
+                      for op in plan.ops) else 0
+
+
+def check_golden_blob(row, blob, status, detail, read_io):
+    """What the manifest's row for a blob says differently from the model, as a list. (status,
+    detail) is the model's verify()."""
+    rule = row["name"].split("_")[2] if row["name"].startswith("FCP_E_") else row["name"][4:]
+    if status != rule:
+        return ["the model says %s (%s), the manifest %s" % (status, detail, row["name"])]
+    if status != "OK":
+        return []
+    plan = M.decode(blob)
+    work = M.plan_work(plan)
+    bad = []
+    for column, got in (("n", plan.n), ("flags", plan.flags), ("work", work),
+                        ("work_elems", plan.work_elems + golden_staging(plan))):
+        if row[column] != str(got):
+            bad.append("%s is %s in the manifest, %d in the model" % (column, row[column], got))
+    runs = work <= EXECUTE_MAX_WORK
+    if runs != (row["io"] != "-") or runs != (row["L"] != "-"):
+        bad.append("L and io are for exactly the plans with W(P) <= 2^20")
+    elif runs:
+        xy = read_io(row["io"])
+        if len(xy) != plan.n or any(len(v) != 4 for v in xy):
+            return bad + ["%s does not hold n lines of four numbers" % row["io"]]
+        out = M.execute(plan, [complex(v[0], v[1]) for v in xy])
+        # As in core_tests/test_golden.c: (8L - 2)u against the rounded reference, 0 for L = 0.
+        depth = int(row["L"])
+        bound = (8 * depth - 2) * 2.0 ** -53 if depth else 0.0
+        num = math.fsum((o.real - v[2]) ** 2 + (o.imag - v[3]) ** 2 for o, v in zip(out, xy))
+        den = math.fsum(v[2] ** 2 + v[3] ** 2 for v in xy)
+        if not num <= bound ** 2 * den:
+            bad.append("error %g, bound %g" % (math.sqrt(num / den), bound))
+    return bad
+
+
+def check_golden(golden):
+    """Holds the committed golden files to their manifest and to the model. Every row: the size and
+    the SHA-256; every blob: the status, and for a plan that verifies n, flags, work_elems, W(P)
+    and its output within 8uL of the reference. The directory must hold exactly the manifest's
+    files, MANIFEST.tsv and README.md, not counting names that start with a dot (C17 cannot list a
+    directory, so golden_blobs does not see a stray file), and the rows must cover OK and every
+    rule. Prints each failure; returns how many."""
+    bad = []
+    try:
+        with open(os.path.join(golden, "MANIFEST.tsv"), newline="") as f:
+            lines = f.read().split("\n")
+    except OSError as e:
+        print("golden: no manifest: %s" % e, file=sys.stderr)
+        return 1
+    if lines.pop() != "":
+        bad.append("MANIFEST.tsv: the last line is cut short")
+    if not lines or tuple(lines[0].split("\t")) != GOLDEN_COLUMNS:
+        bad.append("MANIFEST.tsv: its first line is not the column names")
+    rows = {}
+    for at, line in enumerate(lines[1:], 2):
+        fields = line.split("\t")
+        if len(fields) != len(GOLDEN_COLUMNS) or "" in fields:
+            bad.append("MANIFEST.tsv line %d: not %d fields" % (at, len(GOLDEN_COLUMNS)))
+        elif fields[0] in rows:
+            bad.append("MANIFEST.tsv line %d: %s a second time" % (at, fields[0]))
+        else:
+            rows[fields[0]] = dict(zip(GOLDEN_COLUMNS, fields))
+    listed = set(rows) | {"MANIFEST.tsv", "README.md"}
+    present = {f for f in os.listdir(golden) if not f.startswith(".")}  # not a .DS_Store
+    bad += ["%s: in the manifest, not in the directory" % f for f in sorted(listed - present)]
+    bad += ["%s: in the directory, not in the manifest" % f for f in sorted(present - listed)]
+
+    def read_io(name):
+        with open(os.path.join(golden, name)) as f:
+            return [[float.fromhex(v) for v in line.split()] for line in f]
+
+    covered = set()
+    for name in sorted(set(rows) & present):
+        row = rows[name]
+        with open(os.path.join(golden, name), "rb") as f:
+            data = f.read()
+        if row["bytes"] != str(len(data)):
+            bad.append("%s: %d bytes, the manifest says %s" % (name, len(data), row["bytes"]))
+        if row["sha256"] != hashlib.sha256(data).hexdigest():
+            bad.append("%s: not the manifest's SHA-256" % name)
+        if name.endswith(".io"):  # by the name, so that a '-' for the status cannot skip a blob
+            bad += ["%s: a vector file with %s = %s" % (name, c, row[c])
+                    for c in GOLDEN_COLUMNS[3:11] if row[c] != "-"]
+            continue
+        if not row["status"].isdigit():
+            bad.append("%s: a blob with status %s" % (name, row["status"]))
+        status, detail = M.verify(data, FOOTPRINTS)
+        covered.add(status)
+        try:
+            found = check_golden_blob(row, data, status, detail, read_io)
+        except (OSError, RuntimeError, ValueError) as e:
+            found = [str(e)]
+        bad += ["%s: %s" % (name, b) for b in found]
+    bad += ["no golden blob for %s" % r for r in ("OK",) + M.RULES if r not in covered]
+    for b in bad:
+        print("golden: " + b, file=sys.stderr)
+    print("golden: %d files in the manifest, %d failures" % (len(rows), len(bad)))
+    return len(bad)
+
+
 def selftest_blobs():
     """Every blob the model's self-test verifies, by wrapping verify()."""
     seen = []
@@ -231,7 +347,11 @@ def main(argv):
     ap.add_argument("--plans", type=int, default=3000)
     ap.add_argument("--seed", type=int, default=0x4643504C4F414431)  # 'FCPLOAD1'
     ap.add_argument("--seeds-dir", help="also write a small fuzz seed corpus of valid blobs here")
+    ap.add_argument("--golden", default=os.path.join(HERE, "..", "core_tests", "golden"),
+                    help="the directory of golden blobs to check first")
     a = ap.parse_args(argv[1:])
+    if check_golden(a.golden):
+        return 1
     rng = random.Random(a.seed)
     os.makedirs(a.out, exist_ok=True)
     rows, valid = [], []

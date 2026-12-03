@@ -107,6 +107,27 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   the blob's 2^31 bytes bind first: every n ≤ 2^24 fits at every M offered, and no n above
   23 059 204 fits at any (`docs/lowerings/bluestein.md` §8, G4). The matching limit for padded
   Rader has not been worked out. H3's n ≤ 2^28 is wider than the set of n known to be plannable.
+- **What the golden blobs do not cover** (`core_tests/golden/`). The positive blobs are 90 plans that
+  the planner writes today and 13 built by hand, not every legal combination. None of them has, for
+  example:
+  - a COPY, a ZERO or a SUM with an INDEXED DST, an ADDB with an INDEXED SRC, or a CMUL from an affine
+    SRC to an INDEXED DST;
+  - a CMUL, an ADDB or a twiddled codelet in place on an INDEXED slot;
+  - a twiddled codelet with both slots INDEXED, or TW_OUT to an INDEXED DST;
+  - DST and SRC apart in one buffer, except in a COPY;
+  - a loop on a SUM, or three or four loops on an op other than CMUL;
+  - a radix other than 2, 4 and 64 in a SUM, 1, 5 and 64 in an ADDB, and 2, 3, 4, 5, 10, 11, 12, 21
+    and 64 in a GENERIC DFT.
+
+  Each negative blob changes one field of a positive one. So none is shorter than its header or ends
+  inside its op records, none is a GENERIC DFT of radix 1, and none goes past the cap of 2^31 on the
+  blob. Only the last byte of the magic is changed, and only some of the reserved and unused fields
+  are set. Where a blob breaks two rules, the order of the two is pinned only if one of the negative
+  blobs happens to break both; W1 before F1 is not. These are the cells found so far, and the list is
+  not complete. A later change that only touches such a cell can pass the goldens.
+- **Who wrote the golden expectations.** The outputs of the positive blobs are tied to the
+  double-double reference (`ref/`). The statuses of the negative blobs are confirmed only by the core
+  and by `tools/fmt_model.py`, and the same author wrote both from `docs/format.md`.
 
 ## Loader and executor monitors (M1)
 
@@ -122,7 +143,9 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 - The differential test (`core_tests/test_load.c`) compares the C loader with
   `tools/fmt_model.py`, which was written from the same document by the same author. A misreading
   that both share is not caught by it; the adversarial reviews of `docs/format.md` are the check
-  on that.
+  on that. A later change of meaning made in both is seen by the golden blobs where they cover it;
+  a misreading that was there when they were written is in them too, unless it makes an output
+  wrong.
 
 ## The M1 review (27 Nov 2026)
 

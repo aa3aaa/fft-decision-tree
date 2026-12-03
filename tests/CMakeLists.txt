@@ -145,6 +145,16 @@ gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
   TEST_FILTER "ExitM2Full.ReferenceAgreesOnTheTestLengths"
   PROPERTIES LABELS exit-full TIMEOUT 1800)
 
+# The generator of the golden blobs (core_tests/golden/README.md). Built with the tests, so that a
+# change to the planner's interface cannot leave it broken.
+add_executable(fcp_golden_gen golden_gen.cpp)
+target_link_libraries(fcp_golden_gen PRIVATE fcp_planner fcp_core fcp_ref)
+target_compile_options(fcp_golden_gen PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_golden_gen PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+# The committed files against today's planner, tables and reference.
+add_test(NAME golden_matches_planner
+  COMMAND fcp_golden_gen --check ${PROJECT_SOURCE_DIR}/core_tests/golden)
+
 # The harness tests, macOS only like the harness.
 if(APPLE)
   add_executable(fcp_bench_tests bench_test.cpp)

@@ -1,0 +1,243 @@
+file	bytes	sha256	status	name	n	flags	work_elems	work	L	io	source
+a1-index.blob	496	0d9f006f29629823b9f1f1dcd0861e214cc80f4a306d1a27e9b9b01dac752331	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	gt-12-direct-fwd 338/1 1 -> 0: in place, but SRC has another index table
+a1-inner.blob	224	260f742fa0242a9d070e26c5458864146b49ddc3bd2d71db0688748aff241f6a	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	codelet-5-fwd-ip 168/4 1 -> 0: in place, but SRC has another inner
+a1-kind.blob	512	09d1aa3657733263baeceec2d8fc11a0ead1b503f50b7230b7935a5872435245	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	gt-12-rotated-fwd 336/1 2 -> 1: in place, but SRC is AFFINE and DST is INDEXED
+a1-off.blob	768	07d2150a1a7efc3fb39cac6598fdd8f78b19fe4a5e179ebcd0f2291141127c88	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	limit-radix-64-fwd 580/4 0 -> 1: in place, but SRC has another off
+a1-overlap.blob	776	ea3c8c3fdcd5e0ba352ad6e101bb69d01e0c90984aa61edb4df5bd315797616d	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	dit-2x2x3-fwd 329/1 1 -> 2: SRC and DST overlap without being the same slot
+a1-stride.blob	664	acc6c9d90374a3dcca9202724e48a4c80373482ab3fee9f99d549c52019be53c	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	hand-twout-6-fwd 364/4 1 -> 0: in place, but SRC has another stride
+a2-aux-is-dst.blob	1144	8894204ce124c8dd35779ab1ab92958dcd43ee33fc156a7db60f6e25bafb10ef	35	FCP_E_A2_AUX_ALIAS	-	-	-	-	-	-	rader-11-a-fwd 705/1 0 -> 1: AUX in DST's buffer
+a2-aux-same-slot.blob	368	a78e40acfe5b71d75ae635e30c3dcfc9e9b76be28b40778ba6a0d38edccf80cd	35	FCP_E_A2_AUX_ALIAS	-	-	-	-	-	-	hand-addb-1-fwd 337/1 2 -> 1: AUX equal to DST
+b1-in-len.blob	224	97e052487edf0098e5844e6cd02e8ce7abc28bd31005604d6aafc87c23493c6e	20	FCP_E_B1_BUFFER	-	-	-	-	-	-	copy-1-fwd 68/4 1 -> 2: IN is not n long
+b1-kind-3.blob	776	a155663d6892e1bb5600d20c5bf80f87d774813b0531c1067cb23dad5ed5defe	20	FCP_E_B1_BUFFER	-	-	-	-	-	-	dit-2x2x3-fwd 96/1 2 -> 3: a new buffer kind
+b1-out-len.blob	224	3dd304e2696213c1ffe20a3516b50f5a15123aed4cb9b4f4eff67f805f83ee04	20	FCP_E_B1_BUFFER	-	-	-	-	-	-	codelet-5-fwd 84/4 5 -> 4: OUT is not n long
+b1-reserved-word.blob	224	1e5c3b3bcbc86fef8cd7015d9f3974826c7df1ece6395a0cac7222b1606062c0	20	FCP_E_B1_BUFFER	-	-	-	-	-	-	copy-1-fwd 76/4 0 -> 1: the reserved word of a buffer
+b1-reserved.blob	224	82116e8196c60731bbe9bb0b71620f8f049ea64cd9deade63a349a14776399a8	20	FCP_E_B1_BUFFER	-	-	-	-	-	-	copy-1-fwd 65/1 0 -> 1: a reserved byte of a buffer
+b1-scratch-len.blob	368	566367551c1293e56baaf72353335162a496d3079e8839a0ebbb7b2e10a2abd8	20	FCP_E_B1_BUFFER	-	-	-	-	-	-	hand-addb-1-fwd 100/4 1 -> 0: an empty SCRATCH
+b1-work-off.blob	224	b43e62c0908d48a961e08536d04297af84fdcf7278f6fc4af546741e12dcef7f	20	FCP_E_B1_BUFFER	-	-	-	-	-	-	copy-1-fwd 88/4 0 -> 1: work_off on OUT
+bluestein-6-fwd-ip.blob	1496	958fd7a332050a03459058f90ae960dd18a9a9c063a8ea48a58be9d5f4ce59b0	0	FCP_OK	6	2	152	318	15	n006-fwd.io	bluestein 6 M=12 K=4 (direct 12) (direct 12)
+bluestein-6-fwd.blob	1496	67a2c383983e56d5f0c1fcb57f8e918305e4ddaadf8f17abee7ca2ce2a2e4570	0	FCP_OK	6	0	152	318	15	n006-fwd.io	bluestein 6 M=12 K=4 (direct 12) (direct 12)
+bluestein-6-inv-ip.blob	1496	7337263a085757e7554a47ef3c49810232e59b0e372a7891208521178deafd35	0	FCP_OK	6	3	152	318	15	n006-inv.io	bluestein 6 M=12 K=4 (direct 12) (direct 12)
+bluestein-6-inv.blob	1496	00364113dfd73a9ded2fac6e169189668aa8c0e776a83aec1ee0c985beb463d3	0	FCP_OK	6	1	152	318	15	n006-inv.io	bluestein 6 M=12 K=4 (direct 12) (direct 12)
+by-copy-12-fwd-ip.blob	728	032828e20d8347da28e1cc22749e7217808939ad6f8e009fc45b2cbf111e3782	0	FCP_OK	12	2	24	36	4	n012-fwd.io	adapter 12 in_place_by_copy (stockham 12 dit [4 3])
+by-copy-12-inv-ip.blob	728	0f3bab27a81017aae2ce1391c4dca38a81959a24f331b2c67730893f0237f9dd	0	FCP_OK	12	3	24	36	4	n012-inv.io	adapter 12 in_place_by_copy (stockham 12 dit [4 3])
+codelet-5-fwd-ip.blob	224	7858fc132f2d037a0288161c585700f11709d0fe78082cc5cd5e3f7b56d200db	0	FCP_OK	5	2	0	5	3	n005-fwd.io	codelet 5
+codelet-5-fwd.blob	224	a390c3fc81913b28e0ab4bede65b9e5d218dc5506c2375188cdfc9f819c8459a	0	FCP_OK	5	0	0	5	3	n005-fwd.io	codelet 5
+codelet-5-inv-ip.blob	224	173c75c528aa6ec8959b2435e6e54684561bb7584d271cd0793f66107b26fec0	0	FCP_OK	5	3	0	5	3	n005-inv.io	codelet 5
+codelet-5-inv.blob	224	e989fddeca72fcc403359dfdb4d507b09ce6993752a40a392426e4994f8e7f11	0	FCP_OK	5	1	0	5	3	n005-inv.io	codelet 5
+copy-1-fwd.blob	224	990cdd0787cd1b2c6bac0f39f5b0bed98aadebb57065b67dcfd78f98fe0b315f	0	FCP_OK	1	0	0	1	0	n001-fwd.io	direct 1
+copy-1-inv-ip.blob	224	b39dad32b0a41dede7cf1655d6cae27d76276af471fb2b992606cdc747ad2737	0	FCP_OK	1	3	0	1	0	n001-inv.io	direct 1
+ct-12-nested-fwd.blob	1840	f59ad87b1e5113cfa5344edbf447c0618e79fcf78c1043b998d12415411a1ebc	0	FCP_OK	12	0	164	120	10	n012-fwd.io	stockham 12 dit [6 2] (gt 6 scratch (codelet 2) (codelet 3)) (bluestein 2 M=3 K=2 (codelet 3) (codelet 3))
+ct-12-nested-inv-ip.blob	1840	7815d5e1da850a12e06819b64bb1bcd60bd6955241d94439742abdb7d29c2f54	0	FCP_OK	12	3	164	120	10	n012-inv.io	stockham 12 dit [6 2] (gt 6 scratch (codelet 2) (codelet 3)) (bluestein 2 M=3 K=2 (codelet 3) (codelet 3))
+d1-gap.blob	664	c25aa8919021be8045c7b32b7718ca372124900ffa79b59f58a22a0ce38f942a	31	FCP_E_D1_DENSE	-	-	-	-	-	-	hand-twout-6-fwd 292/4 3 -> 2: a DST that skips element 2
+d1-inner-0.blob	224	a0df968dc083196684ad2907df0ae0f327bd92aa7a3e8941f6a4b82576c86e0b	31	FCP_E_D1_DENSE	-	-	-	-	-	-	codelet-5-fwd 136/4 1 -> 0: a DST that puts its 5 elements at one address
+d1-overlap.blob	664	a91131b69dcf6d8366316a372e48bd080495316440d482a728fd3a9c0dbcea60	31	FCP_E_D1_DENSE	-	-	-	-	-	-	hand-twout-6-fwd 328/4 3 -> 2: a DST that writes element 2 twice
+d1-stride-2.blob	512	2c6e723e948dd8cf9472111114609158b1bc8ca9ca1e71a614ed77faeef4c426	31	FCP_E_D1_DENSE	-	-	-	-	-	-	limit-strides-fwd 172/4 1 -> 2: a DST that writes every second element
+d2-not-perm.blob	1144	ef99d60de91e4193ad8e2793cc0dc5ea826588a3d7a81b0b7da5e9a243aae249	32	FCP_E_D2_SCATTER	-	-	-	-	-	-	rader-11-a-fwd 201/1 1 -> 0: a scatter through a table without PERM
+d2-part.blob	512	dc5b3c842f7ca61db8d5b61f056039370da306b3e526be0d27e2eb0768f18815	32	FCP_E_D2_SCATTER	-	-	-	-	-	-	gt-12-scratch-fwd 292/4 3 -> 2: a scatter of part of a PERM table
+d3-dst-in.blob	224	1cc9a2e1196f0ab49d5690a060bac410170144ba55bbbfb1d68e203de4eaf786	33	FCP_E_D3_DST_TARGET	-	-	-	-	-	-	codelet-5-fwd 129/1 1 -> 0: a write to IN
+d3-in-place-aux-in.blob	1776	95f521e73a2be85ad24c5385af05ea1d107abcddaebc7dcf4e5cb2af683506b6	33	FCP_E_D3_DST_TARGET	-	-	-	-	-	-	gt-35-rader-inv-ip 1121/1 3 -> 0: an AUX that names IN, with IN_PLACE
+d3-in-place-src-in.blob	224	95618d55f1f472ba6d5ef1a9ba819e66c57c31dd9e41ded3146d1e80ca6a8fb0	33	FCP_E_D3_DST_TARGET	-	-	-	-	-	-	codelet-5-fwd-ip 161/1 1 -> 0: a slot that names IN, with IN_PLACE
+dif-11x3-fwd.blob	1248	a98a2e130c94016dcb47c3696926b64bca2e382972a986e4a717d8301370388b	0	FCP_OK	33	0	161	429	6	n033-fwd.io	stockham 33 dif [11 3]
+dif-11x3-inv-ip.blob	1248	50b46a78fdf4fd42d17e3fe6f73fe44204b60308240dcb4753ca1aac5f98be51	0	FCP_OK	33	3	161	429	6	n033-inv.io	stockham 33 dif [11 3]
+dif-16x3-fwd.blob	1160	94f141ca9b654c049e99dbc61fa62c17e37ff8c59931c3dc43b75ea1187986ad	0	FCP_OK	48	0	48	96	6	n048-fwd.io	stockham 48 dif [16 3]
+dif-16x3-inv-ip.blob	1160	17e9970be2beb60fc5c422d4017a12142cb60440f03412d265ec5cfe6d046156	0	FCP_OK	48	3	48	96	6	n048-inv.io	stockham 48 dif [16 3]
+dif-3x16-fwd.blob	1160	3c3c45f0cd79bf56405451025a4d9b13eed6cc73652bb70757175383b35769cb	0	FCP_OK	48	0	48	96	6	n048-fwd.io	stockham 48 dif [3 16]
+dif-3x16-inv-ip.blob	1160	2eea8007b3f932b70b190a9453de3f85f09bed88318eea0d70870a3e1c3dc971	0	FCP_OK	48	3	48	96	6	n048-inv.io	stockham 48 dif [3 16]
+dif-3x2x2-fwd-ip.blob	776	0233c01f30895c983cfb04890ba1fdad7bdf729bf947840e8e2c7e944cc3d7d3	0	FCP_OK	12	2	12	36	4	n012-fwd.io	stockham 12 dif [3 2 2]
+dif-3x2x2-fwd.blob	776	10cce9f737ad70913b273238d7fda36c6d4e2221ca4175a60c8255c375c2ae4b	0	FCP_OK	12	0	12	36	4	n012-fwd.io	stockham 12 dif [3 2 2]
+dif-3x2x2-inv-ip.blob	776	7b6ecddefc0ace519c475255cb29b628de2e51c4b91f5577b1241502415d1bcb	0	FCP_OK	12	3	12	36	4	n012-inv.io	stockham 12 dif [3 2 2]
+dif-3x2x2-inv.blob	776	cc13d9558820942511e603742d57860ced170d240a83394275057610323e9bf0	0	FCP_OK	12	1	12	36	4	n012-inv.io	stockham 12 dif [3 2 2]
+dif-4x5x2-fwd.blob	1320	c8bef0e3a64b0a68c47d6602196061e708e0fb8d98db934514f9547ccc14fc84	0	FCP_OK	40	0	40	120	6	n040-fwd.io	stockham 40 dif [4 5 2]
+dif-4x5x2-inv-ip.blob	1320	f52c1ebff5ebe0d90a05dcab7f4fd203d744d3aa8dccf587d93d4f362d1254d2	0	FCP_OK	40	3	40	120	6	n040-inv.io	stockham 40 dif [4 5 2]
+dif-7x5-fwd.blob	952	efdd16a3ada0c921b997ea2436e3cfcc0539e02845067d8278fb6eab93cdf930	0	FCP_OK	35	0	35	70	6	n035-fwd.io	stockham 35 dif [7 5]
+dif-7x5-inv-ip.blob	952	11ef864b92dfdd5df77c32d98b3520bb1d0b33db3cf8696f530c46308cad0a7e	0	FCP_OK	35	3	35	70	6	n035-inv.io	stockham 35 dif [7 5]
+dif-8x5-fwd.blob	1032	6e0b986ade74bbcac271cb5916a5f41741393620e7a0958bca83e91707d620f8	0	FCP_OK	40	0	40	80	6	n040-fwd.io	stockham 40 dif [8 5]
+dif-8x5-inv-ip.blob	1032	8b826ba34427874bf6266e4e6a770dc7069416e06fc6e65a39dc8152f901aa3b	0	FCP_OK	40	3	40	80	6	n040-inv.io	stockham 40 dif [8 5]
+direct-11-fwd-ip.blob	424	53b7df94309a20beed22ffd08d08dce45f3145350887ad7b58bbb99e7449f82d	0	FCP_OK	11	2	128	121	4	n011-fwd.io	direct 11
+direct-11-fwd.blob	424	420105dfee8fb51a1845bce61e22c0453b87d0463539b8dfe1755cf8ad578e54	0	FCP_OK	11	0	128	121	4	n011-fwd.io	direct 11
+direct-11-inv-ip.blob	424	7ea70fed771cbf0d733065e3282e7634d3c41c52d1c6f56dbb09cd75fe1ac919	0	FCP_OK	11	3	128	121	4	n011-inv.io	direct 11
+direct-11-inv.blob	424	b1ed92308e669116a41c4705ece2b1cec552d8d35d38f511847dcbdee684c565	0	FCP_OK	11	1	128	121	4	n011-inv.io	direct 11
+dit-2x2x3-fwd-ip.blob	776	4db0927da33209263bf6943fe3b71880a4eec1dfa1a2b252789530d29bb7b8fd	0	FCP_OK	12	2	12	36	4	n012-fwd.io	stockham 12 dit [2 2 3]
+dit-2x2x3-fwd.blob	776	879ca483647fffc4ebe6f5434cd2a1e987a8ba0ddb3b185ec6ca518ff6c8b191	0	FCP_OK	12	0	12	36	4	n012-fwd.io	stockham 12 dit [2 2 3]
+dit-2x2x3-inv-ip.blob	776	68556f4b0b00622d63a6e440feb0d8905d8c9f200dc4eaa87f1be1600dd67407	0	FCP_OK	12	3	12	36	4	n012-inv.io	stockham 12 dit [2 2 3]
+dit-2x2x3-inv.blob	776	b3032fd40bf433ab2de0de002f2232c65043d7cbf1a6e9c744ee77a6ef8e9802	0	FCP_OK	12	1	12	36	4	n012-inv.io	stockham 12 dit [2 2 3]
+dit-2x4x5-fwd.blob	1288	820fe60b80d098f740b631a270c059c91943fe947151d62fa360ad4cd1052eed	0	FCP_OK	40	0	40	120	6	n040-fwd.io	stockham 40 dit [2 4 5]
+dit-2x4x5-inv-ip.blob	1288	5758cf0380c6f5612aa819f71c326a6063dc6c6ef0b0b8ba9b5c585be326f692	0	FCP_OK	40	3	40	120	6	n040-inv.io	stockham 40 dit [2 4 5]
+dit-3x11-fwd.blob	1248	0cd053072bee98476ffe67e69106906d35c4c19fe65cc3d38202bebcf7834ec9	0	FCP_OK	33	0	161	429	6	n033-fwd.io	stockham 33 dit [3 11]
+dit-3x11-inv-ip.blob	1248	50a86a6a9311565c0ee2a0308dc6bf0d1e5ef22d7185ab0b01001ab895facb33	0	FCP_OK	33	3	161	429	6	n033-inv.io	stockham 33 dit [3 11]
+dit-3x16-fwd.blob	1160	9ededa10ed6b283dd37f2ca504e19d6c001cab5749773327cd43694e91aeddb8	0	FCP_OK	48	0	48	96	6	n048-fwd.io	stockham 48 dit [3 16]
+dit-3x16-inv-ip.blob	1160	32301f11cd146035ec46bd6e249d04002388c4c7acd94e96a4d56fc3003cb3bf	0	FCP_OK	48	3	48	96	6	n048-inv.io	stockham 48 dit [3 16]
+dit-5x7-fwd.blob	952	1ee52757f357fcd3caf479b17a66774611780e67b4af6aa44943e2650c7006df	0	FCP_OK	35	0	35	70	6	n035-fwd.io	stockham 35 dit [5 7]
+dit-5x7-inv-ip.blob	952	16962106770b815217c7503f1c9a09479e4b3be39af3644ebc0604883a270b5c	0	FCP_OK	35	3	35	70	6	n035-inv.io	stockham 35 dit [5 7]
+dit-8x5-fwd.blob	1032	15c659921d3532bd5b8ce5172a450803227e7ac618591429b8b5a7e8dada9d22	0	FCP_OK	40	0	40	80	6	n040-fwd.io	stockham 40 dit [8 5]
+dit-8x5-inv-ip.blob	1032	198f3015f84ed935535ba0442f337ef9aa652e97a80aaded2415f41e6a20e6e7	0	FCP_OK	40	3	40	80	6	n040-inv.io	stockham 40 dit [8 5]
+f1-in-place.blob	728	26c3feaa322838716d65b87179f85e4ccb3ec626d40a4c3991fa20f256a2d6fb	38	FCP_E_F1_OUT	-	-	-	-	-	-	by-copy-12-fwd-ip 412/4 12 -> 11: OUT[11] keeps the input, which does not count as written
+f1-short.blob	224	199efc4acbfaa367b9364780f47690cc9585bc93f15a94021c3f77e515d5f022	38	FCP_E_F1_OUT	-	-	-	-	-	-	limit-n-copy-fwd 100/4 268435456 -> 268435455: the last element unwritten
+gt-12-dif-fwd.blob	744	fbcc9beb2e40049ec727dfb9fdd53738feb16ad6a8cd4b8d41366a6e85f89576	0	FCP_OK	12	0	152	36	4	n012-fwd.io	gt 12 scratch (stockham 4 dif [2 2]) (codelet 3)
+gt-12-dif-inv-ip.blob	744	b3ca568cf54236aeb8b2c7e45ad1c719627fd7738e1e8a1c4490192022ba2b94	0	FCP_OK	12	3	152	36	4	n012-inv.io	gt 12 scratch (stockham 4 dif [2 2]) (codelet 3)
+gt-12-direct-fwd.blob	496	b563e4bdd9836c904e9230443d7880c0147a222ca0d1c13ade8e9a1f105699dc	0	FCP_OK	12	0	128	24	4	n012-fwd.io	gt 12 direct (codelet 3) (codelet 4)
+gt-12-direct-inv.blob	496	8cb57741eff862c643e8dcf908fcfd2e1071d504ac78070ee352607766ac6b13	0	FCP_OK	12	1	128	24	4	n012-inv.io	gt 12 direct (codelet 3) (codelet 4)
+gt-12-rotated-fwd-ip.blob	512	e082799f197d4152908fbfdb1776a9cee80fe5601c592ccf7fedbf33a9628f64	0	FCP_OK	12	2	128	60	4	n012-fwd.io	gt 12 rotated (codelet 3) (direct 4)
+gt-12-rotated-fwd.blob	512	6425ea0589ac18b185027556e7938f72c994aaf83607b24aab4969f543180789	0	FCP_OK	12	0	128	60	4	n012-fwd.io	gt 12 rotated (codelet 3) (direct 4)
+gt-12-rotated-inv-ip.blob	512	c1b68890cca8548a85d4b88ddf2bdad78343c0032e2cb967268687a6eca69ed4	0	FCP_OK	12	3	128	60	4	n012-inv.io	gt 12 rotated (codelet 3) (direct 4)
+gt-12-rotated-inv.blob	512	edbab1d7489debc5a11afcfb31b5c5945cdc305a378e3de49c078755b2acf33c	0	FCP_OK	12	1	128	60	4	n012-inv.io	gt 12 rotated (codelet 3) (direct 4)
+gt-12-scratch-fwd-ip.blob	512	ce1b9bc83db07fb9c8d749aea6e79acfad690aae74684bf0f92c23399818a3b8	0	FCP_OK	12	2	140	24	4	n012-fwd.io	gt 12 scratch (codelet 3) (codelet 4)
+gt-12-scratch-fwd.blob	512	910db5cf340dce492c6c5879c3bc975ba32b7777300188318fc93598ec7e4cac	0	FCP_OK	12	0	140	24	4	n012-fwd.io	gt 12 scratch (codelet 3) (codelet 4)
+gt-12-scratch-inv-ip.blob	512	71db7429a9f2b7121c08ced41cb67e29a68e7d3e5005dae588f1ea825d29e967	0	FCP_OK	12	3	140	24	4	n012-inv.io	gt 12 scratch (codelet 3) (codelet 4)
+gt-12-scratch-inv.blob	512	ca2dd51f61a162ffb08a3c4d0e10c8171158d1bed4d855839438606e5b710992	0	FCP_OK	12	1	140	24	4	n012-inv.io	gt 12 scratch (codelet 3) (codelet 4)
+gt-33-bluestein-fwd.blob	2424	7becfc68583306539cde22759345e8be030897c6dfdb577076b1fb7ea32ef485	0	FCP_OK	33	0	254	2838	21	n033-fwd.io	gt 33 scratch (codelet 3) (bluestein 11 M=21 K=5 (direct 21) (direct 21))
+gt-33-bluestein-inv-ip.blob	2424	9a4d5d21e0d200d4387e37c26421b3298c028c1ad014a632070ebfd0dfeaf6d4	0	FCP_OK	33	3	254	2838	21	n033-inv.io	gt 33 scratch (codelet 3) (bluestein 11 M=21 K=5 (direct 21) (direct 21))
+gt-35-rader-fwd.blob	1776	bc47f843958ecb1d03f413a0c03d3438fd9c4a7a16563645cb4b2cd349eca337	0	FCP_OK	35	0	240	175	12	n035-fwd.io	gt 35 scratch (rader 5 a M=4 K=2 (codelet 4) (codelet 4)) (codelet 7)
+gt-35-rader-inv-ip.blob	1776	123e51749f902fbe6dbfbb4f2c35cb5c7130f53fae2a7a252cb08945afea771b	0	FCP_OK	35	3	240	175	12	n035-inv.io	gt 35 scratch (rader 5 a M=4 K=2 (codelet 4) (codelet 4)) (codelet 7)
+gt-48-2x8-fwd.blob	1224	489763bffd0c978cb983368c07a30a04b8d16b59fd309ac5a503db1ecc9c52b8	0	FCP_OK	48	0	224	144	6	n048-fwd.io	gt 48 scratch (codelet 3) (stockham 16 dit [2 8])
+gt-48-2x8-inv-ip.blob	1224	0a96d68a02475f8fc2e7e2e03c684ba2c9a36786f46751217c3e0bc9d7dc2787	0	FCP_OK	48	3	224	144	6	n048-inv.io	gt 48 scratch (codelet 3) (stockham 16 dit [2 8])
+gt-48-loops-fwd.blob	1800	3dbf99dc34a4093a7b394485e957e09bcb935783292452fdb822bb4141cd9b49	0	FCP_OK	48	0	176	384	6	n048-fwd.io	gt 48 scratch (codelet 3) (stockham 16 dit [4 2 2] (codelet 4) (direct 2) (direct 2))
+gt-48-loops-inv-ip.blob	1800	3f7b8fdd18c7acc8304afa59df305d3e20665e5a020b2a3e8ca050ab54083626	0	FCP_OK	48	3	176	384	6	n048-inv.io	gt 48 scratch (codelet 3) (stockham 16 dit [4 2 2] (codelet 4) (direct 2) (direct 2))
+gt-6-rotated-fwd.blob	472	0b65cca06699e38516cd77aae5c8e055b22f788ff2cc809036e9d6df51ccdf22	0	FCP_OK	6	0	128	24	3	n006-fwd.io	gt 6 rotated (direct 3) (codelet 2)
+gt-6-rotated-inv.blob	472	0f8261e455ed6e420bcbc85c5a63cdd6c6ebe13b9b0a5537103dca188932d8e2	0	FCP_OK	6	1	128	24	3	n006-inv.io	gt 6 rotated (direct 3) (codelet 2)
+h1-header-size.blob	224	e8ea98e59c3eceece5ff06b88f5e02244c3ef18a3b8de6e2503248fc178991ef	16	FCP_E_H1_HEADER	-	-	-	-	-	-	copy-1-fwd 6/2 64 -> 72: a longer header
+h1-magic.blob	224	e28fd225890642c83fffdd300d3238e02b0a042442d289f962b692bd71c7440c	16	FCP_E_H1_HEADER	-	-	-	-	-	-	copy-1-fwd 3/1 49 -> 50: the last byte of the magic
+h1-version-2.blob	224	f4df588a7e48d1ca9b377b8922927dba02609ec84bfcad540414c1c89a43fb75	16	FCP_E_H1_HEADER	-	-	-	-	-	-	copy-1-fwd 4/2 1 -> 2: a later version
+h2-flag-bit-2.blob	224	4b1ef576700dcf686e2a05ee58e210ea2f0b6367a79df2a248b8989cda92ac39	17	FCP_E_H2_SIZE_FLAGS	-	-	-	-	-	-	copy-1-fwd 20/4 0 -> 4: the first undefined flag
+h2-reserved-48.blob	224	baa626e31d40a37a6086d9edfcf0bf137797dedb56b2abdedbe5d82e7cb4d8e0	17	FCP_E_H2_SIZE_FLAGS	-	-	-	-	-	-	copy-1-fwd 48/1 0 -> 1: a reserved header byte
+h2-reserved-63.blob	224	e4d9366c722c319e6118bae2565614f9a6feaab5384a32ca76d7ccee8eab41db	17	FCP_E_H2_SIZE_FLAGS	-	-	-	-	-	-	copy-1-fwd 63/1 0 -> 1: the last reserved header byte
+h2-total-size.blob	224	a48f2cdfd07e7ff662fd35d00d22ccb3ded943365303385f87833f10bcdd4491	17	FCP_E_H2_SIZE_FLAGS	-	-	-	-	-	-	copy-1-fwd 8/8 224 -> 232: not the blob's length
+h3-n-0.blob	224	a9b2a92db592f7366e626d54b302e169cc5e4eaff37c6ee1e1a0468a0252061f	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	copy-1-fwd 16/4 1 -> 0: n = 0
+h3-n-buffers-1.blob	224	ef847948ea80121a34d134de588bed351e322c0e8e5e576e14b5a665e8932af1	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	copy-1-fwd 28/1 2 -> 1: no OUT
+h3-n-buffers.blob	3008	1ea949c96726d56cd5355510c86f8b09684408d882787000a4779968b38a2092	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	limit-entries-copy-fwd 28/1 16 -> 17: n_buffers above its cap
+h3-n-ops-0.blob	224	07bc85c09b4e0d584a5fa395d4dd523b2ec5d4fc1d40095df8012aab7b3ab93a	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	copy-1-fwd 30/2 1 -> 0: no ops
+h3-n-ops.blob	224	e7cc0b27f6aa90a439de20d1d2884cafa36f5b03525c066c9fecc3582f22a343	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	copy-1-fwd 30/2 1 -> 4097: n_ops above its cap
+h3-n-tables.blob	3008	ebd1b09380e9b0e2243eb87d2f44f6d5bb11b211f591742db71c5d51680bdca8	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	limit-entries-copy-fwd 29/1 64 -> 65: n_tables above its cap
+h3-n.blob	224	ea64ec5f372bdd0f18f9a857691ac6e31ae0adcf4dddad7cb5b2075de6518c59	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	limit-n-copy-fwd 16/4 268435456 -> 268435457: n above its cap
+h3-work-elems.blob	1544	bf96db58ba232e3833406eac77e6418200b99b2204a66955ac70f3afac721679	18	FCP_E_H3_LIMITS	-	-	-	-	-	-	limit-work-64-fwd 24/4 268435456 -> 268435457: work_elems above its cap
+h4-off-buffers.blob	224	a4f557c2a5cc28c1769dadb33b9df08d9d98afe93985fabd6a0a6c1d4c1f6b47	19	FCP_E_H4_OFFSETS	-	-	-	-	-	-	copy-1-fwd 32/4 64 -> 72: off_buffers is not 64
+h4-off-data.blob	280	a4efe3a7cdce493c2e33924f23ff3ff2351ae9ebaec63220106fe3e3582304da	19	FCP_E_H4_OFFSETS	-	-	-	-	-	-	hand-cmul-1-fwd 44/4 248 -> 256: a gap before the table data
+h4-off-ops.blob	224	a3c65730585bc4b37196c8df4e6c5bdf6f58e5861c771a853430439c34e217f1	19	FCP_E_H4_OFFSETS	-	-	-	-	-	-	copy-1-fwd 40/4 96 -> 104: a gap before the ops
+h4-off-tables.blob	776	9035b780e3ba0313e89e003fb382f8014884393001af909e0040ec5e6ae58276	19	FCP_E_H4_OFFSETS	-	-	-	-	-	-	dit-2x2x3-fwd 36/4 112 -> 120: a gap before the tables
+hand-addb-1-fwd.blob	368	6da988b9295d5683a1c1bedc8eb93c99d25f1069207057a794aa1cb33853e771	0	FCP_OK	1	0	1	2	0	n001-fwd.io	hand: ZERO into SCRATCH, then OUT = IN + SCRATCH by ADDB
+hand-cmul-1-fwd.blob	280	c6df864b817cefaacab7576b63118dcc5ded94c096ae842d5c4b9e1ce08ede72	0	FCP_OK	1	0	0	1	0	n001-fwd.io	hand: CMUL with AUX at off 1
+hand-index-1-fwd.blob	528	5faddf7d7f1f96f83c44ce51f10cf09c2ca93fd41ed64132471f8e761f3d90ac	0	FCP_OK	1	0	2	3	0	n001-fwd.io	hand: INDEXED SRC with bound 1, a table of 2 and a SCRATCH of 2
+hand-roots-5-fwd.blob	424	e8e3423013c2f099f9ef8ca090935659f881bc7e55ca2c952ff54aab8a6d431e	0	FCP_OK	5	0	128	25	3	n005-fwd.io	hand: GENERIC DFT with its roots at off 1, inner 2
+hand-scratch-1-fwd-ip.blob	656	488219e32ddceb92a26307bd12a9cea8b10bb41e460c90d5d904fa6c538702fe	0	FCP_OK	1	2	8	4	0	n001-fwd.io	hand: SCRATCH out of order and with gaps, AUX next to DST in one buffer
+hand-sum-addb-5-fwd.blob	944	23a1cabd56f60c9eb869e7802211ecc859823a4709932021509ee74ec0f5eb3e	0	FCP_OK	5	0	137	21	9	n005-fwd.io	hand: rader 5 a M=4 K=2 (codelet 4) (codelet 4), with a SUM and one ADDB of radix 5
+hand-twin-6-fwd.blob	552	9f473a4eaee2b893cb0d0a99a2b29b0e79b3323c0f66486579e199546a0ce127	0	FCP_OK	6	0	134	12	3	n006-fwd.io	hand: 3 x 2 with TW_IN from an INDEXED SRC
+hand-twout-6-fwd.blob	664	826773780e36c53c466809d5e2b49048bdc780ad9b199f5254c75ba22ed659c6	0	FCP_OK	6	0	134	18	3	n006-fwd.io	hand: 2 x 3 with TW_OUT in place, then an INDEXED DST
+i1-aux.blob	656	506876a4f699134dd8312cc808310469d4980df5bec742e22fbd078ac99fdffa	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	hand-scratch-1-fwd-ip 180/4 0 -> 1: a read of unwritten SCRATCH by AUX
+i1-count.blob	768	3dc71fc7beb75dd6b26df2cee6a5adf20f26469aab73985cd6502633c38a5328	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	limit-radix-64-fwd 132/4 63 -> 62: a read of 64 elements, 63 of them written
+i1-in-place.blob	664	f94e9818bf1a9bac96fec52d261e44ebcab173cb6034e2b39ac1a5ae4bfb5114	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	hand-twout-6-fwd 193/1 2 -> 1: unwritten SCRATCH read and written by one op
+i1-unwritten.blob	776	386a89b7a05d0973c49634d52473a9a57d60e3da020a51243f4f606f96d4ca00	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	dit-2x2x3-fwd 201/1 0 -> 2: a read of unwritten SCRATCH
+limit-entries-copy-fwd.blob	3008	875ecc309a6c61a462ee985a067c37ff87545a594978b55d6b356ef745a1d7de	0	FCP_OK	1	0	14	1	0	n001-fwd.io	hand: one COPY in a plan of 16 buffers and 64 tables
+limit-n-copy-fwd.blob	224	fe7a0f0ee2268ada2c92f385da1c394e9ef4f74e04cebb2d383c672e32e9fb1c	0	FCP_OK	268435456	0	0	268435456	-	-	hand: one COPY of 2^28 elements
+limit-radix-64-fwd.blob	768	d86c206f3aece9491b4575189b661f07137a965ee36394a5e10d466aac584737	0	FCP_OK	1	0	66	193	0	n001-fwd.io	hand: SUM and an in-place ADDB of radix 64
+limit-strides-fwd.blob	512	70e8ad5fc1c1c1db127b6f58e208ecba6509c447055737f3636f8d7b719af38f	0	FCP_OK	268435456	0	4	268435460	-	-	hand: SRC with a stride and an inner of 2^28 - 1
+limit-work-64-fwd.blob	1544	6edf69a10e06f0defa08d2f2adaa1d9f2564871c1f35e3824b3b68b77f147ab3	0	FCP_OK	64	0	268435584	17179869184	-	-	hand: GENERIC DFTs of radix 64 and a ZERO with W = 2^34 in all
+n001-fwd.io	86	39878b3f1e64d50d31c8811e903a15795651e727184e8266edb5ebaa8913e9cd	-	-	-	-	-	-	-	-	reference n=1 fwd
+n001-inv.io	86	39878b3f1e64d50d31c8811e903a15795651e727184e8266edb5ebaa8913e9cd	-	-	-	-	-	-	-	-	reference n=1 inv
+n005-fwd.io	428	46b87c20651906b6f3f736639fb4f00d9b4da5f1ef2492a55c5ff09e0d4ae75c	-	-	-	-	-	-	-	-	reference n=5 fwd
+n005-inv.io	428	db1570ed051f6e3bda4ec9237c953e02216307a288300ddc5330a6c713a693d8	-	-	-	-	-	-	-	-	reference n=5 inv
+n006-fwd.io	510	2ba3600cdb56cd29150fb97f6b53005f3047e89a128b9fa610884063c2dd99f9	-	-	-	-	-	-	-	-	reference n=6 fwd
+n006-inv.io	510	ef4a8ec42b52505c3659fc80ecec9c852e4b28b3ef0851a4367a81e18f42a72c	-	-	-	-	-	-	-	-	reference n=6 inv
+n011-fwd.io	935	7afb1ae4b47aa7aaa76ad9ec13bf511a20b6810993ad751a099cfcda2ccb2e86	-	-	-	-	-	-	-	-	reference n=11 fwd
+n011-inv.io	935	d9f15a063bb7faa89d59e4ae87a3d8bd892a1e931e9df285b3949d7a859ada05	-	-	-	-	-	-	-	-	reference n=11 inv
+n012-fwd.io	1019	cb004e4c2d65681a545a69b95d6aaf45dfec1816c168c22aba7cd4af81bf9f36	-	-	-	-	-	-	-	-	reference n=12 fwd
+n012-inv.io	1019	07fdb2b8f1e436f70e2545cbea4aa60e32b7bd9dc7792ef76f2b5430aaefa07d	-	-	-	-	-	-	-	-	reference n=12 inv
+n033-fwd.io	2814	f7ef0830ab5d49e3069f933da9823437fa16670e61b3fe46a6adcfff4420e4d8	-	-	-	-	-	-	-	-	reference n=33 fwd
+n033-inv.io	2814	28dc830142a07df3e4a39ede091ca5f23ccbe22f49e15533049a9cc60dc673a4	-	-	-	-	-	-	-	-	reference n=33 inv
+n035-fwd.io	2992	51327ded68d1f4e0ecca9c7879d9a9cdf3769b8581275a355126fdb3bbb50d05	-	-	-	-	-	-	-	-	reference n=35 fwd
+n035-inv.io	2992	c0f3e885bd046aed2f2ddc6f650ea3a709092187230e287088a78c61d177ef65	-	-	-	-	-	-	-	-	reference n=35 inv
+n040-fwd.io	3420	fecd54aea379403e6e458df3c1e9771ff38e0c39eae1e82e6a9b849e3b2feb27	-	-	-	-	-	-	-	-	reference n=40 fwd
+n040-inv.io	3420	8cc3da33c318b7d9cc55f18cb2a748adc2934bff3a2edf8e7f583e900ac6f1dd	-	-	-	-	-	-	-	-	reference n=40 inv
+n048-fwd.io	4100	bff1837455c9f6a04c4d6e6a6947c15621702010e3f73d13c96cc0a66354c302	-	-	-	-	-	-	-	-	reference n=48 fwd
+n048-inv.io	4100	474b59d8857bdee73025c390a4ed1d7ce877451d3479abe7cdf5d873331b9ed5	-	-	-	-	-	-	-	-	reference n=48 inv
+o1-addb-0.blob	368	f462e9eaf754e94cb30df3e2a50193bd4e1a6a562c94678cfea74039d6795405	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 241/1 1 -> 0: ADDB with radix 0
+o1-addb-65.blob	368	374b2be2c56875ac9eb30a4af8ff91da63a88765b7cf2121d952f919ff882766	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 241/1 1 -> 65: ADDB with a radix above its cap
+o1-addb-flag.blob	368	c01b88876bb30f1eee15c51045e027836efa05626924ed5b920046ee352c8db2	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 242/1 0 -> 1: ADDB with op_flags
+o1-affine-index.blob	224	7728f63bad5a2c65c4334eb5269a52af8f4333981b80419bb3683c93f0de59de	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 130/1 0 -> 1: an index table on an AFFINE slot
+o1-aux-reserved-word.blob	280	b3fb5056386ea683b7650522c3d157f715fc866cdeec850f3e35050ab2f0625f	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-cmul-1-fwd 244/4 0 -> 1: the reserved word of AUX
+o1-aux-stride-unused.blob	280	4a967332c372acc53ae3720f319957e71c55c9bc9eecd72f10204ff615039a5f	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-cmul-1-fwd 228/4 0 -> 1: an AUX stride past ndims
+o1-both-tw.blob	776	5cd0cbd381cf02086f059b0d31bf6fe16a973734ea38461c543cb47c08752f7d	27	FCP_E_O1_OP	-	-	-	-	-	-	dit-2x2x3-fwd 266/1 1 -> 3: TW_IN with TW_OUT
+o1-cmul-flag.blob	280	59059a69f8369771e5a69c4055f4363aff0eeb9701f22ecd4586dfc6b19ae931	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-cmul-1-fwd 122/1 0 -> 1: CMUL with op_flags
+o1-cmul-radix.blob	280	34994f46975060ff103ca180a2f83abecdd0d726df95d3f949287eee4c0c1be3	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-cmul-1-fwd 121/1 1 -> 2: CMUL with radix 2
+o1-copy-flag.blob	224	6aab4db55fce5731cd16cb68f56c9df860c24cb26f4926839d902375357556ac	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 98/1 0 -> 1: op_flags on an op that is not a DFT
+o1-copy-radix.blob	224	9e8fa7d1e51f0eafa7ce29c26ca9a8851f1c77ad0b04769ec56c5b225dae88e4	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 97/1 1 -> 2: COPY with radix 2
+o1-count-1.blob	224	b5b45e1cb825dbefaa4cf5adafeeadc75b2af92862d371cd2745e0c49a7a7e29	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 99/1 0 -> 1: a loop of one iteration
+o1-count-unused.blob	224	c115250b6e02ed6d4f5f471405e244dbb297700b3ef1576bdb5488f5686b862d	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 100/4 1 -> 2: a count past ndims
+o1-count.blob	224	92c1a1a5cd5c14fb4f17557e8262e98726fabb5afdb39031974f658166c949dd	27	FCP_E_O1_OP	-	-	-	-	-	-	limit-n-copy-fwd 100/4 268435456 -> 268435457: a count above its cap
+o1-dst-reserved-word.blob	512	f0b640c12e44bd4845d8b86ad2cd2d11640d068591fb494a52d0f576c9fb0f4d	27	FCP_E_O1_OP	-	-	-	-	-	-	gt-12-scratch-fwd 348/4 0 -> 1: the reserved word of DST
+o1-dst-stride-unused.blob	224	e6198fa80a4166e65c3840894bc11327c41f5c9c6d27074b718912e9f0438cbb	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 140/4 0 -> 1: a DST stride past ndims
+o1-generic-65.blob	424	eb87c765d45b0c4d7f4960103db27b270a1213a19f650f5a021936bbd429684c	27	FCP_E_O1_OP	-	-	-	-	-	-	direct-11-fwd 121/1 11 -> 65: a radix above its cap
+o1-generic-tw.blob	424	a4b1095fe247e94f3784b4b92722f56a36b15cd826f9122bf0ab502fb3bf8af1	27	FCP_E_O1_OP	-	-	-	-	-	-	direct-11-fwd 122/1 4 -> 5: GENERIC with TW_IN
+o1-inner-unused.blob	224	cb958467e660a11743bdf18f03ee4089e96690aeda36ebf432788ea892d9411d	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 168/4 0 -> 1: inner on a slot of one element
+o1-inner.blob	224	fbb24ec45744ae37ac235d34a4e53d9b5b51e3d0b6cf92dbd90f7775a468a206	27	FCP_E_O1_OP	-	-	-	-	-	-	codelet-5-fwd 168/4 1 -> 268435457: inner above its cap
+o1-ndims-5.blob	1800	04490c4344a5df93864f3ec588cefcfbfe9a42ffd3ad17ce723527c8503fa38a	27	FCP_E_O1_OP	-	-	-	-	-	-	gt-48-loops-fwd 491/1 4 -> 5: ndims above 4, on an op of 4 loops
+o1-none-off.blob	224	62b8995b4e14465104fd1fcf1be7ebcc4d6eaa66b4efde737beec89bd207ec90	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 196/4 0 -> 1: off on a slot of kind NONE
+o1-op-flag-bit-3.blob	224	cbeb42718a33db84de3d246359eaf7fd26ee26bc7ee640478f774fb35c8cb397	27	FCP_E_O1_OP	-	-	-	-	-	-	codelet-5-fwd 98/1 0 -> 8: op_flags bit 3, REVERSE, which v1 does not have
+o1-op-reserved-31.blob	224	03d40413a3cfd9eb22f904e9c4667c3dec9d5313b871b180fab1d8163163db03	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 127/1 0 -> 1: the last reserved byte of an op
+o1-op-reserved.blob	224	675c209f23977b93a2b95e9d8fa66b94dc7665a93dc632a47c88028e997e8f79	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 116/1 0 -> 1: a reserved byte of an op
+o1-opcode-7.blob	224	dcb433dde1f1be4413cf2d75e18b817e8ca9450a6067d3633c9258cf8fa6095b	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 96/1 3 -> 7: the first free opcode
+o1-radix-6.blob	224	6d8cd4994d57864588c3864dee0355913461d7b32f67773eeb9946dacefe3126	27	FCP_E_O1_OP	-	-	-	-	-	-	codelet-5-fwd 97/1 5 -> 6: a radix without a codelet
+o1-slot-reserved-byte.blob	224	529d3cee7053e2d3d7d8a377ff69bbce36b789bcbd322dedad1f59775f12aaaa	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 163/1 0 -> 1: the reserved byte of a slot
+o1-slot-reserved-word.blob	512	a757a3892a15278c996626483b94643c2be842f03412e6a0d7861b67288e6b86	27	FCP_E_O1_OP	-	-	-	-	-	-	gt-12-scratch-fwd 252/4 0 -> 1: the reserved word of an INDEXED slot, a base offset that v1 does not have
+o1-src-stride-unused.blob	224	3bf0acb6eff437e0f942b5829f50782a6310a47a2203cf2765f727f79ad942e1	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 172/4 0 -> 1: a SRC stride past ndims
+o1-stride.blob	224	dc35ec0c86d182fbed56546048b9fab7deeb66203a29c4229bd2fc753634e699	27	FCP_E_O1_OP	-	-	-	-	-	-	limit-n-copy-fwd 172/4 1 -> 268435457: a stride above its cap
+o1-sum-1.blob	224	dce528a93f06d686059e7e59ab96ae447c84af5e1a8e6705cb05f590f34219f0	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 96/1 3 -> 5: SUM with radix 1
+o1-sum-65.blob	512	db472f9c53c625108f22a0a5938c5676c12066f3d7fc62728069c733daadf3ae	27	FCP_E_O1_OP	-	-	-	-	-	-	limit-strides-fwd 257/1 2 -> 65: SUM with a radix above its cap
+o1-sum-flag.blob	512	18f218151de39e92b164e014998bb6b32b95e2c6b55165a7117d49685c137d23	27	FCP_E_O1_OP	-	-	-	-	-	-	limit-strides-fwd 258/1 0 -> 1: SUM with op_flags
+o1-zero-flag.blob	368	ba1301dac575672d93ef11f6a992bd798efec027c9cd56fc9538a3b849fe8eb4	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 114/1 0 -> 1: ZERO with op_flags
+o1-zero-radix.blob	368	909f360f43f1d6c38d65a822946a988f98d428459869420fedcb8fffd653e212	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 113/1 1 -> 2: ZERO with radix 2
+o2-aux-indexed.blob	1144	f9aec0394a56a468e76702ec685760d813b42b936e67ceb0c1b4423391238c2e	28	FCP_E_O2_SLOT	-	-	-	-	-	-	rader-11-a-fwd 704/1 1 -> 2: an INDEXED AUX
+o2-aux-table-kind.blob	664	199630f64c1ed5194c00103cc1c196d479b8d1981320c0e2d285a05ecefc4c7e	28	FCP_E_O2_SLOT	-	-	-	-	-	-	hand-twout-6-fwd 385/1 0 -> 1: AUX names an index table
+o2-aux-table.blob	280	0acb535edd716c866ba6b94e6619d19b8dcc718ff99ae981d4ba99cbd135b4a0	28	FCP_E_O2_SLOT	-	-	-	-	-	-	hand-cmul-1-fwd 217/1 0 -> 1: AUX names no table
+o2-aux-target.blob	368	b06b58f97f5a2d6712baa3fa6420ff83c1a76ef31117ddcfd1de1f9f67ed5fc2	28	FCP_E_O2_SLOT	-	-	-	-	-	-	hand-addb-1-fwd 337/1 2 -> 3: AUX names no buffer
+o2-copy-aux.blob	224	57c00571186e5fae0e8b6e980509bdfba34b117368282699775d1571ceecf6f0	28	FCP_E_O2_SLOT	-	-	-	-	-	-	copy-1-fwd 192/1 0 -> 1: COPY with an AUX
+o2-index-kind.blob	664	42d09bf9527b35b4a2a01594b2de4277485393b6e9cd977a85f44d5d7c138031	28	FCP_E_O2_SLOT	-	-	-	-	-	-	hand-twout-6-fwd 450/1 1 -> 0: INDEXED names a COMPLEX table
+o2-index-table.blob	664	b5b47a44aba449375c0c2215825503f0f370521f259728a4f15080dfeebcf399	28	FCP_E_O2_SLOT	-	-	-	-	-	-	hand-twout-6-fwd 450/1 1 -> 2: INDEXED names no table
+o2-roots-stride.blob	512	0c3910e5a5f2e4d8a96ed702fa20d7d68a9b1c84bbbe45797f38bd93f01b7d92	28	FCP_E_O2_SLOT	-	-	-	-	-	-	gt-12-rotated-fwd 380/4 0 -> 1: GENERIC roots with a stride
+o2-slot-kind-3.blob	224	99909bda4f95359c978e47d9120006bf02641c2ae9e9aa1881d62c0acfdb6ea3	28	FCP_E_O2_SLOT	-	-	-	-	-	-	codelet-5-fwd 160/1 1 -> 3: a new slot kind
+o2-src-target.blob	224	a52156e926dcf128e9b1ba281856fd58ded971b9245d0ce2bb8e5edc15b0e75b	28	FCP_E_O2_SLOT	-	-	-	-	-	-	copy-1-fwd 161/1 0 -> 2: SRC names no buffer
+o2-zero-src.blob	368	a2f4b5b09f455c0f09a53cd3acfe33642109da8245f237445cb3c65bd88f1af9	28	FCP_E_O2_SLOT	-	-	-	-	-	-	hand-addb-1-fwd 176/1 0 -> 1: ZERO with a SRC
+o3-aux-buffer.blob	368	4c2c4316b5b799948c0ae5f00088cf59883f94c9b519d396b462ca520f5475d6	29	FCP_E_O3_BOUNDS	-	-	-	-	-	-	hand-addb-1-fwd 340/4 0 -> 1: AUX past the end of a buffer
+o3-aux-table.blob	280	6bbfa1549dfa2711d7806ab2fa25d78805d05859b8a8067b6312748a85122907	29	FCP_E_O3_BOUNDS	-	-	-	-	-	-	hand-cmul-1-fwd 220/4 1 -> 2: AUX past the end of a table
+o3-dst-off.blob	224	4495c84bc987efac31823952ea6879435a8553e49202d1562e279eabcff4ff81	29	FCP_E_O3_BOUNDS	-	-	-	-	-	-	copy-1-fwd 132/4 0 -> 1: a write past the end of OUT
+o3-index-off.blob	512	811564a72d25fc9d94b60eec5c7b67c70441f756e83221c1695fe673c373b69f	29	FCP_E_O3_BOUNDS	-	-	-	-	-	-	gt-12-scratch-fwd 228/4 0 -> 1: an INDEXED slot past the end of its index table
+o3-src-off.blob	224	c24e71fa847801c614b6616dccbfede8a92afff830331f9dc44e9c2de3af05ca	29	FCP_E_O3_BOUNDS	-	-	-	-	-	-	codelet-5-fwd 164/4 0 -> 1: a read past the end of IN
+o4-dst.blob	1144	821e82cd33fa20b6545450e44074a3fe1ff773887a50266483426de8ec8af205	30	FCP_E_O4_INDEX_TARGET	-	-	-	-	-	-	rader-11-a-fwd 641/1 1 -> 3: a DST with a bound above its buffer's length
+o4-target-len.blob	1144	b80c87ac6be6396c056699e7fd70433e8c2c9bbc5a548b4729ee231d0c4514a2	30	FCP_E_O4_INDEX_TARGET	-	-	-	-	-	-	rader-11-a-fwd 289/1 0 -> 3: an index table for a longer buffer
+rader-11-a-fuse-fwd-ip.blob	1696	f67ad06386818ad73dcb2a1d955c6a25084d1f9878ed62138cc7323839f9ab3c	0	FCP_OK	11	2	161	54	16	n011-fwd.io	rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2]) (stockham 10 dit [5 2])
+rader-11-a-fuse-fwd.blob	1696	d57e8e294d011238fcfab4c16f0ab00ada39d714c53fc7a07ac30fd47a9b034b	0	FCP_OK	11	0	161	54	16	n011-fwd.io	rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2]) (stockham 10 dit [5 2])
+rader-11-a-fuse-inv-ip.blob	1696	fd62ceac9a8a81d6310be1e30faceb2075ed0921830cb3d632e5b4394fd74ea2	0	FCP_OK	11	3	161	54	16	n011-inv.io	rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2]) (stockham 10 dit [5 2])
+rader-11-a-fuse-inv.blob	1696	f333b084189f1bb7d8fc0d5c4c21f4920e26464db5f7369d344d7b82e7408d88	0	FCP_OK	11	1	161	54	16	n011-inv.io	rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2]) (stockham 10 dit [5 2])
+rader-11-a-fwd-ip.blob	1272	156bc2167e9385755f6fe5f922cda3329ed35457e6ba8c97fd40ad706272f1c5	0	FCP_OK	11	2	150	222	16	n011-fwd.io	rader 11 a M=10 K=4 (direct 10) (direct 10)
+rader-11-a-fwd.blob	1144	25e0afc3fe535b3a4c49c3c42886e67964631c4f514fe8ec5e0b4dc3c742ddbc	0	FCP_OK	11	0	149	221	16	n011-fwd.io	rader 11 a M=10 K=4 (direct 10) (direct 10)
+rader-11-a-inv-ip.blob	1272	e8c2a481c9481e4bc91a4997f7322b9d458b4fbc9af2d986952954d415b96faa	0	FCP_OK	11	3	150	222	16	n011-inv.io	rader 11 a M=10 K=4 (direct 10) (direct 10)
+rader-11-a-inv.blob	1144	0ea49cab93bcf4a5d620285d78e2303867b72f6ee9e2070b6c0bac8ab646ea80	0	FCP_OK	11	1	149	221	16	n011-inv.io	rader 11 a M=10 K=4 (direct 10) (direct 10)
+rader-11-b-fuse-fwd-ip.blob	2400	b8d361148436ab9ba3c809753603415502a89f448b7346dbf3ad50165483764c	0	FCP_OK	11	2	74	134	19	n011-fwd.io	rader 11 b M=24 K=5 fuse (stockham 24 dit [8 3]) (stockham 24 dit [8 3])
+rader-11-b-fuse-fwd.blob	2400	91e8067948280f75e95f4a2f3e4c9038ec5e84d1144465a468ce16f2ec02b67e	0	FCP_OK	11	0	74	134	19	n011-fwd.io	rader 11 b M=24 K=5 fuse (stockham 24 dit [8 3]) (stockham 24 dit [8 3])
+rader-11-b-fuse-inv-ip.blob	2400	6c0f1046ea6d4eef88ed96e5b966967cca9e7a26689fdc260af0d6bddb159fdd	0	FCP_OK	11	3	74	134	19	n011-inv.io	rader 11 b M=24 K=5 fuse (stockham 24 dit [8 3]) (stockham 24 dit [8 3])
+rader-11-b-fuse-inv.blob	2400	df273758b9a954744752da31ca6fca3fd7a8d84578868da938dd8b5857724788	0	FCP_OK	11	1	74	134	19	n011-inv.io	rader 11 b M=24 K=5 fuse (stockham 24 dit [8 3]) (stockham 24 dit [8 3])
+rader-11-b-fwd-ip.blob	1880	1b348735496b12ec8e3febb39a9059e5d816ccb666bc9cecb58ce6c2d759f2a7	0	FCP_OK	11	2	172	936	19	n011-fwd.io	rader 11 b M=21 K=5 (direct 21) (direct 21)
+rader-11-b-fwd.blob	1752	ec44116beff1e235b57613139b19854fee34725d76114d3c51bcdfd69930d11b	0	FCP_OK	11	0	171	935	19	n011-fwd.io	rader 11 b M=21 K=5 (direct 21) (direct 21)
+rader-11-b-inv-ip.blob	1880	90d20e8384b03f1b915f0aaf9492e6491c68a21f2b9cb7fcc64072271678a830	0	FCP_OK	11	3	172	936	19	n011-inv.io	rader 11 b M=21 K=5 (direct 21) (direct 21)
+rader-11-b-inv.blob	1752	5ee6b1d098dfef9d374cddcf853eaca6a9cb7546acc4bfe1aba9bd20247363e8	0	FCP_OK	11	1	171	935	19	n011-inv.io	rader 11 b M=21 K=5 (direct 21) (direct 21)
+s1-work-off.blob	776	3fd19d34e30fa3fe375985a439ff38bbf666d243b28b03b7e5f06e692da58930	21	FCP_E_S1_SCRATCH_RANGE	-	-	-	-	-	-	dit-2x2x3-fwd 104/4 0 -> 1: a SCRATCH that ends past work_elems
+s2-apart.blob	656	f0be4f98b1d35832845208dd1f31a5fe13c32fed6f997b5bf0a60fbc6b080aab	22	FCP_E_S2_SCRATCH_OVERLAP	-	-	-	-	-	-	hand-scratch-1-fwd-ip 104/4 4 -> 2: a SCRATCH that starts in one two entries later
+s2-work-off.blob	1144	492e040eb36a44a2963de402963c7eb06a050821d99eaa51721cf36ab1ef3633	22	FCP_E_S2_SCRATCH_OVERLAP	-	-	-	-	-	-	rader-11-a-fwd 120/4 11 -> 10: a SCRATCH that starts in the one before
+t1-complex-bound.blob	280	2cf674e964adb5b7ad492106bc0718751b307c96f7cfae330b48815ecfbe8297	23	FCP_E_T1_TABLE	-	-	-	-	-	-	hand-cmul-1-fwd 104/4 0 -> 1: a bound on a COMPLEX table
+t1-complex-flag.blob	1144	78a770650ed3145443bd7a0e6deef5335c635afe082c75328278656f23aa94a7	23	FCP_E_T1_TABLE	-	-	-	-	-	-	rader-11-a-fwd 153/1 0 -> 1: a flag on a COMPLEX table
+t1-flag-bit-1.blob	1144	7c7b2aff5874428b740932ddae0b6ee6ebb8cf58057f373c1fec2f7a2aebbfc9	23	FCP_E_T1_TABLE	-	-	-	-	-	-	rader-11-a-fwd 201/1 1 -> 3: the first undefined table flag
+t1-kind-3.blob	1144	81f2c92fbcb8f2e75eb185585e533f3624194c6c84957759ab0979259f2daacb	23	FCP_E_T1_TABLE	-	-	-	-	-	-	rader-11-a-fwd 152/1 1 -> 3: a new table kind
+t1-len-0.blob	280	af3c37bc52d389e198d0979eb185032aa94330ef0f4bddbb684e3851ee52544b	23	FCP_E_T1_TABLE	-	-	-	-	-	-	hand-cmul-1-fwd 100/4 2 -> 0: an empty table
+t1-perm-bound.blob	664	953bd6ebdb049da98f1c64847ac3d3bc600a435e489d3819764e31953580f2fa	23	FCP_E_T1_TABLE	-	-	-	-	-	-	hand-twout-6-fwd 144/4 6 -> 7: a PERM table whose bound is not its length
+t1-reserved-word.blob	280	fc98498071fb8a70074cca68b1d22756fc516a1b29194d2fd9a88a0ee19243d2	23	FCP_E_T1_TABLE	-	-	-	-	-	-	hand-cmul-1-fwd 108/4 0 -> 1: the reserved word of a table
+t1-reserved.blob	1144	3d426b4da588e38fc18d19daf07511bc7db53c097bec7bea993239052ac96d9f	23	FCP_E_T1_TABLE	-	-	-	-	-	-	rader-11-a-fwd 154/2 0 -> 1: the reserved field of a table
+t2-data-off.blob	280	a45d80c490b1fafe3cf8d800c73cc186b6267e184575e192e289263045bf7266	24	FCP_E_T2_TABLE_DATA	-	-	-	-	-	-	hand-cmul-1-fwd 112/8 248 -> 240: a table that starts before the data does
+t2-long.blob	280	a4f087d06b72049b3cc16fc66cc446a1b3880e4e388338622b3414be5227f73e	24	FCP_E_T2_TABLE_DATA	-	-	-	-	-	-	hand-cmul-1-fwd 100/4 2 -> 3: a table that ends past the blob
+t2-padding.blob	1144	c58b712597cb3b8e23d36896ec78b27a1eac8596e3329c422d8ce03c4a6269cd	24	FCP_E_T2_TABLE_DATA	-	-	-	-	-	-	rader-11-a-fwd 1140/1 0 -> 1: padding that is not zero
+t2-short.blob	424	e953e896613cd5ca55827f2848a07a933d5e729356d081829689acf057a2eadc	24	FCP_E_T2_TABLE_DATA	-	-	-	-	-	-	hand-roots-5-fwd 100/4 11 -> 10: 16 bytes after the last table
+t3-entry.blob	1144	f3cd678a9d5ad328b235f90929fbc93b134bc05819a356f3d4481bc7c9beb89b	25	FCP_E_T3_INDEX_BOUND	-	-	-	-	-	-	rader-11-a-fwd 736/4 1 -> 11: an entry equal to its bound
+t4-repeat.blob	1144	7762bbee72bb81366c8958834206e466043938c7cdd817b3623e1d66c6c52791	26	FCP_E_T4_PERM	-	-	-	-	-	-	rader-11-a-fwd 1096/4 0 -> 1: a PERM table with an entry twice
+to-scratch-12-fwd-ip.blob	728	a48bd68c19c9c894ba21ba889e886f47576e9b420e80976d502872f3ba99698c	0	FCP_OK	12	2	24	36	4	n012-fwd.io	adapter 12 to_scratch (stockham 12 dit [4 3])
+to-scratch-12-fwd.blob	728	56fa3bc5642e9391b597f43ae174b1e864cef4ca1a3c9d1f34a05f921ed038b7	0	FCP_OK	12	0	24	36	4	n012-fwd.io	adapter 12 to_scratch (stockham 12 dit [4 3])
+to-scratch-12-inv-ip.blob	728	b8e897fa04dfd4d0572c8e9944f4b8bb69d91b68cf7a2e69e7311a6988a8c3c1	0	FCP_OK	12	3	24	36	4	n012-inv.io	adapter 12 to_scratch (stockham 12 dit [4 3])
+to-scratch-12-inv.blob	728	32d105df7f76f807be02f919038fbeca58ae31252c1f1cc070b35e3767917382	0	FCP_OK	12	1	24	36	4	n012-inv.io	adapter 12 to_scratch (stockham 12 dit [4 3])
+w1-one-over.blob	1544	b7fd2fdfa30592f8c5c527976f9fe81b02855a2144f8fafe5a6b43117ccfbd97	37	FCP_E_W1_WORK	-	-	-	-	-	-	limit-work-64-fwd 268/4 4096 -> 4097: W = 2^34 + 1, nearly all of it from a GENERIC op's r^2
