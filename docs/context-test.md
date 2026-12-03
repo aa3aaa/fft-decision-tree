@@ -108,8 +108,8 @@ author's word. `--list` prints what a run would time and times nothing.
   find its buffers out of the caches. This weighs most at m = 1, on either side.
 - One parent's blobs stay in memory while it is timed, as in `fcp_aa`; §3 reads them from files.
 
-## Choices for the author before the first run
-The code has these defaults.
+## Choices the author made before the first run
+On 3 Dec 2026, before any run, the author chose the code's defaults in all eight.
 1. Radix 8 is not timed. The prereg lets the test time it at in-parent strides, and N = 8 is a test
    length, so its unit side is left out; `--radix8-unit` times both sides and is recorded.
 2. The unit baseline is the one above, with the same limit of 1024 elements for every radix.
