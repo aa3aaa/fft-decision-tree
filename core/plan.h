@@ -5,7 +5,7 @@
  *   [0]          struct fcp_plan
  *   [blob_off]   the blob copy, blob_len bytes; every later read of the blob reads this
  *   [ops_off]    the decoded op records, fcp_op_d[max_ops]
- *   [ivl_off]    I1's written-interval pool, load_ivl[max_ops + 2], used only while loading
+ *   [ivl_off]    I1's written-interval pool, load_ivl[2 * max_ops + 2], used only while loading
  * where max_ops = min(4096, (blob_len - 64) / 128), the most op records a blob of that length can
  * hold (format.md section 2.1: off_data = 64 + 16 n_buffers + 24 n_tables + 128 n_ops <= len).
  */

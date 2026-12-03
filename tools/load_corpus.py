@@ -116,7 +116,7 @@ def rand_plan(rng):
                         [0 if f == M.DFT_GENERIC else rng.choice([0, 1, 4]) for _ in counts])
         elif auxk == M.AUX_BUFFER:
             atgt = src_target()
-            aux = M.aff(atgt, rng.randrange(lens[atgt]), 0, [0 for _ in counts])
+            aux = M.aff(atgt, rng.randrange(lens[atgt]), 0, [rng.choice([0, 1, 2]) for _ in counts])
         try:
             b.op(opcode, r, f, counts, dst, src, aux)
         except ValueError:

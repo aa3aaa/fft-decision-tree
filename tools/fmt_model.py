@@ -1021,6 +1021,12 @@ def _selftest():
            counts=[4])
     valid("OK  n=4 COPY, ZERO, in-place ADDB, in-place CMUL", b,
           lambda x: [x[3] * ak for ak in av])
+    b = Builder(4)
+    p = b.index_table([2, 0, 3, 1])
+    b.addb(dst=aff(OUT_ID, strides=[1]), src=idx(IN_ID, p, strides=[1]),
+           aux=aff(IN_ID, strides=[1]), counts=[4])
+    valid("OK  n=4 ADDB, INDEXED SRC, AUX with stride 1", b,
+          lambda x: [x[2] + x[0], x[0] + x[1], x[3] + x[2], x[1] + x[3]])
     worst, bad = 0.0, []
     cases = [(r, False) for r in FIXED_RADICES] + [(r, True) for r in range(2, RADIX_MAX + 1)]
     for inverse in (False, True):
@@ -1080,6 +1086,9 @@ def _selftest():
     b.copy(dst=aff(OUT_ID), src=aff(IN_ID))
     for r in (1, 2, RADIX_MAX):
         expect("O1", f"opcode 5, radix {r}", _patch(b.blob(), op0, "<BB", 5, r))
+    b = Builder(1)
+    b.addb(dst=aff(OUT_ID), src=aff(IN_ID), aux=aff(IN_ID))
+    expect("O1", "ADDB with inner 1 on AUX", _patch(b.blob(), op0 + 96 + 8, "<I", 1))
     b = Builder(2)
     pad = (0,) * NDIMS_MAX
     b.ops.append(Op(OP_ADDB, 2, 0, 0, (1,) * NDIMS_MAX, aff(OUT_ID, inner=1, strides=pad),
@@ -1098,6 +1107,13 @@ def _selftest():
     b = Builder(4)
     b.dft(4, dst=aff(OUT_ID, inner=1), src=aff(IN_ID, inner=FIELD_MAX))
     expect("O3", "SRC inner 2^28 passes O1, max corner 3 * 2^28 >= 4", b.blob())
+    # Only the stride of ADDB's AUX breaks the rule, not its off: O3 here, A2 and I1 below.
+    b = Builder(4)
+    s = b.scratch(3)
+    b.zero(dst=aff(s, strides=[1]), counts=[3])
+    b.addb(dst=aff(OUT_ID, strides=[1]), src=aff(IN_ID, strides=[1]), aux=aff(s, strides=[1]),
+           counts=[4])
+    expect("O3", "ADDB AUX reads [0, 4) of a SCRATCH of 3", b.blob())
     b = Builder(4)
     t = b.index_table([0, 1, 2, 3], bound=8)
     b.dft(4, dst=aff(OUT_ID, inner=1), src=idx(IN_ID, t, inner=1))
@@ -1136,9 +1152,20 @@ def _selftest():
     b.addb(dst=aff(OUT_ID, strides=[1]), src=aff(IN_ID, strides=[1]), aux=aff(OUT_ID, strides=[0]),
            counts=[4])
     expect("A2", "ADDB AUX OUT[0] inside DST OUT[0..3]", b.blob())
+    b = Builder(6)
+    b.zero(dst=aff(OUT_ID, strides=[1]), counts=[6])
+    b.addb(dst=aff(OUT_ID, off=3, strides=[1]), src=aff(IN_ID, strides=[1]),
+           aux=aff(OUT_ID, strides=[2]), counts=[3])
+    expect("A2", "ADDB AUX OUT[0, 2, 4], DST OUT[3..5]", b.blob())
     b = Builder(4)
     b.dft(4, dst=aff(OUT_ID, inner=1), src=aff(b.scratch(4), inner=1))
     expect("I1", "SRC is a SCRATCH never written", b.blob())
+    b = Builder(4)
+    s = b.scratch(4)
+    b.zero(dst=aff(s, strides=[1]), counts=[2])
+    b.addb(dst=aff(OUT_ID, strides=[1]), src=aff(IN_ID, strides=[1]), aux=aff(s, strides=[1]),
+           counts=[4])
+    expect("I1", "ADDB AUX reads [0, 4) of a SCRATCH written on [0, 2)", b.blob())
     # Written sets merge touching writes: [0, 2) then [2, 4) is [0, 4); [0, 2) then [3, 4) is not.
     for gap, rule in ((0, "OK"), (1, "I1")):
         b = Builder(4)
