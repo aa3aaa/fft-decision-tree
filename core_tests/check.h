@@ -29,6 +29,7 @@ typedef void (*fcpt_fn)(fcpt_ctx *t);
     X(abi_version_matches_header)                                                                  \
     X(every_status_has_its_own_name)                                                               \
     X(unknown_status_has_a_name)                                                                   \
+    X(codes_no_blob_gives_are_the_ones_written_here)                                               \
     X(load_argument_checks)                                                                        \
     X(execute_argument_checks)                                                                     \
     X(load_w1_charges_generic_r_squared)                                                           \

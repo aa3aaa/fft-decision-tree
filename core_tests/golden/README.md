@@ -60,6 +60,7 @@ From the freeze on, a blob, a vector file and its manifest row are never changed
 only added. A change of meaning then needs a new `version`. If the planner stops writing a form, its
 golden blob stays as it is, and `tests/golden_gen.cpp` must go on building the old plan, under the
 same name and source. It has no code for that yet: the first such change adds it.
+`tools/check_golden.sh` checks the rule about the files and the rows in CI's lint job.
 
 The freeze is declared in `docs/format.md`, not here.
 
