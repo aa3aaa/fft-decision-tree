@@ -1,5 +1,6 @@
-// The candidates of docs/plan.md section 3 for one length, which every planner enumerates (B1'
-// here; B1, B0 and the fitted DP later), and the trees B1' makes of them. Planner-internal.
+// The candidates of docs/plan.md section 3 for one length, which B1' enumerates (the fitted DP
+// will), and the trees B1' makes of them. B1 takes the divisors and the joins from here, B0 the
+// joins. Planner-internal.
 //
 // Candidates 1 and 2 (the leaves) need no list: is_fixed_radix(n) and n <= kRadixMax. An ordered
 // split is [first factor, rest], so 3 and 4 need the divisors of n; 5 to 7 need their convolution

@@ -34,12 +34,13 @@ deviation 4 allows, kept 68 of its 69 lengths: mean |a| is 0.28%, with a 95% CI 
 In M2 so far: the tree IR and its validator, the direct DFT, exact operation counts, C++ planners
 for Good-Thomas, Rader and Bluestein, each checked against its Python model, the composer, which
 lowers a tree of any of them nested in any other
-([docs/lowerings/composition.md](docs/lowerings/composition.md)), the first baseline planner, B1',
-which minimises exact operation counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)), and
+([docs/lowerings/composition.md](docs/lowerings/composition.md)), the three baseline planners, and
 the exit sweep (`tests/exit_test.cpp`), which holds every N from 2 to 4096 and the stress lengths to
-the bound, by every family that applies and every baseline that has landed. The other two baselines,
-B1 and B0, come next and join the sweep as they land, and the cost model comes in M4; see
-[docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
+the bound, by every family that applies and every baseline. The baselines are B0, the group report's
+decision tree ([docs/planners/b0.md](docs/planners/b0.md)), B1, which minimises that report's cost
+formulas as written ([docs/planners/b1.md](docs/planners/b1.md)), and B1', which minimises exact
+operation counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)). The cost model comes in M4;
+see [docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
 agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, and M1 ran from
 26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine. The estimates for M2 to
 M5 are left as they are until M2 gives a closer measure. M2's "context matters" test, a codelet at
@@ -174,7 +175,9 @@ docs/         plan, prereg, format, threat model, lowerings, planners, known gap
 
 This extends a four-author university group report that compared FFT algorithms by transform
 length and proposed a decision tree for choosing between them. This repository is my solo
-follow-up on the report's future-work item. The report itself is not in this repository.
+follow-up on the report's future-work item. The baseline B0 is the group's decision tree and B1 uses
+the report's cost formulas, both reproduced with permission and restated in new words. The report
+itself is not in this repository.
 
 ## Licence
 

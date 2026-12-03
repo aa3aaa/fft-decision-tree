@@ -19,6 +19,7 @@ add_library(fcp_planner STATIC
   counts.cpp
   candidates.cpp
   b1prime.cpp
+  report_costs.cpp
   b1.cpp
   b0.cpp
   baselines.cpp

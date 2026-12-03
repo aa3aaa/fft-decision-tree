@@ -1,8 +1,8 @@
 # B1': the op-count DP with exact counts
 
 Status: **in C++ (M2).** `include/fcp/planner/b1prime.hpp` is the API, `planner/b1prime.cpp` the
-counts and the DP, `planner/candidates.cpp` the enumeration it shares with the planners that come
-next. Trees are written as `to_text` writes them (`fcp/planner/tree.hpp`).
+counts and the DP, `planner/candidates.cpp` the enumeration, parts of which B1 and B0 share. Trees
+are written as `to_text` writes them (`fcp/planner/tree.hpp`).
 
 B1' is the baseline of `docs/plan.md` §4 that minimises operation counts: over the candidates of §3,
 the tree whose plan has the least `add + mul + 2*fma`, counting what the core executes and not

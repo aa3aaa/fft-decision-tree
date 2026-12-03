@@ -8,19 +8,17 @@
 // fails() drops the message of an exception, which may name one. Every length that another case
 // uses on its own went through require_non_test.
 #include "b1prime_dp.hpp"
+#include "baseline_checks.hpp"
 #include "candidates.hpp"
 
-#include "fcp/fcp.h"
 #include "fcp/plan.hpp"
 #include "fcp/planner/b1prime.hpp"
-#include "fcp/planner/baselines.hpp"
 #include "fcp/planner/compose.hpp"
 #include "fcp/planner/counts.hpp"
 #include "fcp/planner/errors.hpp"
 #include "fcp/planner/numtheory.hpp"
 #include "fcp/planner/tree.hpp"
 #include "fcp/planner/validate.hpp"
-#include "plan_runner.hpp"
 #include "prereg_lengths.hpp"
 #include "sha256.hpp"
 
@@ -48,27 +46,11 @@ namespace {
 
 using namespace fcp;
 using namespace fcp::planner;
+using test::fails;
+using test::quietly;
+using test::text_without_k;
 
 constexpr std::array<unsigned, 7> kRadices = {2, 3, 4, 5, 7, 8, 16}; // those with a codelet
-
-std::size_t fails(const std::function<bool()> &f)
-{
-    try {
-        return f() ? 0 : 1;
-    } catch (const std::exception &) {
-        return 1;
-    }
-}
-
-// The same for a whole case that checks as it goes.
-void quietly(const std::function<void()> &body)
-{
-    const std::size_t threw = fails([&] {
-        body();
-        return true;
-    });
-    EXPECT_EQ(threw, 0u) << "an exception";
-}
 
 // The 20 train lengths B0 is pinned on (docs/prereg.md section 2), and what B1' costs there.
 struct pin {
@@ -82,22 +64,6 @@ constexpr std::array<pin, 20> kPins = {{
     {23, 1522}, {839, 143294}, {27239, 6579406}, {785033, 257422610},
     {26, 696},  {804, 70696},  {20813, 2312668}, {555179, 154298184},
 }};
-
-// A tree without its recorded K, as the model writes it.
-std::string text_without_k(const tree &t)
-{
-    const std::string text = to_text(t);
-    std::string out;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text.compare(i, 3, " K=") == 0) {
-            i = std::min(text.find_first_not_of("0123456789", i + 3), text.size());
-        }
-        if (i < text.size()) {
-            out += text[i];
-        }
-    }
-    return out;
-}
 
 // ---- The closed forms ---------------------------------------------------------------------------
 
@@ -952,73 +918,30 @@ TEST(B1prime, LengthsOutsideTheRangeAndTheCaps)
 
 // ---- The pre-registered lengths -----------------------------------------------------------------
 
-// All 406, by arithmetic on their trees: no plan is built. B1primeExitFull plans them.
+// All 406, by arithmetic on their trees. B1primeExitFull plans them.
 TEST(B1prime, EveryPreregLengthIsLowerable)
 {
-    std::size_t lengths = 0;
-    std::size_t without_plan = 0;
-    for (const auto &row : prereg::lengths()) {
-        ++lengths;
-        without_plan += fails([&] {
-            const tree t = b1prime_tree(row.first).chosen;
-            return lowerable(t, false) && lowerable(t, true);
-        });
-    }
-    EXPECT_EQ(lengths, 406u);
-    EXPECT_EQ(without_plan, 0u);
-}
-
-// Plans and loads every fourth of the 406 lengths, ascending, from the one at `part` (0 to 3):
-// small and large ones alike, so that each part is a large aggregate of its own. Planning only.
-void plans_prereg_lengths(unsigned part, std::size_t lengths, std::size_t test_lengths)
-{
-    std::vector<std::uint64_t> ns;
-    std::size_t tests = 0;
-    std::size_t position = 0;
-    for (const auto &[n, split] : prereg::lengths()) {
-        if (position++ % 4 == part) {
-            ns.push_back(n);
-            tests += prereg::is_test_length(n) ? 1 : 0;
-        }
-    }
-    ASSERT_EQ(ns.size(), lengths);
-    ASSERT_EQ(tests, test_lengths);
-    std::size_t not_loaded = 0;
-    const auto load = [&](std::uint64_t n, const planned_tree &p) {
-        not_loaded += fails([&] {
-            const test::loaded_plan plan(format::serialize(p.plan));
-            return plan.status() == FCP_OK && fcp_plan_n(plan.get()) == n;
-        });
-    };
-    const baseline_tally t =
-        plan_each(find_baseline("B1prime"), ns, (part & 1) != 0, (part & 2) != 0, load);
-    // Not t.report(), which names the lengths that failed.
-    EXPECT_EQ(t.tried, lengths);
-    EXPECT_EQ(t.planned, t.tried);
-    EXPECT_EQ(t.unlowerable, 0u);
-    EXPECT_EQ(t.pending, 0u);
-    EXPECT_EQ(t.failed, 0u);
-    EXPECT_EQ(not_loaded, 0u);
+    test::every_prereg_length_is_lowerable([](std::uint64_t n) { return b1prime_tree(n).chosen; });
 }
 
 TEST(B1primeExitFull, PlansEveryPreregLengthPart1)
 {
-    plans_prereg_lengths(0, 102, 61);
+    test::plans_prereg_lengths("B1prime", 0, 102, 61);
 }
 
 TEST(B1primeExitFull, PlansEveryPreregLengthPart2)
 {
-    plans_prereg_lengths(1, 102, 57);
+    test::plans_prereg_lengths("B1prime", 1, 102, 57);
 }
 
 TEST(B1primeExitFull, PlansEveryPreregLengthPart3)
 {
-    plans_prereg_lengths(2, 101, 60);
+    test::plans_prereg_lengths("B1prime", 2, 101, 60);
 }
 
 TEST(B1primeExitFull, PlansEveryPreregLengthPart4)
 {
-    plans_prereg_lengths(3, 101, 60);
+    test::plans_prereg_lengths("B1prime", 3, 101, 60);
 }
 
 } // namespace
