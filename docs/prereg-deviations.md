@@ -514,3 +514,43 @@ since they do not exist. The report lists every case.
 This was decided before `model-v1`, and before any plan was timed at a test length (entry 1's `ctest`
 durations are of whole test cases). No plan of a test length was executed for it. The only work on
 test lengths was counting, and planning and loading every N ≤ 4096 in aggregate test cases.
+
+## 7. Property tests that ran, and timed, single test lengths
+
+**What changed.** §2 allows property tests of the plans of test lengths as untimed work. It also says that
+accuracy tests over test lengths run as one test case, and that outside eval mode nothing times a test
+length, `ctest` durations included. From its first commit, `b5ff351`, until `08dbfc2` (PR #28, merged at
+2026-12-02T21:51:08Z), `tests/property_test.cpp` kept to neither:
+- **Accuracy outside the one case.** `Property.HardErrorBound` ran plans of 60 drawn 7-smooth N up to
+  2048, 13 of them test lengths. `Property.EveryPlanUpToSixtyFourWithinTheBound` ran every M1 plan of
+  every 7-smooth N from 2 to 64, 13 of them test lengths.
+- **Runs that could be narrowed to one length.** Nine properties drew from all 248 7-smooth N up to 4096
+  (the one above up to 2048), 54 of them test lengths. Eight ran the plans they drew: with the default
+  seed and counts, 268 of 1230 cases were a test length, 52 different ones. The ninth,
+  `Property.SerializeParseSerialize`, only built and loaded them. A normal run is one case over many
+  lengths. But `FCP_PROP_CASE` ran them on one length, `FCP_PROP_CASES=1` on one draw, and a check that
+  throws ended a test at that draw.
+
+**What was timed.** On 2026-11-26 (UTC), three agents of one code review by the coding assistant made such
+runs:
+- Two replayed N = 8 (testB) with `FCP_PROP_CASE`. The first printed no times. The second printed
+  GoogleTest's time of each test, in whole milliseconds.
+- The third ran a copy of the tests with a planted exception and printed the same times. It ended one test
+  after N = 320 (testB) alone, and `SerializeParseSerialize` after N = 75 (testA) alone.
+
+Each is the time of one whole check, with building and loading the plan, the inputs and the comparison.
+None is the run time of one plan.
+
+This comes from the assistant's session records on the author's machine, searched with the times masked.
+Some records of that day no longer exist, so other such runs cannot be ruled out.
+
+**Why.** Entry 1 moved M1's exit test into one case and did not look at the property tests.
+
+**The fix.** From `08dbfc2` the property tests draw no test length, whatever the seed and count, and
+`FCP_PROP_CASE` refuses one. `Property.NoCaseIsATestLength` checks both. `8565a14` then removed the test of
+every plan up to 64: the exit sweep runs those plans, with the test lengths in its one case,
+`ExitM2.TestLengthsWithinTheErrorBound`.
+
+**Results it can affect.** None is known. No record that still exists shows that any of these times was
+collected, analysed or used to plan, fit or choose anything, and no planner is fitted yet (M4). As in
+entry 1, a reader of them could in principle form a prior about a test length before the fit.
