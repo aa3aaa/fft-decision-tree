@@ -4,14 +4,14 @@ A plan is a flat byte string, the **blob**, that the untrusted planner writes an
 checks (`fcp_load`) before it runs it (`fcp_execute`). This document is the contract between the
 two. The verifier's rules (§6) are what `fcp_load` enforces. Each has its own status code, and
 each has a negative blob in `core_tests/golden/`. That directory holds fixed blobs and what each
-must give. Until the freeze they may be regenerated, but only together with a change of the format;
-its README has the rules.
+must give. It only grows; its README has the rules.
 
-Status: **draft (M1)**. The format is frozen at the end of M2. Until then, any change bumps
-nothing but this document and the code together. `tools/fmt_model.py` is the executable reading
-of this document, and the C loader is tested against it blob by blob (`core_tests/test_load.c`).
-The four lowerings in `docs/lowerings/` were written against it; their findings are folded in
-here.
+Status: **frozen** (M2). What a version 1 blob means, and which status `fcp_load` gives it, no longer
+change: a change of either needs a new `version` (§2.1). Where the core differs from this document,
+the core is wrong and is corrected. The text may still be reworded where its meaning stays the same.
+`tools/fmt_model.py` is the executable reading of this document, and the C loader is tested against
+it blob by blob (`core_tests/test_load.c`). The four lowerings in `docs/lowerings/` were written
+against it; their findings are folded in here.
 
 ## 1. Data model
 

@@ -11,12 +11,12 @@ plan can make (the rules are in [docs/format.md](docs/format.md) §6, the guaran
 assumptions in [docs/threat-model.md](docs/threat-model.md)), and `fcp_execute` runs a verified
 plan with no heap, no globals, no recursion and no libm.
 
-**Status: M1 (core and Cooley-Tukey) done, tagged `v0.1`; M2 (all four algorithms) under way.** In
-place and green in CI: plan format v1 with its executable specification (`tools/fmt_model.py`), the
-verifier and executor, the generated codelets with their footprint table and its monitor test, the
-Stockham Cooley-Tukey planner, the double-double reference, the property tests, the load-and-execute
-fuzz target and the benchmark harness. The evaluation was pre-registered first: the tag `prereg-v1`
-was pushed before the harness timed anything
+**Status: M1 (core and Cooley-Tukey) done, tagged `v0.1`; M2 (all four algorithms) done, tagged
+`v0.2`.** In place and green in CI: plan format v1, now frozen, with its executable specification
+(`tools/fmt_model.py`), the verifier and executor, the generated codelets with their footprint table
+and its monitor test, the Stockham Cooley-Tukey planner, the double-double reference, the property
+tests, the load-and-execute fuzz target and the benchmark harness. The evaluation was pre-registered
+first: the tag `prereg-v1` was pushed before the harness timed anything
 ([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since, among them
 per-length test-runner durations of test lengths, are in
 [docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria are met: every 7-smooth N
@@ -31,20 +31,21 @@ diagnostic on 1 Dec (`results/dev/clock-diag-2`) lost no top-band length to the 
 battery full and idle, so deviation 5 made an idle battery part of the preflight; that charging
 caused the earlier losses is not shown. The seventh, on 2 Dec (`results/dev/m1-aa-7`), the last that
 deviation 4 allows, kept 68 of its 69 lengths: mean |a| is 0.28%, with a 95% CI upper end of 0.36%.
-In M2 so far: the tree IR and its validator, the direct DFT, exact operation counts, C++ planners
-for Good-Thomas, Rader and Bluestein, each checked against its Python model, the composer, which
-lowers a tree of any of them nested in any other
-([docs/lowerings/composition.md](docs/lowerings/composition.md)), the three baseline planners, and
-the exit sweep (`tests/exit_test.cpp`), which holds every N from 2 to 4096 and the stress lengths to
-the bound, by every family that applies and every baseline. The baselines are B0, the group report's
-decision tree ([docs/planners/b0.md](docs/planners/b0.md)), B1, which minimises that report's cost
-formulas as written ([docs/planners/b1.md](docs/planners/b1.md)), and B1', which minimises exact
-operation counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)). The cost model comes in M4;
-see [docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
-agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, and M1 ran from
-26 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine. The estimates for M2 to
-M5 are left as they are until M2 gives a closer measure. M2's "context matters" test, a codelet at
-its in-parent strides against unit strides, is written, not run
+M2 added the tree IR and its validator, the direct DFT, exact operation counts, C++ planners for
+Good-Thomas, Rader and Bluestein, each checked against its Python model, the composer, which lowers
+a tree of any of them nested in any other
+([docs/lowerings/composition.md](docs/lowerings/composition.md)), and the three baseline planners.
+Its exit criterion is met: every N from 2 to 4096 and the stress lengths are within the bound, by
+every family that applies and every baseline (`tests/exit_test.cpp`, run in full on arm64 and x86-64
+for the tag). The baselines are B0, the group report's decision tree
+([docs/planners/b0.md](docs/planners/b0.md)), B1, which minimises that report's cost formulas as
+written ([docs/planners/b1.md](docs/planners/b1.md)), and B1', which minimises exact operation
+counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)). The cost model comes in M4; see
+[docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
+agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, M1 ran from 26
+Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine, and M2 from 28 Nov to 3 Dec,
+partly beside M1. The estimates for M3 to M5 are left as they are. M2's "context matters" test, a
+codelet at its in-parent strides against unit strides, is written, not run
 ([docs/context-test.md](docs/context-test.md)).
 
 ## Results
@@ -144,7 +145,7 @@ option cannot quietly build a plain configuration. What these controls do not co
 | `tools/check_format.sh` | clang-format 21.1.8 |
 | `tools/check_provenance.sh` | a best-effort net against the report and its authors' details: no document files by name, no file with a document, archive or image signature, no binary files outside `fuzz/corpus/`, `core_tests/golden/` and `results/fixture/`, no file names with newlines, and no student-ID or course-code shapes in contents (every blob, symlinks and binaries included, read as bytes with NULs removed), paths, messages (every line) or identities. It checks the index (pre-commit hook), each commit message (commit-msg hook), and every blob, path, commit message, identity and annotated tag reachable from any ref (CI, `--history`, after fetching every ref; replace refs are ignored). Any git error fails it |
 | `tidy` preset | clang-tidy (bugprone, cert, clang-analyzer); no recursion across all core files, checked on one TU that includes them all (calls through function pointers are not followed). Because of that TU, `static` names and macros must be unique across `core/`: prefix them with the file's name |
-| `tools/check_golden.sh` | once format v1 is frozen: no golden file and no row of its manifest has changed or gone since the commit that froze it, or since a later release tag |
+| `tools/check_golden.sh` | format v1 is frozen: no golden file and no row of its manifest has changed or gone since the commit that froze it, or since a later release tag |
 | `tools/selftest.sh` | 169 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, the golden files, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
 
 `git config core.hooksPath tools/hooks` installs the hooks. Before each `git commit` and each

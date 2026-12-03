@@ -51,18 +51,12 @@ The bits of an output are not compared, because v1 does not fix rounding.
 
 ## Rules
 
-Until the freeze, the format is a draft and a golden file may be regenerated, but only together with
-the format change that makes it necessary: in the same commit as `docs/format.md`, the core and the
-model, with the reason in the commit message. A golden file is never regenerated to make a red test
-green.
-
-From the freeze on, a blob, a vector file and its manifest row are never changed or deleted; files are
-only added. A change of meaning then needs a new `version`. If the planner stops writing a form, its
-golden blob stays as it is, and `tests/golden_gen.cpp` must go on building the old plan, under the
-same name and source. It has no code for that yet: the first such change adds it.
-`tools/check_golden.sh` checks the rule about the files and the rows in CI's lint job.
-
-The freeze is declared in `docs/format.md`, not here.
+Format v1 is frozen (`docs/format.md` declares it). A blob, a vector file and its manifest row are
+never changed or deleted; files are only added. A change of meaning needs a new `version`. A golden
+file is never regenerated to make a red test green. If the planner stops writing a form, its golden
+blob stays as it is, and `tests/golden_gen.cpp` must go on building the old plan, under the same name
+and source. It has no code for that yet: the first such change adds it. `tools/check_golden.sh` checks
+the rule about the files and the rows in CI's lint job.
 
 ## How the files were made
 
