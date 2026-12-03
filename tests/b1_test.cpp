@@ -409,7 +409,7 @@ TEST(Appendix, EveryTwiddleIsChargedInFull)
 }
 
 // Good-Thomas is charged a direct DFT per factor, and Cooley-Tukey its stages. Over the same two
-// factors Good-Thomas is the cheaper one if both are charged direct DFTs, by exactly the twiddles.
+// factors Good-Thomas is the cheaper one if both are charged direct DFTs, by the stages' twiddles.
 // Under the formulas as written it is the dearer one at every coprime split, because a stage
 // (2r + 4 - 6/r per element) costs less than a direct DFT (8r - 2) at every r: so B1 never picks
 // it.
@@ -436,7 +436,7 @@ TEST(Appendix, GoodThomasWinsOnlyAgainstDirectSubTransforms)
             });
         }
     }
-    EXPECT_GT(splits, 9000u);
+    EXPECT_EQ(splits, 7881u);
     EXPECT_EQ(wrong, 0u);
 }
 

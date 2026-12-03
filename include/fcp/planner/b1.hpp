@@ -10,9 +10,8 @@
 
 namespace fcp::planner {
 
-// True until PR P13 lands, which sets it false. The registry (baselines.hpp) lists B1 as
-// pending while it is true; it lives here so that only this baseline's own PR edits it.
-inline constexpr bool kB1Pending = true;
+// False since PR P13. The registry (baselines.hpp) lists B1 as pending while it is true.
+inline constexpr bool kB1Pending = false;
 
 struct costed_tree {
     tree chosen;        // K recorded (with_kernel_depths)
