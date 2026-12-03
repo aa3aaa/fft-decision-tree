@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=153
+expected=169
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -663,6 +663,75 @@ else setup_failed "gen_codelets --selftest: a multiply outside the invocation lo
 if gc_tree && gc_sub core/codelets/codelets.c '    if \(xs == 1 && ys == 1\) \{\n.*?        return;\n    \}\n' ''; then
     expect fail "gen_codelets --selftest: a function with one invocation loop too few" gc_selftest
 else setup_failed "gen_codelets --selftest: a function with one invocation loop too few"; fi
+
+# ---- check_golden.sh: the golden files only grow once format v1 is frozen ----------------
+G="$tmp/golden"
+Gd=core_tests/golden
+gold() { (cd "$G" && tools/check_golden.sh); }
+gold_row() { printf '%s.blob\t%s\tFCP_OK\n' "$1" "$2"; }
+gold_repo() { # gold_repo draft|frozen|later: the history up to that point, the index clean
+    rm -rf "$G" && mkdir -p "$G/tools" "$G/$Gd"
+    cp "$root/tools/check_golden.sh" "$G/tools/"
+    git -C "$G" init -q
+    git -C "$G" add tools
+    stage "$G" docs/format.md '# Plan format v1\n\nStatus: **draft**.\n'
+    stage "$G" $Gd/README.md 'rules\n'
+    stage "$G" $Gd/a.blob 'a\001\000'
+    stage "$G" $Gd/b.blob 'b\001\000'
+    stage "$G" $Gd/MANIFEST.tsv '%s\n%s\n%s\n' "file	bytes	name" "$(gold_row a 3)" "$(gold_row b 3)"
+    gcommit "$G" -m draft
+    if [ "$1" = draft ]; then return; fi
+    stage "$G" docs/format.md '# Plan format v1\n\nStatus: **frozen**, since v0.2.\n'
+    gcommit "$G" -m freeze
+    git -C "$G" tag v0.2
+    if [ "$1" = frozen ]; then return; fi
+    stage "$G" $Gd/c.blob 'c\001\000'
+    stage "$G" $Gd/MANIFEST.tsv '%s\n%s\n%s\n%s\n' "file	bytes	name" "$(gold_row a 3)" "$(gold_row b 3)" "$(gold_row c 3)"
+    gcommit "$G" -m 'one more'
+}
+gold_repo draft
+stage "$G" $Gd/a.blob 'A\001\000'
+expect pass "golden: a blob may change while the format is a draft" gold
+stage "$G" docs/format.md '# Plan format v1\n\nStatus: frozen.\n'
+expect fail "golden: a status line that the check does not know" gold
+gold_repo frozen
+expect pass "golden: nothing changed since the freeze" gold
+stage "$G" $Gd/a.blob 'A\001\000'
+expect fail "golden: a changed blob, staged" gold
+gcommit "$G" -m change
+expect fail "golden: a changed blob, committed" gold
+git -C "$G" revert -n HEAD
+expect pass "golden: the change taken back" gold
+gold_repo frozen
+git -C "$G" rm -q $Gd/a.blob
+expect fail "golden: a deleted blob" gold
+gold_repo frozen
+git -C "$G" mv $Gd/a.blob $Gd/a2.blob
+expect fail "golden: a renamed blob" gold
+gold_repo frozen
+stage "$G" $Gd/MANIFEST.tsv '%s\n%s\n%s\n' "file	bytes	name" "$(gold_row a 4)" "$(gold_row b 3)"
+expect fail "golden: a changed manifest row" gold
+stage "$G" $Gd/MANIFEST.tsv '%s\n%s\n' "file	bytes	name" "$(gold_row b 3)"
+expect fail "golden: a manifest row gone" gold
+git -C "$G" rm -q --cached $Gd/MANIFEST.tsv
+expect fail "golden: no manifest" gold
+gold_repo frozen
+stage "$G" $Gd/a.blob 'A\001\000'
+stage "$G" docs/format.md '# Plan format v1\n\nStatus: **draft**.\n'
+gcommit "$G" -m 'back to a draft'
+expect fail "golden: a changed blob after the status went back to draft" gold
+gold_repo later
+stage "$G" $Gd/README.md 'rules, in new words\n'
+expect pass "golden: a new blob with its row, and another README" gold
+git -C "$G" tag v0.3
+expect pass "golden: nothing changed since the second tag" gold
+stage "$G" $Gd/c.blob 'C\001\000'
+expect fail "golden: a changed blob that came after the freeze and was released" gold
+rm -rf "$G-shallow"
+if git clone -q --depth 1 "file://$G" "$G-shallow"; then
+    expect fail "golden: a shallow clone, which does not hold the freeze" \
+        sh -c 'cd "$1" && tools/check_golden.sh' _ "$G-shallow"
+else setup_failed "golden: a shallow clone, which does not hold the freeze"; fi
 
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
