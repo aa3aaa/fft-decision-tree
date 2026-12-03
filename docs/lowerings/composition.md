@@ -230,16 +230,16 @@ for the 563 odd primes, and Bluestein at the smallest M for all 4095 from 2.
   parts need not be lowerable. A DP therefore builds only trees in scope (`scratch` for Good-Thomas) and
   calls `lowerable` on the tree it chose. If the answer is no, the planner has no plan at that N, which
   is reported: it neither looks for a second best nor passes the N over in silence. What such an N means
-  for the comparisons of `docs/prereg.md` is for a deviation entry to say, before the planners are
-  frozen. The one shape that lowers out of place and not IN_PLACE is the `gt ... direct` above; beyond
-  it only a cap can differ, through a second transient.
+  for the comparisons of `docs/prereg.md` is in `docs/prereg-deviations.md`, entry 6. The one shape that
+  lowers out of place and not IN_PLACE is the `gt ... direct` above; beyond it only a cap can differ,
+  through a second transient.
 - **The counting DP and the audit sample** (M4). Two things must be fixed before plans are counted. The
   grammar of well-formed trees is infinite (adapters on adapters, Bluestein for 2 over M = 4 over ...),
   so the count needs a finite one, such as `docs/plan.md` §3's, which offers padded candidates only for
   an N with a prime factor above 7. And caps are properties of whole trees, so a count of *lowerable*
-  trees is no sum over states. The recommendation is to count the grammar without asking `lowerable`,
-  and to treat a drawn tree that it refuses as `docs/prereg.md` §6 treats a plan that the loader
-  rejects: it leaves the sample and is reported.
+  trees is no sum over states. So the grammar is counted without asking `lowerable`, and a drawn tree
+  that it refuses is treated as `docs/prereg.md` §6 treats a plan that the loader rejects: it leaves the
+  sample and is reported (`docs/prereg-deviations.md`, entry 6).
 
 ## 8. Worked examples
 
