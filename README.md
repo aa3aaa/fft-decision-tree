@@ -178,4 +178,4 @@ follow-up on the report's future-work item. The report itself is not in this rep
 
 ## Licence
 
-MIT, for the code in this repository. See [LICENSE](LICENSE).
+MIT
