@@ -177,8 +177,9 @@ docs/         plan, prereg, format, threat model, lowerings, planners, known gap
 This extends a four-author university group report that compared FFT algorithms by transform
 length and proposed a decision tree for choosing between them. This repository is my solo
 follow-up on the report's future-work item. The baseline B0 is the group's decision tree and B1 uses
-the report's cost formulas, both reproduced with permission and restated in new words. The report
-itself is not in this repository.
+the report's cost formulas, both reproduced with permission and restated in new words. Where exact
+counts differ from the report's model is in [docs/planners/b1.md](docs/planners/b1.md) §4, with each
+point labelled a stated simplification or a mistake. The report itself is not in this repository.
 
 ## Licence
 
