@@ -10,9 +10,8 @@
 
 namespace fcp::planner {
 
-// True until PR P14 lands, which sets it false. The registry (baselines.hpp) lists B0 as
-// pending while it is true; it lives here so that only this baseline's own PR edits it.
-inline constexpr bool kB0Pending = true;
+// False since PR P14. The registry (baselines.hpp) lists B0 as pending while it is true.
+inline constexpr bool kB0Pending = false;
 
 // B0's tree for n, K recorded (with_kernel_depths). It depends on neither direction nor placement.
 // n = 1 gives `direct 1`. Throws std::invalid_argument for n = 0 or n > 2^28, before any work, and
