@@ -6,6 +6,11 @@
 
 namespace fcp::planner {
 
+tree b0_tree(std::uint64_t)
+{
+    throw not_implemented("fcp::planner::b0_tree: not implemented yet (M2 PR P14)");
+}
+
 planned_tree b0(std::uint64_t, bool, bool)
 {
     throw not_implemented("fcp::planner::b0: not implemented yet (M2 PR P14)");
