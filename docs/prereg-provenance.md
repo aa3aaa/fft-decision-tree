@@ -25,6 +25,12 @@ is given from the activity log beside it.
 | deviation 5 merged into `main` | merge `9cdd9a115fe8c507b61b8449722663db0b2d5b46` | `2c9e811734161e742e093a3a280e9f772274ef8e` | 2026-11-30T23:39:35Z | activity log (PR merge) |
 | the context test's page (`docs/context-test.md`) and tool pushed, before any run of it (branch `m2/context`, created at `61b1b39`; not a deviation, and the test is exploratory) | — | `61b1b39d75e33f0613fcb4e4e0a3f0cd4f615eac` | 2026-12-02T20:10:24Z | activity log (branch creation) |
 | the context test merged into `main` | merge `2a35437b2e6c0e3ea1f5078dc10b976e32eae5a4` | `8f5e62679d72f9fa44b5fa58c593e8490cd5d275` | 2026-12-02T23:38:13Z | activity log (PR merge) |
+| deviation 6 pushed (branch `m2/deviation-6`, created at `6ee1010`) | — | `6ee1010726a254145be5b466b45faeb8b6b51f73` | 2026-12-03T03:12:39Z | activity log (branch creation) |
+| deviation 6 merged into `main` | merge `964b456b10df0440a1c085400a646417dd63fa47` | `6ee1010726a254145be5b466b45faeb8b6b51f73` | 2026-12-03T04:10:02Z | activity log (PR merge) |
+| the pin of B0 (§2, `B0.PinnedTrees`, committed as `36db21a`) pushed with B0 and B1 (branch `m2/baselines`, created at `15b217f`; not a deviation) | — | `15b217ffd2d2a56f22313b2ec9775665740a807e` | 2026-12-03T05:20:13Z | activity log (branch creation) |
+| deviation 7 pushed (branch `m2/deviation-7`, created at `3cd337c`) | — | `3cd337cbfbf836bcc79f301297def500b311f7f0` | 2026-12-03T05:24:22Z | activity log (branch creation) |
+| B0 and B1 merged into `main` | merge `13db374eba9ff3da20f44512aa85f92ed70a5a42` | `15b217ffd2d2a56f22313b2ec9775665740a807e` | 2026-12-03T05:32:00Z | activity log (PR merge) |
+| deviation 7 merged into `main` | merge `2a66311aa447ad671fcefcb3d2a5ced25d6404b0` | `3cd337cbfbf836bcc79f301297def500b311f7f0` | 2026-12-03T05:32:47Z | activity log (PR merge) |
 
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
