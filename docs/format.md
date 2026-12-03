@@ -161,8 +161,9 @@ uses F_{−s}(z)_k = F_s(z)_{(−k) mod N} and folds the index reversal into an 
 
 At most one of TW_IN and TW_OUT is set, and neither with GENERIC. Without a TW flag, x′_j = x_j.
 For every other opcode, `op_flags` is 0. A generic DFT takes no twiddles; a lowering that needs
-them applies them with a CMUL (one more op and N element-steps). A per-op REVERSE flag
-(Bluestein) is deferred to the M2 freeze, to be decided on gather timings.
+them applies them with a CMUL (one more op and N element-steps). v1 has no per-op REVERSE
+flag: a lowering that needs the other direction reads or writes through an index table
+(`docs/lowerings/bluestein.md` §7). That was decided without timing the gather.
 
 Twiddle and root values come from the planner. The core never computes a transcendental
 function, so it needs no libm. A hostile plan can make the result numerically wrong, but never

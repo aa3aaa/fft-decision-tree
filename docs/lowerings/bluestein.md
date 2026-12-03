@@ -316,9 +316,9 @@ re-indexing feature already charges it. With Stockham passes the plan does W(P) 
 element-steps, at least (4k + 5)·n − 2(k + 1) since M ≥ 2n − 1, and only n of them are gathered
 reads. Their index stream (0, M − 1, M − 2, …) is a descending contiguous run. Rader already
 permutes its output, so it can fold the same reversal into that table at no cost. A per-op
-REVERSE flag changes values only, not addresses. It is deferred to M2: if M2's timings show the
-gather matters, it can be added before the freeze without touching any safety rule. The text for
-it is in §8 (G2b).
+REVERSE flag changes values only, not addresses. It is **not adopted in v1**, for
+the reasons above and without timing the gather. The text for it is in §8 (G2b), for a later
+version: adding it would touch no safety rule.
 
 ## 8. Gaps against `docs/format.md`
 
@@ -347,13 +347,13 @@ And replace the GENERIC bullet with:
 > bit 2 GENERIC: the generic direct DFT, y_k = Σ_j x_j·a_{jk mod r}. The core uses the AUX values
 > as given and cannot check them (§7). Lowerings store ω_r^m of the plan's direction there.
 
-(b) The optional change, **deferred to M2** (it waits for M2's timings). Add to the op_flags
-list:
+(b) The optional change, **not adopted in v1** (§7). A later version that wants it would add to the
+op_flags list:
 
 > bit 3 REVERSE (fixed radices only): the op uses ω_r = exp(−s·2πi/r), the direction opposite
 > to the header's. It may be combined with TW_IN or TW_OUT.
 
-And replace "At most one of TW_IN and TW_OUT, and neither with GENERIC" with "At most one of
+and replace "At most one of TW_IN and TW_OUT, and neither with GENERIC" with "At most one of
 TW_IN and TW_OUT, and none of TW_IN, TW_OUT and REVERSE with GENERIC (a generic DFT's direction
 is that of its roots table)".
 

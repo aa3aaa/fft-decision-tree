@@ -101,7 +101,7 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 - **No twiddles on a generic DFT.** A generic pass after the first applies its twiddles with a
   separate in-place CMUL: one more op and N element-steps (Rader p = 859: 2 of 12 ops).
 - **No per-op direction.** Lowerings that need the other direction fold the index reversal into
-  an INDEX_U32 table. A REVERSE flag is deferred to the M2 freeze.
+  an INDEX_U32 table. v1 has no REVERSE flag. The gather it would save was not timed.
 - **Coverage.** A convolution lowering (Bluestein, padded Rader) needs M ≥ 2n − 1 elements per
   buffer and usually two buffers, so work_elems ≤ 2^28 alone would allow n ≤ 2^26. For Bluestein
   the blob's 2^31 bytes bind first: every n ≤ 2^24 fits at every M offered, and no n above
