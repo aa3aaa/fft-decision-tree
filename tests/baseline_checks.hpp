@@ -3,7 +3,8 @@
 // pre-registered length.
 #pragma once
 
-#include "fcp/fcp.h"
+#include "check_plan.hpp"
+
 #include "fcp/plan.hpp"
 #include "fcp/planner/baselines.hpp"
 #include "fcp/planner/compose.hpp"
@@ -78,6 +79,22 @@ every_prereg_length_is_lowerable(const std::function<planner::tree(std::uint64_t
     EXPECT_EQ(without_plan, 0u);
 }
 
+// One length that is not a test length, in the four modes: the baseline plans its own tree, and the
+// plan loads with that length, direction and placement.
+inline void plans_in_every_mode(std::string_view baseline, std::uint64_t n, const planner::tree &t)
+{
+    prereg::require_non_test(n);
+    for (const bool inverse : {false, true}) {
+        for (const bool in_place : {false, true}) {
+            const planner::planned_tree p =
+                planner::find_baseline(baseline).plan(n, inverse, in_place);
+            EXPECT_EQ(p.chosen, t) << n;
+            const loaded_plan plan(format::serialize(p.plan));
+            EXPECT_EQ(load_error(plan, n, inverse, in_place), "") << n;
+        }
+    }
+}
+
 // Plans and loads every fourth of the 406 lengths, ascending, from the one at `part` (0 to 3):
 // small and large ones alike, so that each part is a large aggregate of its own. Planning only.
 inline void plans_prereg_lengths(std::string_view baseline, unsigned part, std::size_t lengths,
@@ -95,14 +112,16 @@ inline void plans_prereg_lengths(std::string_view baseline, unsigned part, std::
     ASSERT_EQ(ns.size(), lengths);
     ASSERT_EQ(tests, test_lengths);
     std::size_t not_loaded = 0;
+    const bool inverse = (part & 1) != 0;
+    const bool in_place = (part & 2) != 0;
     const auto load = [&](std::uint64_t n, const planner::planned_tree &p) {
         not_loaded += fails([&] {
             const loaded_plan plan(format::serialize(p.plan));
-            return plan.status() == FCP_OK && fcp_plan_n(plan.get()) == n;
+            return load_error(plan, n, inverse, in_place).empty();
         });
     };
-    const planner::baseline_tally t = planner::plan_each(planner::find_baseline(baseline), ns,
-                                                         (part & 1) != 0, (part & 2) != 0, load);
+    const planner::baseline_tally t =
+        planner::plan_each(planner::find_baseline(baseline), ns, inverse, in_place, load);
     // Not t.report(), which names the lengths that failed.
     EXPECT_EQ(t.tried, lengths);
     EXPECT_EQ(t.planned, t.tried);

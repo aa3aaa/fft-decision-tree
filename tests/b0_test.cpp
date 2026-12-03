@@ -8,8 +8,7 @@
 #include "baseline_checks.hpp"
 
 #include "fcp/planner/b0.hpp"
-#include "fcp/planner/b1prime.hpp"
-#include "fcp/planner/baselines.hpp"
+#include "fcp/planner/compose.hpp"
 #include "fcp/planner/errors.hpp"
 #include "fcp/planner/tree.hpp"
 #include "prereg_lengths.hpp"
@@ -19,7 +18,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -93,7 +91,9 @@ TEST(B0, PinnedTrees)
 {
     for (const pin &at : kPins) {
         prereg::require_non_test(at.n);
-        EXPECT_EQ(text_without_k(b0_tree(at.n)), at.tree) << at.n;
+        const tree t = b0_tree(at.n);
+        EXPECT_EQ(text_without_k(t), at.tree) << at.n;
+        EXPECT_EQ(t, with_kernel_depths(t)) << at.n << ", its K";
     }
 }
 
@@ -106,15 +106,7 @@ TEST(B0, PinnedTreesHaveAPlanInEveryMode)
         }
     }
     for (const std::uint64_t n : {std::uint64_t{26}, std::uint64_t{804}, std::uint64_t{20813}}) {
-        for (const bool inverse : {false, true}) {
-            for (const bool in_place : {false, true}) {
-                const planned_tree p = b0(n, inverse, in_place);
-                EXPECT_EQ(p.chosen, b0_tree(n));
-                EXPECT_EQ(p.plan.n, n);
-                const test::loaded_plan loaded(format::serialize(p.plan));
-                EXPECT_EQ(loaded.status(), FCP_OK) << n;
-            }
-        }
+        test::plans_in_every_mode("B0", n, b0_tree(n));
     }
 }
 
@@ -271,17 +263,17 @@ TEST(B0, FollowsTheRulesAtEveryPreregLength)
     EXPECT_EQ(seen, kEveryRule);
 }
 
-// The check above is not vacuous: one wrong answer to each question, at train or unlisted lengths.
+// The check above is not vacuous: one wrong answer to each question.
 TEST(B0, WrongTreesAreRefused)
 {
     constexpr std::array<std::string_view, 14> kWrong = {
-        "direct 8",                                          // a module is the codelet
-        "stockham 8 dit [4 2]",                              // and no split
+        "direct 4",                                          // a module is the codelet
+        "stockham 4 dit [2 2]",                              // and no split
         "stockham 10 dit [5 2]",                             // coprime: Good-Thomas
         "gt 10 scratch (codelet 5) (codelet 2)",             // the smallest prime first
         "gt 42 scratch (codelet 2) (codelet 3) (codelet 7)", // two parts
         "gt 42 scratch (direct 6) (codelet 7)",              // the first is a prime power
-        "stockham 81 dit [3 3 9]",                           // one prime at a time
+        "stockham 27 dit [3 9]",                             // one prime at a time
         "stockham 64 dit [2 2 2 8]",                         // the module first
         "stockham 64 dit [2 2 2 2 2 2]",                     // down to 8, not 2
         "direct 11",                                         // no prime above 8 is a module
@@ -293,8 +285,10 @@ TEST(B0, WrongTreesAreRefused)
         "bluestein 23 M=128 (stockham 128 dit [8 2 2 2 2]) (stockham 128 dit [8 2 2 2 2])",
     };
     for (const std::string_view text : kWrong) {
+        const tree t = from_text(text);
+        prereg::require_non_test(t.n);
         std::set<rule> seen;
-        EXPECT_FALSE(follows_the_rules(from_text(text), seen)) << text;
+        EXPECT_FALSE(follows_the_rules(t, seen)) << text;
     }
 }
 
@@ -323,10 +317,14 @@ TEST(B0, LengthsOutsideTheRangeAndTheCaps)
     }
     prereg::require_non_test(1);
     EXPECT_EQ(b0_tree(1), direct_node(1));
-    // The first prime above 2^27. Its N - 1 is not smooth, and 2^28 is too short for Bluestein.
-    const std::uint64_t prime = cap / 2 + 29;
-    prereg::require_non_test(prime);
-    EXPECT_THROW(b0_tree(prime), unlowerable);
+    prereg::require_non_test(cap);
+    EXPECT_EQ(b0_tree(cap).n, cap);
+    // The primes next to 2^27, neither with a smooth N - 1. The last one below it needs M = 2^28,
+    // which a plan holds, and the first one above it M = 2^29.
+    prereg::require_non_test(cap / 2 - 39);
+    EXPECT_EQ(b0_tree(cap / 2 - 39).m, cap);
+    prereg::require_non_test(cap / 2 + 29);
+    EXPECT_THROW(b0_tree(cap / 2 + 29), unlowerable);
 }
 
 // ---- The pre-registered lengths -----------------------------------------------------------------

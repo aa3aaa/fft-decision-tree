@@ -5,13 +5,13 @@
 //
 // docs/prereg.md section 2 (deviation 1): the cases that take every N up to 4096, or all the
 // pre-registered lengths, have test lengths among their roots. Each is one large fixed aggregate,
-// plans only, and reports counts, never a length.
+// plans only, and reports counts, never a length. The appendix's cases over powers of two, coprime
+// splits and primes are formulas alone: no planner call at a test length.
 #include "baseline_checks.hpp"
 #include "report_costs.hpp"
 
 #include "fcp/planner/b1.hpp"
-#include "fcp/planner/b1prime.hpp"
-#include "fcp/planner/baselines.hpp"
+#include "fcp/planner/compose.hpp"
 #include "fcp/planner/counts.hpp"
 #include "fcp/planner/errors.hpp"
 #include "fcp/planner/tree.hpp"
@@ -93,17 +93,17 @@ TEST(ReportCosts, ConvolutionsAtHandValues)
     struct row {
         std::uint64_t p, rader_length, rader, bluestein_length, bluestein;
     };
-    // 17 is the first prime where 2p - 1 = 33 needs twice the length that 2p - 3 = 31 does.
-    constexpr std::array<row, 7> kRows = {{
+    // 257 is a prime where 2p - 1 = 513 needs twice the length that 2p - 3 = 511 does.
+    constexpr std::array<row, 6> kRows = {{
         {11, 32, 1832, 32, 1924},
-        {13, 32, 1840, 32, 1948},
-        {17, 32, 1856, 64, 4428},
         {23, 64, 4312, 64, 4500},
         {89, 256, 22368, 256, 23084},
+        {257, 512, 50176, 1024, 111628},
         {1031, 4096, 520216, 4096, 528468},
         {13721, 32768, 5166688, 32768, 5276460},
     }};
     for (const row &r : kRows) {
+        prereg::require_non_test(r.p);
         EXPECT_EQ(report::rader_length(r.p), r.rader_length) << r.p;
         EXPECT_EQ(report::rader_padded(r.p), r.rader) << r.p;
         EXPECT_EQ(report::bluestein_length(r.p), r.bluestein_length) << r.p;
@@ -177,6 +177,9 @@ least cheapest(std::uint64_t n)
     }
     lengths_t so_far;
     products(n, n, so_far, [&](const lengths_t &factors) {
+        if (factors.size() >= 2 && pairwise_coprime(factors)) {
+            out.good_thomas = std::min(out.good_thomas, report::good_thomas(factors));
+        }
         std::uint64_t cost = 0;
         for (const std::uint64_t r : factors) {
             if (r <= 64) {
@@ -188,9 +191,6 @@ least cheapest(std::uint64_t n)
             }
         }
         out.any = std::min(out.any, cost);
-        if (factors.size() >= 2 && pairwise_coprime(factors)) {
-            out.good_thomas = std::min(out.good_thomas, report::good_thomas(factors));
-        }
     });
     out.any = std::min(out.any, out.good_thomas);
     return out;
@@ -260,7 +260,15 @@ TEST(B1, KnownTrees)
         prereg::require_non_test(at.n);
         const costed_tree got = b1_tree(at.n);
         EXPECT_EQ(text_without_k(got.chosen), at.tree) << at.n;
+        EXPECT_EQ(got.chosen, with_kernel_depths(got.chosen)) << at.n << ", its K";
         EXPECT_EQ(got.cost, at.cost) << at.n;
+    }
+}
+
+TEST(B1, KnownTreesHaveAPlanInEveryMode)
+{
+    for (const std::uint64_t n : {std::uint64_t{26}, std::uint64_t{804}, std::uint64_t{20813}}) {
+        test::plans_in_every_mode("B1", n, b1_tree(n).chosen);
     }
 }
 
@@ -329,23 +337,25 @@ TEST(B1, TreesHaveTheShapeTheFormulasGive)
     EXPECT_EQ(without_plan, 0u);
 }
 
-// The check above is not vacuous, at train or unlisted lengths.
+// The check above is not vacuous.
 TEST(B1, OtherTreesDoNotHaveTheShape)
 {
     constexpr std::array<std::string_view, 9> kOther = {
-        "direct 8",
+        "direct 4",
         "stockham 10 dit [2 5]",
         "gt 10 scratch (codelet 2) (codelet 5)",
         "stockham 64 dit [8 8]",
         "stockham 64 dif [2 2 2 2 2 2]",
         "rader 11 a M=10 (stockham 10 dit [5 2]) (stockham 10 dit [5 2])",
-        "direct 37",
+        "direct 43",
         "bluestein 89 M=256 (stockham 256 dit [2 2 2 2 2 2 2 2]) (stockham 256 dit [2 2 2 2 2 2 2 "
         "2])",
         "rader 89 b M=200 fuse (stockham 200 dit [5 5 2 2 2]) (stockham 200 dit [5 5 2 2 2])",
     };
     for (const std::string_view text : kOther) {
-        EXPECT_FALSE(has_the_shape(from_text(text))) << text;
+        const tree t = from_text(text);
+        prereg::require_non_test(t.n);
+        EXPECT_FALSE(has_the_shape(t)) << text;
     }
 }
 
@@ -359,15 +369,18 @@ TEST(B1, LengthsOutsideTheRangeAndTheCaps)
     }
     prereg::require_non_test(cap);
     EXPECT_EQ(b1_tree(cap).cost, 28 * 5 * cap);
-    const std::uint64_t prime = cap / 2 + 29; // the first above 2^27: L would be 2^29
-    prereg::require_non_test(prime);
-    EXPECT_THROW(b1_tree(prime), unlowerable);
+    // The primes next to 2^27: the last one below it needs L = 2^28, which a plan holds, and the
+    // first one above it L = 2^29.
+    prereg::require_non_test(cap / 2 - 39);
+    EXPECT_EQ(b1_tree(cap / 2 - 39).chosen.m, cap);
+    prereg::require_non_test(cap / 2 + 29);
+    EXPECT_THROW(b1_tree(cap / 2 + 29), unlowerable);
 }
 
 // ---- Where exact counts differ from the report's model ------------------------------------------
 
-// The five points of docs/plan.md's appendix. docs/planners/b1.md section 4 says what each test
-// shows, and where a point reads differently once the formulas are written out.
+// The five points of docs/plan.md's appendix. docs/planners/b1.md section 3 says where one of them,
+// the coprime splits, reads differently once the formulas are written out.
 
 // A butterfly is charged additions alone. For the odd primes that misses the multiplications inside
 // it, and the codelet executes more; for 4 and 8 the additions of a butterfly that is not split any
@@ -386,8 +399,9 @@ TEST(Appendix, ButterfliesAreChargedNoMultiplications)
 
 // Every butterfly is charged r - 1 twiddles of 6, those equal to 1 or +-i, and the first stage's
 // (which are all 1), included. At n = 4 the two stages are charged 40, and the 16 additions are all
-// there is to do. For every power of two the exact radix-2 count, 5n log2(n) - 10n + 16, which
-// Counts.TextbookRadix2OnACountingType holds to a run on a counting type, is 10n - 16 lower.
+// there is to do. For every power of two from 4 the stages come to 5n log2(n). The exact radix-2
+// count is 10n - 16 lower, which Counts.TextbookRadix2OnACountingType holds to a run on a counting
+// type.
 TEST(Appendix, EveryTwiddleIsChargedInFull)
 {
     EXPECT_EQ(2 * report::stage(4, 2), 40u);
@@ -396,24 +410,19 @@ TEST(Appendix, EveryTwiddleIsChargedInFull)
     std::size_t wrong = 0;
     for (std::uint64_t n = 4; n <= 4096; n *= 2) {
         ++lengths;
-        wrong += fails([&] {
-            const std::uint64_t charged = log2_up(n) * report::stage(n, 2);
-            const std::uint64_t exact = 5 * n * log2_up(n) - 10 * n + 16;
-            const bool appendix = n != 8 || (charged == 120 && exact == 56);
-            return charged == 5 * n * log2_up(n) && charged - exact == 10 * n - 16 && appendix &&
-                   b1_tree(n).cost == charged;
-        });
+        wrong += fails([&] { return log2_up(n) * report::stage(n, 2) == 5 * n * log2_up(n); });
     }
     EXPECT_EQ(lengths, 11u);
     EXPECT_EQ(wrong, 0u);
 }
 
 // Good-Thomas is charged a direct DFT per factor, and Cooley-Tukey its stages. Over the same two
-// factors Good-Thomas is the cheaper one if both are charged direct DFTs, by the stages' twiddles.
-// Under the formulas as written it is the dearer one at every coprime split, because a stage
-// (2r + 4 - 6/r per element) costs less than a direct DFT (8r - 2) at every r: so B1 never picks
-// it.
-TEST(Appendix, GoodThomasWinsOnlyAgainstDirectSubTransforms)
+// factors Good-Thomas is the cheaper one whenever both are charged the same for the parts, because
+// it has no twiddles: here with direct DFTs for both, and under exact counts by 6n
+// (docs/planners/b1prime.md section 2). Between the two formulas as the report has them it is the
+// dearer one at every coprime split, because a stage (2r + 4 - 6/r per element) costs less than a
+// direct DFT (8r - 2) at every r: so B1 never picks it.
+TEST(Appendix, GoodThomasWinsWhenThePartsCostTheSame)
 {
     std::size_t splits = 0;
     std::size_t wrong = 0;

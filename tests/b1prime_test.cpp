@@ -11,17 +11,14 @@
 #include "baseline_checks.hpp"
 #include "candidates.hpp"
 
-#include "fcp/fcp.h"
 #include "fcp/plan.hpp"
 #include "fcp/planner/b1prime.hpp"
-#include "fcp/planner/baselines.hpp"
 #include "fcp/planner/compose.hpp"
 #include "fcp/planner/counts.hpp"
 #include "fcp/planner/errors.hpp"
 #include "fcp/planner/numtheory.hpp"
 #include "fcp/planner/tree.hpp"
 #include "fcp/planner/validate.hpp"
-#include "plan_runner.hpp"
 #include "prereg_lengths.hpp"
 #include "sha256.hpp"
 
