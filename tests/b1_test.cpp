@@ -379,8 +379,9 @@ TEST(B1, LengthsOutsideTheRangeAndTheCaps)
 
 // ---- Where exact counts differ from the report's model ------------------------------------------
 
-// The five points of docs/plan.md's appendix. docs/planners/b1.md section 3 says where one of them,
-// the coprime splits, reads differently once the formulas are written out.
+// The five points of docs/plan.md's appendix. docs/planners/b1.md section 4 labels each, and its
+// section 3 says where one of them, the coprime splits, reads differently once the formulas are
+// written out.
 
 // A butterfly is charged additions alone. For the odd primes that misses the multiplications inside
 // it, and the codelet executes more; for 4 and 8 the additions of a butterfly that is not split any
