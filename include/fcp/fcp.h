@@ -22,7 +22,8 @@ extern "C" {
 /* Every rejection the core can report has its own code, so a test can name the rule it expects
  * to fire. Codes are stable once format v1 is frozen (M2). The enumerators and the names are
  * generated from this list. core_tests/golden/MANIFEST.tsv writes the codes of fcp_load's rules
- * (0 and 16 to 38) down a second time, so that a change of one here is seen. */
+ * (0 and 16 to 38) down a second time, and core_tests/test_status.c the others, so that a change of
+ * one here is seen. */
 #define FCP_STATUS_LIST(X)                                                                         \
     X(FCP_OK, 0)                                                                                   \
     X(FCP_E_UNIMPLEMENTED, 1) /* the entry point exists but its milestone has not landed */        \
