@@ -4,8 +4,7 @@
 //   - exec_generic, per output k and input j:  sr += xr * wr - xi * wi;  si += xr * wi + xi * wr;
 //     that is 4 mul and 4 add, so r^2 * (4 add, 4 mul) per invocation;
 //   - CMUL:  y.re = xr * ar - xi * ai;  y.im = xr * ai + xi * ar;  4 mul and 2 add;
-//   - SUM:   sr += x.re; si += x.im;  for each of r elements, from sr = si = 0.0: 2r add;
-//   - ADDB:  y.re = xr + br; y.im = xi + bi;  for each of r elements: 2r add;
+//   - ADDB:  y.re = xr + br; y.im = xi + bi;  2 add;
 //   - COPY and ZERO move data only.
 // The core is built with -ffp-contract=off, so none of these is fused into an fma.
 #include "fcp/planner/counts.hpp"
@@ -49,7 +48,7 @@ constexpr bool table_in_order()
 }
 static_assert(table_in_order(), "codelet_counts.inc is not in the order counts.hpp documents");
 
-// GENERIC DFT, SUM and ADDB take r up to 64 (docs/format.md section 3).
+// A GENERIC DFT takes r up to 64 (docs/format.md section 3).
 constexpr unsigned kRadixLimit = 64;
 
 std::uint64_t add_checked(std::uint64_t a, std::uint64_t b)
@@ -145,14 +144,9 @@ op_count per_invocation(const format::op &o, bool inverse)
             return {};
         }
         break;
-    case kOpSum:
-        if (2 <= r && r <= kRadixLimit && f == 0) {
-            return {2 * std::uint64_t{r}, 0, 0};
-        }
-        break;
     case kOpAddb:
-        if (1 <= r && r <= kRadixLimit && f == 0) {
-            return {2 * std::uint64_t{r}, 0, 0};
+        if (r == 1 && f == 0) {
+            return {2, 0, 0};
         }
         break;
     default:

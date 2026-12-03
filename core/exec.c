@@ -11,7 +11,7 @@
  *     stage block A, the codelet runs in place on A (GENERIC: the direct sum from A into block B),
  *     and the result is written or scattered to DST. The two 64-element blocks lie past the
  *     plan's SCRATCH in the work area (fcp_plan_work_elems counts them);
- *   - CMUL, COPY, ZERO, SUM and ADDB run element by element.
+ *   - CMUL, COPY, ZERO and ADDB run element by element.
  * Each invocation reads all its SRC and AUX elements before it writes DST (format.md section 4).
  */
 #ifndef FCP_CORE_CONFIG_H
@@ -310,7 +310,6 @@ static void exec_elementwise(const exec_ctx *c, const fcp_op_d *op)
                                   : (exec_rslot){.s = {.len = 0, .re = 0, .im = 0},
                                                  .ix = {.len = 0, .v = 0},
                                                  .indexed = 0};
-    const uint32_t r = op->radix;
     exec_inv iv = {{0, 0, 0, 0}};
     for (iv.i[3] = 0; iv.i[3] < op->counts[3]; ++iv.i[3]) {
         for (iv.i[2] = 0; iv.i[2] < op->counts[2]; ++iv.i[2]) {
@@ -344,31 +343,16 @@ static void exec_elementwise(const exec_ctx *c, const fcp_op_d *op)
                         y.s.im[ey] = 0.0;
                         break;
                     }
-                    case FCP_OP_SUM: {
-                        double sr = 0.0;
-                        double si = 0.0;
-                        for (uint64_t j = 0; j < r; ++j) {
-                            const uint64_t ex = exec_elem_r(&x, exec_addr(&op->src, &iv, j));
-                            sr += x.s.re[ex];
-                            si += x.s.im[ex];
-                        }
-                        const uint64_t ey = exec_elem_w(&y, exec_addr(&op->dst, &iv, 0));
-                        y.s.re[ey] = sr;
-                        y.s.im[ey] = si;
-                        break;
-                    }
                     case FCP_OP_ADDB: {
+                        const uint64_t ex = exec_elem_r(&x, exec_addr(&op->src, &iv, 0));
                         const uint64_t ea = exec_addr(&op->aux, &iv, 0);
+                        const double xr = x.s.re[ex];
+                        const double xi = x.s.im[ex];
                         const double br = a.s.re[ea];
                         const double bi = a.s.im[ea];
-                        for (uint64_t j = 0; j < r; ++j) {
-                            const uint64_t ex = exec_elem_r(&x, exec_addr(&op->src, &iv, j));
-                            const double xr = x.s.re[ex];
-                            const double xi = x.s.im[ex];
-                            const uint64_t ey = exec_elem_w(&y, exec_addr(&op->dst, &iv, j));
-                            y.s.re[ey] = xr + br;
-                            y.s.im[ey] = xi + bi;
-                        }
+                        const uint64_t ey = exec_elem_w(&y, exec_addr(&op->dst, &iv, 0));
+                        y.s.re[ey] = xr + br;
+                        y.s.im[ey] = xi + bi;
                         break;
                     }
                     default:
@@ -466,7 +450,6 @@ fcp_status fcp_execute(const fcp_plan *plan, uint64_t n, const double *FCP_COUNT
         case FCP_OP_CMUL:
         case FCP_OP_COPY:
         case FCP_OP_ZERO:
-        case FCP_OP_SUM:
         case FCP_OP_ADDB:
             exec_elementwise(&c, op);
             break;

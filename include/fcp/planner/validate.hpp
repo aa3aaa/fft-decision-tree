@@ -34,7 +34,7 @@ bool is_staged(const format::op &o);
 // copies each invocation into contiguous stage blocks, so no codelet ever runs on its strides
 // (decision D15; good-thomas.md, Batch stride); or SRC or DST is a slot (AFFINE or INDEXED) with
 // strides[0] == 1. An INDEXED stride of 1 counts as unit for an element-wise op (CMUL, COPY,
-// ZERO, SUM, ADDB): its addresses walk the index table at stride 1. AUX never counts.
+// ZERO, ADDB): its addresses walk the index table at stride 1. AUX never counts.
 bool has_unit_stream(const format::op &o);
 
 // Throws ir_violation naming the first op of p that does not meet has_unit_stream. M1's

@@ -64,9 +64,8 @@ K_k = (1/M) Σ_{u<M} h′_u ω_M^(−uk). (Only u ≤ 2L − 2 matters; the peri
 as good as any.)
 
 **X_0 comes from the DC bin in both forms.** A_0 = F(a′)_0 = Σ_m a_m exactly, since the padding
-is zero, so X_0 = x_0 + A_0. There is no SUM op in either form. SUM takes at most 64 terms
-(format §3), so for p − 1 > 64 a SUM would be a tree of ops and an extra pass over L elements,
-all to recompute a value the first DFT already left in memory.
+is zero, so X_0 = x_0 + A_0. No op sums the a_m on its own in either form: the first DFT already
+left the sum in memory.
 
 **The last step.** x_0 is added to the length-p vector u = (A_0, D_0, …, D_{L−1}) and the sum is
 scattered: X_{π(i)} = u_i + x_0, with π(0) = 0 and π(1 + t) = g^t. π is a permutation of
@@ -94,7 +93,7 @@ assembling it costs no op.
   elements per invocation), with r² per invocation for a generic r-point DFT (format §5).
 - This lowering depends on the model's readings of three places in the format: **ambiguity 7**
   (an op with one DST element per invocation adds no (inner, e) pair in D1; every CMUL, COPY,
-  ZERO and r = 1 ADDB below is such an op), **ambiguity 8** (an in-place op is two byte-identical
+  ZERO and ADDB below is such an op), **ambiguity 8** (an in-place op is two byte-identical
   slots; the twiddle CMUL of §6.2) and **ambiguities 10 and 11** (IN_PLACE names the shared
   memory only as buffer 1, now in the format; §7.4).
 - It also depends on **I1's interval merging** (adopted): a write that overlaps or touches a
@@ -165,7 +164,7 @@ listed in counts order, and a loop of count 1 is dropped (so at the top level, w
 | T1 | always | T(N2) of §6, input a′ → V at v | | | form (a): virtual (S, G); form (b): R at 0 | |
 | c | unless fused | CMUL | (B, N2) | AFFINE C, off 0, (1, B) | AFFINE V, off v, (1, B) | AFFINE K, off 0, (0, 1) |
 | T2 | always | T(N2) of §6, C (fused: V at v) → V at v + B | | | | |
-| s | always | ADDB, r = 1 | (B, q) | INDEXED O via P, off 0, (1, B) | AFFINE V, off v, (1, B) | AFFINE x0: V, off v + (N2+1)·B, (1, 0) if op x ran; else S, off o, (1, 0) |
+| s | always | ADDB | (B, q) | INDEXED O via P, off 0, (1, B) | AFFINE V, off v, (1, B) | AFFINE x0: V, off v + (N2+1)·B, (1, 0) if op x ran; else S, off o, (1, 0) |
 
 What each op computes:
 
@@ -188,7 +187,7 @@ ops:
     op 0  DFT_L     DST V off 0 inner 1        SRC INDEXED IN via G, inner 1     (AUX roots_L if generic)
     op 1  CMUL      DST Ta strides (1)         SRC V strides (1)                 AUX K strides (1)
     op 2  DFT_L     DST V off 1 inner 1        SRC Ta inner 1                    (AUX roots_L if generic)
-    op 3  ADDB r=1  DST INDEXED OUT via P (1)  SRC V strides (1)                 AUX IN off 0 strides (0)
+    op 3  ADDB      DST INDEXED OUT via P (1)  SRC V strides (1)                 AUX IN off 0 strides (0)
 
 Op 1 has counts (L), op 3 has counts (p), and ops 0 and 2 have no loop. Form (b) adds the gather
 and the zero fill in front, and op 0 then reads R.
@@ -416,7 +415,7 @@ bound 97), tw(16, 3) (len 48), tw(48, 2) (len 96), K (len 96), P (PERM, len 97).
 | 4 | DFT 16 | (6) | Tb off 0 inner 1 strides (16) | Ta inner 6 strides (1) | — |
 | 5 | DFT 3, TW_IN | (16, 2) | Ta off 0 inner 16 strides (1, 48) | Tb inner 32 strides (1, 16) | tw(16, 3) |
 | 6 | DFT 2, TW_IN | (48) | V off 1 inner 48 strides (1) | Ta inner 48 strides (1) | tw(48, 2) |
-| 7 | ADDB r=1 | (97) | INDEXED OUT via P strides (1) | V strides (1) | IN off 0 strides (0) |
+| 7 | ADDB | (97) | INDEXED OUT via P strides (1) | V strides (1) | IN off 0 strides (0) |
 
 Op 0 is T1's pass 1 reading x_{g^μ} straight from IN, op 2 leaves A in V[0, 96), op 6 writes D
 to V[1, 97) behind A_0, and op 7 is the only write to OUT. W = 7·96 + 97 = 769.
@@ -451,7 +450,7 @@ INDEXED read requires [base, base + bound) written."; and §4 gains "The hull of
 buffer. Without it, the nesting limit of §1 stays.
 
 **G2, a dependency: D1 for one-element ops.** D1's literal "(inner, r)" adds (0, 1) for an op
-with one DST element per invocation, and so rejects every CMUL, COPY, ZERO and r = 1 ADDB.
+with one DST element per invocation, and so rejects every CMUL, COPY, ZERO and ADDB.
 There are 2 to 4 of those in every plan here. The lowering relies on ambiguity 7 and supports
 the model's proposed D1 text: "sort (stride, count) over the dimensions with count > 1, plus
 (inner, e) when DST touches e > 1 elements per invocation; an empty list (one element per op)

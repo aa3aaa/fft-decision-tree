@@ -38,8 +38,7 @@ import fmt_model as M  # noqa: E402
 
 COMBOS = ([(M.OP_DFT, r, f) for r in M.FIXED_RADICES for f in (0, M.DFT_TW_IN, M.DFT_TW_OUT)]
           + [(M.OP_DFT, r, M.DFT_GENERIC) for r in (2, 3, 5, 6, 9, 11)]
-          + [(M.OP_CMUL, 1, 0), (M.OP_COPY, 1, 0), (M.OP_ZERO, 1, 0)]
-          + [(M.OP_SUM, r, 0) for r in (2, 3, 5)] + [(M.OP_ADDB, r, 0) for r in (1, 2, 3)])
+          + [(op, 1, 0) for op in (M.OP_CMUL, M.OP_COPY, M.OP_ZERO, M.OP_ADDB)])
 
 
 def dense(rng, counts, e):
@@ -117,7 +116,7 @@ def rand_plan(rng):
                         [0 if f == M.DFT_GENERIC else rng.choice([0, 1, 4]) for _ in counts])
         elif auxk == M.AUX_BUFFER:
             atgt = src_target()
-            aux = M.aff(atgt, rng.randrange(lens[atgt]), 0, [0 for _ in counts])
+            aux = M.aff(atgt, rng.randrange(lens[atgt]), 0, [rng.choice([0, 1, 2]) for _ in counts])
         try:
             b.op(opcode, r, f, counts, dst, src, aux)
         except ValueError:

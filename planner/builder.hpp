@@ -106,9 +106,7 @@ class builder {
     void cmul(const slot_spec &dst, const slot_spec &src, const slot_spec &aux,
               const std::vector<std::uint32_t> &counts);
     void zero(const slot_spec &dst, const std::vector<std::uint32_t> &counts);
-    void sum(unsigned r, const slot_spec &dst, const slot_spec &src,
-             const std::vector<std::uint32_t> &counts);
-    void addb(unsigned r, const slot_spec &dst, const slot_spec &src, const slot_spec &aux,
+    void addb(const slot_spec &dst, const slot_spec &src, const slot_spec &aux,
               const std::vector<std::uint32_t> &counts);
 
     bool inverse() const

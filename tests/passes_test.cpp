@@ -446,7 +446,7 @@ TEST(Passes, BatchedPlansLoadAndMatchTheReference)
 // through both temps), and B = 2 with the roots of 11 shared by both passes.
 std::string op_signature(const format::op &o)
 {
-    static const char *const names[] = {"?", "DFT", "CMUL", "COPY", "ZERO", "SUM", "ADDB"};
+    static const char *const names[] = {"?", "DFT", "CMUL", "COPY", "ZERO", "?", "ADDB"};
     std::string s =
         std::string(o.opcode < 7 ? names[o.opcode] : "?") + " r" + std::to_string(o.radix) + " f" +
         std::to_string(o.op_flags) + " d" + std::to_string(o.dst.target) + " s" +

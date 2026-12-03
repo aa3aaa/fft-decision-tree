@@ -5,7 +5,7 @@
  *   [0]          struct fcp_plan
  *   [blob_off]   the blob copy, blob_len bytes; every later read of the blob reads this
  *   [ops_off]    the decoded op records, fcp_op_d[max_ops]
- *   [ivl_off]    I1's written-interval pool, load_ivl[max_ops + 2], used only while loading
+ *   [ivl_off]    I1's written-interval pool, load_ivl[2 * max_ops + 2], used only while loading
  * where max_ops = min(4096, (blob_len - 64) / 128), the most op records a blob of that length can
  * hold (format.md section 2.1: off_data = 64 + 16 n_buffers + 24 n_tables + 128 n_ops <= len).
  */
@@ -42,8 +42,7 @@ enum fcp_opcode {
     FCP_OP_DFT = 1,
     FCP_OP_CMUL = 2,
     FCP_OP_COPY = 3,
-    FCP_OP_ZERO = 4,
-    FCP_OP_SUM = 5,
+    FCP_OP_ZERO = 4, /* 5 is no opcode */
     FCP_OP_ADDB = 6
 };
 enum fcp_dft_flag { FCP_DFT_TW_IN = 1, FCP_DFT_TW_OUT = 2, FCP_DFT_GENERIC = 4 };

@@ -190,14 +190,9 @@ static load_schema load_schema_of(uint32_t opcode, uint32_t r, uint32_t f)
             s = (load_schema){1, {1, 0, 0}, LOAD_AUX_NO};
         }
         return s;
-    case FCP_OP_SUM:
-        if (f == 0u && r >= 2u && r <= 64u) {
-            s = (load_schema){1, {1, r, 0}, LOAD_AUX_NO};
-        }
-        return s;
     case FCP_OP_ADDB:
-        if (f == 0u && r >= 1u && r <= 64u) {
-            s = (load_schema){1, {r, r, 1}, LOAD_AUX_BUFFER};
+        if (f == 0u && r == 1u) {
+            s = (load_schema){1, {1, 1, 1}, LOAD_AUX_BUFFER};
         }
         return s;
     default:

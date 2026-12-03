@@ -60,10 +60,8 @@ bool op_schema(std::uint8_t opcode, unsigned r, std::uint8_t op_flags, unsigned 
         return r == 1 && set(1, 1, 0);
     case kOpZero:
         return r == 1 && set(1, 0, 0);
-    case kOpSum:
-        return 2 <= r && r <= kRadixMax && set(1, r, 0);
     case kOpAddb:
-        return 1 <= r && r <= kRadixMax && set(r, r, 1);
+        return r == 1 && set(1, 1, 1);
     default:
         return false;
     }
@@ -371,16 +369,10 @@ void builder::zero(const slot_spec &dst, const std::vector<std::uint32_t> &count
     op(kOpZero, 1, 0, counts, dst);
 }
 
-void builder::sum(unsigned r, const slot_spec &dst, const slot_spec &src,
-                  const std::vector<std::uint32_t> &counts)
-{
-    op(kOpSum, r, 0, counts, dst, src);
-}
-
-void builder::addb(unsigned r, const slot_spec &dst, const slot_spec &src, const slot_spec &aux,
+void builder::addb(const slot_spec &dst, const slot_spec &src, const slot_spec &aux,
                    const std::vector<std::uint32_t> &counts)
 {
-    op(kOpAddb, r, 0, counts, dst, src, aux);
+    op(kOpAddb, 1, 0, counts, dst, src, aux);
 }
 
 } // namespace fcp::planner
