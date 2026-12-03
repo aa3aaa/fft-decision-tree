@@ -438,3 +438,79 @@ outcome.
 
 None of these has been computed yet. No slot has run, and no test length has been timed. A/A runs
 1 to 6 and both clock diagnostics were collected before this push.
+
+## 6. Candidate trees that have no plan in format v1
+
+**What changed.** `docs/plan.md` §3 lists the candidates of a node, with Cooley-Tukey "over every
+ordered split" and Good-Thomas "over every coprime split", and assumes that each has a plan. From
+commit `37462d7` (M2 PR P7) the plan of a tree is what `lower()` writes in plan format v1, and not every
+tree has one.
+- **No split is left out by its shape.** Items 1 to 8 of the list lower at the root and below any
+  other node, in both directions and placements (the in-place adapter at the root is for in-place
+  plans only). Each pass of a Cooley-Tukey split, DIT or DIF, and each factor of a Good-Thomas split,
+  can be any tree, and so can each of the two inner transforms of Rader and Bluestein.
+- **Trees over a cap have no plan.** The format allows 4096 ops, 64 tables, 2^28 work elements, 2^34
+  element-steps and 2^31 bytes per plan (`docs/format.md` §5). The caps hold for the whole tree,
+  so each part of a refused tree can be fine on its own.
+- **Two layouts of Good-Thomas stay where they were.** `good_thomas` can write two leaf factors
+  without scratch, as `direct` or `rotated`. §3 does not list them: they are other plans for the same
+  split. They lower only as the plan that `good_thomas` writes: at the root, with the leaf it picks for
+  each factor, and `direct` only out of place. Elsewhere the split lowers in its third layout,
+  `scratch`.
+
+`lowerable(tree, placement)` says which well-formed trees have a plan, from the tree alone, and
+`lower()` throws `unlowerable` for exactly the others. `docs/lowerings/composition.md` §7 has the rules.
+
+**Why.** The caps bound the loader's work on a plan it does not trust, and they were in format v1
+before the composer. Raising them for trees that no planner is expected to choose would weaken the
+loader's bound for nothing. In general the two layouts need a transform with rotated outputs, or a
+scatter in two steps, which only a leaf has. Format v1 could hold a few of the trees refused for them,
+such as `good_thomas`'s own plan under an adapter, but the same split has a plan as `scratch`.
+
+**How much it leaves out.**
+- For every N from 2 to 4096, one tree of each family that N has (Cooley-Tukey for composite N,
+  Good-Thomas by prime powers, Rader in both forms for odd primes, Bluestein) is within the caps in
+  both placements. `Compose.EveryNTo4096IsLowerableInEveryFamily` checks it.
+- B1′'s tree is within the caps at all 406 lengths of `lengths.tsv`, in both placements.
+  `B1prime.EveryPreregLengthIsLowerable` checks it.
+- Trees of §3's grammar over a cap do exist, mostly over the 64 tables. How often a planner with a
+  fitted cost chooses one, or the audit sample draws one, is not known yet.
+
+**The fix.** These rules apply from `model-v1`, to every planner it freezes.
+- **B1, B1′, B1′-fit, B2 and B2⁻** search §3's candidates as if all had a plan, and ask `lowerable`
+  about the tree they chose, in the placement it will run in. If it is refused, the planner has no plan
+  at that N. It does not look for a second best. `docs/prereg.md` §6 already says this of a B3m choice
+  that fails §4.
+- **B0** is the report's tree. If it has no plan, B0 has no plan at that N.
+- **An N without a plan** is treated as §4 treats an N whose plan fails the error check, with another
+  reason. It leaves every comparison that involves the planner. For the gate, it leaves all 9
+  conditions if the planner is one of B1′-fit_1..3 or B2_1..3. It is recorded in the same committed
+  file, with the cap and the tree, as a tree without a plan and not as a correctness failure.
+- **B3m and B4** time plans, so they leave out a candidate whose tree, in its context, has no plan. The
+  number left out at each N is reported.
+- **The counting DP and the audit sample** count and rank the trees of the grammar without asking
+  `lowerable`, so that counts stay sums over states. A drawn tree without a plan is treated as §6
+  treats a plan that the loader rejects: it leaves the sample and is reported. If N has at most 64
+  trees, all are taken, less those without a plan.
+
+**Results it can affect.** Only at an N where a tree without a plan is chosen, timed or drawn:
+- **The gate.** 𝒩 loses an N where B1′-fit_f or B2_f has no plan, for any f, and with it r, D_{f,s}
+  and M_s there.
+- **G, its guard and its interval.** 𝒩_G loses an N where B1′-fit_1 or B2_1 has no plan (for the fits 2
+  and 3, their own 𝒩_G). best_N^(−s) is the best of the plans that exist: a candidate planner may have
+  none, B3m and B4 search fewer, and the audit sample may be smaller.
+- **Regret**, through best_N^(−s), and for planner P at every N where P has no plan.
+- **Kendall τ_b, its session-to-session reference, and the prediction error**, through the audit plans:
+  an N can have fewer than 64, and its strata can lose plans unevenly. The prediction error also loses
+  B2_1's own plan where there is none.
+- **The per-length tables, the calibration, and the planning times and break-even calls**, where one of
+  the planners compared has no plan at N. A smaller family also changes Holm's adjustment for the rest.
+- **Test-B** in the same ways.
+
+A plan that does not exist cannot be timed, so best_N^(−s) is the best of v1's plans, not of §3's trees.
+B1′ is not affected at any pre-registered length (above). For the other planners it is not known yet,
+since they do not exist. The report lists every case.
+
+This was decided before `model-v1`, and before any plan was timed at a test length (entry 1's `ctest`
+durations are of whole test cases). No plan of a test length was executed for it. The only work on
+test lengths was counting, and planning and loading every N ≤ 4096 in aggregate test cases.
