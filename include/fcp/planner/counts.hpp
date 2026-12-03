@@ -64,7 +64,7 @@ op_count codelet_counts(unsigned radix, std::uint8_t tw, bool inverse);
 //     from all r inputs, and each (j, k) term costs 4 mul and 2 add for the complex product plus
 //     2 add to accumulate it, the first into 0.0 as well;
 //   - CMUL: 4 mul and 2 add;
-//   - SUM of r elements: 2r add (the accumulation starts from 0.0); ADDB of r: 2r add;
+//   - ADDB: 2 add;
 //   - COPY and ZERO: nothing.
 // Throws std::invalid_argument for an opcode, radix and op_flags that fcp_load's rule O1
 // rejects. It checks nothing else: it is not a verifier.

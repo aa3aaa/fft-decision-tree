@@ -142,25 +142,27 @@ TEST(Builder, RootsTakeARotation)
     }
 }
 
-// CMUL, ZERO, SUM and ADDB through their wrappers, each given a loop of count 1 and a nonzero
-// inner on a one-element slot: the ops come out canonical (count-1 loops dropped, counts padded
-// with 1 and strides with 0, inner 0 on every one-element slot, NONE slots all zero), the plan
-// loads, and it computes what the ops say.
+// ZERO, CMUL and ADDB through their wrappers, each given a loop of count 1 and a nonzero inner on
+// one-element slots, and between them a GENERIC DFT of r = 6 over a loop of count 1, whose slots
+// have six elements: the ops come out canonical (count-1 loops dropped, counts padded with 1 and
+// strides with 0, inner 0 on every one-element slot and kept on the others, NONE slots all zero),
+// the plan loads, and it computes what the ops say.
 TEST(Builder, ElementwiseOpsAreCanonical)
 {
     require_non_test({4, 6});
     builder b(4, false, false);
     const std::uint8_t s = b.scratch(6);
-    const std::uint8_t total = b.scratch(1);
+    const std::uint8_t d = b.scratch(6);
     const std::vector<std::complex<double>> t = {{0.5, 0.25}, {-1.0, 2.0}, {0.0, -1.5}, {3.0, 0.0}};
     const std::uint8_t tab = b.complex_table(t);
+    const std::uint8_t roots = b.roots(6);
 
     b.zero(aff(s, 4, 9, {1, 3}), {2, 1});                  // S[4], S[5] = 0
     b.cmul(aff(s, 0, 7, {5, 1}), aff(kInId, 0, 7, {5, 1}), // S[j] = x_j * t_j
            aff(tab, 0, 5, {9, 1}), {1, 4});
-    b.sum(6, aff(total, 0, 3, {2}), aff(s, 0, 1, {2}), {1});   // T[0] = S[0] + ... + S[5]
-    b.addb(4, aff(kOutId, 0, 1, {3, 7}), aff(s, 0, 1, {3, 7}), // OUT[j] = S[j] + T[0]
-           aff(total, 0, 8, {3, 7}), {1, 1});
+    b.generic_dft(6, aff(d, 0, 1, {2}), aff(s, 0, 1, {2}), roots, {1}); // D[0] = the sum of S
+    b.addb(aff(kOutId, 0, 1, {7, 1}), aff(s, 0, 1, {7, 1}),             // OUT[j] = S[j] + D[0]
+           aff(d, 0, 8, {7, 0}), {1, 4});
 
     const format::plan p = b.take();
     ASSERT_EQ(p.ops.size(), 4u);
@@ -191,30 +193,32 @@ TEST(Builder, ElementwiseOpsAreCanonical)
     }
     EXPECT_EQ(c.aux.target, tab);
 
-    const format::op &m = p.ops[2];
-    EXPECT_EQ(m.opcode, format::kOpSum);
-    EXPECT_EQ(m.radix, 6u);
-    EXPECT_EQ(m.ndims, 0u);
-    EXPECT_EQ(m.counts, pad_counts);
-    EXPECT_EQ(m.dst.inner, 0u); // one DST element per invocation
-    EXPECT_EQ(m.dst.strides, strides(0));
-    EXPECT_EQ(m.src.inner, 1u); // six SRC elements keep theirs
-    EXPECT_EQ(m.src.strides, strides(0));
-    EXPECT_EQ(m.aux, none);
+    const format::op &g = p.ops[2];
+    EXPECT_EQ(g.opcode, format::kOpDft);
+    EXPECT_EQ(g.radix, 6u);
+    EXPECT_EQ(g.op_flags, format::kDftGeneric);
+    EXPECT_EQ(g.ndims, 0u);
+    EXPECT_EQ(g.counts, pad_counts);
+    for (const format::slot *x : {&g.dst, &g.src, &g.aux}) {
+        EXPECT_EQ(x->kind, format::kSlotAffine);
+        EXPECT_EQ(x->inner, 1u); // six elements keep theirs
+        EXPECT_EQ(x->strides, strides(0));
+    }
+    EXPECT_EQ(g.aux.target, roots);
 
     const format::op &a = p.ops[3];
     EXPECT_EQ(a.opcode, format::kOpAddb);
-    EXPECT_EQ(a.radix, 4u);
-    EXPECT_EQ(a.ndims, 0u);
-    EXPECT_EQ(a.counts, pad_counts);
-    EXPECT_EQ(a.dst.inner, 1u);
-    EXPECT_EQ(a.src.inner, 1u);
-    EXPECT_EQ(a.aux.kind, format::kSlotAffine);
-    EXPECT_EQ(a.aux.target, total);
-    EXPECT_EQ(a.aux.inner, 0u); // the broadcast is one element
+    EXPECT_EQ(a.radix, 1u);
+    EXPECT_EQ(a.ndims, 1u);
+    EXPECT_EQ(a.counts, (std::array<std::uint32_t, 4>{4, 1, 1, 1}));
     for (const format::slot *x : {&a.dst, &a.src, &a.aux}) {
-        EXPECT_EQ(x->strides, strides(0));
+        EXPECT_EQ(x->kind, format::kSlotAffine);
+        EXPECT_EQ(x->inner, 0u);
     }
+    EXPECT_EQ(a.dst.strides, strides(1));
+    EXPECT_EQ(a.src.strides, strides(1));
+    EXPECT_EQ(a.aux.target, d);
+    EXPECT_EQ(a.aux.strides, strides(0)); // the broadcast: one element for the whole loop
 
     const std::vector<std::uint8_t> blob = format::serialize(p);
     EXPECT_EQ(format::parse(blob), p);
@@ -233,6 +237,28 @@ TEST(Builder, ElementwiseOpsAreCanonical)
         EXPECT_NEAR(y.re[j], want.real(), 1e-14) << j;
         EXPECT_NEAR(y.im[j], want.imag(), 1e-14) << j;
     }
+}
+
+// op() takes only what format section 3's table lists: opcode 5 is no opcode at any radix, and
+// the element-wise ops have radix 1 and no flags. The refused ops leave nothing in the plan.
+TEST(Builder, RefusesOpsTheFormatDoesNotHave)
+{
+    require_non_test({2, 64});
+    builder b(2, false, false);
+    const slot_spec out = aff(kOutId, 0, 1);
+    const slot_spec in = aff(kInId, 0, 1);
+    for (unsigned r : {1u, 2u, 64u}) {
+        EXPECT_THROW(b.op(5, r, 0, {}, aff(kOutId), in), std::invalid_argument) << r;
+    }
+    for (unsigned r : {0u, 2u, 64u, 65u}) {
+        EXPECT_THROW(b.op(format::kOpAddb, r, 0, {}, out, in, aff(kInId)), std::invalid_argument)
+            << r;
+    }
+    EXPECT_THROW(b.op(format::kOpAddb, 1, 1, {}, out, in, aff(kInId)), std::invalid_argument);
+    for (std::uint8_t opcode : {format::kOpCmul, format::kOpCopy, format::kOpZero}) {
+        EXPECT_THROW(b.op(opcode, 2, 0, {}, out, in), std::invalid_argument) << unsigned{opcode};
+    }
+    EXPECT_TRUE(b.peek().ops.empty());
 }
 
 // Every SCRATCH buffer ends where the next begins, from 0, deferred or not; a deferred buffer

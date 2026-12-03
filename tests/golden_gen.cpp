@@ -130,6 +130,8 @@ constexpr planner_stem kPlannerStems[] = {
     // A GENERIC pass, its twiddles applied by a CMUL.
     {"dit-3x11", "stockham 33 dit [3 11]", kPair},
     {"dif-11x3", "stockham 33 dif [11 3]", kPair},
+    // A codelet that writes behind another element, A_0: the second DFT of a Rader node.
+    {"rader-5-a", "rader 5 a M=4 K=2 (codelet 4) (codelet 4)", kPair},
     // Nested trees: slots and loops that no single family has.
     {"gt-48-2x8", "gt 48 scratch (codelet 3) (stockham 16 dit [2 8])", kPair},
     {"gt-48-loops",
@@ -226,32 +228,7 @@ format::plan hand_plan(std::uint32_t n, std::initializer_list<std::uint32_t> scr
 
 constexpr std::uint32_t k2to28 = std::uint32_t{1} << 28;
 
-// SUM, and ADDB with r > 1. The plan of a Rader tree: its first DFT leaves sum_{j != 0} x_j in
-// element 0 of the first SCRATCH, and its last op adds x_0 to all 5 elements, one per invocation.
-// Here a SUM over the first DFT's source writes that element again, and the last op is one
-// invocation of 5.
-format::plan sum_addb_5()
-{
-    const planner::tree t = planner::from_text("rader 5 a M=4 K=2 (codelet 4) (codelet 4)");
-    require_golden_lengths(t);
-    format::plan p = planner::lower(t, false, false);
-    const format::op first = p.ops.at(0);
-    format::op &last = p.ops.at(3);
-    if (p.ops.size() != 4 || first.opcode != format::kOpDft || first.dst.off != 0 ||
-        last.opcode != format::kOpAddb || last.radix != 1 || last.counts[0] != 5) {
-        throw std::logic_error("golden: sum_addb_5: the Rader plan has another form");
-    }
-    last = make_op(format::kOpAddb, 5, 0, 1, last.dst, last.src, last.aux);
-    for (format::slot *s : {&last.dst, &last.src}) {
-        s->inner = 1;
-        s->strides = {};
-    }
-    p.ops.insert(p.ops.begin() + 2,
-                 make_op(format::kOpSum, 4, 0, 1, affine(first.dst.target), first.src));
-    return p;
-}
-
-// ADDB with r = 1 and no loop.
+// ADDB without a loop.
 format::plan addb_1()
 {
     format::plan p = hand_plan(1, {1});
@@ -350,30 +327,17 @@ format::plan scratch_1()
     return p;
 }
 
-// SUM and ADDB of radix 64: the sum of 63 zeros and x_0, then that sum added in place to all 64
-// elements. OUT is one of those that were zero. The SCRATCH has a 65th element that no op touches.
-format::plan limit_radix_64()
-{
-    format::plan p = hand_plan(1, {65, 1});
-    const format::slot all = affine(2, 0, 1);
-    p.ops = {make_op(format::kOpZero, 1, 0, 63, affine(2, 0, 0, 1)),
-             make_op(format::kOpCopy, 1, 0, 1, affine(2, 63), affine(format::kInId)),
-             make_op(format::kOpSum, 64, 0, 1, affine(3), all),
-             make_op(format::kOpAddb, 64, 0, 1, all, all, affine(3)),
-             make_op(format::kOpCopy, 1, 0, 1, affine(format::kOutId), affine(2, 62))};
-    return p;
-}
-
 // A stride and an inner of 2^28 - 1, the largest that a buffer has room for. The first two ops
-// read the two ends of IN into a SCRATCH that is not read.
+// read the two ends of IN, each into a SCRATCH that is not read.
 format::plan limit_strides()
 {
-    format::plan p = hand_plan(k2to28, {3, 1});
-    p.ops = {make_op(format::kOpCopy, 1, 0, 2, affine(2, 0, 0, 1),
-                     affine(format::kInId, 0, 0, k2to28 - 1)),
-             make_op(format::kOpSum, 2, 0, 1, affine(3), affine(format::kInId, 0, k2to28 - 1)),
-             make_op(format::kOpCopy, 1, 0, k2to28, affine(format::kOutId, 0, 0, 1),
-                     affine(format::kInId, 0, 0, 1))};
+    format::plan p = hand_plan(k2to28, {3, 2});
+    p.ops = {
+        make_op(format::kOpCopy, 1, 0, 2, affine(2, 0, 0, 1),
+                affine(format::kInId, 0, 0, k2to28 - 1)),
+        make_op(format::kOpDft, 2, 0, 1, affine(3, 0, 1), affine(format::kInId, 0, k2to28 - 1)),
+        make_op(format::kOpCopy, 1, 0, k2to28, affine(format::kOutId, 0, 0, 1),
+                affine(format::kInId, 0, 0, 1))};
     return p;
 }
 
@@ -429,9 +393,6 @@ struct hand_stem {
 };
 
 const hand_stem kHandStems[] = {
-    {"hand-sum-addb-5",
-     "rader 5 a M=4 K=2 (codelet 4) (codelet 4), with a SUM and one ADDB of radix 5", 9,
-     sum_addb_5},
     {"hand-addb-1", "ZERO into SCRATCH, then OUT = IN + SCRATCH by ADDB", 0, addb_1},
     {"hand-cmul-1", "CMUL with AUX at off 1", 0, cmul_1},
     {"hand-roots-5", "GENERIC DFT with its roots at off 1, inner 2", 3, roots_5},
@@ -440,7 +401,6 @@ const hand_stem kHandStems[] = {
     {"hand-index-1", "INDEXED SRC with bound 1, a table of 2 and a SCRATCH of 2", 0, index_1},
     {"hand-scratch-1", "SCRATCH out of order and with gaps, AUX next to DST in one buffer", 0,
      scratch_1},
-    {"limit-radix-64", "SUM and an in-place ADDB of radix 64", 0, limit_radix_64},
     {"limit-strides", "SRC with a stride and an inner of 2^28 - 1", std::nullopt, limit_strides},
     {"limit-n-copy", "one COPY of 2^28 elements", std::nullopt, limit_n_copy},
     {"limit-entries-copy", "one COPY in a plan of 16 buffers and 64 tables", 0, limit_entries_copy},
@@ -544,7 +504,9 @@ constexpr negative kNegatives[] = {
      "a table that ends past the blob"},
     {"t3-entry", "rader-11-a-fwd", 736, 4, 11, FCP_E_T3_INDEX_BOUND, "an entry equal to its bound"},
     {"t4-repeat", "rader-11-a-fwd", 1096, 4, 1, FCP_E_T4_PERM, "a PERM table with an entry twice"},
-    {"o1-opcode-7", "copy-1-fwd", 96, 1, 7, FCP_E_O1_OP, "the first free opcode"},
+    {"o1-opcode-5", "copy-1-fwd", 96, 1, 5, FCP_E_O1_OP, "5 is no opcode, on a COPY"},
+    {"o1-opcode-5-cmul", "hand-cmul-1-fwd", 120, 1, 5, FCP_E_O1_OP, "5 is no opcode, on a CMUL"},
+    {"o1-opcode-7", "copy-1-fwd", 96, 1, 7, FCP_E_O1_OP, "the number after the last opcode"},
     {"o1-op-flag-bit-3", "codelet-5-fwd", 98, 1, 8, FCP_E_O1_OP,
      "op_flags bit 3, REVERSE, which v1 does not have"},
     {"o1-generic-tw", "direct-11-fwd", 122, 1, 5, FCP_E_O1_OP, "GENERIC with TW_IN"},
@@ -564,10 +526,8 @@ constexpr negative kNegatives[] = {
     {"o1-cmul-flag", "hand-cmul-1-fwd", 122, 1, 1, FCP_E_O1_OP, "CMUL with op_flags"},
     {"o1-zero-radix", "hand-addb-1-fwd", 113, 1, 2, FCP_E_O1_OP, "ZERO with radix 2"},
     {"o1-zero-flag", "hand-addb-1-fwd", 114, 1, 1, FCP_E_O1_OP, "ZERO with op_flags"},
-    {"o1-sum-1", "copy-1-fwd", 96, 1, 5, FCP_E_O1_OP, "SUM with radix 1"},
-    {"o1-sum-65", "limit-strides-fwd", 257, 1, 65, FCP_E_O1_OP, "SUM with a radix above its cap"},
-    {"o1-sum-flag", "limit-strides-fwd", 258, 1, 1, FCP_E_O1_OP, "SUM with op_flags"},
     {"o1-addb-0", "hand-addb-1-fwd", 241, 1, 0, FCP_E_O1_OP, "ADDB with radix 0"},
+    {"o1-addb-2", "hand-addb-1-fwd", 241, 1, 2, FCP_E_O1_OP, "ADDB with radix 2"},
     {"o1-addb-65", "hand-addb-1-fwd", 241, 1, 65, FCP_E_O1_OP, "ADDB with a radix above its cap"},
     {"o1-addb-flag", "hand-addb-1-fwd", 242, 1, 1, FCP_E_O1_OP, "ADDB with op_flags"},
     {"o1-count-1", "copy-1-fwd", 99, 1, 1, FCP_E_O1_OP, "a loop of one iteration"},
@@ -625,8 +585,7 @@ constexpr negative kNegatives[] = {
      "an AUX that names IN, with IN_PLACE"},
     {"a1-overlap", "dit-2x2x3-fwd", 329, 1, 2, FCP_E_A1_ALIAS,
      "SRC and DST overlap without being the same slot"},
-    {"a1-off", "limit-radix-64-fwd", 580, 4, 1, FCP_E_A1_ALIAS,
-     "in place, but SRC has another off"},
+    {"a1-off", "ct-12-nested-fwd", 596, 4, 1, FCP_E_A1_ALIAS, "in place, but SRC has another off"},
     {"a1-inner", "codelet-5-fwd-ip", 168, 4, 0, FCP_E_A1_ALIAS,
      "in place, but SRC has another inner"},
     {"a1-stride", "hand-twout-6-fwd", 364, 4, 0, FCP_E_A1_ALIAS,
@@ -640,8 +599,8 @@ constexpr negative kNegatives[] = {
     {"i1-unwritten", "dit-2x2x3-fwd", 201, 1, 2, FCP_E_I1_UNINIT, "a read of unwritten SCRATCH"},
     {"i1-aux", "hand-scratch-1-fwd-ip", 180, 4, 1, FCP_E_I1_UNINIT,
      "a read of unwritten SCRATCH by AUX"},
-    {"i1-count", "limit-radix-64-fwd", 132, 4, 62, FCP_E_I1_UNINIT,
-     "a read of 64 elements, 63 of them written"},
+    {"i1-count", "bluestein-6-fwd", 228, 4, 5, FCP_E_I1_UNINIT,
+     "a read of 12 elements, 11 of them written"},
     {"i1-in-place", "hand-twout-6-fwd", 193, 1, 1, FCP_E_I1_UNINIT,
      "unwritten SCRATCH read and written by one op"},
     {"w1-one-over", "limit-work-64-fwd", 268, 4, 4097, FCP_E_W1_WORK,

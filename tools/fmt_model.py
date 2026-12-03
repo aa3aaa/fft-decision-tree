@@ -39,10 +39,11 @@ AMBIGUITIES (places where docs/format.md can be read more than one way, and the 
     count 1 there, which gives ndims two encodings. Nothing forbids count 0 either, and then the
     max corner's (count - 1) underflows in u64.
  6. Canonical form (O1): an "unused slot field" includes index unless the slot is INDEXED. The
-    rule "inner = 0 in that slot" applies per slot: SUM's DST, ADDB's AUX, ADDB with r = 1, etc.
+    rule "inner = 0 in that slot" covers every slot of CMUL, COPY, ZERO and ADDB, which touch one
+    element per slot and invocation.
  7. D1's "(inner, r)" is (DST inner, DST elements per invocation), added only when that count is
-    above 1. The literal r of SUM would add (0, r) and reject every SUM. An empty list (one
-    element per op) is a dense tiling; rejecting it would make n = 1 unplannable, against H3.
+    above 1, so only for a DFT. A one-element op would add (0, 1) and be rejected. An empty list
+    (one element per op) is a dense tiling; rejecting it would make n = 1 unplannable, against H3.
  8. A1 "exactly the same slot" means all 32 slot bytes are equal, target and index included
     (adopted in docs/format.md section 4).
  9. Hulls: an AFFINE slot's hull is [lowest address, max corner]. An INDEXED slot's hull is
@@ -89,9 +90,9 @@ IN_ID, OUT_ID = 0, 1  # buffer ids of IN and OUT
 TAB_COMPLEX, TAB_INDEX_U32 = 1, 2  # table kinds
 TAB_PERM = 1 << 0  # INDEX_U32 table flag
 
-OP_DFT, OP_CMUL, OP_COPY, OP_ZERO, OP_SUM, OP_ADDB = 1, 2, 3, 4, 5, 6
+OP_DFT, OP_CMUL, OP_COPY, OP_ZERO, OP_ADDB = 1, 2, 3, 4, 6  # 5 is no opcode (section 3)
 OPCODE_NAMES = {OP_DFT: "DFT", OP_CMUL: "CMUL", OP_COPY: "COPY", OP_ZERO: "ZERO",
-                OP_SUM: "SUM", OP_ADDB: "ADDB"}
+                OP_ADDB: "ADDB"}
 DFT_TW_IN, DFT_TW_OUT, DFT_GENERIC = 1 << 0, 1 << 1, 1 << 2  # DFT op_flags
 FIXED_RADICES = (2, 3, 4, 5, 7, 8, 16)
 RADIX_MAX = 64
@@ -133,10 +134,8 @@ def schema(opcode, radix, op_flags):
         return (1, 1, 0, AUX_NO)
     if opcode == OP_ZERO and r == 1:
         return (1, 0, 0, AUX_NO)
-    if opcode == OP_SUM and 2 <= r <= RADIX_MAX:
-        return (1, r, 0, AUX_NO)
-    if opcode == OP_ADDB and 1 <= r <= RADIX_MAX:
-        return (r, r, 1, AUX_BUFFER)
+    if opcode == OP_ADDB and r == 1:
+        return (1, 1, 1, AUX_BUFFER)
     return None
 
 
@@ -730,9 +729,7 @@ def _compute(op, xs, a, fixed_roots):
         return [xs[0]]
     if op.opcode == OP_ZERO:
         return [complex(0)]
-    if op.opcode == OP_SUM:
-        return [sum(xs)]
-    return [xj + a[0] for xj in xs]  # ADDB
+    return [xs[0] + a[0]]  # ADDB
 
 
 def execute(plan, x):
@@ -906,11 +903,8 @@ class Builder:
     def zero(self, dst, counts=()):
         return self.op(OP_ZERO, 1, 0, counts, dst)
 
-    def sum(self, r, dst, src, counts=()):
-        return self.op(OP_SUM, r, 0, counts, dst, src)
-
-    def addb(self, r, dst, src, aux, counts=()):
-        return self.op(OP_ADDB, r, 0, counts, dst, src, aux)
+    def addb(self, dst, src, aux, counts=()):
+        return self.op(OP_ADDB, 1, 0, counts, dst, src, aux)
 
     def build(self):
         return Plan(self.n, self.flags, self.work_elems, list(self.buffers), list(self.tables),
@@ -1019,13 +1013,14 @@ def _selftest():
     b = Builder(4)
     s, av = b.scratch(1), [complex(1 + k, 0.5 - k) for k in range(4)]
     a = b.complex_table(av)
-    b.sum(4, dst=aff(s), src=aff(IN_ID, inner=1))
+    b.copy(dst=aff(s), src=aff(IN_ID, off=3))
     b.zero(dst=aff(OUT_ID, strides=[1]), counts=[4])
-    b.addb(4, dst=aff(OUT_ID, inner=1), src=aff(OUT_ID, inner=1), aux=aff(s))
+    b.addb(dst=aff(OUT_ID, strides=[1]), src=aff(OUT_ID, strides=[1]), aux=aff(s, strides=[0]),
+           counts=[4])
     b.cmul(dst=aff(OUT_ID, strides=[1]), src=aff(OUT_ID, strides=[1]), aux=aff(a, strides=[1]),
            counts=[4])
-    valid("OK  n=4 SUM, ZERO, in-place ADDB, in-place CMUL", b,
-          lambda x: [sum(x) * ak for ak in av])
+    valid("OK  n=4 COPY, ZERO, in-place ADDB, in-place CMUL", b,
+          lambda x: [x[3] * ak for ak in av])
     worst, bad = 0.0, []
     cases = [(r, False) for r in FIXED_RADICES] + [(r, True) for r in range(2, RADIX_MAX + 1)]
     for inverse in (False, True):
@@ -1080,6 +1075,16 @@ def _selftest():
     expect("O1", "DFT radix 6 without GENERIC", _patch(base, op0 + 1, "<B", 6))
     expect("O1", "count 1 below ndims (ambiguity 5)", _patch(base, op0 + 3, "<B", 1))
     expect("O1", "stride on a dimension >= ndims", _patch(base, op0 + 32 + 12, "<I", 1))
+    # Only the opcode or the radix is wrong here: every slot is in bounds and in canonical form.
+    b = Builder(1)
+    b.copy(dst=aff(OUT_ID), src=aff(IN_ID))
+    for r in (1, 2, RADIX_MAX):
+        expect("O1", f"opcode 5, radix {r}", _patch(b.blob(), op0, "<BB", 5, r))
+    b = Builder(2)
+    pad = (0,) * NDIMS_MAX
+    b.ops.append(Op(OP_ADDB, 2, 0, 0, (1,) * NDIMS_MAX, aff(OUT_ID, inner=1, strides=pad),
+                    aff(IN_ID, inner=1, strides=pad), aff(IN_ID, strides=pad)))
+    expect("O1", "ADDB radix 2", b.blob())
     expect("O2", "DFT with a NONE SRC", _patch(base, op0 + 64, "32s", bytes(32)))
     expect("O3", "DST off 1: max corner 4 >= len 4", _patch(base, op0 + 32 + 4, "<I", 1))
     b = Builder(4)
@@ -1124,10 +1129,12 @@ def _selftest():
     b = Builder(4, in_place=True)
     s = b.scratch(1)
     b.copy(dst=aff(s), src=aff(OUT_ID))
-    b.addb(4, dst=aff(OUT_ID, inner=1), src=aff(OUT_ID, inner=1), aux=aff(IN_ID))
+    b.addb(dst=aff(OUT_ID, strides=[1]), src=aff(OUT_ID, strides=[1]), aux=aff(IN_ID, strides=[0]),
+           counts=[4])
     expect("D3", "IN_PLACE: ADDB AUX names buffer 0", b.blob())
     b = Builder(4)
-    b.addb(4, dst=aff(OUT_ID, inner=1), src=aff(IN_ID, inner=1), aux=aff(OUT_ID))
+    b.addb(dst=aff(OUT_ID, strides=[1]), src=aff(IN_ID, strides=[1]), aux=aff(OUT_ID, strides=[0]),
+           counts=[4])
     expect("A2", "ADDB AUX OUT[0] inside DST OUT[0..3]", b.blob())
     b = Builder(4)
     b.dft(4, dst=aff(OUT_ID, inner=1), src=aff(b.scratch(4), inner=1))
@@ -1144,10 +1151,12 @@ def _selftest():
     # With all buffers <= 2^12 elements, W(P) <= 4096 ops * 64 * 2^12 = 2^30 < 2^34 (each op's
     # prod(counts) * steps is at most 64 times its DST extent, GENERIC's r^2 included), so W1
     # needs a large buffer. A SCRATCH of 2^28 is only a descriptor here: verify never allocates it.
+    # 64 ZERO ops over it are 2^34 element-steps.
     for extra, rule in ((True, "W1"), (False, "F1")):
         b = Builder(64)
         s = b.scratch(N_MAX)
-        b.sum(64, dst=aff(s, strides=[1]), src=aff(IN_ID, inner=1, strides=[0]), counts=[N_MAX])
+        for _ in range(64):
+            b.zero(dst=aff(s, strides=[1]), counts=[N_MAX])
         if extra:
             b.zero(dst=aff(OUT_ID, strides=[1]), counts=[64])
         expect(rule, "W(P) = 2^34 + 64" if extra else "W(P) = 2^34 passes W1, OUT unwritten",

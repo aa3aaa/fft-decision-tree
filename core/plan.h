@@ -42,8 +42,7 @@ enum fcp_opcode {
     FCP_OP_DFT = 1,
     FCP_OP_CMUL = 2,
     FCP_OP_COPY = 3,
-    FCP_OP_ZERO = 4,
-    FCP_OP_SUM = 5,
+    FCP_OP_ZERO = 4, /* 5 is no opcode */
     FCP_OP_ADDB = 6
 };
 enum fcp_dft_flag { FCP_DFT_TW_IN = 1, FCP_DFT_TW_OUT = 2, FCP_DFT_GENERIC = 4 };

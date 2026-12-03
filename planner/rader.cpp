@@ -358,7 +358,7 @@ void lowerer::block(std::size_t level, const nested_pass &at, rader_form form, s
         }
     }
     const std::uint8_t p_table = index_table(std::move(scatter), true);
-    b_.addb(1, idx(at.dst.buf, p_table, 0, 0, {1, B}), aff(v.buf, v.off, 0, {1, B}), x0, {B, at.q});
+    b_.addb(idx(at.dst.buf, p_table, 0, 0, {1, B}), aff(v.buf, v.off, 0, {1, B}), x0, {B, at.q});
 }
 
 // ---- The tree ---------------------------------------------------------------------------------

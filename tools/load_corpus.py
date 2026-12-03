@@ -38,8 +38,7 @@ import fmt_model as M  # noqa: E402
 
 COMBOS = ([(M.OP_DFT, r, f) for r in M.FIXED_RADICES for f in (0, M.DFT_TW_IN, M.DFT_TW_OUT)]
           + [(M.OP_DFT, r, M.DFT_GENERIC) for r in (2, 3, 5, 6, 9, 11)]
-          + [(M.OP_CMUL, 1, 0), (M.OP_COPY, 1, 0), (M.OP_ZERO, 1, 0)]
-          + [(M.OP_SUM, r, 0) for r in (2, 3, 5)] + [(M.OP_ADDB, r, 0) for r in (1, 2, 3)])
+          + [(op, 1, 0) for op in (M.OP_CMUL, M.OP_COPY, M.OP_ZERO, M.OP_ADDB)])
 
 
 def dense(rng, counts, e):

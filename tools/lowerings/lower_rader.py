@@ -23,8 +23,8 @@ direction, so no op ever needs the opposite direction:
 where a' is a zero-padded to N2 and h' is h extended periodically to N2 (the periodic kernel).
 Form (a) has N2 = L. Form (b) has N2 = M >= 2L - 1 = 2p - 3, so the index m + t <= 2L - 2 < M
 never wraps and the first L outputs of the length-M correlation are the length-L ones. In both
-forms A_0, the DC bin of the first DFT, is exactly sum_m a_m (the padding is zero), so X[0]
-needs no SUM op.
+forms A_0, the DC bin of the first DFT, is exactly sum_m a_m (the padding is zero), so
+X[0] = x[0] + A_0 needs no separate sum.
 
 The op list of one block (B vectors; B = 1 at the top level):
 
@@ -316,7 +316,7 @@ class _Lowerer:
         perm = ([out_index(beta, 0) for beta in range(B)]
                 + [out_index(beta, pow(g, t, q)) for t in range(L) for beta in range(B)])
         P = self.index_table(perm, perm=True)
-        self.b.addb(1, dst=fm.idx(out_buf, P, strides=[1, B]),
+        self.b.addb(dst=fm.idx(out_buf, P, strides=[1, B]),
                     src=fm.aff(V, voff, strides=[1, B]), aux=x0, counts=[B, q])
 
     # -- inner transforms ----------------------------------------------------------------------

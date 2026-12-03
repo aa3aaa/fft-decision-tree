@@ -346,10 +346,10 @@ TEST(Counts, GenericAndElementwiseOps)
     // The element-wise ops, n = 4 (unlisted), SCRATCH S2 of 4 elements and S3 of 1:
     //   ZERO S3                                  nothing
     //   CMUL S2 = IN x T, loops (2, 2)           4 x (2 add, 4 mul) = (8, 16, 0)
-    //   SUM S3 = S2[0] + ... + S2[3]             2 x 4 add = (8, 0, 0)
-    //   ADDB OUT[j] = S2[j] + S3, r = 4          2 x 4 add = (8, 0, 0)
+    //   ADDB S3 = S2[1] + IN[0], no loop         2 add = (2, 0, 0)
+    //   ADDB OUT[j] = S2[j] + S3, loop 4         4 x 2 add = (8, 0, 0)
     //   COPY OUT = S2, loop 4                    nothing
-    // In all (24, 16, 0).
+    // In all (18, 16, 0).
     prereg::require_non_test(4);
     {
         plan p = make_plan(4, false, {4, 1});
@@ -357,19 +357,20 @@ TEST(Counts, GenericAndElementwiseOps)
         p.ops.push_back(make_op(kOpZero, 1, 0, {}, affine(3, 0, 0)));
         p.ops.push_back(make_op(kOpCmul, 1, 0, {2, 2}, affine(2, 0, 0, {1, 2}),
                                 affine(kInId, 0, 0, {1, 2}), affine(t, 0, 0, {1, 2})));
-        p.ops.push_back(make_op(kOpSum, 4, 0, {}, affine(3, 0, 0), affine(2, 0, 1)));
         p.ops.push_back(
-            make_op(kOpAddb, 4, 0, {}, affine(kOutId, 0, 1), affine(2, 0, 1), affine(3, 0, 0)));
+            make_op(kOpAddb, 1, 0, {}, affine(3, 0, 0), affine(2, 1, 0), affine(kInId, 0, 0)));
+        p.ops.push_back(make_op(kOpAddb, 1, 0, {4}, affine(kOutId, 0, 0, {1}), affine(2, 0, 0, {1}),
+                                affine(3, 0, 0, {0})));
         p.ops.push_back(
             make_op(kOpCopy, 1, 0, {4}, affine(kOutId, 0, 0, {1}), affine(2, 0, 0, {1})));
         ASSERT_EQ(load_status(p), FCP_OK);
-        const std::vector<op_count> per = {{0, 0, 0}, {2, 4, 0}, {8, 0, 0}, {8, 0, 0}, {0, 0, 0}};
-        const std::vector<op_count> each = {{0, 0, 0}, {8, 16, 0}, {8, 0, 0}, {8, 0, 0}, {0, 0, 0}};
+        const std::vector<op_count> per = {{0, 0, 0}, {2, 4, 0}, {2, 0, 0}, {2, 0, 0}, {0, 0, 0}};
+        const std::vector<op_count> each = {{0, 0, 0}, {8, 16, 0}, {2, 0, 0}, {8, 0, 0}, {0, 0, 0}};
         for (std::size_t k = 0; k < p.ops.size(); ++k) {
             EXPECT_EQ(planner::per_invocation(p.ops[k], false), per[k]) << "op " << k;
             EXPECT_EQ(op_counts(p.ops[k], false), each[k]) << "op " << k;
         }
-        EXPECT_EQ(op_counts(p), (op_count{24, 16, 0}));
+        EXPECT_EQ(op_counts(p), (op_count{18, 16, 0}));
     }
 
     // An op with all four loops: CMUL OUT = IN x T at n = 72 (train) over loops (2, 3, 4, 3),
@@ -420,6 +421,9 @@ TEST(Counts, RefusesWhatO1RejectsAndOverflow)
     // (opcode, radix, op_flags) that fcp_load's rule O1 rejects: no executed count exists.
     const std::vector<std::tuple<std::uint8_t, unsigned, std::uint8_t>> bad = {
         {0, 1, 0},
+        {5, 1, 0}, // 5 is no opcode, at any radix
+        {5, 2, 0},
+        {5, 64, 0},
         {7, 1, 0},
         {kOpDft, 6, 0},                      // no codelet of radix 6
         {kOpDft, 9, kDftTwIn},               // nor of 9
@@ -429,15 +433,14 @@ TEST(Counts, RefusesWhatO1RejectsAndOverflow)
         {kOpDft, 1, kDftGeneric},            // GENERIC r in [2, 64]
         {kOpDft, 65, kDftGeneric},           //
         {kOpDft, 4, 8},                      // an undefined flag
-        {kOpCmul, 2, 0},                     // CMUL, COPY and ZERO have r = 1
+        {kOpCmul, 2, 0},                     // CMUL, COPY, ZERO and ADDB have r = 1
         {kOpCmul, 1, 1},                     // and no flags
         {kOpCopy, 0, 0},                     //
         {kOpZero, 2, 0},                     //
-        {kOpSum, 1, 0},                      // SUM r in [2, 64]
-        {kOpSum, 65, 0},                     //
-        {kOpSum, 4, 1},                      //
-        {kOpAddb, 0, 0},                     // ADDB r in [1, 64]
-        {kOpAddb, 65, 0},                    //
+        {kOpAddb, 0, 0},                     //
+        {kOpAddb, 2, 0},                     //
+        {kOpAddb, 64, 0},                    //
+        {kOpAddb, 1, 1},                     //
     };
     for (const auto &[opcode, radix, flags] : bad) {
         const op o = make_op(opcode, radix, flags, {}, affine(kOutId, 0, 0));
@@ -449,12 +452,7 @@ TEST(Counts, RefusesWhatO1RejectsAndOverflow)
               (op_count{16, 16, 0}));
     EXPECT_EQ(planner::per_invocation(make_op(kOpDft, 64, kDftGeneric, {}, {}), false),
               (op_count{16384, 16384, 0}));
-    EXPECT_EQ(planner::per_invocation(make_op(kOpSum, 2, 0, {}, {}), false), (op_count{4, 0, 0}));
-    EXPECT_EQ(planner::per_invocation(make_op(kOpSum, 64, 0, {}, {}), false),
-              (op_count{128, 0, 0}));
     EXPECT_EQ(planner::per_invocation(make_op(kOpAddb, 1, 0, {}, {}), false), (op_count{2, 0, 0}));
-    EXPECT_EQ(planner::per_invocation(make_op(kOpAddb, 64, 0, {}, {}), false),
-              (op_count{128, 0, 0}));
     EXPECT_THROW(codelet_counts(6, kNone, false), std::invalid_argument);
     EXPECT_THROW(codelet_counts(4, kDftTwIn | kDftTwOut, false), std::invalid_argument);
 

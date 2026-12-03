@@ -146,8 +146,10 @@ uses F_{−s}(z)_k = F_s(z)_{(−k) mod N} and folds the index reversal into an 
 | 2 CMUL | 1 | 1 / 1 / 1 | y₀ = x₀·a₀ | COMPLEX |
 | 3 COPY | 1 | 1 / 1 / 0 | y₀ = x₀ | NONE |
 | 4 ZERO | 1 | 1 / 0 / 0 | y₀ = 0 | NONE |
-| 5 SUM | 2 to 64 | 1 / r / 0 | y₀ = Σ_j x_j | NONE |
-| 6 ADDB | 1 to 64 | r / r / 1 | y_j = x_j + a₀ | AFFINE buffer (a broadcast) |
+| 6 ADDB | 1 | 1 / 1 / 1 | y₀ = x₀ + a₀ | AFFINE buffer (a broadcast where its stride is 0) |
+
+There is no opcode 5: it was a SUM of up to 64 elements, taken out before the freeze because no
+planner writes it.
 
 `op_flags` for DFT:
 

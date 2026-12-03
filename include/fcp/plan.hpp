@@ -31,7 +31,7 @@ enum : std::uint8_t { kBufIn = 0, kBufOut = 1, kBufScratch = 2 }; // buffer kind
 enum : std::uint8_t { kInId = 0, kOutId = 1 };                    // buffer ids of IN and OUT
 enum : std::uint8_t { kTabComplex = 1, kTabIndexU32 = 2 };        // table kinds
 inline constexpr std::uint8_t kTabPerm = 1u << 0;                 // INDEX_U32 flag
-enum : std::uint8_t { kOpDft = 1, kOpCmul = 2, kOpCopy = 3, kOpZero = 4, kOpSum = 5, kOpAddb = 6 };
+enum : std::uint8_t { kOpDft = 1, kOpCmul = 2, kOpCopy = 3, kOpZero = 4, kOpAddb = 6 };
 inline constexpr std::uint8_t kDftTwIn = 1u << 0;
 inline constexpr std::uint8_t kDftTwOut = 1u << 1;
 inline constexpr std::uint8_t kDftGeneric = 1u << 2;

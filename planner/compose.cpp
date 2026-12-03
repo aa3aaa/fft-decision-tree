@@ -464,7 +464,7 @@ class emitter {
             return ((mu < q - 1 ? power[mu] : 0) + q * (beta / B)) * B + beta % B;
         });
         const region out = destination(scatter);
-        b_.addb(1, slot(out, {1, V}), aff(d.buf, 0, 0, {1, V}), aff(*cells_, x0, 0, {1, 0}),
+        b_.addb(slot(out, {1, V}), aff(d.buf, 0, 0, {1, V}), aff(*cells_, x0, 0, {1, 0}),
                 {V, u32(q)});
         cells_top_ = x0;
     }

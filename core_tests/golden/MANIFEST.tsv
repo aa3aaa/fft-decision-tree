@@ -2,7 +2,7 @@ file	bytes	sha256	status	name	n	flags	work_elems	work	L	io	source
 a1-index.blob	496	0d9f006f29629823b9f1f1dcd0861e214cc80f4a306d1a27e9b9b01dac752331	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	gt-12-direct-fwd 338/1 1 -> 0: in place, but SRC has another index table
 a1-inner.blob	224	260f742fa0242a9d070e26c5458864146b49ddc3bd2d71db0688748aff241f6a	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	codelet-5-fwd-ip 168/4 1 -> 0: in place, but SRC has another inner
 a1-kind.blob	512	09d1aa3657733263baeceec2d8fc11a0ead1b503f50b7230b7935a5872435245	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	gt-12-rotated-fwd 336/1 2 -> 1: in place, but SRC is AFFINE and DST is INDEXED
-a1-off.blob	768	07d2150a1a7efc3fb39cac6598fdd8f78b19fe4a5e179ebcd0f2291141127c88	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	limit-radix-64-fwd 580/4 0 -> 1: in place, but SRC has another off
+a1-off.blob	1840	88bc150a25338043e814954fda6ab257932d9c11abdeb816f14dd71e210edbe6	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	ct-12-nested-fwd 596/4 0 -> 1: in place, but SRC has another off
 a1-overlap.blob	776	ea3c8c3fdcd5e0ba352ad6e101bb69d01e0c90984aa61edb4df5bd315797616d	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	dit-2x2x3-fwd 329/1 1 -> 2: SRC and DST overlap without being the same slot
 a1-stride.blob	664	acc6c9d90374a3dcca9202724e48a4c80373482ab3fee9f99d549c52019be53c	34	FCP_E_A1_ALIAS	-	-	-	-	-	-	hand-twout-6-fwd 364/4 1 -> 0: in place, but SRC has another stride
 a2-aux-is-dst.blob	1144	8894204ce124c8dd35779ab1ab92958dcd43ee33fc156a7db60f6e25bafb10ef	35	FCP_E_A2_AUX_ALIAS	-	-	-	-	-	-	rader-11-a-fwd 705/1 0 -> 1: AUX in DST's buffer
@@ -31,7 +31,7 @@ ct-12-nested-inv-ip.blob	1840	7815d5e1da850a12e06819b64bb1bcd60bd6955241d9443974
 d1-gap.blob	664	c25aa8919021be8045c7b32b7718ca372124900ffa79b59f58a22a0ce38f942a	31	FCP_E_D1_DENSE	-	-	-	-	-	-	hand-twout-6-fwd 292/4 3 -> 2: a DST that skips element 2
 d1-inner-0.blob	224	a0df968dc083196684ad2907df0ae0f327bd92aa7a3e8941f6a4b82576c86e0b	31	FCP_E_D1_DENSE	-	-	-	-	-	-	codelet-5-fwd 136/4 1 -> 0: a DST that puts its 5 elements at one address
 d1-overlap.blob	664	a91131b69dcf6d8366316a372e48bd080495316440d482a728fd3a9c0dbcea60	31	FCP_E_D1_DENSE	-	-	-	-	-	-	hand-twout-6-fwd 328/4 3 -> 2: a DST that writes element 2 twice
-d1-stride-2.blob	512	2c6e723e948dd8cf9472111114609158b1bc8ca9ca1e71a614ed77faeef4c426	31	FCP_E_D1_DENSE	-	-	-	-	-	-	limit-strides-fwd 172/4 1 -> 2: a DST that writes every second element
+d1-stride-2.blob	512	10b16d46e0ea5bf085b3e74842160cce0ff2eb8ec89eaca5790f5c0daf60f0d6	31	FCP_E_D1_DENSE	-	-	-	-	-	-	limit-strides-fwd 172/4 1 -> 2: a DST that writes every second element
 d2-not-perm.blob	1144	ef99d60de91e4193ad8e2793cc0dc5ea826588a3d7a81b0b7da5e9a243aae249	32	FCP_E_D2_SCATTER	-	-	-	-	-	-	rader-11-a-fwd 201/1 1 -> 0: a scatter through a table without PERM
 d2-part.blob	512	dc5b3c842f7ca61db8d5b61f056039370da306b3e526be0d27e2eb0768f18815	32	FCP_E_D2_SCATTER	-	-	-	-	-	-	gt-12-scratch-fwd 292/4 3 -> 2: a scatter of part of a PERM table
 d3-dst-in.blob	224	1cc9a2e1196f0ab49d5690a060bac410170144ba55bbbfb1d68e203de4eaf786	33	FCP_E_D3_DST_TARGET	-	-	-	-	-	-	codelet-5-fwd 129/1 1 -> 0: a write to IN
@@ -119,17 +119,15 @@ hand-cmul-1-fwd.blob	280	c6df864b817cefaacab7576b63118dcc5ded94c096ae842d5c4b9e1
 hand-index-1-fwd.blob	528	5faddf7d7f1f96f83c44ce51f10cf09c2ca93fd41ed64132471f8e761f3d90ac	0	FCP_OK	1	0	2	3	0	n001-fwd.io	hand: INDEXED SRC with bound 1, a table of 2 and a SCRATCH of 2
 hand-roots-5-fwd.blob	424	e8e3423013c2f099f9ef8ca090935659f881bc7e55ca2c952ff54aab8a6d431e	0	FCP_OK	5	0	128	25	3	n005-fwd.io	hand: GENERIC DFT with its roots at off 1, inner 2
 hand-scratch-1-fwd-ip.blob	656	488219e32ddceb92a26307bd12a9cea8b10bb41e460c90d5d904fa6c538702fe	0	FCP_OK	1	2	8	4	0	n001-fwd.io	hand: SCRATCH out of order and with gaps, AUX next to DST in one buffer
-hand-sum-addb-5-fwd.blob	944	23a1cabd56f60c9eb869e7802211ecc859823a4709932021509ee74ec0f5eb3e	0	FCP_OK	5	0	137	21	9	n005-fwd.io	hand: rader 5 a M=4 K=2 (codelet 4) (codelet 4), with a SUM and one ADDB of radix 5
 hand-twin-6-fwd.blob	552	9f473a4eaee2b893cb0d0a99a2b29b0e79b3323c0f66486579e199546a0ce127	0	FCP_OK	6	0	134	12	3	n006-fwd.io	hand: 3 x 2 with TW_IN from an INDEXED SRC
 hand-twout-6-fwd.blob	664	826773780e36c53c466809d5e2b49048bdc780ad9b199f5254c75ba22ed659c6	0	FCP_OK	6	0	134	18	3	n006-fwd.io	hand: 2 x 3 with TW_OUT in place, then an INDEXED DST
 i1-aux.blob	656	506876a4f699134dd8312cc808310469d4980df5bec742e22fbd078ac99fdffa	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	hand-scratch-1-fwd-ip 180/4 0 -> 1: a read of unwritten SCRATCH by AUX
-i1-count.blob	768	3dc71fc7beb75dd6b26df2cee6a5adf20f26469aab73985cd6502633c38a5328	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	limit-radix-64-fwd 132/4 63 -> 62: a read of 64 elements, 63 of them written
+i1-count.blob	1496	5955356ec1f29c61fba80015e28ed20d79d33e45d1d42da12c564a30bb3bb62d	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	bluestein-6-fwd 228/4 6 -> 5: a read of 12 elements, 11 of them written
 i1-in-place.blob	664	f94e9818bf1a9bac96fec52d261e44ebcab173cb6034e2b39ac1a5ae4bfb5114	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	hand-twout-6-fwd 193/1 2 -> 1: unwritten SCRATCH read and written by one op
 i1-unwritten.blob	776	386a89b7a05d0973c49634d52473a9a57d60e3da020a51243f4f606f96d4ca00	36	FCP_E_I1_UNINIT	-	-	-	-	-	-	dit-2x2x3-fwd 201/1 0 -> 2: a read of unwritten SCRATCH
 limit-entries-copy-fwd.blob	3008	875ecc309a6c61a462ee985a067c37ff87545a594978b55d6b356ef745a1d7de	0	FCP_OK	1	0	14	1	0	n001-fwd.io	hand: one COPY in a plan of 16 buffers and 64 tables
 limit-n-copy-fwd.blob	224	fe7a0f0ee2268ada2c92f385da1c394e9ef4f74e04cebb2d383c672e32e9fb1c	0	FCP_OK	268435456	0	0	268435456	-	-	hand: one COPY of 2^28 elements
-limit-radix-64-fwd.blob	768	d86c206f3aece9491b4575189b661f07137a965ee36394a5e10d466aac584737	0	FCP_OK	1	0	66	193	0	n001-fwd.io	hand: SUM and an in-place ADDB of radix 64
-limit-strides-fwd.blob	512	70e8ad5fc1c1c1db127b6f58e208ecba6509c447055737f3636f8d7b719af38f	0	FCP_OK	268435456	0	4	268435460	-	-	hand: SRC with a stride and an inner of 2^28 - 1
+limit-strides-fwd.blob	512	30bdfa45c7649ee3cd0fd6639c507e648994895bacd691561b175a2e04fb4105	0	FCP_OK	268435456	0	5	268435460	-	-	hand: SRC with a stride and an inner of 2^28 - 1
 limit-work-64-fwd.blob	1544	6edf69a10e06f0defa08d2f2adaa1d9f2564871c1f35e3824b3b68b77f147ab3	0	FCP_OK	64	0	268435584	17179869184	-	-	hand: GENERIC DFTs of radix 64 and a ZERO with W = 2^34 in all
 n001-fwd.io	86	39878b3f1e64d50d31c8811e903a15795651e727184e8266edb5ebaa8913e9cd	-	-	-	-	-	-	-	-	reference n=1 fwd
 n001-inv.io	86	39878b3f1e64d50d31c8811e903a15795651e727184e8266edb5ebaa8913e9cd	-	-	-	-	-	-	-	-	reference n=1 inv
@@ -150,6 +148,7 @@ n040-inv.io	3420	8cc3da33c318b7d9cc55f18cb2a748adc2934bff3a2edf8e7f583e900ac6f1d
 n048-fwd.io	4100	bff1837455c9f6a04c4d6e6a6947c15621702010e3f73d13c96cc0a66354c302	-	-	-	-	-	-	-	-	reference n=48 fwd
 n048-inv.io	4100	474b59d8857bdee73025c390a4ed1d7ce877451d3479abe7cdf5d873331b9ed5	-	-	-	-	-	-	-	-	reference n=48 inv
 o1-addb-0.blob	368	f462e9eaf754e94cb30df3e2a50193bd4e1a6a562c94678cfea74039d6795405	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 241/1 1 -> 0: ADDB with radix 0
+o1-addb-2.blob	368	3a139f280206e3ac15a3722a3fa3b6e90b4361b609d755a851f0154a5df99f72	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 241/1 1 -> 2: ADDB with radix 2
 o1-addb-65.blob	368	374b2be2c56875ac9eb30a4af8ff91da63a88765b7cf2121d952f919ff882766	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 241/1 1 -> 65: ADDB with a radix above its cap
 o1-addb-flag.blob	368	c01b88876bb30f1eee15c51045e027836efa05626924ed5b920046ee352c8db2	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 242/1 0 -> 1: ADDB with op_flags
 o1-affine-index.blob	224	7728f63bad5a2c65c4334eb5269a52af8f4333981b80419bb3683c93f0de59de	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 130/1 0 -> 1: an index table on an AFFINE slot
@@ -174,15 +173,14 @@ o1-none-off.blob	224	62b8995b4e14465104fd1fcf1be7ebcc4d6eaa66b4efde737beec89bd20
 o1-op-flag-bit-3.blob	224	cbeb42718a33db84de3d246359eaf7fd26ee26bc7ee640478f774fb35c8cb397	27	FCP_E_O1_OP	-	-	-	-	-	-	codelet-5-fwd 98/1 0 -> 8: op_flags bit 3, REVERSE, which v1 does not have
 o1-op-reserved-31.blob	224	03d40413a3cfd9eb22f904e9c4667c3dec9d5313b871b180fab1d8163163db03	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 127/1 0 -> 1: the last reserved byte of an op
 o1-op-reserved.blob	224	675c209f23977b93a2b95e9d8fa66b94dc7665a93dc632a47c88028e997e8f79	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 116/1 0 -> 1: a reserved byte of an op
-o1-opcode-7.blob	224	dcb433dde1f1be4413cf2d75e18b817e8ca9450a6067d3633c9258cf8fa6095b	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 96/1 3 -> 7: the first free opcode
+o1-opcode-5-cmul.blob	280	9a543248c3f8c980d88e8e0d8c374b7336908760ed7dbbb9cccb47ec76f663fa	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-cmul-1-fwd 120/1 2 -> 5: 5 is no opcode, on a CMUL
+o1-opcode-5.blob	224	dce528a93f06d686059e7e59ab96ae447c84af5e1a8e6705cb05f590f34219f0	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 96/1 3 -> 5: 5 is no opcode, on a COPY
+o1-opcode-7.blob	224	dcb433dde1f1be4413cf2d75e18b817e8ca9450a6067d3633c9258cf8fa6095b	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 96/1 3 -> 7: the number after the last opcode
 o1-radix-6.blob	224	6d8cd4994d57864588c3864dee0355913461d7b32f67773eeb9946dacefe3126	27	FCP_E_O1_OP	-	-	-	-	-	-	codelet-5-fwd 97/1 5 -> 6: a radix without a codelet
 o1-slot-reserved-byte.blob	224	529d3cee7053e2d3d7d8a377ff69bbce36b789bcbd322dedad1f59775f12aaaa	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 163/1 0 -> 1: the reserved byte of a slot
 o1-slot-reserved-word.blob	512	a757a3892a15278c996626483b94643c2be842f03412e6a0d7861b67288e6b86	27	FCP_E_O1_OP	-	-	-	-	-	-	gt-12-scratch-fwd 252/4 0 -> 1: the reserved word of an INDEXED slot, a base offset that v1 does not have
 o1-src-stride-unused.blob	224	3bf0acb6eff437e0f942b5829f50782a6310a47a2203cf2765f727f79ad942e1	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 172/4 0 -> 1: a SRC stride past ndims
 o1-stride.blob	224	dc35ec0c86d182fbed56546048b9fab7deeb66203a29c4229bd2fc753634e699	27	FCP_E_O1_OP	-	-	-	-	-	-	limit-n-copy-fwd 172/4 1 -> 268435457: a stride above its cap
-o1-sum-1.blob	224	dce528a93f06d686059e7e59ab96ae447c84af5e1a8e6705cb05f590f34219f0	27	FCP_E_O1_OP	-	-	-	-	-	-	copy-1-fwd 96/1 3 -> 5: SUM with radix 1
-o1-sum-65.blob	512	db472f9c53c625108f22a0a5938c5676c12066f3d7fc62728069c733daadf3ae	27	FCP_E_O1_OP	-	-	-	-	-	-	limit-strides-fwd 257/1 2 -> 65: SUM with a radix above its cap
-o1-sum-flag.blob	512	18f218151de39e92b164e014998bb6b32b95e2c6b55165a7117d49685c137d23	27	FCP_E_O1_OP	-	-	-	-	-	-	limit-strides-fwd 258/1 0 -> 1: SUM with op_flags
 o1-zero-flag.blob	368	ba1301dac575672d93ef11f6a992bd798efec027c9cd56fc9538a3b849fe8eb4	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 114/1 0 -> 1: ZERO with op_flags
 o1-zero-radix.blob	368	909f360f43f1d6c38d65a822946a988f98d428459869420fedcb8fffd653e212	27	FCP_E_O1_OP	-	-	-	-	-	-	hand-addb-1-fwd 113/1 1 -> 2: ZERO with radix 2
 o2-aux-indexed.blob	1144	f9aec0394a56a468e76702ec685760d813b42b936e67ceb0c1b4423391238c2e	28	FCP_E_O2_SLOT	-	-	-	-	-	-	rader-11-a-fwd 704/1 1 -> 2: an INDEXED AUX
@@ -219,6 +217,8 @@ rader-11-b-fwd-ip.blob	1880	1b348735496b12ec8e3febb39a9059e5d816ccb666bc9cecb58c
 rader-11-b-fwd.blob	1752	ec44116beff1e235b57613139b19854fee34725d76114d3c51bcdfd69930d11b	0	FCP_OK	11	0	171	935	19	n011-fwd.io	rader 11 b M=21 K=5 (direct 21) (direct 21)
 rader-11-b-inv-ip.blob	1880	90d20e8384b03f1b915f0aaf9492e6491c68a21f2b9cb7fcc64072271678a830	0	FCP_OK	11	3	172	936	19	n011-inv.io	rader 11 b M=21 K=5 (direct 21) (direct 21)
 rader-11-b-inv.blob	1752	5ee6b1d098dfef9d374cddcf853eaca6a9cb7546acc4bfe1aba9bd20247363e8	0	FCP_OK	11	1	171	935	19	n011-inv.io	rader 11 b M=21 K=5 (direct 21) (direct 21)
+rader-5-a-fwd.blob	816	3ae383705e19e9d987ce3ce5b29abe60e93a2cdc4c3e4e98cc058880a47ca1a0	0	FCP_OK	5	0	137	17	9	n005-fwd.io	rader 5 a M=4 K=2 (codelet 4) (codelet 4)
+rader-5-a-inv-ip.blob	944	d5a561b7233dad7250506c3650f409ee6f4ccec763d404761dd27377bb6327dc	0	FCP_OK	5	3	138	18	9	n005-inv.io	rader 5 a M=4 K=2 (codelet 4) (codelet 4)
 s1-work-off.blob	776	3fd19d34e30fa3fe375985a439ff38bbf666d243b28b03b7e5f06e692da58930	21	FCP_E_S1_SCRATCH_RANGE	-	-	-	-	-	-	dit-2x2x3-fwd 104/4 0 -> 1: a SCRATCH that ends past work_elems
 s2-apart.blob	656	f0be4f98b1d35832845208dd1f31a5fe13c32fed6f997b5bf0a60fbc6b080aab	22	FCP_E_S2_SCRATCH_OVERLAP	-	-	-	-	-	-	hand-scratch-1-fwd-ip 104/4 4 -> 2: a SCRATCH that starts in one two entries later
 s2-work-off.blob	1144	492e040eb36a44a2963de402963c7eb06a050821d99eaa51721cf36ab1ef3633	22	FCP_E_S2_SCRATCH_OVERLAP	-	-	-	-	-	-	rader-11-a-fwd 120/4 11 -> 10: a SCRATCH that starts in the one before
