@@ -554,3 +554,33 @@ every plan up to 64: the exit sweep runs those plans, with the test lengths in i
 **Results it can affect.** None is known. No record that still exists shows that any of these times was
 collected, analysed or used to plan, fit or choose anything, and no planner is fitted yet (M4). As in
 entry 1, a reader of them could in principle form a prior about a test length before the fit.
+
+## 8. B0 was pinned after durations of test lengths existed
+
+**What changed.** §2 says that B0 is pinned in M2, before any test length is timed. The pin, a unit test of
+B0's whole tree at the 20 train lengths named there, was committed on 2026-12-03 (`36db21a`). By then two
+kinds of time at test lengths existed, both from tests and not from the harness:
+- entry 1: the test durations of the 54 test lengths in M1's exit test;
+- entry 7: the test durations of runs of property tests that came down to one test length.
+
+No harness had timed a test length, and no plan of B0 had been built or run, at any length.
+
+**Why.** Both kinds come from tests of M1 and were made on 2026-11-26 and 2026-11-27 (UTC), before work on M2
+began. Entry 1's were recognised as times of test lengths on 2026-11-27, entry 7's only on 2026-12-03. By
+then B0 could no longer be pinned before them.
+
+**How the pin was made.** B0's rules are those of the group report, which was finished before this repository
+began. The report leaves four points open. The author settled three on 2026-12-03, from a worksheet with no
+times in it:
+- "smooth" means no prime factor above 7;
+- the smallest prime is split off first;
+- a composite length with a prime factor that needs Bluestein is still split by Good-Thomas.
+
+The fourth, that Bluestein's power of two is halved down to the module of length 8, follows the arrow in the
+report's flowchart. The coding assistant worked out the 20 trees by hand from these rules, and they were
+committed before B0's code (`3e2ab26`). No rule of B0 looks at a cost or a time.
+
+**Results it can affect.** Every outcome that compares a planner with B0. Knowing a test length's time could
+in principle have steered the three choices. Nothing shows that it did: the third follows the report's text,
+the first comes from the largest prime with a module, 7, and the second is a fixed convention.
+`docs/planners/b0.md` gives the reasons. Every outcome is reported as written, as §0 requires.
