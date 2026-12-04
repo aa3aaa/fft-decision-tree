@@ -2,7 +2,8 @@
 
 `docs/plan.md`'s M2 row asks for a "context matters" test: a codelet at stride 1 against the strides
 it has inside a plan. `fcp_context` (`bench/context.hpp`) is that test. This page fixes what it
-measures and reports before any run. **It has not been run.** It is exploratory (`docs/prereg.md`
+measures and reports before any run. **It has been run once, and that run measured nothing** (Run 1,
+at the end). It is exploratory (`docs/prereg.md`
 §7): it has no pass or fail, its times are never used as T for any N, and no Stage A grid is drawn
 from them.
 
@@ -123,3 +124,27 @@ On 3 Dec 2026, before any run, the author chose the code's defaults in all eight
    run (`--run 2`) needs the author's word, and the files of both are committed as they are.
 7. This page is on GitHub before any run.
 8. First passes have no third candidate that would split the code path from the memory effect.
+
+## Run 1
+The run of record, `results/dev/m2-context-1`, by choice 6. It started on 4 Dec 2026 at 15:02:46 UTC
+on the pinned Release build of `af3d0c8`, the commit tagged `v0.2`, took 642 s and exited 0. **All 308
+timed passes are missing**, so it is incomplete and gives no ratio.
+
+Every parent lost its first round. The round and its three re-runs all carried flag 4: more than 0.5
+of a core was busy with something other than the test. That is all 272 round tries of the 68 parents,
+so no round was kept. The batches inside them were clean: 2736 of the 2739 pass batches and all 272
+sentinel batches were accepted. Those single batches are in the ledger. No ratio is computed from
+them.
+
+What kept the Mac busy is likely Spotlight's indexing, and that is not shown. macOS filed a report that
+`spotlightknowledged` used 94% of a core for 96 s, up to about two minutes before the start, and the
+system log has entries from Spotlight's processes throughout the run. The tool writes the flag but not
+the load itself. The preflight passed because it checks the load average, which was 1.36 over 15
+minutes. `m1-aa-7` started at 1.45 and kept 68 of its 69 lengths, so the load average does not tell
+the two apart.
+
+**If the author allows a second run** (choice 6), it uses the same build with `--run 2` and goes to
+`results/dev/m2-context-2`. Nothing about the measurement changes. Its launcher adds one condition
+before a launch: two windows in a row, of 30 s each, in which all processes together, the launcher's
+own included, use at most 0.5 of a core. That is flag 4's limit. It is checked before anything is
+timed.

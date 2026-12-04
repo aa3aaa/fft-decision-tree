@@ -1,0 +1,28 @@
+group	key	passes	present	ratio_median	ratio_geomean	ratio_min	ratio_max	ins_ratio_median	above_null	below_null
+path	same	247	0	NA	NA	NA	NA	NA	NA	NA
+path	changed	61	0	NA	NA	NA	NA	NA	NA	NA
+band	0	12	0	NA	NA	NA	NA	NA	NA	NA
+band	1	47	0	NA	NA	NA	NA	NA	NA	NA
+band	2	75	0	NA	NA	NA	NA	NA	NA	NA
+band	3	113	0	NA	NA	NA	NA	NA	NA	NA
+position	first	61	0	NA	NA	NA	NA	NA	NA	NA
+position	middle	207	0	NA	NA	NA	NA	NA	NA	NA
+position	last	40	0	NA	NA	NA	NA	NA	NA	NA
+kernel	2/none	0	0	NA	NA	NA	NA	NA	NA	NA
+kernel	2/in	11	0	NA	NA	NA	NA	NA	NA	NA
+kernel	3/none	0	0	NA	NA	NA	NA	NA	NA	NA
+kernel	3/in	116	0	NA	NA	NA	NA	NA	NA	NA
+kernel	4/none	2	0	NA	NA	NA	NA	NA	NA	NA
+kernel	4/in	9	0	NA	NA	NA	NA	NA	NA	NA
+kernel	5/none	9	0	NA	NA	NA	NA	NA	NA	NA
+kernel	5/in	36	0	NA	NA	NA	NA	NA	NA	NA
+kernel	7/none	17	0	NA	NA	NA	NA	NA	NA	NA
+kernel	7/in	54	0	NA	NA	NA	NA	NA	NA	NA
+kernel	8/none	0	0	NA	NA	NA	NA	NA	NA	NA
+kernel	8/in	0	0	NA	NA	NA	NA	NA	NA	NA
+kernel	16/none	33	0	NA	NA	NA	NA	NA	NA	NA
+kernel	16/in	21	0	NA	NA	NA	NA	NA	NA	NA
+# null: no twin was timed
+# still flagged after their re-runs: 0 of 3008 logical batches (information)
+# incomplete 1
+# exploratory, no pass or fail
