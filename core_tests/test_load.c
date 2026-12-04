@@ -101,9 +101,11 @@ static int comparable(const double *yr, const double *yi, uint64_t n)
     return 1;
 }
 
-/* max_k |got_k - want_k| / max_k |want_k|; infinity if got has a NaN. */
+/* max_k |got_k - want_k| over the larger of max_k |want_k| and max_k |x_k|; infinity if got has a
+ * NaN. The input counts because some random plans cancel to zero everywhere: their outputs are only
+ * rounding errors of terms of the input's size, and those differ between C and Python. */
 static double rel_err(const double *gr, const double *gi, const double *wr, const double *wi,
-                      uint64_t n)
+                      const double *xr, const double *xi, uint64_t n)
 {
     double num = 0;
     double den = 0;
@@ -112,6 +114,7 @@ static double rel_err(const double *gr, const double *gi, const double *wr, cons
             return INFINITY;
         num = fmax(num, fmax(fabs(gr[k] - wr[k]), fabs(gi[k] - wi[k])));
         den = fmax(den, fmax(fabs(wr[k]), fabs(wi[k])));
+        den = fmax(den, fmax(fabs(xr[k]), fabs(xi[k])));
     }
     return den > 0 ? num / den : num;
 }
@@ -150,7 +153,7 @@ static void run_and_compare(fcpt_ctx *t, const fcp_plan *plan, const char *dir, 
         } else if (!comparable(yr, yi, n)) {
             ++*overflowing;
         } else {
-            double err = rel_err(outr, outi, yr, yi, n);
+            double err = rel_err(outr, outi, yr, yi, xr, xi, n);
             if (!(err <= 1e-12))
                 fprintf(stderr, "%s: C and model outputs differ by %g (n = %llu)\n", name, err,
                         (unsigned long long)n);
