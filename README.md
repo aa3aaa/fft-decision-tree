@@ -45,8 +45,8 @@ counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)). The cost model co
 agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, M1 ran from 26
 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine, and M2 from 28 Nov to 3 Dec,
 partly beside M1. The estimates for M3 to M5 are left as they are. M2's "context matters" test, a
-codelet at its in-parent strides against unit strides, is written, not run
-([docs/context-test.md](docs/context-test.md)).
+codelet at its in-parent strides against unit strides, has run once and measured nothing: the Mac was
+too busy in every round (`results/dev/m2-context-1`, [docs/context-test.md](docs/context-test.md)).
 
 ## Results
 

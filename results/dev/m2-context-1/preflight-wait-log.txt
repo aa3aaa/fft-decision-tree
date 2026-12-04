@@ -1,0 +1,39 @@
+2026-12-04T14:34:12Z start: release build of af3d0c8968de8cf8464a29e4fb57f719b26a6d7b (pinned copy), out results/dev/m2-context-1, wait up to 8 h, tick 120 s
+2026-12-04T14:34:14Z
+FAIL battery_idle           InstantAmperage 381 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 99, adapter 27 W
+FAIL load_average           1/5/15 min 3.47 2.13 1.98 (15-min limit 1.50)
+2026-12-04T14:36:17Z
+FAIL battery_idle           InstantAmperage 385 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 99, adapter 27 W
+FAIL load_average           1/5/15 min 1.47 1.80 1.86 (15-min limit 1.50)
+2026-12-04T14:38:19Z
+FAIL battery_idle           InstantAmperage 336 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 99, adapter 27 W
+FAIL load_average           1/5/15 min 1.15 1.56 1.75 (15-min limit 1.50)
+2026-12-04T14:40:21Z
+FAIL battery_idle           InstantAmperage 256 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+FAIL load_average           1/5/15 min 1.61 1.63 1.75 (15-min limit 1.50)
+2026-12-04T14:42:23Z
+FAIL battery_idle           InstantAmperage 322 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+FAIL load_average           1/5/15 min 1.29 1.52 1.69 (15-min limit 1.50)
+2026-12-04T14:44:25Z
+FAIL battery_idle           InstantAmperage 276 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+FAIL load_average           1/5/15 min 1.24 1.41 1.62 (15-min limit 1.50)
+2026-12-04T14:46:27Z
+FAIL battery_idle           InstantAmperage 206 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+FAIL load_average           1/5/15 min 1.21 1.34 1.56 (15-min limit 1.50)
+2026-12-04T14:48:29Z
+FAIL battery_idle           InstantAmperage 196 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+FAIL load_average           1/5/15 min 1.35 1.35 1.53 (15-min limit 1.50)
+2026-12-04T14:50:31Z
+FAIL battery_idle           InstantAmperage 212 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+2026-12-04T14:52:33Z
+FAIL battery_idle           InstantAmperage 161 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+2026-12-04T14:54:35Z
+FAIL battery_idle           InstantAmperage 168 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+2026-12-04T14:56:37Z
+FAIL battery_idle           InstantAmperage 185 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+2026-12-04T14:58:39Z
+FAIL battery_idle           InstantAmperage 149 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+2026-12-04T15:00:41Z
+FAIL battery_idle           InstantAmperage 132 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 35 W
+2026-12-04T15:02:43Z preflight passed after 15 tries; fcp_context starts (launch 1)
+2026-12-04T15:13:26Z fcp_context exited 0: launch 1 reached its first parent, so it is the run of record (exit 0)
