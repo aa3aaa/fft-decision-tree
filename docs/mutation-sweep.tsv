@@ -1,0 +1,789 @@
+file	function	code	mutation	result	by
+core/load.c	load_layout_for	blob_len >= FCP_HEADER_BYTES	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_layout_for	blob_len >= FCP_HEADER_BYTES	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_layout_for	blob_len >= FCP_HEADER_BYTES	>= becomes >	kept	same value: 64 bytes have room for 0 ops
+core/load.c	load_layout_for	max_ops > FCP_MAX_OPS	never true	killed	load_arena_size
+core/load.c	load_layout_for	max_ops > FCP_MAX_OPS	always true	killed	load_arena_size
+core/load.c	load_layout_for	max_ops > FCP_MAX_OPS	> becomes >=	kept	same value: it assigns the cap to the cap
+core/load.c	load_layout_for	load_round64(blob_len)	rounded down	killed	golden_blobs (sanitizer)
+core/load.c	load_layout_for	max_ops * sizeof(fcp_op_d)	room for half of the ops	killed	golden_blobs (sanitizer)
+core/load.c	fcp_arena_size	blob_len > FCP_MAX_BLOB_BYTES	never true	killed	load_argument_checks
+core/load.c	fcp_arena_size	blob_len > FCP_MAX_BLOB_BYTES	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_arena_size	blob_len > FCP_MAX_BLOB_BYTES	> becomes >=	killed	load_argument_checks
+core/load.c	load_le	off > pl->blob_len	never true	kept	unreachable: H1 to H4 and T2 bound every range before it is read, and this is a second check
+core/load.c	load_le	off > pl->blob_len	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_le	off > pl->blob_len	> becomes >=	kept	same result: at off == blob_len the next test is true
+core/load.c	load_le	pl->blob_len - off < width	never true	kept	unreachable: H1 to H4 and T2 bound every range before it is read, and this is a second check
+core/load.c	load_le	pl->blob_len - off < width	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_le	pl->blob_len - off < width	< becomes <=	killed	golden_blobs (sanitizer)
+core/load.c	load_le	k > 0	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_zero	k < len	the last iteration is skipped	killed	b1-reserved-3.blob
+core/load.c	load_zero	acc == 0	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_zero	acc == 0	always true	killed	b1-reserved-3.blob
+core/load.c	load_schema_of	f == FCP_DFT_GENERIC	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_schema_of	f == FCP_DFT_GENERIC	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_schema_of	r >= 2u	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_schema_of	r >= 2u	always true	killed	o1-generic-1.blob
+core/load.c	load_schema_of	r >= 2u	>= becomes >	killed	a1-stride-3.blob
+core/load.c	load_schema_of	r <= FCP_MAX_RADIX	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_schema_of	r <= FCP_MAX_RADIX	always true	killed	o1-generic-65.blob
+core/load.c	load_schema_of	r <= FCP_MAX_RADIX	<= becomes <	killed	load_w1_charges_generic_r_squared
+core/load.c	load_schema_of	r == (R##u)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_schema_of	f == (uint32_t)(TW)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_schema_of	(AN) != 0 ? LOAD_AUX_TABLE : LOAD_AUX_NO	never true	killed	a1-overlap.blob
+core/load.c	load_schema_of	(AN) != 0 ? LOAD_AUX_TABLE : LOAD_AUX_NO	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_schema_of	f == 0u	never true	killed	a1-off.blob
+core/load.c	load_schema_of	f == 0u	always true	killed	o1-cmul-flag.blob
+core/load.c	load_schema_of	r == 1u	never true	killed	a1-off.blob
+core/load.c	load_schema_of	r == 1u	always true	killed	o1-cmul-radix.blob
+core/load.c	load_schema_of	f == 0u #2	never true	killed	a1-stride-3.blob
+core/load.c	load_schema_of	f == 0u #2	always true	killed	o1-copy-flag.blob
+core/load.c	load_schema_of	r == 1u #2	never true	killed	a1-stride-3.blob
+core/load.c	load_schema_of	r == 1u #2	always true	killed	o1-copy-radix.blob
+core/load.c	load_schema_of	f == 0u #3	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_schema_of	f == 0u #3	always true	killed	o1-zero-flag.blob
+core/load.c	load_schema_of	r == 1u #3	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_schema_of	r == 1u #3	always true	killed	o1-zero-radix.blob
+core/load.c	load_schema_of	f == 0u #4	never true	killed	a2-aux-is-dst.blob
+core/load.c	load_schema_of	f == 0u #4	always true	killed	o1-addb-flag.blob
+core/load.c	load_schema_of	r == 1u #4	never true	killed	a2-aux-is-dst.blob
+core/load.c	load_schema_of	r == 1u #4	always true	killed	o1-addb-0.blob
+core/load.c	load_header	pl->blob_len < FCP_HEADER_BYTES	never true	killed	load_arena_size
+core/load.c	load_header	pl->blob_len < FCP_HEADER_BYTES	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	pl->blob_len < FCP_HEADER_BYTES	< becomes <=	killed	load_arena_size
+core/load.c	load_header	load_u8(c, 0) != 'F'	never true	killed	execute_argument_checks
+core/load.c	load_header	load_u8(c, 0) != 'F'	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_u8(c, 1) != 'C'	never true	killed	h1-magic-1.blob
+core/load.c	load_header	load_u8(c, 1) != 'C'	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_u8(c, 2) != 'P'	never true	killed	h1-magic-2.blob
+core/load.c	load_header	load_u8(c, 2) != 'P'	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_u8(c, 3) != '1'	never true	killed	h1-magic.blob
+core/load.c	load_header	load_u8(c, 3) != '1'	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_u16(c, 4) != 1u	never true	killed	h1-version-2.blob
+core/load.c	load_header	load_u16(c, 4) != 1u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_u16(c, 6) != FCP_HEADER_BYTES	never true	killed	h1-header-size.blob
+core/load.c	load_header	load_u16(c, 6) != FCP_HEADER_BYTES	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	total != pl->blob_len	never true	killed	load_arena_size
+core/load.c	load_header	total != pl->blob_len	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	!load_zero(c, 48, 16)	never true	killed	h2-reserved-48.blob
+core/load.c	load_header	!load_zero(c, 48, 16)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_zero(c, 48, 16)	without the first byte	killed	h2-reserved-48.blob
+core/load.c	load_header	load_zero(c, 48, 16)	without the last byte	killed	h2-reserved-63.blob
+core/load.c	load_header	(flags & ~(uint32_t)(FCP_PLAN_INVERSE | FCP_PLAN_IN_PLACE)) != 0u	never true	killed	h2-flag-bit-2.blob
+core/load.c	load_header	(flags & ~(uint32_t)(FCP_PLAN_INVERSE | FCP_PLAN_IN_PLACE)) != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	n < 1u	never true	killed	h3-n-0.blob
+core/load.c	load_header	n < 1u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	n < 1u	< becomes <=	killed	a1-stride-3.blob
+core/load.c	load_header	n > FCP_MAX_N	never true	killed	h3-n.blob
+core/load.c	load_header	n > FCP_MAX_N	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	n > FCP_MAX_N	> becomes >=	killed	d1-stride-2.blob
+core/load.c	load_header	work > FCP_MAX_N	never true	killed	h3-work-elems.blob
+core/load.c	load_header	work > FCP_MAX_N	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	work > FCP_MAX_N	> becomes >=	killed	load_w1_charges_generic_r_squared
+core/load.c	load_header	nb < 2u	never true	killed	h3-n-buffers-1.blob
+core/load.c	load_header	nb < 2u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	nb < 2u	< becomes <=	killed	golden_blobs (sanitizer)
+core/load.c	load_header	nb > FCP_MAX_BUFFERS	never true	killed	h3-n-buffers.blob
+core/load.c	load_header	nb > FCP_MAX_BUFFERS	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	nb > FCP_MAX_BUFFERS	> becomes >=	killed	limit-entries-copy-fwd.blob
+core/load.c	load_header	nt > FCP_MAX_TABLES	never true	killed	h3-n-tables.blob
+core/load.c	load_header	nt > FCP_MAX_TABLES	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	nt > FCP_MAX_TABLES	> becomes >=	killed	limit-entries-copy-fwd.blob
+core/load.c	load_header	no < 1u	never true	killed	h3-n-ops-0.blob
+core/load.c	load_header	no < 1u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	no < 1u	< becomes <=	killed	golden_blobs (sanitizer)
+core/load.c	load_header	no > FCP_MAX_OPS	never true	killed	h3-n-ops.blob
+core/load.c	load_header	no > FCP_MAX_OPS	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	no > FCP_MAX_OPS	> becomes >=	killed	golden_op_limit
+core/load.c	load_header	load_u32(c, 32) != want	never true	killed	h4-off-buffers.blob
+core/load.c	load_header	load_u32(c, 32) != want	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_u32(c, 36) != want	never true	killed	h4-off-tables.blob
+core/load.c	load_header	load_u32(c, 36) != want	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	load_u32(c, 40) != want	never true	killed	h4-off-ops.blob
+core/load.c	load_header	load_u32(c, 40) != want	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	off_data != want	never true	killed	h4-n-ops.blob
+core/load.c	load_header	off_data != want	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	off_data > total	never true	killed	h4-past-end.blob
+core/load.c	load_header	off_data > total	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_header	off_data > total	> becomes >=	killed	golden_blobs (sanitizer)
+core/load.c	load_header	c->oob	never true	kept	unreachable: load_le sets it only where H1 to H4 and T2 have already bounded the range
+core/load.c	load_header	c->oob	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	i < pl->n_buffers	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	i == 0u	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	i == 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	i == 1u	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	i == 1u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_buffers	kind != want	never true	killed	b1-kind-3.blob
+core/load.c	load_buffers	kind != want	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	!load_zero(c, at + 1, 3)	never true	killed	b1-reserved-3.blob
+core/load.c	load_buffers	!load_zero(c, at + 1, 3)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	load_zero(c, at + 1, 3)	without the first byte	killed	b1-reserved.blob
+core/load.c	load_buffers	load_zero(c, at + 1, 3)	without the last byte	killed	b1-reserved-3.blob
+core/load.c	load_buffers	load_u32(c, at + 12) != 0u	never true	killed	b1-reserved-15.blob
+core/load.c	load_buffers	load_u32(c, at + 12) != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	load_u32(c, at + 12)	without the first byte	killed	b1-reserved-word.blob
+core/load.c	load_buffers	load_u32(c, at + 12)	without the last byte	killed	b1-reserved-15.blob
+core/load.c	load_buffers	i <= 1u	never true	killed	b1-in-len.blob
+core/load.c	load_buffers	i <= 1u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_buffers	i <= 1u	<= becomes <	killed	b1-out-len.blob
+core/load.c	load_buffers	len != pl->n	never true	killed	b1-in-len.blob
+core/load.c	load_buffers	len != pl->n	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	work_off != 0u	never true	killed	b1-work-off.blob
+core/load.c	load_buffers	work_off != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffers	len < 1u	never true	killed	b1-scratch-len.blob
+core/load.c	load_buffers	len < 1u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_buffers	len < 1u	< becomes <=	killed	a2-aux-same-slot.blob
+core/load.c	load_buffers	i < pl->n_buffers #2	the last iteration is skipped	killed	s1-work-off.blob
+core/load.c	load_buffers	(uint64_t)b->work_off + b->len > pl->work_elems	never true	killed	s1-work-off.blob
+core/load.c	load_buffers	(uint64_t)b->work_off + b->len > pl->work_elems	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_buffers	(uint64_t)b->work_off + b->len > pl->work_elems	> becomes >=	killed	load_w1_charges_generic_r_squared
+core/load.c	load_buffers	(uint64_t)b->work_off + b->len	in 32 bits	killed	s1-wrap.blob
+core/load.c	load_buffers	i < pl->n_buffers #3	the last iteration is skipped	kept	same result: the last buffer has no later one to overlap
+core/load.c	load_buffers	j < pl->n_buffers	the last iteration is skipped	killed	s2-apart.blob
+core/load.c	load_buffers	ai < aj + pl->buffers[j].len	never true	killed	s2-apart.blob
+core/load.c	load_buffers	ai < aj + pl->buffers[j].len	always true	killed	hand-halves-1-fwd.blob
+core/load.c	load_buffers	ai < aj + pl->buffers[j].len	< becomes <=	killed	hand-halves-1-fwd.blob
+core/load.c	load_buffers	aj < ai + pl->buffers[i].len	never true	killed	s2-apart.blob
+core/load.c	load_buffers	aj < ai + pl->buffers[i].len	always true	killed	a1-off.blob
+core/load.c	load_buffers	aj < ai + pl->buffers[i].len	< becomes <=	killed	a1-off.blob
+core/load.c	load_buffers	c->oob	never true	kept	unreachable: load_le sets it only where H1 to H4 and T2 have already bounded the range
+core/load.c	load_buffers	c->oob	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_tables	t < pl->n_tables	the last iteration is skipped	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	kind != FCP_TAB_COMPLEX	never true	killed	t1-kind-3.blob
+core/load.c	load_tables	kind != FCP_TAB_COMPLEX	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	kind != FCP_TAB_INDEX_U32	never true	killed	t1-kind-3.blob
+core/load.c	load_tables	kind != FCP_TAB_INDEX_U32	always true	killed	a1-index.blob
+core/load.c	load_tables	load_u16(c, at + 2) != 0u	never true	killed	t1-reserved-3.blob
+core/load.c	load_tables	load_u16(c, at + 2) != 0u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	load_u16(c, at + 2)	without the first byte	killed	t1-reserved.blob
+core/load.c	load_tables	load_u16(c, at + 2)	without the last byte	killed	t1-reserved-3.blob
+core/load.c	load_tables	load_u32(c, at + 12) != 0u	never true	killed	t1-reserved-15.blob
+core/load.c	load_tables	load_u32(c, at + 12) != 0u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	load_u32(c, at + 12)	without the first byte	killed	t1-reserved-word.blob
+core/load.c	load_tables	load_u32(c, at + 12)	without the last byte	killed	t1-reserved-15.blob
+core/load.c	load_tables	len < 1u	never true	killed	t1-len-0.blob
+core/load.c	load_tables	len < 1u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	len < 1u	< becomes <=	killed	limit-entries-copy-fwd.blob
+core/load.c	load_tables	kind == FCP_TAB_COMPLEX	never true	killed	t1-complex-bound.blob
+core/load.c	load_tables	kind == FCP_TAB_COMPLEX	always true	killed	a1-index.blob
+core/load.c	load_tables	flags != 0u	never true	killed	t1-complex-flag.blob
+core/load.c	load_tables	flags != 0u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	bound != 0u	never true	killed	t1-complex-bound.blob
+core/load.c	load_tables	bound != 0u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	(flags & ~(uint32_t)FCP_TAB_PERM) != 0u	never true	killed	t1-flag-bit-1.blob
+core/load.c	load_tables	(flags & ~(uint32_t)FCP_TAB_PERM) != 0u	always true	killed	a1-index.blob
+core/load.c	load_tables	(flags & FCP_TAB_PERM) != 0u	never true	killed	t1-perm-bound.blob
+core/load.c	load_tables	(flags & FCP_TAB_PERM) != 0u	always true	killed	a1-off.blob
+core/load.c	load_tables	bound != len	never true	killed	t1-perm-bound.blob
+core/load.c	load_tables	bound != len	always true	killed	a1-index.blob
+core/load.c	load_tables	t < pl->n_tables #2	the last iteration is skipped	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	e->data != cursor	never true	killed	t2-data-off.blob
+core/load.c	load_tables	e->data != cursor	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	(e->kind == FCP_TAB_COMPLEX ? 16u : 4u) * (uint64_t)e->len	in 32 bits	killed	t2-wrap.blob
+core/load.c	load_tables	e->kind == FCP_TAB_COMPLEX	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	e->kind == FCP_TAB_COMPLEX	always true	killed	a1-index.blob
+core/load.c	load_tables	(8u - size % 8u) % 8u	no padding	killed	a2-aux-is-dst.blob
+core/load.c	load_tables	__builtin_add_overflow(cursor, padded, &end)	never true	kept	unreachable: cursor and padded are below 2^37
+core/load.c	load_tables	__builtin_add_overflow(cursor, padded, &end)	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	end > pl->blob_len	never true	kept	same status: the cursor only grows, so the last test of T2 rejects it
+core/load.c	load_tables	end > pl->blob_len	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	end > pl->blob_len	> becomes >=	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	!load_zero(c, cursor + size, padded - size)	never true	killed	t2-padding-last.blob
+core/load.c	load_tables	!load_zero(c, cursor + size, padded - size)	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	load_zero(c, cursor + size, padded - size)	without the first byte	killed	t2-padding.blob
+core/load.c	load_tables	load_zero(c, cursor + size, padded - size)	without the last byte	killed	t2-padding-last.blob
+core/load.c	load_tables	cursor != pl->blob_len	never true	killed	t2-short.blob
+core/load.c	load_tables	cursor != pl->blob_len	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_tables	t < pl->n_tables #3	the last iteration is skipped	killed	t3-last-entry.blob
+core/load.c	load_tables	e->kind != FCP_TAB_INDEX_U32	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_tables	e->kind != FCP_TAB_INDEX_U32	always true	killed	t3-entry.blob
+core/load.c	load_tables	k < e->len	the last iteration is skipped	killed	t3-last-entry.blob
+core/load.c	load_tables	load_u32(c, e->data + 4u * k) >= e->bound	never true	killed	t3-entry.blob
+core/load.c	load_tables	load_u32(c, e->data + 4u * k) >= e->bound	always true	killed	a1-index.blob
+core/load.c	load_tables	load_u32(c, e->data + 4u * k) >= e->bound	>= becomes >	killed	t3-entry.blob
+core/load.c	load_tables	c->oob	never true	kept	unreachable: load_le sets it only where H1 to H4 and T2 have already bounded the range
+core/load.c	load_tables	c->oob	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_tables	t < pl->n_tables #4	the last iteration is skipped	killed	t4-last-entry.blob
+core/load.c	load_tables	e->kind != FCP_TAB_INDEX_U32 #2	never true	kept	same result: T1 allows no flags on a COMPLEX table, so the next test is true
+core/load.c	load_tables	e->kind != FCP_TAB_INDEX_U32 #2	always true	killed	t4-last-entry.blob
+core/load.c	load_tables	(e->flags & FCP_TAB_PERM) == 0u	never true	killed	a1-off.blob
+core/load.c	load_tables	(e->flags & FCP_TAB_PERM) == 0u	always true	killed	t4-last-entry.blob
+core/load.c	load_tables	k < e->len #2	the last iteration is skipped	killed	t4-last-entry.blob
+core/load.c	load_tables	ok	never true	killed	t4-last-entry.blob
+core/load.c	load_tables	ok	always true	kept	same result: ok stays 0, and the marks are cleared after the loop
+core/load.c	load_tables	load_u32(c, e->data + 4u * k) & 0x7FFFFFFFu	the mark is not removed	killed	a1-index.blob
+core/load.c	load_tables	v >= e->len	never true	kept	unreachable: T1 makes bound equal to len, and T3 keeps each entry below bound
+core/load.c	load_tables	v >= e->len	always true	killed	a1-index.blob
+core/load.c	load_tables	v >= e->len	>= becomes >	kept	unreachable: T1 makes bound equal to len, and T3 keeps each entry below bound
+core/load.c	load_tables	(base[4u * v + 3u] & 0x80u) != 0u	never true	killed	t4-last-entry.blob
+core/load.c	load_tables	(base[4u * v + 3u] & 0x80u) != 0u	always true	killed	a1-index.blob
+core/load.c	load_tables	k < e->len #3	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_tables	base[4u * k + 3u] & 0x7Fu	the mark stays	killed	golden_blobs (sanitizer)
+core/load.c	load_tables	!ok	never true	killed	t4-last-entry.blob
+core/load.c	load_tables	!ok	always true	killed	a1-index.blob
+core/load.c	load_tables	c->oob #2	never true	kept	unreachable: load_le sets it only where H1 to H4 and T2 have already bounded the range
+core/load.c	load_tables	c->oob #2	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_slot	d < FCP_MAX_DIMS	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_slot	load_u8(c, at + 3) == 0u	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_slot	load_u8(c, at + 3) == 0u	always true	killed	o1-slot-reserved-byte.blob
+core/load.c	load_slot	load_u32(c, at + 28) == 0u	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_slot	load_u32(c, at + 28) == 0u	always true	killed	o1-aux-reserved-word.blob
+core/load.c	load_slot	load_u32(c, at + 28)	without the first byte	killed	o1-aux-reserved-word.blob
+core/load.c	load_slot	load_u32(c, at + 28)	without the last byte	killed	o1-slot-reserved-last.blob
+core/load.c	load_decode_ops	k < pl->n_ops	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_decode_ops	d < FCP_MAX_DIMS	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_decode_ops	load_zero(c, at + 20, 12)	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_decode_ops	load_zero(c, at + 20, 12)	always true	killed	o1-op-reserved-31.blob
+core/load.c	load_decode_ops	load_zero(c, at + 20, 12)	without the first byte	killed	o1-op-reserved.blob
+core/load.c	load_decode_ops	load_zero(c, at + 20, 12)	without the last byte	killed	o1-op-reserved-31.blob
+core/load.c	load_decode_ops	load_slot(c, at + 32, &op->dst)	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_decode_ops	load_slot(c, at + 32, &op->dst)	always true	killed	o1-dst-reserved-word.blob
+core/load.c	load_decode_ops	load_slot(c, at + 64, &op->src)	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_decode_ops	load_slot(c, at + 64, &op->src)	always true	killed	o1-slot-reserved-byte.blob
+core/load.c	load_decode_ops	load_slot(c, at + 96, &op->aux)	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_decode_ops	load_slot(c, at + 96, &op->aux)	always true	killed	o1-aux-reserved-word.blob
+core/load.c	load_slot_is_zero	s->kind | s->target | s->index | s->off | s->inner	without target	killed	o1-none-target.blob
+core/load.c	load_slot_is_zero	s->kind | s->target | s->index | s->off | s->inner	without index	kept	same status: the next test of O1 rejects an index on a slot that is not INDEXED
+core/load.c	load_slot_is_zero	s->kind | s->target | s->index | s->off | s->inner	without off	killed	o1-none-off.blob
+core/load.c	load_slot_is_zero	s->kind | s->target | s->index | s->off | s->inner	without inner	killed	o1-none-inner.blob
+core/load.c	load_slot_is_zero	d < FCP_MAX_DIMS	the last iteration is skipped	killed	o1-none-stride-3.blob
+core/load.c	load_slot_is_zero	acc |= s->strides[d]	without strides	killed	o1-none-stride-3.blob
+core/load.c	load_slot_is_zero	acc == 0u	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_slot_is_zero	acc == 0u	always true	killed	o1-none-inner.blob
+core/load.c	load_slot_equal	a->kind ^ b->kind	dropped	killed	a1-kind.blob
+core/load.c	load_slot_equal	a->target ^ b->target	dropped	kept	same result: A1 compares two slots only when their targets are equal
+core/load.c	load_slot_equal	a->index ^ b->index	dropped	killed	a1-index.blob
+core/load.c	load_slot_equal	a->off ^ b->off	dropped	killed	a1-off.blob
+core/load.c	load_slot_equal	a->inner ^ b->inner	dropped	killed	a1-inner.blob
+core/load.c	load_slot_equal	d < FCP_MAX_DIMS	the last iteration is skipped	killed	a1-stride-3.blob
+core/load.c	load_slot_equal	a->strides[d] ^ b->strides[d]	dropped	killed	a1-stride-3.blob
+core/load.c	load_slot_equal	diff == 0u	never true	killed	execute_array_checks
+core/load.c	load_slot_equal	diff == 0u	always true	killed	a1-index.blob
+core/load.c	load_o1	!sh.ok	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	!sh.ok	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	op->ndims > FCP_MAX_DIMS	never true	killed	o1-ndims-5.blob
+core/load.c	load_o1	op->ndims > FCP_MAX_DIMS	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	op->ndims > FCP_MAX_DIMS	> becomes >=	killed	a1-stride-3.blob
+core/load.c	load_o1	(raw_ok & LOAD_RAW_OP) == 0u	never true	killed	o1-op-reserved-31.blob
+core/load.c	load_o1	(raw_ok & LOAD_RAW_OP) == 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	d < FCP_MAX_DIMS	the last iteration is skipped	killed	o1-count-3.blob
+core/load.c	load_o1	op->counts[d] > FCP_MAX_FIELD	never true	killed	o1-count-3.blob
+core/load.c	load_o1	op->counts[d] > FCP_MAX_FIELD	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	op->counts[d] > FCP_MAX_FIELD	> becomes >=	killed	d1-stride-2.blob
+core/load.c	load_o1	i < 3u	the last iteration is skipped	killed	o1-aux-inner.blob
+core/load.c	load_o1	slots[i]->inner > FCP_MAX_FIELD	never true	killed	o1-aux-inner.blob
+core/load.c	load_o1	slots[i]->inner > FCP_MAX_FIELD	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	slots[i]->inner > FCP_MAX_FIELD	> becomes >=	killed	o3-inner-cap.blob
+core/load.c	load_o1	d < FCP_MAX_DIMS #2	the last iteration is skipped	killed	o1-stride-3.blob
+core/load.c	load_o1	slots[i]->strides[d] > FCP_MAX_FIELD	never true	killed	o1-stride-3.blob
+core/load.c	load_o1	slots[i]->strides[d] > FCP_MAX_FIELD	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	slots[i]->strides[d] > FCP_MAX_FIELD	> becomes >=	killed	o3-stride-cap.blob
+core/load.c	load_o1	d < FCP_MAX_DIMS #3	the last iteration is skipped	killed	o1-count-3-1.blob
+core/load.c	load_o1	d < op->ndims	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o1	d < op->ndims	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	d < op->ndims	< becomes <=	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	op->counts[d] < 2u	never true	killed	o1-count-1.blob
+core/load.c	load_o1	op->counts[d] < 2u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o1	op->counts[d] < 2u	< becomes <=	killed	a1-off.blob
+core/load.c	load_o1	op->counts[d] != 1u	never true	killed	o1-count-unused.blob
+core/load.c	load_o1	op->counts[d] != 1u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	slots[0]->strides[d] != 0u	never true	killed	o1-dst-stride-unused.blob
+core/load.c	load_o1	slots[0]->strides[d] != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	slots[1]->strides[d] != 0u	never true	killed	o1-src-stride-unused.blob
+core/load.c	load_o1	slots[1]->strides[d] != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	slots[2]->strides[d] != 0u	never true	killed	o1-aux-stride-unused.blob
+core/load.c	load_o1	slots[2]->strides[d] != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	i < 3u #2	the last iteration is skipped	killed	o1-aux-reserved-word.blob
+core/load.c	load_o1	(raw_ok & ((uint32_t)LOAD_RAW_DST << i)) == 0u	never true	killed	o1-aux-reserved-word.blob
+core/load.c	load_o1	(raw_ok & ((uint32_t)LOAD_RAW_DST << i)) == 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	(uint32_t)LOAD_RAW_DST << i	DST's bit for every slot	killed	o1-aux-reserved-word.blob
+core/load.c	load_o1	s->kind == FCP_SLOT_NONE	never true	killed	o1-none-inner.blob
+core/load.c	load_o1	s->kind == FCP_SLOT_NONE	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	!load_slot_is_zero(s)	never true	killed	o1-none-inner.blob
+core/load.c	load_o1	!load_slot_is_zero(s)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	s->kind != FCP_SLOT_INDEXED	never true	killed	o1-affine-index.blob
+core/load.c	load_o1	s->kind != FCP_SLOT_INDEXED	always true	killed	a1-index.blob
+core/load.c	load_o1	s->index != 0u	never true	killed	o1-affine-index.blob
+core/load.c	load_o1	s->index != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	sh.e[i] == 1u	never true	killed	o1-inner-unused.blob
+core/load.c	load_o1	sh.e[i] == 1u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o1	s->inner != 0u	never true	killed	o1-inner-unused.blob
+core/load.c	load_o1	s->inner != 0u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_buffer_slot_ok	s->kind != FCP_SLOT_AFFINE	never true	killed	o2-slot-kind-3.blob
+core/load.c	load_buffer_slot_ok	s->kind != FCP_SLOT_AFFINE	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffer_slot_ok	s->kind != FCP_SLOT_INDEXED	never true	killed	o2-slot-kind-3.blob
+core/load.c	load_buffer_slot_ok	s->kind != FCP_SLOT_INDEXED	always true	killed	a1-index.blob
+core/load.c	load_buffer_slot_ok	s->target >= pl->n_buffers	never true	killed	o2-src-target.blob
+core/load.c	load_buffer_slot_ok	s->target >= pl->n_buffers	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffer_slot_ok	s->target >= pl->n_buffers	>= becomes >	killed	o2-src-target.blob
+core/load.c	load_buffer_slot_ok	s->kind == FCP_SLOT_INDEXED	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffer_slot_ok	s->kind == FCP_SLOT_INDEXED	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffer_slot_ok	s->index < pl->n_tables	never true	killed	a1-index.blob
+core/load.c	load_buffer_slot_ok	s->index < pl->n_tables	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_buffer_slot_ok	s->index < pl->n_tables	< becomes <=	killed	golden_blobs (sanitizer)
+core/load.c	load_buffer_slot_ok	pl->tables[s->index].kind == FCP_TAB_INDEX_U32	never true	killed	a1-index.blob
+core/load.c	load_buffer_slot_ok	pl->tables[s->index].kind == FCP_TAB_INDEX_U32	always true	killed	o2-index-kind.blob
+core/load.c	load_o2	!load_buffer_slot_ok(pl, &op->dst)	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	!load_buffer_slot_ok(pl, &op->dst)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	sh.e[1] != 0u	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	sh.e[1] != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	!load_buffer_slot_ok(pl, &op->src)	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	!load_buffer_slot_ok(pl, &op->src)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	op->src.kind != FCP_SLOT_NONE	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	op->src.kind != FCP_SLOT_NONE	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o2	sh.aux == LOAD_AUX_NO	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	sh.aux == LOAD_AUX_NO	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o2	a->kind == FCP_SLOT_NONE	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	a->kind == FCP_SLOT_NONE	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	a->kind != FCP_SLOT_AFFINE	never true	killed	o2-aux-indexed.blob
+core/load.c	load_o2	a->kind != FCP_SLOT_AFFINE	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o2	sh.aux == LOAD_AUX_TABLE	never true	killed	a1-off.blob
+core/load.c	load_o2	sh.aux == LOAD_AUX_TABLE	always true	killed	a2-aux-same-slot.blob
+core/load.c	load_o2	a->target >= pl->n_tables	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	a->target >= pl->n_tables	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o2	a->target >= pl->n_tables	>= becomes >	killed	golden_blobs (sanitizer)
+core/load.c	load_o2	pl->tables[a->target].kind != FCP_TAB_COMPLEX	never true	killed	o2-aux-table-kind.blob
+core/load.c	load_o2	pl->tables[a->target].kind != FCP_TAB_COMPLEX	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o2	(op->op_flags & FCP_DFT_GENERIC) != 0u	never true	killed	o2-roots-stride-3.blob
+core/load.c	load_o2	(op->op_flags & FCP_DFT_GENERIC) != 0u	always true	killed	a1-off.blob
+core/load.c	load_o2	d < FCP_MAX_DIMS	the last iteration is skipped	killed	o2-roots-stride-3.blob
+core/load.c	load_o2	a->strides[d] != 0u	never true	killed	o2-roots-stride-3.blob
+core/load.c	load_o2	a->strides[d] != 0u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_o2	a->target < pl->n_buffers	never true	killed	a2-aux-is-dst.blob
+core/load.c	load_o2	a->target < pl->n_buffers	always true	killed	o2-aux-target.blob
+core/load.c	load_o2	a->target < pl->n_buffers	< becomes <=	killed	o2-aux-target.blob
+core/load.c	load_max_corner	d < FCP_MAX_DIMS	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_max_corner	count[FCP_MAX_DIMS] = e	one element per invocation	killed	golden_blobs (sanitizer)
+core/load.c	load_max_corner	load_corner_u64(s->off, count, stride, bad)	the offset is dropped	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_slot_limit	s->kind == FCP_SLOT_INDEXED	never true	killed	o4-dst.blob
+core/load.c	load_slot_limit	s->kind == FCP_SLOT_INDEXED	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_slot_limit	is_table	never true	killed	a1-off.blob
+core/load.c	load_slot_limit	is_table	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_hull_of	s->kind == FCP_SLOT_INDEXED	never true	killed	hand-index-1-fwd.blob
+core/load.c	load_hull_of	s->kind == FCP_SLOT_INDEXED	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_hull_of	(uint64_t)pl->tables[s->index].bound - 1u	one higher	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_hull_of	h.lo = s->off	dropped	killed	hand-halves-1-fwd.blob
+core/load.c	load_hull_of	h.hi = max_corner	the first element only	killed	golden_blobs (sanitizer)
+core/load.c	load_overlap	a.hi < b.lo	never true	killed	hand-halves-1-fwd.blob
+core/load.c	load_overlap	a.hi < b.lo	always true	killed	a1-index.blob
+core/load.c	load_overlap	a.hi < b.lo	< becomes <=	killed	a2-aux-same-slot.blob
+core/load.c	load_overlap	b.hi < a.lo	never true	killed	hand-index-1-fwd.blob
+core/load.c	load_overlap	b.hi < a.lo	always true	killed	a1-index.blob
+core/load.c	load_overlap	b.hi < a.lo	< becomes <=	killed	a1-inner.blob
+core/load.c	load_sets_add	r < p->count	the last iteration is skipped	killed	load_w1_charges_generic_r_squared
+core/load.c	load_sets_add	e.set == s	never true	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_sets_add	e.set == s	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_sets_add	e.hi < lo	never true	killed	i1-count.blob
+core/load.c	load_sets_add	e.hi < lo	always true	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_sets_add	e.hi < lo	< becomes <=	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_sets_add	e.lo > hi	never true	killed	i1-between.blob
+core/load.c	load_sets_add	e.lo > hi	always true	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_sets_add	e.lo > hi	> becomes >=	killed	hand-halves-1-fwd.blob
+core/load.c	load_sets_add	e.lo < lo	never true	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_sets_add	e.lo < lo	always true	killed	hand-halves-1-fwd.blob
+core/load.c	load_sets_add	e.lo < lo	< becomes <=	kept	same value when they are equal
+core/load.c	load_sets_add	e.hi > hi	never true	killed	hand-halves-1-fwd.blob
+core/load.c	load_sets_add	e.hi > hi	always true	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_sets_add	e.hi > hi	> becomes >=	kept	same value when they are equal
+core/load.c	load_sets_add	p->count >= p->cap	never true	kept	unreachable: at most 2 intervals for each op and 1 for the input, and the cap is 2 for each op and 2
+core/load.c	load_sets_add	p->count >= p->cap	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_sets_add	p->count >= p->cap	>= becomes >	kept	unreachable: at most 2 intervals for each op and 1 for the input, and the cap is 2 for each op and 2
+core/load.c	load_sets_covers	r < p->count	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_sets_covers	p->v[r].set == s	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_sets_covers	p->v[r].set == s	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_sets_covers	p->v[r].lo <= lo	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_sets_covers	p->v[r].lo <= lo	always true	killed	i1-aux.blob
+core/load.c	load_sets_covers	p->v[r].lo <= lo	<= becomes <	killed	golden_blobs (sanitizer)
+core/load.c	load_sets_covers	hi <= p->v[r].hi	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_sets_covers	hi <= p->v[r].hi	always true	killed	f1-in-place.blob
+core/load.c	load_sets_covers	hi <= p->v[r].hi	<= becomes <	killed	golden_blobs (sanitizer)
+core/load.c	load_d1	d < FCP_MAX_DIMS	the last iteration is skipped	killed	load_geometry_matches_the_addresses
+core/load.c	load_d1	op->counts[d] > 1u	never true	killed	load_work_counts_generic_r_squared
+core/load.c	load_d1	op->counts[d] > 1u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_d1	op->counts[d] > 1u	> becomes >=	killed	golden_blobs (sanitizer)
+core/load.c	load_d1	e > 1u	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	e > 1u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	e > 1u	> becomes >=	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	i < m	the last iteration is skipped	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	j > 0	the last iteration is skipped	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	st[j - 1u] > s	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	st[j - 1u] > s	always true	killed	load_work_counts_generic_r_squared
+core/load.c	load_d1	st[j - 1u] > s	> becomes >=	kept	same status: the order of equal strides does not matter, because D1 rejects equal strides
+core/load.c	load_d1	st[j - 1u] == s	never true	kept	same status: the order of equal strides does not matter, because D1 rejects equal strides
+core/load.c	load_d1	st[j - 1u] == s	always true	killed	load_work_counts_generic_r_squared
+core/load.c	load_d1	ct[j - 1u] > k	never true	kept	same status: the order of equal strides does not matter, because D1 rejects equal strides
+core/load.c	load_d1	ct[j - 1u] > k	always true	kept	same status: the order of equal strides does not matter, because D1 rejects equal strides
+core/load.c	load_d1	ct[j - 1u] > k	> becomes >=	kept	same status: the order of equal strides does not matter, because D1 rejects equal strides
+core/load.c	load_d1	m == 0u	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_d1	m == 0u	always true	killed	a1-index.blob
+core/load.c	load_d1	st[0] != 1u	never true	killed	d1-inner-0.blob
+core/load.c	load_d1	st[0] != 1u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_d1	i < m #2	the last iteration is skipped	killed	d1-gap.blob
+core/load.c	load_d1	st[i] == st[i - 1u]	never true	kept	same status: the next stride must be at least twice this one, so the last test rejects equal strides
+core/load.c	load_d1	st[i] == st[i - 1u]	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	__builtin_mul_overflow(st[i - 1u], ct[i - 1u], &want)	never true	kept	unreachable: O1 caps both factors at 2^28
+core/load.c	load_d1	__builtin_mul_overflow(st[i - 1u], ct[i - 1u], &want)	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	st[i] != want	never true	killed	d1-gap.blob
+core/load.c	load_d1	st[i] != want	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_d1	__builtin_mul_overflow(st[m - 1u], ct[m - 1u], extent)	never true	kept	unreachable: O1 caps both factors at 2^28
+core/load.c	load_d1	__builtin_mul_overflow(st[m - 1u], ct[m - 1u], extent)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	c->oob	never true	kept	unreachable: load_le sets it only where H1 to H4 and T2 have already bounded the range
+core/load.c	load_ops	c->oob	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	k < no	the last iteration is skipped	killed	o1-addb-0.blob
+core/load.c	load_ops	s != FCP_OK	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	s != FCP_OK	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	k < no #2	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	s != FCP_OK #2	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	s != FCP_OK #2	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	k < no #3	the last iteration is skipped	killed	o3-aux-buffer.blob
+core/load.c	load_ops	i < 3u	the last iteration is skipped	killed	o3-aux-buffer.blob
+core/load.c	load_ops	slots[i]->kind == FCP_SLOT_NONE	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	slots[i]->kind == FCP_SLOT_NONE	always true	killed	o3-aux-buffer.blob
+core/load.c	load_ops	i == 2u	never true	killed	a1-off.blob
+core/load.c	load_ops	i == 2u	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	sh.aux == LOAD_AUX_TABLE	never true	killed	a1-off.blob
+core/load.c	load_ops	sh.aux == LOAD_AUX_TABLE	always true	killed	a2-aux-same-slot.blob
+core/load.c	load_ops	bad	never true	kept	unreachable: with the caps of O1 the sum is below 2^64
+core/load.c	load_ops	bad	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	killed	o3-aux-buffer.blob
+core/load.c	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	>= becomes >	killed	o3-aux-buffer.blob
+core/load.c	load_ops	k < no #4	the last iteration is skipped	killed	o4-dst.blob
+core/load.c	load_ops	i < 2u	the last iteration is skipped	killed	o4-target-len.blob
+core/load.c	load_ops	ds[i]->kind == FCP_SLOT_INDEXED	never true	killed	o4-dst.blob
+core/load.c	load_ops	ds[i]->kind == FCP_SLOT_INDEXED	always true	killed	a2-aux-is-dst.blob
+core/load.c	load_ops	pl->buffers[ds[i]->target].len < pl->tables[ds[i]->index].bound	never true	killed	o4-dst.blob
+core/load.c	load_ops	pl->buffers[ds[i]->target].len < pl->tables[ds[i]->index].bound	always true	killed	a1-index.blob
+core/load.c	load_ops	pl->buffers[ds[i]->target].len < pl->tables[ds[i]->index].bound	< becomes <=	killed	a1-index.blob
+core/load.c	load_ops	k < no #5	the last iteration is skipped	killed	d1-inner-0.blob
+core/load.c	load_ops	s != FCP_OK #3	never true	killed	d1-gap.blob
+core/load.c	load_ops	s != FCP_OK #3	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	k < no #6	the last iteration is skipped	killed	d2-not-perm.blob
+core/load.c	load_ops	d->kind != FCP_SLOT_INDEXED	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	d->kind != FCP_SLOT_INDEXED	always true	killed	d2-not-perm.blob
+core/load.c	load_ops	(t->flags & FCP_TAB_PERM) == 0u	never true	killed	d2-not-perm.blob
+core/load.c	load_ops	(t->flags & FCP_TAB_PERM) == 0u	always true	killed	a1-index.blob
+core/load.c	load_ops	d->off != 0u	never true	kept	same status: an INDEXED DST with off > 0 and extent == len reaches past its table, and O3 rejects it
+core/load.c	load_ops	d->off != 0u	always true	killed	a1-index.blob
+core/load.c	load_ops	extent != t->len	never true	killed	d2-part.blob
+core/load.c	load_ops	extent != t->len	always true	killed	a1-index.blob
+core/load.c	load_ops	(pl->flags & FCP_PLAN_IN_PLACE) != 0u	never true	killed	execute_array_checks
+core/load.c	load_ops	(pl->flags & FCP_PLAN_IN_PLACE) != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	k < no #7	the last iteration is skipped	killed	d3-dst-in.blob
+core/load.c	load_ops	op->dst.target == FCP_BUF_IN	never true	killed	d3-dst-in.blob
+core/load.c	load_ops	op->dst.target == FCP_BUF_IN	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	in_place	never true	killed	d3-in-place-aux-in.blob
+core/load.c	load_ops	in_place	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->src.kind != FCP_SLOT_NONE	never true	killed	d3-in-place-src-in.blob
+core/load.c	load_ops	op->src.kind != FCP_SLOT_NONE	always true	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_ops	op->src.target == FCP_BUF_IN	never true	killed	d3-in-place-src-in.blob
+core/load.c	load_ops	op->src.target == FCP_BUF_IN	always true	killed	execute_array_checks
+core/load.c	load_ops	sh.aux == LOAD_AUX_BUFFER	never true	killed	d3-in-place-aux-in.blob
+core/load.c	load_ops	sh.aux == LOAD_AUX_BUFFER	always true	killed	execute_array_checks
+core/load.c	load_ops	op->aux.target == FCP_BUF_IN	never true	killed	d3-in-place-aux-in.blob
+core/load.c	load_ops	op->aux.target == FCP_BUF_IN	always true	killed	gt-35-rader-inv-ip.blob
+core/load.c	load_ops	k < no #8	the last iteration is skipped	killed	a1-index.blob
+core/load.c	load_ops	op->src.kind == FCP_SLOT_NONE	never true	kept	same result: the target of NONE is 0, and D3 does not let DST be buffer 0
+core/load.c	load_ops	op->src.kind == FCP_SLOT_NONE	always true	killed	a1-index.blob
+core/load.c	load_ops	op->dst.target != op->src.target	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->dst.target != op->src.target	always true	killed	a1-index.blob
+core/load.c	load_ops	load_slot_equal(&op->dst, &op->src)	never true	killed	execute_array_checks
+core/load.c	load_ops	load_slot_equal(&op->dst, &op->src)	always true	killed	a1-index.blob
+core/load.c	load_ops	load_overlap(hd, hs)	never true	killed	a1-index.blob
+core/load.c	load_ops	load_overlap(hd, hs)	always true	killed	hand-halves-1-fwd.blob
+core/load.c	load_ops	k < no #9	the last iteration is skipped	killed	a2-aux-is-dst.blob
+core/load.c	load_ops	sh.aux != LOAD_AUX_BUFFER	never true	killed	bluestein-6-fwd-ip.blob
+core/load.c	load_ops	sh.aux != LOAD_AUX_BUFFER	always true	killed	a2-aux-is-dst.blob
+core/load.c	load_ops	op->dst.target != op->aux.target	never true	killed	gt-35-rader-fwd.blob
+core/load.c	load_ops	op->dst.target != op->aux.target	always true	killed	a2-aux-is-dst.blob
+core/load.c	load_ops	load_overlap(hd, ha)	never true	killed	a2-aux-is-dst.blob
+core/load.c	load_ops	load_overlap(hd, ha)	always true	killed	hand-scratch-1-fwd-ip.blob
+core/load.c	load_ops	!load_sets_add(&sets, in_place ? FCP_BUF_OUT : FCP_BUF_IN, 0, pl->n)	never true	kept	unreachable: the pool has room for every interval (load_sets_add)
+core/load.c	load_ops	!load_sets_add(&sets, in_place ? FCP_BUF_OUT : FCP_BUF_IN, 0, pl->n)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	in_place #2	never true	killed	execute_array_checks
+core/load.c	load_ops	in_place #2	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	k < no #10	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->src.kind != FCP_SLOT_NONE #2	never true	killed	i1-between.blob
+core/load.c	load_ops	op->src.kind != FCP_SLOT_NONE #2	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	sh.aux == LOAD_AUX_BUFFER #2	never true	killed	i1-aux.blob
+core/load.c	load_ops	sh.aux == LOAD_AUX_BUFFER #2	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	i < 2u #2	the last iteration is skipped	killed	i1-aux.blob
+core/load.c	load_ops	!is_read[i]	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	!is_read[i]	always true	killed	i1-aux.blob
+core/load.c	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	killed	i1-aux.blob
+core/load.c	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	without the last element	killed	i1-between.blob
+core/load.c	load_ops	load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	without the first element	killed	i1-aux.blob
+core/load.c	load_ops	!load_sets_add(&sets, op->dst.target, h.lo, h.hi + 1u)	never true	kept	unreachable: the pool has room for every interval (load_sets_add)
+core/load.c	load_ops	!load_sets_add(&sets, op->dst.target, h.lo, h.hi + 1u)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	load_sets_add(&sets, op->dst.target, h.lo, h.hi + 1u)	one element more	killed	i1-between.blob
+core/load.c	load_ops	load_sets_add(&sets, op->dst.target, h.lo, h.hi + 1u)	one element less	killed	load_work_counts_generic_r_squared
+core/load.c	load_ops	op->dst.target == FCP_BUF_OUT	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->dst.target == FCP_BUF_OUT	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	!load_sets_add(&sets, LOAD_SET_OUT_WRITTEN, h.lo, h.hi + 1u)	never true	kept	unreachable: the pool has room for every interval (load_sets_add)
+core/load.c	load_ops	!load_sets_add(&sets, LOAD_SET_OUT_WRITTEN, h.lo, h.hi + 1u)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	load_sets_add(&sets, LOAD_SET_OUT_WRITTEN, h.lo, h.hi + 1u)	one element more	killed	f1-in-place.blob
+core/load.c	load_ops	load_sets_add(&sets, LOAD_SET_OUT_WRITTEN, h.lo, h.hi + 1u)	one element less	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	k < no #11	the last iteration is skipped	killed	load_argument_checks
+core/load.c	load_ops	d < FCP_MAX_DIMS	the last iteration is skipped	killed	gt-48-loops-fwd.blob
+core/load.c	load_ops	__builtin_mul_overflow(inv, (uint64_t)op->counts[d], &inv)	never true	kept	unreachable: D1 and O3 bound the number of DST elements by 2^28 (proofs/z3/dense.smt2)
+core/load.c	load_ops	__builtin_mul_overflow(inv, (uint64_t)op->counts[d], &inv)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	sh.e[0] > sh.e[1]	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	sh.e[0] > sh.e[1]	always true	kept	same value: no opcode reads more elements from SRC than it writes to DST
+core/load.c	load_ops	sh.e[0] > sh.e[1]	> becomes >=	kept	same value: no opcode reads more elements from SRC than it writes to DST
+core/load.c	load_ops	op->opcode == FCP_OP_DFT	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	op->opcode == FCP_OP_DFT	always true	kept	same result: O1 allows the flag GENERIC only on a DFT
+core/load.c	load_ops	(op->op_flags & FCP_DFT_GENERIC) != 0u	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	(op->op_flags & FCP_DFT_GENERIC) != 0u	always true	killed	load_argument_checks
+core/load.c	load_ops	__builtin_mul_overflow(per, per, &per)	never true	kept	unreachable: O1 caps the radix of GENERIC at 64
+core/load.c	load_ops	__builtin_mul_overflow(per, per, &per)	always true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	__builtin_mul_overflow(inv, per, &steps)	never true	kept	unreachable: D1 and O3 bound inv (proofs/z3/dense.smt2), and per is at most 2^12
+core/load.c	load_ops	__builtin_mul_overflow(inv, per, &steps)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	__builtin_add_overflow(work, steps, &work)	never true	kept	unreachable: 2^12 ops of fewer than 2^45 steps each
+core/load.c	load_ops	__builtin_add_overflow(work, steps, &work)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	work > FCP_MAX_WORK	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	work > FCP_MAX_WORK	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	work > FCP_MAX_WORK	> becomes >=	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	load_ops	!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)	always true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)	the set that the input is in	killed	f1-in-place.blob
+core/load.c	load_ops	load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)	without the first element	killed	load_geometry_matches_the_addresses
+core/load.c	load_ops	load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)	without the last element	killed	f1-in-place.blob
+core/load.c	load_ops	k < no #12	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->opcode == FCP_OP_DFT #2	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->opcode == FCP_OP_DFT #2	always true	killed	hand-index-1-fwd.blob
+core/load.c	load_ops	(op->op_flags & FCP_DFT_GENERIC) != 0u #2	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	(op->op_flags & FCP_DFT_GENERIC) != 0u #2	always true	killed	load_argument_checks
+core/load.c	load_ops	op->dst.kind == FCP_SLOT_INDEXED	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->dst.kind == FCP_SLOT_INDEXED	always true	killed	load_argument_checks
+core/load.c	load_ops	op->src.kind == FCP_SLOT_INDEXED	never true	killed	golden_blobs (sanitizer)
+core/load.c	load_ops	op->src.kind == FCP_SLOT_INDEXED	always true	killed	load_argument_checks
+core/load.c	load_ops	pl->work_elems + FCP_STAGE_ELEMS	one stage block, not two	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	plan == NULL	never true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	plan == NULL	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	blob == NULL	never true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	blob == NULL	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	arena == NULL	never true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	arena == NULL	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	blob_len > FCP_MAX_BLOB_BYTES	never true	killed	load_argument_checks
+core/load.c	fcp_load	blob_len > FCP_MAX_BLOB_BYTES	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	blob_len > FCP_MAX_BLOB_BYTES	> becomes >=	killed	load_argument_checks
+core/load.c	fcp_load	(uintptr_t)arena % FCP_ARENA_ALIGN != 0u	never true	killed	load_argument_checks
+core/load.c	fcp_load	(uintptr_t)arena % FCP_ARENA_ALIGN != 0u	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	arena_size < lay.total	never true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	arena_size < lay.total	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	arena_size < lay.total	< becomes <=	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	k < blob_len	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	s == FCP_OK	never true	kept	unreachable: H4 gives n_ops <= max_ops, and this is a second check
+core/load.c	fcp_load	s == FCP_OK	always true	kept	same result: n_ops stays 0 until the header has passed
+core/load.c	fcp_load	pl->n_ops > lay.max_ops	never true	kept	unreachable: H4 gives n_ops <= max_ops, and this is a second check
+core/load.c	fcp_load	pl->n_ops > lay.max_ops	always true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	pl->n_ops > lay.max_ops	> becomes >=	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	s == FCP_OK #2	never true	killed	golden_blobs (sanitizer)
+core/load.c	fcp_load	s == FCP_OK #2	always true	killed	load_arena_size
+core/load.c	fcp_load	s == FCP_OK #3	never true	killed	load_w1_charges_generic_r_squared
+core/load.c	fcp_load	s == FCP_OK #3	always true	killed	load_arena_size
+core/load.c	fcp_load	s == FCP_OK #4	never true	killed	load_argument_checks
+core/load.c	fcp_load	s == FCP_OK #4	always true	killed	load_arena_size
+core/load.c	fcp_load	s != FCP_OK	never true	killed	load_arena_size
+core/load.c	fcp_load	s != FCP_OK	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_write_span	id == FCP_BUF_OUT	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_write_span	id == FCP_BUF_OUT	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_write_span	c->work_re + b->work_off	the offset is dropped	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_write_span	c->work_im + b->work_off	the offset is dropped	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_read_span	id == FCP_BUF_IN	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_read_span	id == FCP_BUF_IN	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_table_span	re + e->len	the imaginary parts are the real ones	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_stage	(uint64_t)c->pl->work_elems	the stage is on top of SCRATCH	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_stage	(uint64_t)FCP_MAX_RADIX * block	A and B are the same block	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_addr	s->off	dropped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_addr	v->i[0] * s->strides[0]	dropped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_addr	v->i[0] * s->strides[0]	the stride of dimension 1	killed	golden_blobs (sanitizer)
+core/exec.c	exec_addr	v->i[1] * s->strides[1]	dropped	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_addr	v->i[1] * s->strides[1]	the stride of dimension 2	killed	golden_blobs (sanitizer)
+core/exec.c	exec_addr	v->i[2] * s->strides[2]	dropped	killed	gt-48-loops-fwd.blob
+core/exec.c	exec_addr	v->i[2] * s->strides[2]	the stride of dimension 3	killed	golden_blobs (sanitizer)
+core/exec.c	exec_addr	v->i[3] * s->strides[3]	dropped	killed	gt-48-loops-fwd.blob
+core/exec.c	exec_addr	v->i[3] * s->strides[3]	the stride of dimension 0	killed	gt-48-loops-fwd.blob
+core/exec.c	exec_addr	j * s->inner	dropped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_resolve_read	is_table	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_resolve_read	is_table	always true	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_resolve_read	s->kind == FCP_SLOT_INDEXED	never true	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_resolve_read	s->kind == FCP_SLOT_INDEXED	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_resolve_read	r.indexed	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_resolve_read	r.indexed	always true	kept	computed and not read: exec_elem_r reads the index table only if the slot is INDEXED
+core/exec.c	exec_resolve_write	s->kind == FCP_SLOT_INDEXED	never true	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_resolve_write	s->kind == FCP_SLOT_INDEXED	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_resolve_write	w.indexed	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_resolve_write	w.indexed	always true	kept	computed and not read: exec_elem_w reads the index table only if the slot is INDEXED
+core/exec.c	exec_elem_r	r->indexed	never true	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_elem_r	r->indexed	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_elem_w	w->indexed	never true	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_elem_w	w->indexed	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_affine	(c->pl->flags & FCP_PLAN_INVERSE) != 0u	never true	killed	by-copy-12-inv-ip.blob
+core/exec.c	exec_dft_affine	(c->pl->flags & FCP_PLAN_INVERSE) != 0u	always true	killed	by-copy-12-fwd-ip.blob
+core/exec.c	exec_dft_affine	op->dst.target == op->src.target	never true	kept	not seen: the out-of-place codelet touches the same elements, but its restrict no longer holds
+core/exec.c	exec_dft_affine	op->dst.target == op->src.target	always true	killed	load_argument_checks
+core/exec.c	exec_dft_affine	op->dst.off == op->src.off	never true	kept	not seen: the out-of-place codelet touches the same elements, but its restrict no longer holds
+core/exec.c	exec_dft_affine	op->dst.off == op->src.off	always true	killed	hand-halves-1-fwd.blob
+core/exec.c	exec_dft_affine	op->dst.inner == op->src.inner	never true	kept	not seen: the out-of-place codelet touches the same elements, but its restrict no longer holds
+core/exec.c	exec_dft_affine	op->dst.inner == op->src.inner	always true	kept	same result: A1 rejects two slots with the same target and off that differ in anything else
+core/exec.c	exec_dft_affine	op->dst.strides[0] == op->src.strides[0]	never true	kept	not seen: the out-of-place codelet touches the same elements, but its restrict no longer holds
+core/exec.c	exec_dft_affine	op->dst.strides[0] == op->src.strides[0]	always true	kept	same result: A1 rejects two slots with the same target and off that differ in anything else
+core/exec.c	exec_dft_affine	op->dst.strides[1] == op->src.strides[1]	never true	kept	not seen: the out-of-place codelet touches the same elements, but its restrict no longer holds
+core/exec.c	exec_dft_affine	op->dst.strides[1] == op->src.strides[1]	always true	kept	same result: A1 rejects two slots with the same target and off that differ in anything else
+core/exec.c	exec_dft_affine	op->dst.strides[2] == op->src.strides[2]	never true	kept	not seen: the out-of-place codelet touches the same elements, but its restrict no longer holds
+core/exec.c	exec_dft_affine	op->dst.strides[2] == op->src.strides[2]	always true	kept	same result: A1 rejects two slots with the same target and off that differ in anything else
+core/exec.c	exec_dft_affine	op->dst.strides[3] == op->src.strides[3]	never true	kept	not seen: the out-of-place codelet touches the same elements, but its restrict no longer holds
+core/exec.c	exec_dft_affine	op->dst.strides[3] == op->src.strides[3]	always true	kept	same result: A1 rejects two slots with the same target and off that differ in anything else
+core/exec.c	exec_dft_affine	tw != 0u	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_affine	tw != 0u	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_affine	iv.i[3] < op->counts[3]	the last iteration is skipped	killed	load_argument_checks
+core/exec.c	exec_dft_affine	iv.i[2] < op->counts[2]	the last iteration is skipped	killed	load_argument_checks
+core/exec.c	exec_dft_affine	iv.i[1] < op->counts[1]	the last iteration is skipped	killed	load_argument_checks
+core/exec.c	exec_dft_affine	tw != 0u #2	never true	killed	dif-3x2x2-fwd-ip.blob
+core/exec.c	exec_dft_affine	tw != 0u #2	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_affine	tw != 0u #3	never true	kept	not seen: only an -fbounds-safety build reads alen
+core/exec.c	exec_dft_affine	tw != 0u #3	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_affine	tw != 0u #4	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_affine	tw != 0u #4	always true	either	NULL + 0 on a pointer that nobody reads: undefined in C17, which clang 18's UBSan reports, and defined in C2y, which newer clangs follow
+core/exec.c	exec_dft_affine	tw != 0u #5	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_affine	tw != 0u #5	always true	either	NULL + 0 on a pointer that nobody reads: undefined in C17, which clang 18's UBSan reports, and defined in C2y, which newer clangs follow
+core/exec.c	exec_dft_affine	tw != 0u #6	never true	killed	by-copy-12-fwd-ip.blob
+core/exec.c	exec_dft_affine	tw != 0u #6	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_affine	tw != 0u #7	never true	killed	by-copy-12-fwd-ip.blob
+core/exec.c	exec_dft_affine	tw != 0u #7	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_affine	fcp_codelet_run(op->radix, tw, inverse, in_place, &run) == 0	never true	kept	unreachable: O1 allows only the radices that have a codelet
+core/exec.c	exec_dft_affine	fcp_codelet_run(op->radix, tw, inverse, in_place, &run) == 0	always true	killed	load_argument_checks
+core/exec.c	exec_generic	k < r	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_generic	j < r	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_generic	aux->off + m * aux->inner	the offset is dropped	killed	hand-roots-5-fwd.blob
+core/exec.c	exec_generic	aux->off + m * aux->inner	an inner stride of 1	killed	hand-roots-5-fwd.blob
+core/exec.c	exec_generic	m >= r	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_generic	m >= r	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_generic	m >= r	>= becomes >	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	(op->op_flags & FCP_DFT_GENERIC) != 0u	never true	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	(op->op_flags & FCP_DFT_GENERIC) != 0u	always true	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_dft_staged	(c->pl->flags & FCP_PLAN_INVERSE) != 0u	never true	killed	ct-12-nested-inv-ip.blob
+core/exec.c	exec_dft_staged	(c->pl->flags & FCP_PLAN_INVERSE) != 0u	always true	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_dft_staged	generic	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_staged	generic	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_staged	tw != 0u	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_staged	tw != 0u	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_staged	has_aux	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_staged	has_aux	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_staged	iv.i[3] < op->counts[3]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	iv.i[2] < op->counts[2]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	iv.i[1] < op->counts[1]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	iv.i[0] < op->counts[0]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	j < r	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	generic #2	never true	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_dft_staged	generic #2	always true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_staged	tw != 0u #2	never true	killed	gt-12-dif-fwd.blob
+core/exec.c	exec_dft_staged	tw != 0u #2	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_staged	tw != 0u #3	never true	kept	not seen: only an -fbounds-safety build reads alen
+core/exec.c	exec_dft_staged	tw != 0u #3	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_staged	tw != 0u #4	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_staged	tw != 0u #4	always true	either	NULL + 0 on a pointer that nobody reads: undefined in C17, which clang 18's UBSan reports, and defined in C2y, which newer clangs follow
+core/exec.c	exec_dft_staged	tw != 0u #5	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_dft_staged	tw != 0u #5	always true	either	NULL + 0 on a pointer that nobody reads: undefined in C17, which clang 18's UBSan reports, and defined in C2y, which newer clangs follow
+core/exec.c	exec_dft_staged	tw != 0u #6	never true	killed	gt-12-dif-fwd.blob
+core/exec.c	exec_dft_staged	tw != 0u #6	always true	kept	computed and not read: a codelet without twiddles does not read AUX
+core/exec.c	exec_dft_staged	fcp_codelet_run(r, tw, inverse, 1, &run) == 0	never true	kept	unreachable: O1 allows only the radices that have a codelet
+core/exec.c	exec_dft_staged	fcp_codelet_run(r, tw, inverse, 1, &run) == 0	always true	killed	ct-12-nested-fwd.blob
+core/exec.c	exec_dft_staged	k < r	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_elementwise	op->opcode != FCP_OP_ZERO	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_elementwise	op->opcode != FCP_OP_ZERO	always true	kept	computed and not read: ZERO does not read SRC
+core/exec.c	exec_elementwise	has_src	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_elementwise	has_src	always true	kept	computed and not read: ZERO does not read SRC
+core/exec.c	exec_elementwise	op->opcode == FCP_OP_CMUL	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_elementwise	op->opcode == FCP_OP_CMUL	always true	killed	gt-35-rader-fwd.blob
+core/exec.c	exec_elementwise	op->opcode == FCP_OP_ADDB	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_elementwise	op->opcode == FCP_OP_ADDB	always true	kept	computed and not read: COPY and ZERO do not read AUX
+core/exec.c	exec_elementwise	aux_kind != 0u	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_elementwise	aux_kind != 0u	always true	kept	computed and not read: COPY and ZERO do not read AUX
+core/exec.c	exec_elementwise	aux_kind == 1u	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_elementwise	aux_kind == 1u	always true	killed	gt-35-rader-fwd.blob
+core/exec.c	exec_elementwise	iv.i[3] < op->counts[3]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_elementwise	iv.i[2] < op->counts[2]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_elementwise	iv.i[1] < op->counts[1]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_elementwise	iv.i[0] < op->counts[0]	the last iteration is skipped	killed	bluestein-6-fwd-ip.blob
+core/exec.c	exec_overlap	__builtin_mul_overflow(plen, (uint64_t)8, &plen)	never true	kept	unreachable: no length is above 2^28 + 128
+core/exec.c	exec_overlap	__builtin_mul_overflow(plen, (uint64_t)8, &plen)	always true	killed	load_argument_checks
+core/exec.c	exec_overlap	__builtin_mul_overflow(qlen, (uint64_t)8, &qlen)	never true	kept	unreachable: no length is above 2^28 + 128
+core/exec.c	exec_overlap	__builtin_mul_overflow(qlen, (uint64_t)8, &qlen)	always true	killed	load_argument_checks
+core/exec.c	exec_overlap	__builtin_add_overflow(p, plen, &pe)	never true	killed	golden_blobs (sanitizer)
+core/exec.c	exec_overlap	__builtin_add_overflow(p, plen, &pe)	always true	killed	load_argument_checks
+core/exec.c	exec_overlap	__builtin_add_overflow(q, qlen, &qe)	never true	killed	execute_array_checks
+core/exec.c	exec_overlap	__builtin_add_overflow(q, qlen, &qe)	always true	killed	load_argument_checks
+core/exec.c	exec_overlap	plen == 0	never true	kept	same status: with IN_PLACE, IN is OUT, and the pairs with OUT are tested too; without SCRATCH both lengths are 0
+core/exec.c	exec_overlap	plen == 0	always true	killed	execute_argument_checks
+core/exec.c	exec_overlap	qlen == 0	never true	killed	execute_argument_checks
+core/exec.c	exec_overlap	qlen == 0	always true	killed	execute_argument_checks
+core/exec.c	exec_overlap	p < qe	never true	killed	execute_argument_checks
+core/exec.c	exec_overlap	p < qe	always true	killed	execute_array_checks
+core/exec.c	exec_overlap	p < qe	< becomes <=	killed	execute_array_checks
+core/exec.c	exec_overlap	q < pe	never true	killed	execute_argument_checks
+core/exec.c	exec_overlap	q < pe	always true	killed	load_argument_checks
+core/exec.c	exec_overlap	q < pe	< becomes <=	killed	execute_argument_checks
+core/exec.c	fcp_execute	plan == NULL	never true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	plan == NULL	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	pl->tag != FCP_PLAN_TAG	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	pl->tag != FCP_PLAN_TAG	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	pl->self != pl	never true	killed	execute_argument_checks
+core/exec.c	fcp_execute	pl->self != pl	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	n != pl->n	never true	killed	execute_argument_checks
+core/exec.c	fcp_execute	n != pl->n	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	work_elems < pl->exec_work_elems	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	work_elems < pl->exec_work_elems	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	work_elems < pl->exec_work_elems	< becomes <=	killed	load_argument_checks
+core/exec.c	fcp_execute	in_re == NULL	never true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	in_re == NULL	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	in_im == NULL	never true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	in_im == NULL	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	out_re == NULL	never true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	out_re == NULL	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	out_im == NULL	never true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	out_im == NULL	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	work_elems != 0u	never true	killed	execute_argument_checks
+core/exec.c	fcp_execute	work_elems != 0u	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	work_re == NULL	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	work_re == NULL	always true	killed	execute_argument_checks
+core/exec.c	fcp_execute	work_im == NULL	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	work_im == NULL	always true	killed	execute_argument_checks
+core/exec.c	fcp_execute	k < 6u	the last iteration is skipped	killed	execute_array_checks
+core/exec.c	fcp_execute	p[k] % 8u != 0u	never true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	p[k] % 8u != 0u	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	(pl->flags & FCP_PLAN_IN_PLACE) != 0u	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	(pl->flags & FCP_PLAN_IN_PLACE) != 0u	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	in_place	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	in_place	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	p[0] != p[2]	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	p[0] != p[2]	always true	killed	execute_array_checks
+core/exec.c	fcp_execute	p[1] != p[3]	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	p[1] != p[3]	always true	killed	execute_array_checks
+core/exec.c	fcp_execute	in_place #2	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	in_place #2	always true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	in_place #3	never true	killed	execute_array_checks
+core/exec.c	fcp_execute	in_place #3	always true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	a < 6u	the last iteration is skipped	kept	same result: the last array has no later one to overlap
+core/exec.c	fcp_execute	b < 6u	the last iteration is skipped	killed	execute_array_checks
+core/exec.c	fcp_execute	exec_overlap(p[a], len[a], p[b], len[b])	never true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	exec_overlap(p[a], len[a], p[b], len[b])	always true	killed	load_argument_checks
+core/exec.c	fcp_execute	k < pl->n_ops	the last iteration is skipped	killed	load_argument_checks
+core/exec.c	fcp_execute	(op->op_flags & FCP_DFT_GENERIC) != 0u	never true	killed	bluestein-6-fwd-ip.blob
+core/exec.c	fcp_execute	(op->op_flags & FCP_DFT_GENERIC) != 0u	always true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	op->dst.kind == FCP_SLOT_INDEXED	never true	killed	ct-12-nested-fwd.blob
+core/exec.c	fcp_execute	op->dst.kind == FCP_SLOT_INDEXED	always true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	op->src.kind == FCP_SLOT_INDEXED	never true	killed	ct-12-nested-fwd.blob
+core/exec.c	fcp_execute	op->src.kind == FCP_SLOT_INDEXED	always true	killed	golden_blobs (sanitizer)
+core/exec.c	fcp_execute	exec_dft_staged(&c, op) == 0u	never true	kept	unreachable: O1 allows only the radices that have a codelet
+core/exec.c	fcp_execute	exec_dft_staged(&c, op) == 0u	always true	killed	bluestein-6-fwd-ip.blob
+core/exec.c	fcp_execute	exec_dft_affine(&c, op) == 0u	never true	kept	unreachable: O1 allows only the radices that have a codelet
+core/exec.c	fcp_execute	exec_dft_affine(&c, op) == 0u	always true	killed	load_argument_checks
+core/corner.h	FCP_DEFINE_CORNER	T hi = off	the offset is dropped	killed	corner_five_terms
+core/corner.h	FCP_DEFINE_CORNER	k < FCP_CORNER_TERMS	the last iteration is skipped	killed	golden_blobs (sanitizer)
+core/corner.h	FCP_DEFINE_CORNER	__builtin_mul_overflow((T)(count[k] - 1u), stride[k], &term)	never true	killed	corner_five_terms
+core/corner.h	FCP_DEFINE_CORNER	(T)(count[k] - 1u)	count instead of count - 1	killed	golden_blobs (sanitizer)
+core/corner.h	FCP_DEFINE_CORNER	__builtin_add_overflow(hi, term, &hi)	never true	killed	corner_five_terms
+core/corner.h	FCP_DEFINE_CORNER	*bad = 1	the overflow is not reported	killed	corner_five_terms

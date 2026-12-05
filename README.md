@@ -40,7 +40,9 @@ every family that applies and every baseline (`tests/exit_test.cpp`, run in full
 for the tag). The baselines are B0, the group report's decision tree
 ([docs/planners/b0.md](docs/planners/b0.md)), B1, which minimises that report's cost formulas as
 written ([docs/planners/b1.md](docs/planners/b1.md)), and B1', which minimises exact operation
-counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)). The cost model comes in M4; see
+counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)). M3, the verifier, is under way: the
+z3 lemmas about the loader's bounds check, the mutation sweep and the access monitor are in (see the
+table under Checks). The cost model comes in M4; see
 [docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
 agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, M1 ran from 26
 Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine, and M2 from 28 Nov to 3 Dec,
@@ -88,10 +90,11 @@ gh workflow run ci --ref <branch> -f exit_full=true
 The same preset and job also run the loader's bounds arithmetic at 12 bits on every input of one term
 (`core_tests/test_corner.c`), which a routine run only samples.
 
-Fuzzing:
+Fuzzing, and the mutation sweep over the core (about 3 minutes of three processes on the M4):
 
 ```bash
 tools/run_fuzzers.sh build/fuzz 60
+cmake --preset asan && python3 -I tools/mutation_sweep.py build/asan --jobs 3
 ```
 
 ### Toolchain notes (macOS 26, Apple M4)
@@ -151,6 +154,8 @@ option cannot quietly build a plain configuration. What these controls do not co
 | `tidy` preset | clang-tidy (bugprone, cert, clang-analyzer); no recursion across all core files, checked on one TU that includes them all (calls through function pointers are not followed). Because of that TU, `static` names and macros must be unique across `core/`: prefix them with the file's name |
 | `tools/check_golden.sh` | format v1 is frozen: no golden file and no row of its manifest has changed or gone since the commit that froze it, or since a later release tag |
 | `tools/check_proofs.sh` | z3 gives each query in `proofs/z3/` the answer its file expects: a lemma has no counterexample, and the controls next to it show that its premises can be met and are needed. The limits in those files are compared with the macros in the core's headers |
+| `tools/mutation_sweep.py` | breaks each condition of the loader and the executor, one at a time, and runs the C driver with ASan and UBSan: 788 mutants. 698 are noticed by a test that is named, 86 are not, each with the reason, and 4 are noticed with some compilers only ([docs/mutation-sweep.tsv](docs/mutation-sweep.tsv)). It fails if the list is not today's core, if a mutant that a test noticed now passes, or if one has no reason |
+| `core_tests/access_monitor.c` | a ctest of the plain builds: every load and store of the core, built at -O0, while it loads the golden blobs and the corpus and runs the valid ones. The loader reads each byte of the blob once; an op touches only the buffers and tables that it names, reads only elements that were written, and makes the number of accesses that [docs/format.md](docs/format.md) §5 charges it for. Twelve damaged plans must each be reported |
 | `tools/selftest.sh` | 180 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, the golden files, the proofs, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
 
 `git config core.hooksPath tools/hooks` installs the hooks. Before each `git commit` and each

@@ -50,6 +50,8 @@ jobs:
       - run: ctest --preset ci-linux
       - name: The golden plans are compared with today's planner
         run: tools/require_tests.sh ci-linux golden_matches_planner
+      - name: The access monitor is registered
+        run: tools/require_tests.sh ci-linux access_monitor
       - name: The exit sweep is registered, each case under its own preset only
         # The routine presets exclude the label exit-full (CMakePresets.json). A broken split in
         # tests/CMakeLists.txt would drop such a case from every run, or run it routinely, and
@@ -120,6 +122,26 @@ jobs:
           name: fuzz-work
           path: build/ci-linux-fuzz/fuzz-work/
           if-no-files-found: ignore
+
+  # Each condition of the loader and the executor, broken one at a time: what noticed it still does, and
+  # the list in docs/mutation-sweep.tsv is today's core. The sweep builds the core and the C driver
+  # itself, with the compile commands of the sanitizer build.
+  verifier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Toolchain
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq ninja-build clang-18 libclang-rt-18-dev
+          # As in linux-sanitize.
+          sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Mutation sweep over the core
+        run: |
+          cmake --preset ci-linux-asan
+          grep -qx 'FCP_SANITIZE:BOOL=ON' build/ci-linux-asan/CMakeCache.txt
+          python3 -I tools/mutation_sweep.py build/ci-linux-asan --jobs 4
 
   # M2's exit criterion in full, and core/corner.h at 12 bits on every input of one term: the label
   # exit-full, which no other job runs. On demand only, with the input exit_full: a tag starts nothing,

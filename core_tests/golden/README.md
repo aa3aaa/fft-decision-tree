@@ -13,12 +13,13 @@ contract. This directory is a check on it, not a second definition.
   roots that do not start at the first table entry, SCRATCH buffers out of order, plans at the
   format's caps).
 - `h1-*.blob` to `f1-*.blob`: a negative blob, named after the rule that rejects it. It is a positive
-  blob with one field changed. Every rule has at least one. The others change what a later version
-  would extend (the version, sizes, flags, kinds, opcodes, radices, reserved and unused fields), go
-  one past a cap (n, work_elems, the numbers of buffers, tables and ops, ndims, a loop count, a
-  stride, an inner, the radix of GENERIC, W) or below a minimum, or break a rule in another way that
-  it names. The change may break a later rule too. The status is that of the first broken rule, in
-  the order of `docs/format.md` section 6.
+  blob with one field changed or with its end cut off, or (a few) another negative blob with one more
+  field changed. Every rule has at least one. The others change what a later version would extend (the
+  version, sizes, flags, kinds, opcodes, radices, reserved and unused fields), go one past a cap (n,
+  work_elems, the numbers of buffers, tables and ops, ndims, a loop count, a stride, an inner, the radix
+  of GENERIC, W) or below a minimum, or break a rule in another way that it names, such as in the last
+  byte, entry or dimension that the rule is about. The change may break a later rule too. The status is
+  that of the first broken rule, in the order of `docs/format.md` section 6.
 - `n<n>-fwd.io`, `n<n>-inv.io`: an input and its DFT, shared by all blobs of that n and direction.
   Each line is `x_re x_im y_re y_im` in C hex floats. x is the first accuracy input of
   `docs/prereg.md` section 4, and y is the double-double reference (`ref/`), rounded to double.
@@ -33,7 +34,7 @@ No n here, and no length inside a tree, is a pre-registered test or stress lengt
 | n, flags, work_elems, work | what `fcp_plan_n`, `fcp_plan_flags`, `fcp_plan_work_elems` and `fcp_plan_work` return; `-` unless the status is 0 |
 | L | the L of the accuracy bound 8uL (`docs/plan.md` section 3); `-` if the plan is not run |
 | io | the vector file; `-` exactly when the plan is not run, because `work` is above 2^20 |
-| source | the plan tree, or `hand:` and what it is; for a negative blob, its base and `<offset>/<width> <old> -> <new>` in bytes, little-endian |
+| source | the plan tree, or `hand:` and what it is; for a negative blob, its base and `<offset>/<width> <old> -> <new>` in bytes, little-endian, or `cut to <length> bytes` |
 
 ## Checks
 

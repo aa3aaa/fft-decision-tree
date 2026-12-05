@@ -29,6 +29,29 @@ target_compile_definitions(fcp_core_tests PRIVATE FCP_CORPUS_DIR_DEFAULT="${FCP_
 target_compile_definitions(fcp_core_tests PRIVATE
   FCP_GOLDEN_DIR_DEFAULT="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 
+# The access monitor (access_monitor.c): the core a second time, with a call before each load and
+# store. At -O0, because an optimiser merges and drops accesses. The target links without
+# -fsanitize=thread, so ThreadSanitizer's runtime is not there and the calls reach access_monitor.c.
+# tsan-instrument-read-before-write: without it, a load that the same block's store follows gets no
+# call (r[k] += x).
+if(NOT (FCP_SANITIZE OR FCP_MSAN OR FCP_FUZZ OR FCP_BOUNDS_SAFETY))
+  get_target_property(_srcs fcp_core SOURCES)
+  list(TRANSFORM _srcs PREPEND ${PROJECT_SOURCE_DIR}/core/)
+  add_library(fcp_core_traced OBJECT ${_srcs})
+  target_include_directories(fcp_core_traced PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  # The codelets' frames are large at -O0, and their loop hint has no effect there.
+  target_compile_options(fcp_core_traced PRIVATE $<TARGET_PROPERTY:fcp_core,COMPILE_OPTIONS>
+    -O0 -fsanitize=thread "SHELL:-mllvm -tsan-instrument-read-before-write=1"
+    -Wno-frame-larger-than -Wno-pass-failed)
+  add_executable(access_monitor access_monitor.c $<TARGET_OBJECTS:fcp_core_traced>)
+  target_include_directories(access_monitor PRIVATE ${PROJECT_SOURCE_DIR}/include
+                                                    ${PROJECT_SOURCE_DIR}/core)
+  target_compile_options(access_monitor PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes)
+  add_test(NAME access_monitor
+    COMMAND access_monitor ${CMAKE_CURRENT_SOURCE_DIR}/golden ${FCP_CORPUS_DIR})
+  set_tests_properties(access_monitor PROPERTIES FIXTURES_REQUIRED load_corpus)
+endif()
+
 # Null controls for the sanitizer builds: a planted bug per sanitizer that must be reported, and a
 # check that the core archive itself (not only the test binaries) carries the instrumentation.
 set(_fcp_canary_env "ASAN_OPTIONS=abort_on_error=0:detect_leaks=0"

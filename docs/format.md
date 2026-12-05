@@ -250,7 +250,7 @@ failure is returned with its own status code.
 | **D2** | an INDEXED DST uses a PERM table and covers all of it (off == 0, footprint == len), so its image is [0, len) of the target |
 | **D3** | DST is OUT or SCRATCH, never IN; with IN_PLACE, no slot of any op (DST, SRC or buffer AUX) targets buffer 0 |
 | **A1, A2** | aliasing (§4) |
-| **I1** | definite initialisation: every element an op reads (SRC and buffer AUX) is already written, at that op. IN starts fully written and SCRATCH and OUT start empty (with IN_PLACE, buffer 1 starts full). D1 and D2 make every write one interval [lo, hi). Each buffer's written set is kept as sorted, disjoint, non-adjacent half-open intervals: a write [lo, hi) is merged with every interval [a, b) that overlaps or touches it (a ≤ hi and lo ≤ b), so writing [0, n) and then [n, M) leaves the single interval [0, M). A read's hull must lie inside one interval of that set (for INDEXED, [0, bound)). A plan holds at most 2·n_ops + 1 intervals in all. |
+| **I1** | definite initialisation: every element an op reads (SRC and buffer AUX) is already written, at that op. IN starts fully written and SCRATCH and OUT start empty (with IN_PLACE, buffer 1 starts full). D1 and D2 make every write one interval [lo, hi). Each buffer's written set is kept as disjoint, non-adjacent half-open intervals: a write [lo, hi) is merged with every interval [a, b) that overlaps or touches it (a ≤ hi and lo ≤ b), so writing [0, n) and then [n, M) leaves the single interval [0, M). A read's hull must lie inside one interval of that set (for INDEXED, [0, bound)). A plan holds at most 2·n_ops + 1 intervals in all. |
 | **W1** | W(P) ≤ 2^34, with r² element-steps per GENERIC DFT invocation (§5) |
 | **F1** | after the last op, the elements of OUT written by ops cover [0, n); with IN_PLACE the initial contents do not count |
 
@@ -258,8 +258,9 @@ failure is returned with its own status code.
 changes during loading cannot pass one check and fail another (no double fetch). The arena size
 it needs is a function of the blob's length alone (`fcp_arena_size`), so no size is read from the
 blob before the copy, and an arena that is too small is a specific status, not a partial load.
-Rule I1's interval merging is O(n_ops²), at most about 17M steps under the 4096-op cap; every
-other rule is linear in the blob.
+Rule I1 (with F1) compares each op with the intervals held so far. That is at most
+4·n_ops² + 2·n_ops + 1 looks at an interval, about 67 million under the 4096-op cap. Every other rule
+is linear in the blob.
 
 ## 7. What the verifier does not check
 

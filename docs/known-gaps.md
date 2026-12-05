@@ -79,6 +79,8 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
   CMake-built core is covered by the build itself, the canaries and the configure-time guards.
 - The tidy preset's no-recursion check, `check_format.sh`, `require_tests.sh` and the `#error`
   guards other than fast-math and the x86-64 FMA check have no self-tests.
+- `tools/mutation_sweep.py` has none either. Each run first requires the core without a mutant to pass,
+  and then every mutant listed as killed to be noticed again.
 
 ## Plan format v1 (M1)
 
@@ -108,24 +110,23 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   23 059 204 fits at any (`docs/lowerings/bluestein.md` §8, G4). The matching limit for padded
   Rader has not been worked out. H3's n ≤ 2^28 is wider than the set of n known to be plannable.
 - **What the golden blobs do not cover** (`core_tests/golden/`). The positive blobs are 92 plans that
-  the planner writes today and 11 built by hand, not every legal combination. None of them has, for
+  the planner writes today and 13 built by hand, not every legal combination. None of them has, for
   example:
   - a COPY or a ZERO with an INDEXED DST, an ADDB with an INDEXED SRC, or a CMUL from an affine SRC to
     an INDEXED DST;
   - an ADDB in place, or a CMUL or a twiddled codelet in place on an INDEXED slot;
   - a twiddled codelet with both slots INDEXED, or TW_OUT to an INDEXED DST;
   - an INDEXED DST in an op without a loop;
-  - DST and SRC apart in one buffer, except in a COPY;
-  - three or four loops on an op other than CMUL;
+  - DST and SRC apart in one buffer, except in a COPY and in one DFT;
+  - three or four loops on an op other than a DFT or a CMUL;
   - a radix other than 2, 3, 4, 5, 10, 11, 12, 21 and 64 in a GENERIC DFT.
 
-  Each negative blob changes one field of a positive one. So none is shorter than its header or ends
-  inside its op records, none is a GENERIC DFT of radix 1, none has opcode 5 with a radix above 1, and
-  none goes past the cap of 2^31 on the blob. Only the last byte of the magic is changed, and only
-  some of the reserved and unused fields are set. Where a blob breaks two rules, the order of the two
-  is pinned only if one of the negative blobs happens to break both; W1 before F1 is not. These are
-  the cells found so far, and the list is not complete. A later change that only touches such a cell
-  can pass the goldens.
+  Each negative blob changes one field of a positive one, or a few, or cuts its end off. None ends
+  inside its op records, none has opcode 5 with a radix above 1, none goes past the cap of 2^31 on the
+  blob, and only some of the reserved and unused fields are set. Where a blob breaks two rules, the
+  order of the two is pinned only if one of the negative blobs happens to break both; W1 before F1 is
+  not. These are the cells found so far, and the list is not complete. A later change that only touches
+  such a cell can pass the goldens.
 - **Who wrote the golden expectations.** The outputs of the positive blobs are tied to the
   double-double reference (`ref/`). The statuses of the negative blobs are confirmed only by the core
   and by `tools/fmt_model.py`, and the same author wrote both from `docs/format.md`.
@@ -137,10 +138,9 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   is masked by a NaN from a table (a table value the fuzzer chose), since NaN payload
   propagation keeps one operand's payload. With I1 disabled, the fuzzer finds a violation within
   seconds, so the monitor is live; that null control was run by hand, not in CI.
-- "Performs exactly W(P) element-steps" is not monitored; the executor's loops are written from
-  the same counts that W1 sums: Π counts invocations per op, each max(DST, SRC) elements, or r²
-  multiply-adds for a GENERIC DFT. The r-element gather and scatter of a staged invocation
-  (GENERIC or INDEXED) are not counted on their own.
+- W(P) charges max(DST, SRC) elements per invocation, or r² multiply-adds for a GENERIC DFT. It
+  does not charge the r-element gather and scatter of a staged invocation (GENERIC or INDEXED) on
+  their own. `core_tests/access_monitor.c` counts them, as loads and stores.
 - The differential test (`core_tests/test_load.c`) compares the C loader with
   `tools/fmt_model.py`, which was written from the same document by the same author. A misreading
   that both share is not caught by it; the adversarial reviews of `docs/format.md` are the check
@@ -165,6 +165,34 @@ What they do not show:
 - **That a tiling covers its range is tested, not proven**: on every op of the shapes listed at
   `load_geometry_matches_the_addresses` (`core_tests/test_load.c`), up to four loops.
 
+## The mutation sweep and the access monitor (M3)
+
+`docs/mutation-sweep.tsv` lists every condition of `core/load.c` and `core/exec.c`, broken one at a
+time, and what notices it. `core_tests/access_monitor.c` checks every load and store of the core on the
+golden blobs and the corpus. What they leave open:
+
+- **Nine of the sweep's mutants change something that no test sees**; their reasons start with "not
+  seen". Seven make an in-place DFT take the out-of-place codelet, whose `restrict` no longer holds then:
+  undefined behaviour that today's compilers do not act on. Two change a length that only an
+  `-fbounds-safety` build reads, and the sweep does not run that build.
+- **The reasons of the other 77 mutants that pass are arguments, not proofs.** Each says why the mutant
+  changes nothing that a caller can see. Every sweep also runs all 86 on the corpus, and the monitor was
+  run on them once by hand, on the golden blobs. Neither reports any.
+- **Four mutants pass or fail with the compiler.** They compute `NULL + 0`, which C17 leaves undefined and
+  C2y defines. The UBSan of clang 18 (CI on Linux) reports it and that of a newer clang does not. The core
+  itself never computes it.
+- **One change at a time.** Two tests that each cover for the other would both look redundant; a pair
+  of them broken together is not in the sweep.
+- **The generated codelets are not in the sweep.** They have no conditions but their loops. Their
+  generator's self-test, `tests/codelet_test.cpp` and the monitor cover them.
+- **The monitor sees the core at -O0.** An optimiser merges, drops and reorders accesses, and what an
+  optimised build does in their place is the compiler's business.
+- **The monitor sees the plans it is given**, up to W(P) = 2^20, not every plan. It is not part of the
+  fuzzer yet.
+- **The bound on the loader's work is measured, not proven**: at most 32 accesses for each byte of the
+  blob, and the looks at intervals that `docs/format.md` §6 states, on those blobs and on one plan of 1024
+  ops that is built to need the most.
+
 ## The M1 review (27 Nov 2026)
 
 An adversarial review of M1 kept 58 findings. The ones that could happen by accident are fixed
@@ -179,9 +207,10 @@ An adversarial review of M1 kept 58 findings. The ones that could happen by acci
 - **Blob cap.** Stockham plans pass `FCP_MAX_BLOB_BYTES` (2^31) from n = 77 760 000 (DIT) and
   110 716 875 (DIF), so `fcp_load` rejects them with `FCP_E_BLOB_SIZE`. `stockham()` still builds
   them, allocating several GB first, instead of refusing. `lower()` refuses them before any table.
-- **Fuzz monitors.** OOB reads of tables land in the arena's loader-owned memory, which ASan
-  does not poison; the two-fill monitor sees only unwritten reads whose values reach OUT; and
-  F1 ("writes every element of OUT") is not monitored for in-place plans.
+- **Fuzz monitors.** In `fuzz/load.c`, OOB reads of tables land in the arena's loader-owned memory,
+  which ASan does not poison; the two-fill monitor sees only unwritten reads whose values reach OUT;
+  and F1 ("writes every element of OUT") is not monitored for in-place plans. The access monitor
+  (M3, above) checks all three on the golden blobs and the corpus, but not yet under the fuzzer.
 - **Harness vs. the prereg's procedure.** Blobs stay in memory for a whole length instead of
   being read from a file before each batch (§3 Memory); the m probe is not in the ledger; the
   bench lock is not taken by the fuzz launcher. All of these must be fixed before `model-v1`.
