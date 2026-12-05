@@ -5,6 +5,7 @@
  * Of a directory it takes every file with no extension or with .blob. It fails if an input makes
  * the target fail, if a file cannot be read, or if fewer than MIN_PLANS plans ran.
  */
+#define _DEFAULT_SOURCE /* glibc's dirent.h, with -std=c17 */
 #include <dirent.h>
 #include <stddef.h>
 #include <stdint.h>

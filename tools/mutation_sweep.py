@@ -351,9 +351,8 @@ def run(command, **kw):
         sys.exit("mutation_sweep: %s\n%s" % (shlex.join(command), r.stderr[-4000:]))
 
 
-def build_mutants(build, out, jobs):
-    """Writes the broken core into `out` and builds the C driver with it. Returns (driver, mutants)."""
-    commands = compile_commands(build)
+def write_mutants(commands, out):
+    """Writes the core with every mutant in it into `out`. Returns the mutants' keys; number n is key n - 1."""
     os.makedirs(out, exist_ok=True)
     mutants = []
     for path in SOURCES:
@@ -368,6 +367,30 @@ def build_mutants(build, out, jobs):
     for name, text in (("select.h", SELECT_H), ("select.c", SELECT_C)):
         with open(os.path.join(out, name), "w") as g:
             g.write(text)
+    # The same code can occur twice in a function: the n-th one is "code #n".
+    seen = collections.Counter()
+    keys = []
+    for m in mutants:
+        seen[m] += 1
+        keys.append(m if seen[m] == 1 else m._replace(code="%s #%d" % (m.code, seen[m])))
+    return keys
+
+
+def compile_step(commands, path, out):
+    """The command that compiles `path`, or its broken copy in `out`, and the object it writes."""
+    source = os.path.join(out, os.path.basename(path)) if path in SOURCES else os.path.join(ROOT, path)
+    made = os.path.join(out, path.replace("/", "_") + ".o")
+    cc = commands[path]
+    # -w: a broken condition earns warnings such as "always true", and the real files have none. The
+    # output directory comes first, so that core/corner.h's broken copy is the one that is included.
+    return ([cc[0], "-I" + out, "-include", os.path.join(out, "select.h")] + cc[1:] +
+            ["-w", "-I" + os.path.join(ROOT, "core"), "-c", source, "-o", made]), made
+
+
+def build_mutants(build, out, jobs):
+    """Builds the C driver with the broken core, in `out`. Returns (driver, the mutants' keys)."""
+    commands = compile_commands(build)
+    keys = write_mutants(commands, out)
 
     core = ["core/status.c", "core/codelets/codelets.c", "core/load.c", "core/exec.c"]
     if "core/san_probe.c" in commands:
@@ -376,23 +399,13 @@ def build_mutants(build, out, jobs):
     run([sys.executable, "-I", "-B", os.path.join(ROOT, "tools/load_corpus.py"), corpus])
     os.environ["FCP_CORPUS_DIR"] = corpus
     tests = sorted(p for p in commands if re.match(r"core_tests/(driver|test_\w+)\.c$", p))
-    steps = []
-    objects = []
-    for path in core + tests:
-        broken = os.path.join(out, os.path.basename(path))
-        source = broken if path in SOURCES else os.path.join(ROOT, path)
-        objects.append(os.path.join(out, path.replace("/", "_") + ".o"))
-        cc = commands[path]
-        # -w: a broken condition earns warnings such as "always true", and the real files have none. The
-        # output directory comes first, so that core/corner.h's broken copy is the one that is included.
-        steps.append([cc[0], "-I" + out, "-include", os.path.join(out, "select.h")] + cc[1:] +
-                     ["-w", "-I" + os.path.join(ROOT, "core"), "-c", source, "-o", objects[-1]])
+    steps, objects = zip(*(compile_step(commands, p, out) for p in core + tests))
     link = [commands["core/load.c"][0]] + [a for a in commands["core/load.c"] if a.startswith("-fsanitize=")]
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         list(pool.map(run, steps))
     driver = os.path.join(out, "fcp_core_tests")
-    run(link + [os.path.join(out, "select.c")] + objects + ["-lm", "-o", driver])
-    return driver, mutants
+    run(link + [os.path.join(out, "select.c")] + list(objects) + ["-lm", "-o", driver])
+    return driver, keys
 
 
 # ---- the runs --------------------------------------------------------------------------------------
@@ -454,21 +467,14 @@ def main():
     ap.add_argument("--only")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
-    driver, mutants = build_mutants(build, os.path.join(build, "mutants"), args.jobs)
+    driver, keys = build_mutants(build, os.path.join(build, "mutants"), args.jobs)
 
     for cases in (CASES, SLOW_CASES, CORPUS_CASES):
         by = failing_test(driver, 0, cases)
         if by is not None:
             sys.exit("mutation_sweep: the core without a mutant fails: %s" % by)
 
-    # The same code can occur twice in a function: the n-th one is "code #n".
-    seen = collections.Counter()
-    keys = []
-    for m in mutants:
-        seen[m] += 1
-        keys.append(m if seen[m] == 1 else m._replace(code="%s #%d" % (m.code, seen[m])))
-
-    numbers = list(range(1, len(mutants) + 1))
+    numbers = list(range(1, len(keys) + 1))
     if args.only:
         numbers = [n for n in numbers if args.only in "\t".join(keys[n - 1])]
     notices = sweep(driver, numbers, args.jobs)

@@ -136,8 +136,7 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
 - `fuzz/load.c` runs each loaded plan twice with two different NaN fills of the memory no op has
   written, and requires bit-identical outputs. A read of unwritten memory is missed when its NaN
   is masked by a NaN from a table (a table value the fuzzer chose), since NaN payload
-  propagation keeps one operand's payload. With I1 disabled, the fuzzer finds a violation within
-  seconds, so the monitor is live; that null control was run by hand, not in CI.
+  propagation keeps one operand's payload.
 - W(P) charges max(DST, SRC) elements per invocation, or r² multiply-adds for a GENERIC DFT. It
   does not charge the r-element gather and scatter of a staged invocation (GENERIC or INDEXED) on
   their own. `core_tests/access_monitor.c` counts them, as loads and stores.
@@ -187,11 +186,40 @@ golden blobs and the corpus. What they leave open:
   generator's self-test, `tests/codelet_test.cpp` and the monitor cover them.
 - **The monitor sees the core at -O0.** An optimiser merges, drops and reorders accesses, and what an
   optimised build does in their place is the compiler's business.
-- **The monitor sees the plans it is given**, up to W(P) = 2^20, not every plan. It is not part of the
-  fuzzer yet.
+- **The monitor sees the plans it is given**, up to W(P) = 2^20 and 2^20 elements of SCRATCH, not every
+  plan. After a long fuzz run it reads the corpus that the fuzzer kept (`tools/fuzz_campaign.py`), not
+  every input that was tried.
 - **The bound on the loader's work is measured, not proven**: at most 32 accesses for each byte of the
   blob, and the looks at intervals that `docs/format.md` §6 states, on those blobs and on one plan of 1024
   ops that is built to need the most.
+
+## Fuzzing (M3)
+
+`fuzz/load.c` loads every input and runs each plan that loads twice, against guard pages and with a
+different fill each time. `tools/fuzz_control.py` switches off one rule at a time and checks that the
+target finds a blob that shows it. What they leave open:
+
+- **Four tests of the loader are not seen by the target** (`NOT_SEEN` in `tools/fuzz_control.py`). With
+  each one switched off, 2 million inputs gave no crash: S2, A1, A2, and D3 for the source of an op. A
+  blob that breaks one of them makes an op read or write memory that the plan owns, in the same order
+  in both runs, so neither a guard page, a sanitizer nor the fills notice it. The golden blobs, the C
+  tests and the access monitor check those rules, and the mutation sweep shows that a test notices
+  each of them.
+- **Two more are found, but too slowly to be part of the check** (`SLOW`): O4 after about a million
+  inputs, and D1's last test after about 80 000, on the author's Mac.
+- **The control counts inputs, not seconds.** docs/plan.md §5 asks that the fuzzer find a removed
+  bounds check within a fixed time. Each of the twelve rules must instead be found within 400 000
+  inputs from the seed corpus, with a fixed random seed, which does not depend on how fast or how busy
+  the machine is. The number of inputs that a rule needs differs between platforms and compilers,
+  since libFuzzer's mutations do; on the author's Mac the slowest of the twelve took about 23 000.
+- **The target's limits are not the format's**: 2^14 elements in n and in the work area, 64 ops and
+  2^20 element-steps in a plan that is run, and inputs of at most 16 KiB. A bigger plan is loaded and
+  not run. The plans at the format's own limits are golden blobs.
+- **W1 is never broken by the fuzzer.** A plan of more than 2^34 element-steps is far above the
+  target's limits; the golden blobs have one.
+- **A status count says that the fuzzer found a blob that breaks a rule**, not that it found every way
+  to break it. The seeds are all valid plans, so each rejection in the counts is one that the fuzzer
+  made itself.
 
 ## The M1 review (27 Nov 2026)
 
@@ -210,7 +238,7 @@ An adversarial review of M1 kept 58 findings. The ones that could happen by acci
 - **Fuzz monitors.** In `fuzz/load.c`, OOB reads of tables land in the arena's loader-owned memory,
   which ASan does not poison; the two-fill monitor sees only unwritten reads whose values reach OUT;
   and F1 ("writes every element of OUT") is not monitored for in-place plans. The access monitor
-  (M3, above) checks all three on the golden blobs and the corpus, but not yet under the fuzzer.
+  (M3, above) checks all three on the golden blobs, the corpus and what the fuzzer keeps.
 - **Harness vs. the prereg's procedure.** Blobs stay in memory for a whole length instead of
   being read from a file before each batch (§3 Memory); the m probe is not in the ledger; the
   bench lock is not taken by the fuzz launcher. All of these must be fixed before `model-v1`.

@@ -31,8 +31,8 @@ concurrency:
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: "1"
-  # Per fuzz target: the load-and-execute target (fuzz/load.c) gets the plan's 60 s smoke run in
-  # CI; longer campaigns run on the Mac.
+  # Per fuzz target: the load-and-execute target (fuzz/load.c) gets the plan's 60 s smoke run on
+  # every push; the long runs are fuzz.yml's, by hand.
   FUZZ_SECONDS: "60"
 
 jobs:
@@ -50,8 +50,8 @@ jobs:
       - run: ctest --preset ci-linux
       - name: The golden plans are compared with today's planner
         run: tools/require_tests.sh ci-linux golden_matches_planner
-      - name: The access monitor is registered
-        run: tools/require_tests.sh ci-linux access_monitor
+      - name: The access monitor and the fuzz replay are registered
+        run: tools/require_tests.sh ci-linux access_monitor fuzz_replay
       - name: The exit sweep is registered, each case under its own preset only
         # The routine presets exclude the label exit-full (CMakePresets.json). A broken split in
         # tests/CMakeLists.txt would drop such a case from every run, or run it routinely, and
@@ -83,7 +83,7 @@ jobs:
 
   linux-sanitize:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Toolchain
@@ -100,21 +100,22 @@ jobs:
           cmake --build --preset ci-linux-asan
           ctest --preset ci-linux-asan
           tools/require_tests.sh ci-linux-asan canary_asan canary_ubsan core_is_instrumented \
-            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 \
+            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 fuzz_replay \
             ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
-      - name: MSan on the core and the C driver (with canary)
+      - name: MSan on the core, the C driver and the fuzz replay (with canary)
         run: |
           cmake --preset ci-linux-msan
           grep -qx 'FCP_MSAN:BOOL=ON' build/ci-linux-msan/CMakeCache.txt
           cmake --build --preset ci-linux-msan
           ctest --preset ci-linux-msan
-          tools/require_tests.sh ci-linux-msan canary_msan core_is_instrumented
-      - name: libFuzzer (with canaries and the core instrumentation check)
+          tools/require_tests.sh ci-linux-msan canary_msan core_is_instrumented fuzz_replay
+      - name: libFuzzer (with canaries, the core instrumentation check, and rules switched off)
         run: |
           cmake --preset ci-linux-fuzz
           grep -qx 'FCP_FUZZ:BOOL=ON' build/ci-linux-fuzz/CMakeCache.txt
           cmake --build --preset ci-linux-fuzz
           tools/run_fuzzers.sh build/ci-linux-fuzz "$FUZZ_SECONDS"
+          python3 -I tools/fuzz_control.py build/ci-linux-fuzz --jobs 4
       - name: Keep fuzz inputs and logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -214,15 +215,15 @@ jobs:
           cmake --build --preset asan
           ctest --preset asan
           tools/require_tests.sh asan canary_asan canary_ubsan core_is_instrumented \
-            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 \
+            canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 fuzz_replay \
             ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
-      - name: -fbounds-safety core (with the trap canary)
+      - name: -fbounds-safety core (with the trap canary and the fuzz replay)
         run: |
           cmake --preset bounds-safety
           grep -qx 'FCP_BOUNDS_SAFETY:BOOL=ON' build/bounds-safety/CMakeCache.txt
           cmake --build --preset bounds-safety
           ctest --preset bounds-safety
-          tools/require_tests.sh bounds-safety canary_bounds_safety
+          tools/require_tests.sh bounds-safety canary_bounds_safety fuzz_replay
 
   lint:
     runs-on: ubuntu-24.04

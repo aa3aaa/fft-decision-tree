@@ -48,7 +48,8 @@ if(NOT (FCP_SANITIZE OR FCP_MSAN OR FCP_FUZZ OR FCP_BOUNDS_SAFETY))
                                                     ${PROJECT_SOURCE_DIR}/core)
   target_compile_options(access_monitor PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes)
   add_test(NAME access_monitor
-    COMMAND access_monitor ${CMAKE_CURRENT_SOURCE_DIR}/golden ${FCP_CORPUS_DIR})
+    COMMAND access_monitor ${CMAKE_CURRENT_SOURCE_DIR}/golden ${FCP_CORPUS_DIR}
+      ${PROJECT_SOURCE_DIR}/fuzz/corpus/load)
   set_tests_properties(access_monitor PROPERTIES FIXTURES_REQUIRED load_corpus)
 endif()
 

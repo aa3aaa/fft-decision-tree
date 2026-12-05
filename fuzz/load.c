@@ -1,13 +1,13 @@
 /* load.c: the load-and-execute fuzz target, also built as a plain replay program (replay.c).
  *
- * Every input is a blob. It is loaded from memory that ends at a guard page, into an arena that
- * does too. When the blob loads and is small enough to run quickly, fcp_execute runs twice on the
- * same input. In the first run each of its arrays ends at a guard page, and in the second each
- * starts right behind one, so an access just outside an array faults in one of the two, in any
- * build. Every element that no op has written yet (OUT, the work area) holds one NaN pattern in the
- * first run and another in the second. The outputs must be bit-identical: a read of an element no
- * op wrote would carry the pattern into OUT and make them differ (NaN propagates through every
- * arithmetic op the executor has).
+ * Every input is a blob. It is loaded from memory that ends at 16 KiB of guard pages, into an arena
+ * that does too. When the blob loads and is small enough to run quickly, fcp_execute runs twice on
+ * the same input. In the first run each of its arrays ends at the guard pages, and in the second
+ * each starts right behind them, so an access up to 16 KiB outside an array faults in one of the
+ * two, in any build. Every element that no op has written yet (OUT, the work area) holds one NaN
+ * pattern in the first run and another in the second. The outputs must be bit-identical: a read of
+ * an element no op wrote would carry the pattern into OUT and make them differ (NaN propagates
+ * through every arithmetic op the executor has).
  *
  * With ASan the rest of each array's memory is poisoned, so an access further out is reported too.
  * With MSan the unwritten elements are uninitialised, and so is OUT where it depends on one.
@@ -16,15 +16,17 @@
  * 2^20 element-steps in a plan that is run. The plans at the format's own limits are golden blobs,
  * which are loaded and not run.
  *
- * At exit the target prints how many inputs got each status, and how many plans ran
- * (tools/run_fuzzers.sh reads it).
+ * At exit the target prints how many inputs got each rule's status, how many plans ran and the CPU
+ * time (tools/run_fuzzers.sh and tools/fuzz_campaign.py read them).
  */
+#define _DEFAULT_SOURCE /* glibc's MAP_ANON, with -std=c17 */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "fcp/fcp.h"
@@ -55,24 +57,27 @@ enum { MAX_ELEMS = 1 << 14, MAX_BLOB = 1 << 16, MAX_RUN_OPS = 64 };
 /* ---- Memory between two guard pages ------------------------------------------------------- */
 
 typedef struct region {
-    uint8_t *start; /* `size` bytes, with a page before and a page behind that cannot be touched */
+    uint8_t *start; /* `size` bytes, with GUARD bytes before and behind that cannot be touched */
     size_t size;
 } region;
+
+enum { GUARD = 1 << 14 }; /* 16 KiB, a page on the M4, four on most Linux machines */
 
 /* Makes the region on its first use. `most` is the most that is ever asked of it. */
 static uint8_t *place(region *r, size_t most, size_t bytes, int at_end)
 {
     if (r->start == NULL) {
         const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+        const size_t guard = (GUARD + page - 1) / page * page;
         r->size = (most + page - 1) / page * page;
         uint8_t *m =
-            mmap(NULL, r->size + 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-        if (m == MAP_FAILED || mprotect(m, page, PROT_NONE) != 0 ||
-            mprotect(m + page + r->size, page, PROT_NONE) != 0) {
+            mmap(NULL, r->size + 2 * guard, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (m == MAP_FAILED || mprotect(m, guard, PROT_NONE) != 0 ||
+            mprotect(m + guard + r->size, guard, PROT_NONE) != 0) {
             perror("a region between guard pages");
             exit(1);
         }
-        r->start = m + page;
+        r->start = m + guard;
     }
     UNPOISON(r->start, r->size);
     uint8_t *p = at_end ? r->start + (r->size - bytes) : r->start;
@@ -100,10 +105,11 @@ _Noreturn static void fail(const char *what, fcp_status s)
 static void print_counts(void)
 {
     for (fcp_status s = 0; s <= FCP_E_F1_OUT; ++s)
-        if (count[s] != 0)
+        if (s == FCP_OK || s >= FCP_E_H1_HEADER)
             fprintf(stderr, "status::%s: %llu\n", fcp_status_name(s), (unsigned long long)count[s]);
-    fprintf(stderr, "status::inputs: %llu\nstatus::plans_run: %llu\n", (unsigned long long)inputs,
-            (unsigned long long)fcp_plans_run);
+    fprintf(stderr, "status::inputs: %llu\nstatus::plans_run: %llu\nstatus::cpu_seconds: %llu\n",
+            (unsigned long long)inputs, (unsigned long long)fcp_plans_run,
+            (unsigned long long)(clock() / CLOCKS_PER_SEC));
 }
 
 static double nan_with(uint64_t payload)

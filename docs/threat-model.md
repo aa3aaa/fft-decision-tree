@@ -62,11 +62,12 @@ Each of these comes from the attacker model above.
   own status.
 - **Checked twice.** `core_tests/test_load.c` runs the loader and the executor against
   `tools/fmt_model.py`, an executable reading of `docs/format.md`, on thousands of blobs, in the
-  plain, ASan/UBSan, MSan and `-fbounds-safety` builds; `fuzz/load.c` fuzzes both with a monitor
-  for reads of unwritten memory. `core_tests/access_monitor.c` checks every load and store of the core
-  at -O0 against the plan: the blob is read once, and each op touches only what it names. And
-  `docs/mutation-sweep.tsv` shows, for each condition in the loader and the executor, the test that fails
-  when it is broken, or why none can.
+  plain, ASan/UBSan, MSan and `-fbounds-safety` builds; `fuzz/load.c` fuzzes both, with guard pages
+  around every array and a monitor for reads of unwritten memory, and `tools/fuzz_control.py` shows
+  that it finds the hole when one of twelve rules is switched off. `core_tests/access_monitor.c`
+  checks every load and store of the core at -O0 against the plan: the blob is read once, and each
+  op touches only what it names. And `docs/mutation-sweep.tsv` shows, for each condition in the
+  loader and the executor, the test that fails when it is broken, or why none can.
 - **An opaque plan type.** `fcp_plan` is an incomplete type, so a caller cannot cast arbitrary
   memory into a "verified" plan.
 - **No control flow in plans.** Ops run in order, with no loops, calls or branches, so
