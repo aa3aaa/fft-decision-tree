@@ -1,0 +1,79 @@
+# Milestones
+
+What each milestone of [plan.md](plan.md) §6 delivered, and when. The README has the short version.
+
+The plan's hours are human-effort estimates. This work is agent-driven, so its only measure is
+wall-clock time, given below for each milestone. The estimates for M3 to M5 are left as they are.
+
+## M0: setup (26 Nov 2026, `v0.0`)
+
+The repository, the CMake presets, CI and the scripted checks, after three adversarial review
+rounds; what they left open is in [known-gaps.md](known-gaps.md). It took about 6 hours.
+
+## M1: the core and Cooley-Tukey (26 Nov to 2 Dec, `v0.1`)
+
+Plan format v1 with its executable specification (`tools/fmt_model.py`), the verifier and the
+executor, the generated codelets with their footprint table and its monitor test, the Stockham
+Cooley-Tukey planner, the double-double reference, the property tests, the load-and-execute fuzz
+target and the benchmark harness.
+
+The evaluation was pre-registered first: the tag `prereg-v1` was pushed before the harness timed
+anything ([prereg-provenance.md](prereg-provenance.md)). The departures since, among them per-length
+test-runner durations of test lengths, are in [prereg-deviations.md](prereg-deviations.md).
+
+The exit criteria are met:
+
+- every 7-smooth N ≤ 4096 is within the hard error bound 8·u·L;
+- every out-of-place codelet but one pair is vectorised, with `fmla.2d` in the release core (checked
+  in CI by `tools/check_vectorised.sh`);
+- the harness's A/A precision is within 1%.
+
+The last one took seven attempts, all kept under `results/dev/`, and most of M1's time went into
+waiting for them on a quiet machine.
+
+1. The first found a harness bug, since fixed.
+2. The second never got past its preflight.
+3. The third to fifth, on 28 Nov, kept 6, 0 and 9 of their 69 lengths, because half to two thirds of
+   their batches ran more than 2% off the preflight's 4.41 GHz P-core frequency, even on an idle
+   machine on AC power.
+4. The sixth, after deviation 4 put a 100 ms spin before every timed batch, kept 55 and still failed
+   coverage. A diagnostic on 1 Dec ([clock-diag-2.md](clock-diag-2.md), `results/dev/clock-diag-2`)
+   lost no top-band length to the clock with the battery full and idle, so deviation 5 made an idle
+   battery part of the preflight. That charging caused the earlier losses is not shown.
+5. The seventh, on 2 Dec (`results/dev/m1-aa-7`), the last that deviation 4 allows, kept 68 of its
+   69 lengths: mean |a| is 0.28%, with a 95% CI upper end of 0.36%.
+
+## M2: all four algorithms (28 Nov to 3 Dec, partly beside M1, `v0.2`)
+
+The tree IR and its validator, the direct DFT, exact operation counts, and C++ planners for
+Good-Thomas, Rader and Bluestein, each checked against its Python model. The composer lowers a tree
+of any of them nested in any other ([lowerings/composition.md](lowerings/composition.md)). Plan
+format v1 was frozen.
+
+Three baseline planners:
+
+- **B0**, the group report's decision tree ([planners/b0.md](planners/b0.md));
+- **B1**, which minimises that report's cost formulas as written ([planners/b1.md](planners/b1.md));
+- **B1'**, which minimises exact operation counts ([planners/b1prime.md](planners/b1prime.md)).
+
+The exit criterion is met: every N from 2 to 4096 and the stress lengths are within the bound, by
+every family that applies and every baseline (`tests/exit_test.cpp`, run in full on arm64 and x86-64
+for the tag).
+
+M2's "context matters" test, a codelet at its in-parent strides against unit strides, has run once
+and measured nothing: the Mac was too busy in every round (`results/dev/m2-context-1`,
+[context-test.md](context-test.md)).
+
+## M3: the verifier complete (since 5 Dec, under way)
+
+In so far:
+
+- z3 lemmas about the loader's bounds check, and tests of its arithmetic at small widths
+  (`proofs/z3/`, `core_tests/test_corner.c`);
+- the mutation sweep over the core's conditions ([mutation-sweep.tsv](mutation-sweep.tsv)) and the
+  access monitor, which watches every load and store of the core;
+- the structure-aware load-and-execute fuzz target, its replay under MSan and `-fbounds-safety`, and
+  the control that switches off one rule at a time and requires the fuzzer to find it.
+
+Still to come: planner bug injection, the guarantee document, and the long fuzz run (at least 8
+CPU-hours with no crash). [checks.md](checks.md) describes each check.
