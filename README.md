@@ -1,66 +1,87 @@
 # fft-decision-tree
 
-A cost-guided FFT planner. A dynamic program picks, at every node of the factorisation tree, the
-cheapest of Cooley-Tukey, Good-Thomas, Rader and Bluestein. Its cost model charges memory traffic,
-stride, re-indexing, twiddle loads and dispatch as well as arithmetic. The coefficients are fitted
-on one set of transform lengths and judged against measured runtimes on lengths the fit never saw.
+An FFT planner that chooses its algorithm by predicted cost, and a small C core that will not run a
+plan until it has checked every memory access the plan can make.
 
-The planner (C++20) is untrusted. Its output is a flat plan blob that a small C17 core checks
-before it runs anything: `fcp_load` copies the blob once and validates every memory access the
-plan can make (the rules are in [docs/format.md](docs/format.md) §6, the guarantee and its
-assumptions in [docs/threat-model.md](docs/threat-model.md)), and `fcp_execute` runs a verified
-plan with no heap, no globals, no recursion and no libm.
+## How it works
 
-**Status: M1 (core and Cooley-Tukey) done, tagged `v0.1`; M2 (all four algorithms) done, tagged
-`v0.2`.** In place and green in CI: plan format v1, now frozen, with its executable specification
-(`tools/fmt_model.py`), the verifier and executor, the generated codelets with their footprint table
-and its monitor test, the Stockham Cooley-Tukey planner, the double-double reference, the property
-tests, the load-and-execute fuzz target and the benchmark harness. The evaluation was pre-registered
-first: the tag `prereg-v1` was pushed before the harness timed anything
-([docs/prereg-provenance.md](docs/prereg-provenance.md)); the departures since, among them
-per-length test-runner durations of test lengths, are in
-[docs/prereg-deviations.md](docs/prereg-deviations.md). M1's exit criteria are met: every 7-smooth N
-≤ 4096 within the hard error bound 8·u·L, every out-of-place codelet but one pair vectorised, with
-`fmla.2d` in the release core (checked in CI by `tools/check_vectorised.sh`), and the harness's A/A
-precision within 1%. That last one took seven attempts, all kept under `results/dev/`; the second
-never got past its preflight. The first found a harness bug, since fixed. The third to fifth, on 28
-Nov, kept 6, 0 and 9 of their 69 lengths, because half to two thirds of their batches ran more than
-2% off the preflight's 4.41 GHz P-core frequency, even on an idle machine on AC power. The sixth,
-after deviation 4 put a 100 ms spin before every timed batch, kept 55 and still failed coverage. A
-diagnostic on 1 Dec (`results/dev/clock-diag-2`) lost no top-band length to the clock with the
-battery full and idle, so deviation 5 made an idle battery part of the preflight; that charging
-caused the earlier losses is not shown. The seventh, on 2 Dec (`results/dev/m1-aa-7`), the last that
-deviation 4 allows, kept 68 of its 69 lengths: mean |a| is 0.28%, with a 95% CI upper end of 0.36%.
-M2 added the tree IR and its validator, the direct DFT, exact operation counts, C++ planners for
-Good-Thomas, Rader and Bluestein, each checked against its Python model, the composer, which lowers
-a tree of any of them nested in any other
-([docs/lowerings/composition.md](docs/lowerings/composition.md)), and the three baseline planners.
-Its exit criterion is met: every N from 2 to 4096 and the stress lengths are within the bound, by
-every family that applies and every baseline (`tests/exit_test.cpp`, run in full on arm64 and x86-64
-for the tag). The baselines are B0, the group report's decision tree
-([docs/planners/b0.md](docs/planners/b0.md)), B1, which minimises that report's cost formulas as
-written ([docs/planners/b1.md](docs/planners/b1.md)), and B1', which minimises exact operation
-counts ([docs/planners/b1prime.md](docs/planners/b1prime.md)). M3, the verifier, is under way: the
-z3 lemmas about the loader's bounds check, the mutation sweep and the access monitor are in (see the
-table under Checks). The cost model comes in M4; see
-[docs/plan.md](docs/plan.md). The plan's hours are human-effort estimates; this work is
-agent-driven, so its only measure is wall-clock time: M0 took about 6 h on 26 Nov, M1 ran from 26
-Nov to 2 Dec, most of it spent waiting for A/A runs on a quiet machine, and M2 from 28 Nov to 3 Dec,
-partly beside M1. The estimates for M3 to M5 are left as they are. M2's "context matters" test, a
-codelet at its in-parent strides against unit strides, has run once and measured nothing: the Mac was
-too busy in every round (`results/dev/m2-context-1`, [docs/context-test.md](docs/context-test.md)).
+The project has two halves, with a hard line between them.
+
+**The planner** (C++20) decides how to compute a transform of length N. At every node of the
+factorisation tree, a dynamic program picks the cheapest of four algorithms: Cooley-Tukey,
+Good-Thomas, Rader and Bluestein. Its cost model is meant to charge for what takes time on a real
+CPU (memory traffic, strides, re-indexing, twiddle loads and dispatch), not only for arithmetic. The
+model's coefficients are fitted on one set of transform lengths and judged against measured runtimes
+on lengths the fit never saw.
+
+**The core** (C17) runs the planner's output, and it is the part that is trusted. The planner
+writes a plan as a flat blob of bytes. `fcp_load` copies the blob once and checks it against the
+rules of the plan format before anything runs. Only a plan that passes reaches `fcp_execute`, which
+runs it with no heap, no globals, no recursion and no libm.
+
+```
+planner (C++20, untrusted)
+    │  plan blob: bytes that may be wrong, or hostile
+    ▼
+fcp_load (C17): accepts the plan only if every access it can make stays in bounds
+    │  verified plan
+    ▼
+fcp_execute (C17): runs it; no heap, no globals, no recursion, no libm
+```
+
+Why split it like this? A plan can come from a cache file on disk, from another process, or from a
+bug in the planner's ten thousand lines. The aim is that a planner bug can make a plan slow or
+wrong, or get it rejected, but can never make the core touch memory outside what it was given. So
+memory safety rests on the core alone: under 2,000 lines of hand-written C, plus generated codelets.
+The rules are in [docs/format.md](docs/format.md) §6, and the guarantee and its assumptions in
+[docs/threat-model.md](docs/threat-model.md).
+
+## Where it stands
+
+| Milestone | What it adds | State |
+|---|---|---|
+| M0 Setup | the repository, CI and the scripted checks | done, `v0.0` |
+| M1 Core and Cooley-Tukey | the plan format, verifier and executor, codelets, the Cooley-Tukey planner, a double-double reference, the benchmark harness | done, `v0.1` |
+| M2 All four algorithms | Good-Thomas, Rader and Bluestein, a composer that nests them, three baseline planners; plan format v1 frozen | done, `v0.2` |
+| M3 Verifier complete | proofs, mutation testing, an access monitor, fuzzing, planner bug injection, the guarantee document | under way |
+| M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | not started |
+| M5 Evaluation | the pre-registered measurements on held-out lengths | not started |
+
+What has been shown so far:
+
+- **Accuracy.** Every N from 2 to 4096, and a set of stress lengths, is within the error bound
+  8·u·L, by every algorithm that applies and every baseline planner (`tests/exit_test.cpp`).
+- **A timing harness precise to 1%.** Timed twice as separate candidates, the same code gives
+  the same answer: the mean difference |a| over 68 lengths is 0.28%, with a 95% CI upper end of
+  0.36%. This took seven attempts, because the Mac's CPU clock kept drifting from its expected
+  frequency, even when idle; every attempt is kept in `results/dev/`.
+- **The tests notice when the core is broken.** Breaking each condition of the core, one at a
+  time, gives 788 versions of it. A named test catches 698, 4 more are caught with some compilers
+  only, and each of the other 86 has a written reason
+  ([docs/mutation-sweep.tsv](docs/mutation-sweep.tsv)).
+- **The fuzzer finds holes.** With any one of twelve of the loader's checks switched off, the fuzzer
+  finds a bad plan within about 30 000 inputs, on macOS and on Linux. M3's long run, at least 8
+  CPU-hours with no crash, is not reported yet.
+
+One M2 item has no result: the "context matters" test ran once and measured nothing, because the
+Mac was too busy ([docs/context-test.md](docs/context-test.md)). This work is agent-driven, so the
+plan's hour estimates do not measure it; [docs/milestones.md](docs/milestones.md) gives the dates
+and the details of each milestone, and [docs/plan.md](docs/plan.md) the full plan.
 
 ## Results
 
-None yet. The test lengths are fixed in `results/prereg/lengths.tsv` by the tag `prereg-v1`, and
-every measurement of a test length will be appended to a ledger under `results/raw/`. Development
-runs on train lengths (such as the A/A check) are kept under `results/dev/`, failed ones included.
+None yet. The evaluation is pre-registered: the lengths that will judge the model are fixed in
+`results/prereg/lengths.tsv` by the tag `prereg-v1`, which was pushed before the harness timed
+anything ([docs/prereg-provenance.md](docs/prereg-provenance.md)). Every measurement of one of
+those lengths will be appended to a ledger under `results/raw/`. Development runs on the other
+lengths, such as the A/A check, are kept under `results/dev/`, failed ones included. Departures from
+the registered plan are listed in [docs/prereg-deviations.md](docs/prereg-deviations.md).
 
-## Building
+## Building and testing
 
-Needs CMake ≥ 3.25, Ninja and clang. On macOS, the `fuzz` preset also needs Homebrew LLVM
-(`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy. The scripted checks
-`tools/check_proofs.sh` and `tools/selftest.sh` need z3 (`brew install z3`).
+You need CMake ≥ 3.25, Ninja and clang. On macOS, the `fuzz` preset also needs Homebrew LLVM
+(`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy. The proofs and
+the self-tests need z3 (`brew install z3`).
 
 ```bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
@@ -76,19 +97,20 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 | `tidy` | Homebrew clang-tidy | clang-tidy on the core, warnings as errors |
 | `ci-linux*` | clang 18 | what CI runs on Ubuntu, including MSan |
 
-Every routine test preset that builds the GoogleTest suite (`dev`, `release`, `asan`, `ci-linux` and
-`ci-linux-asan`; not `bounds-safety` or `ci-linux-msan`) runs a part of the exit sweep: the test
-lengths, every N up to 512, one bucket of the larger N, and the stress lengths up to 4097. The rest,
-255 buckets and 65537, is in the test preset `dev-exit-full`, and in CI in the job `linux-exit`, on
-demand:
+`git config core.hooksPath tools/hooks` installs the git hooks, which run the provenance, core-rule
+and format checks before each commit.
+
+**Longer runs.** The routine test presets run part of the accuracy sweep: the test lengths, every N
+up to 512, one bucket of the larger N, and the stress lengths up to 4097. The presets that build the
+GoogleTest suite do (`dev`, `release`, `asan`, `ci-linux`, `ci-linux-asan`); `bounds-safety` and
+`ci-linux-msan` do not. The rest of the sweep (255 buckets and 65537), and the loader's bounds
+arithmetic at 12 bits on every input of one term, run in the test preset `dev-exit-full`, or in CI's
+job `linux-exit` on demand:
 
 ```bash
 ctest --preset dev-exit-full -j 2
 gh workflow run ci --ref <branch> -f exit_full=true
 ```
-
-The same preset and job also run the loader's bounds arithmetic at 12 bits on every input of one term
-(`core_tests/test_corner.c`), which a routine run only samples.
 
 Fuzzing, the fuzzer's control, and the mutation sweep over the core (about 3 minutes of three
 processes on the M4):
@@ -99,77 +121,38 @@ python3 -I tools/fuzz_control.py build/fuzz --jobs 3
 cmake --preset asan && python3 -I tools/mutation_sweep.py build/asan --jobs 3
 ```
 
-The long fuzz run is `.github/workflows/fuzz.yml`, started by hand on GitHub's Linux runners; it runs
-`tools/fuzz_campaign.py` on four runners with four processes each.
+The long fuzz run is `.github/workflows/fuzz.yml`, started by hand on GitHub's Linux runners. It
+runs `tools/fuzz_campaign.py` on four runners with four processes each.
 
-### Toolchain notes (macOS 26, Apple M4)
+**Toolchain notes (macOS 26, Apple M4).** Homebrew clang 21's AddressSanitizer hangs before `main`,
+so every sanitizer build uses Apple clang. Apple clang ships no libFuzzer, so the `fuzz` preset
+compiles with Apple clang's ASan and the same coverage flags as `-fsanitize=fuzzer-no-link`, then
+links LLVM's `libclang_rt.fuzzer_osx.a`.
 
-- Homebrew clang 21's AddressSanitizer hangs before `main`, so every sanitizer build uses Apple
-  clang.
-- Apple clang ships no libFuzzer. The `fuzz` preset compiles with Apple clang's ASan and the same
-  coverage flags as `-fsanitize=fuzzer-no-link`, then links LLVM's `libclang_rt.fuzzer_osx.a`.
+## How the core is checked
 
-## Null controls
+Several independent layers, each run in CI:
 
-Each sanitizer build carries a planted bug that must be reported, so a build that loses its
-sanitizer fails instead of going green.
+- **What the core may use.** It is built freestanding, with compile-time guards and a list of
+  forbidden names. After the build, a script checks that the archive calls nothing but `memcpy`,
+  `memset`, `memmove` and the stack protector (and `bzero` on macOS), and holds no writable data.
+  clang-tidy rules out recursion.
+- **Sanitizers that cannot quietly switch off.** ASan, UBSan, MSan and `-fbounds-safety` builds each
+  carry a planted bug that must be reported, so a build that loses its sanitizer fails instead of
+  passing.
+- **A proven bounds check.** z3 lemmas show that the one number the loader compares with a
+  buffer's length bounds every address the plan can form, and that 64-bit arithmetic computes it
+  exactly. The C code that computes it is tested against the same formulas at small bit widths.
+- **Mutation testing.** Every condition in the loader and executor is broken in turn, and a test
+  must notice, or the reason it does not is written down.
+- **An access monitor.** On every golden and corpus plan, it watches each load and store of the
+  core and checks it against what the plan allows.
+- **Fuzzing.** The fuzzer loads and runs random plans against guard pages, twice with different
+  fills, and must find a hole when one of the loader's checks is switched off.
+- **A frozen format.** The golden blobs of plan format v1 can only be added to, never changed.
 
-| Build | Canary | Must report |
-|---|---|---|
-| `asan`, `ci-linux-asan` | `core_tests/sanitizer_canary.c` | ASan heap-buffer-overflow, UBSan signed overflow |
-| `asan`, `ci-linux-asan` | `core_tests/core_ubsan_canary.c` → `core/san_probe.c` (four tests) | UBSan signed overflow, unsigned overflow, implicit conversion and unsigned left shift, each from inside the core |
-| `ci-linux-msan` | `core_tests/sanitizer_canary.c` | MSan use of an uninitialised value |
-| `fuzz`, `ci-linux-fuzz` | `fuzz/canary.c`, `fuzz/canary_ubsan.c`, `fuzz/canary_core.c` (four targets) | the same reports, under libFuzzer |
-| `bounds-safety` | `core_tests/bounds_canary.c` | a `-fbounds-safety` trap on a read past an `FCP_COUNTED_BY` pointer |
-
-Most canaries are separate files, so they prove the toolchain, not the core. These tie the
-core's own flags to the result:
-
-- `core/san_probe.c` is a member of the core archive in sanitizer and fuzz builds only. It holds
-  one planted bug per UBSan group the core relies on: the default `undefined` group and each
-  core-only check in `FCP_CORE_SAN`. Each must be reported, so stripping any group from the core
-  target fails the build.
-- The bounds canary is compiled with the core target's own compile options, so it traps only if
-  the core target got `-fbounds-safety`.
-- Configure refuses per-source flags on core files, so what reaches `san_probe.c` and the bounds
-  canary reaches every core file. It also requires every core source to be a uniquely named file
-  under `core/`, with no object libraries or linked libraries.
-- `tools/check_instrumented.sh` requires every member of the core archive to reference the
-  sanitizer runtime (`__asan_init` or `__msan_init`), and in fuzz builds every member with code of
-  its own to reference the libFuzzer coverage hook. It refuses archives with two members of one
-  name, which `nm` cannot tell apart.
-
-CI also checks that each sanitizer option is `ON` in the CMake cache before it builds, and
-(`tools/require_tests.sh`) that ctest still registers every canary, so a mistyped or overridden
-option cannot quietly build a plain configuration. What these controls do not cover is listed in
-[docs/known-gaps.md](docs/known-gaps.md).
-
-## Checks
-
-| Check | What it enforces |
-|---|---|
-| `core/core_config.h` | force-included into every core file: `#error` on fast-math, finite-math, extended-precision and hosted builds, and on an x86-64 core without `-mfma`; pragmas that turn reassociation, reciprocals and contraction off (the command-line flags are the real control); and a best-effort `#pragma clang poison` list of the common allocation, stdio, process, setjmp and libm names, plain `fma`/`memcpy`, section attributes, inline assembly and the sanitizer and stack-protector opt-out attributes, as a fast compile error. Poisoned names are reserved in the core: they may not appear as any identifier, including variables, fields and attribute arguments (write `__attribute__((__malloc__))`) |
-| `-nostdlibinc` on the core | only the compiler's freestanding headers are reachable |
-| configure-time guards (`core/CMakeLists.txt`) | no per-source flags on core files (they would come after the core flags); every core source a uniquely named file under `core/`; no object or linked libraries |
-| `tools/check_freestanding.sh` | the guarantee behind the poison list: the built core archive calls only `memcpy`/`memset`/`memmove`, the stack protector and, on Darwin, `bzero` (weak references count); it holds no writable or constructor section, judged by ELF section flags or the Mach-O segment rather than by name (`.data`, `.bss`, TLS, `.sdata`, `.init_array`, `__mod_init_func` and custom names alike), and no common symbols; it refuses an archive it cannot read in full, including one with LLVM bitcode members |
-| `tools/check_vectorised.sh` | on the release core (macOS job): each of the 42 out-of-place codelets is present and holds a `.2d` instruction, its vectorised batch loop, except radix 16 with output twiddles, which is scalar by design |
-| `tools/check_core_rules.sh` | over every file under `core/` and `include/` (except the planner's C++ headers, which no core file may include), after resolving trigraphs, line splices, comments and digraphs: the same poison list (core_config.h's own code included), the freestanding header allowlist, quoted includes that resolve inside `core/` or `include/`, no `#pragma`, `_Pragma` or `__pragma` outside core_config.h except `#pragma once`, no `-fbounds-safety` escape hatch, no symlinks, and an `#error` guard in every core `.c` file that proves core_config.h was force-included. A lexical check that needs no build; macro expansion is left to the compiler |
-| `tools/check_format.sh` | clang-format 21.1.8 |
-| `tools/check_provenance.sh` | a best-effort net against the report and its authors' details: no document files by name, no file with a document, archive or image signature, no binary files outside `fuzz/corpus/`, `core_tests/golden/` and `results/fixture/`, no file names with newlines, and no student-ID or course-code shapes in contents (every blob, symlinks and binaries included, read as bytes with NULs removed), paths, messages (every line) or identities. It checks the index (pre-commit hook), each commit message (commit-msg hook), and every blob, path, commit message, identity and annotated tag reachable from any ref (CI, `--history`, after fetching every ref; replace refs are ignored). Any git error fails it |
-| `tidy` preset | clang-tidy (bugprone, cert, clang-analyzer); no recursion across all core files, checked on one TU that includes them all (calls through function pointers are not followed). Because of that TU, `static` names and macros must be unique across `core/`: prefix them with the file's name |
-| `tools/check_golden.sh` | format v1 is frozen: no golden file and no row of its manifest has changed or gone since the commit that froze it, or since a later release tag |
-| `tools/check_proofs.sh` | z3 gives each query in `proofs/z3/` the answer its file expects: a lemma has no counterexample, and the controls next to it show that its premises can be met and are needed. The limits in those files are compared with the macros in the core's headers |
-| `tools/mutation_sweep.py` | breaks each condition of the loader and the executor, one at a time, and runs the C driver with ASan and UBSan: 788 mutants. 698 are noticed by a test that is named, 86 are not, each with the reason, and 4 are noticed with some compilers only ([docs/mutation-sweep.tsv](docs/mutation-sweep.tsv)). It fails if the list is not today's core, if a mutant that a test noticed now passes, or if one has no reason |
-| `core_tests/access_monitor.c` | a ctest of the plain builds: every load and store of the core, built at -O0, while it loads the golden blobs and the corpus and runs the valid ones. The loader reads each byte of the blob once; an op touches only the buffers and tables that it names, reads only elements that were written, and makes the number of accesses that [docs/format.md](docs/format.md) §5 charges it for. Twelve damaged plans must each be reported |
-| `fuzz/load.c`, `fuzz/mutate.c` | the load-and-execute fuzz target, with a mutator that knows the format. Every array of a run sits against a guard page, the memory that no op has written holds a different NaN in each of two runs, and the outputs must agree. `tools/run_fuzzers.sh` fails if a short run did not break every rule but W1, and `fuzz/replay.c` runs the same target without libFuzzer, as a ctest of the plain, ASan, MSan and `-fbounds-safety` builds |
-| `tools/fuzz_control.py` | switches off the test of one rule of the loader at a time (12 of them) and requires the fuzz target to crash within 400 000 inputs, and the core as it is not to. The rules that it finds only slowly or not at all are listed in it, and the golden blobs and the access monitor cover them |
-| `tools/selftest.sh` | 190 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, fuzz_campaign, the lengths and codelet generators, the golden files, the proofs, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
-
-`git config core.hooksPath tools/hooks` installs the hooks. Before each `git commit` and each
-merge commit they check the staged tree, not the working tree, with the staged copy of each
-check: provenance, the core rules, and formatting when clang-format 21.1.8 is on `PATH` (CI always
-checks it). They also check each commit message. `git revert`, `cherry-pick` and `rebase` run no
-pre-commit hook; CI's `--history` covers those commits.
+[docs/checks.md](docs/checks.md) has the full list, with what each check enforces, and
+[docs/known-gaps.md](docs/known-gaps.md) what the checks do not cover.
 
 ## Repository structure
 
@@ -222,11 +205,15 @@ fft-decision-tree/
 │   ├── format.md              # Plan format v1 and the verifier's rules
 │   ├── threat-model.md        # The guarantee and its assumptions
 │   ├── prereg.md              # The pre-registered evaluation; also its deviations and provenance
+│   ├── checks.md              # Every check on the core, and the planted bugs
 │   ├── known-gaps.md          # What the checks do not cover
+│   ├── milestones.md          # What each milestone delivered, and when
 │   ├── lowerings/             # Each algorithm's lowering on paper
 │   ├── planners/              # The baselines B0, B1 and B1'
 │   └── ...
-├── .github/workflows/ci.yml   # CI
+├── .github/workflows/
+│   ├── ci.yml                 # CI on every push
+│   └── fuzz.yml               # The long fuzz run, started by hand
 ├── CMakeLists.txt
 ├── CMakePresets.json          # The presets listed under "Building"
 ├── README.md
