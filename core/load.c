@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #include "codelets/codelets.h"
+#include "corner.h"
 #include "fcp/fcp.h"
 #include "plan.h"
 
@@ -157,7 +158,7 @@ static load_schema load_schema_of(uint32_t opcode, uint32_t r, uint32_t f)
     switch (opcode) {
     case FCP_OP_DFT:
         if (f == FCP_DFT_GENERIC) {
-            if (r >= 2u && r <= 64u) {
+            if (r >= 2u && r <= FCP_MAX_RADIX) {
                 s = (load_schema){1, {r, r, r}, LOAD_AUX_TABLE};
             }
             return s;
@@ -567,25 +568,21 @@ static fcp_status load_o2(const struct fcp_plan *pl, const fcp_op_d *op, load_sc
     return a->target < pl->n_buffers ? FCP_OK : FCP_E_O2_SLOT;
 }
 
+/* The arithmetic is core/corner.h's, at the width proofs/z3/width.smt2 is about. */
+FCP_DEFINE_CORNER(load_corner_u64, uint64_t)
+
 /* The largest address a slot touches (the max corner), or 0 with *bad set on u64 overflow. */
 static uint64_t load_max_corner(const fcp_op_d *op, const fcp_slot_d *s, uint32_t e, uint32_t *bad)
 {
-    uint64_t hi = s->off;
+    uint64_t count[FCP_CORNER_TERMS];
+    uint64_t stride[FCP_CORNER_TERMS];
     for (uint32_t d = 0; d < FCP_MAX_DIMS; ++d) {
-        uint64_t term = 0;
-        if (__builtin_mul_overflow((uint64_t)op->counts[d] - 1u, (uint64_t)s->strides[d], &term) ||
-            __builtin_add_overflow(hi, term, &hi)) {
-            *bad = 1;
-            return 0;
-        }
+        count[d] = op->counts[d];
+        stride[d] = s->strides[d];
     }
-    uint64_t term = 0;
-    if (__builtin_mul_overflow((uint64_t)e - 1u, (uint64_t)s->inner, &term) ||
-        __builtin_add_overflow(hi, term, &hi)) {
-        *bad = 1;
-        return 0;
-    }
-    return hi;
+    count[FCP_MAX_DIMS] = e;
+    stride[FCP_MAX_DIMS] = s->inner;
+    return load_corner_u64(s->off, count, stride, bad);
 }
 
 /* The length an AFFINE or INDEXED slot's addresses must stay below (O3). */

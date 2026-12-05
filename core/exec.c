@@ -90,11 +90,11 @@ static exec_ispan exec_index_span(const exec_ctx *c, uint32_t t)
     return (exec_ispan){.len = e->len, .v = v};
 }
 
-/* Stage block 0 (A) or 1 (B), 64 elements each, past the plan's SCRATCH. */
+/* Stage block 0 (A) or 1 (B), FCP_MAX_RADIX elements each, past the plan's SCRATCH. */
 static exec_wspan exec_stage(const exec_ctx *c, uint32_t block)
 {
-    uint64_t at = (uint64_t)c->pl->work_elems + (uint64_t)64u * block;
-    return (exec_wspan){.len = 64, .re = c->work_re + at, .im = c->work_im + at};
+    uint64_t at = (uint64_t)c->pl->work_elems + (uint64_t)FCP_MAX_RADIX * block;
+    return (exec_wspan){.len = FCP_MAX_RADIX, .re = c->work_re + at, .im = c->work_im + at};
 }
 
 /* An invocation (i0, i1, i2, i3). */
