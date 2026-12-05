@@ -3,8 +3,17 @@
 
 A fuzzer that finds nothing says something about the core only if it would find a hole. This builds the
 load-and-execute target (fuzz/load.c, fuzz/mutate.c) with the broken core of tools/mutation_sweep.py, and runs
-it from the seed corpus once for each mutant of CONTROLS: the test of one rule, made "never true". Each run
-must end in a crash within RUNS inputs. The same binary without a mutant must not crash in as many.
+it from the seed corpus for each mutant of CONTROLS: the test of one rule, made "never true". Each rule must
+be found: a run of at most RUNS inputs must crash, with one of libFuzzer's random seeds 1 to SEEDS, tried in
+turn. The same binary without a mutant must not crash in RUNS inputs with any seed up to the last that a
+rule needed.
+
+Several seeds, because libFuzzer does not run the same on two machines, or always twice on one, with the
+same seed: with seed 1, one Linux runner found O2's test of an op's table (load_o2) after 18 029 inputs and
+another not in 400 000. On the author's Mac, with seeds 1 to 10, the other eleven rules were each found
+every time, within 55 000 inputs. load_o2 took from 8 564 inputs to 320 491, and with one seed of the ten
+it was not found in 400 000. An exponential fit to those ten gives a miss of about one in eight for each
+seed; if seeds miss independently, five miss together about once in 30 000 runs of the control.
 
 SLOW lists rules that the target finds too slowly to check here, and NOT_SEEN rules whose absence it does not
 show in 2 million inputs: the blobs that break them make an op read or write memory that the plan owns,
@@ -12,9 +21,10 @@ in the same order in both of the target's runs, so neither a guard page, a sanit
 it. --all runs both too, and reports without failing. The access monitor (core_tests/access_monitor.c) and the
 golden blobs are what check those rules.
 
-Usage: python3 -I tools/fuzz_control.py BUILD_DIR [--jobs N] [--runs N] [--all]
+Usage: python3 -I tools/fuzz_control.py BUILD_DIR [--jobs N] [--runs N] [--seeds N] [--all]
        BUILD_DIR  a fuzz build directory, such as build/fuzz, that has been built
        --runs N   the most inputs for each run (default: RUNS)
+       --seeds N  the most runs for each rule, with seeds 1 to N (default: SEEDS)
        --all      also the rules of SLOW and NOT_SEEN
 """
 import argparse
@@ -31,6 +41,7 @@ sys.dont_write_bytecode = True
 import mutation_sweep as ms  # noqa: E402
 
 RUNS = 400000
+SEEDS = 5
 
 # (rule, function, code): the "never true" mutant of that code in core/load.c (docs/mutation-sweep.tsv).
 CONTROLS = [
@@ -103,15 +114,15 @@ def build_target(build, out, jobs):
     return target, keys
 
 
-def fuzz(target, number, runs, out):
+def fuzz(target, number, runs, out, seed=1):
     """Runs the target with mutant `number`. Returns (the inputs until it crashed, or None; what it said)."""
-    work = os.path.join(out, "work-%d" % number)
+    work = os.path.join(out, "work-%d-%d" % (number, seed))
     shutil.rmtree(work, ignore_errors=True)  # libFuzzer reads the first directory as a corpus, and writes to it
     os.makedirs(work)
     env = dict(os.environ, FCP_MUTANT=str(number),
                ASAN_OPTIONS="detect_leaks=0:abort_on_error=0:symbolize=0:allocator_may_return_null=1",
                UBSAN_OPTIONS="halt_on_error=1:symbolize=0")
-    r = subprocess.run([target, "-runs=%d" % runs, "-seed=1", "-max_len=16384", "-timeout=10",
+    r = subprocess.run([target, "-runs=%d" % runs, "-seed=%d" % seed, "-max_len=16384", "-timeout=10",
                         "-rss_limit_mb=1024", "-print_final_stats=1", "-artifact_prefix=%s-" % work, work,
                         os.path.join(ms.ROOT, "fuzz/corpus/load")],
                        capture_output=True, text=True, errors="replace", env=env)
@@ -123,11 +134,22 @@ def fuzz(target, number, runs, out):
     return int(n.group(1)) if n else -1, said.group(0) if said else "exit code %d" % r.returncode
 
 
+def first_crash(target, number, runs, seeds, out):
+    """Runs the target with mutant `number` and seeds 1, 2, ... until a run crashes, for at most `seeds` runs.
+    Returns (that seed, the inputs until it crashed, what it said), or (None, None, "") if no run crashed."""
+    for seed in range(1, seeds + 1):
+        n, said = fuzz(target, number, runs, out, seed)
+        if n is not None:
+            return seed, n, said
+    return None, None, ""
+
+
 def main():
     ap = argparse.ArgumentParser(usage=__doc__.split("Usage: ")[1])
     ap.add_argument("build")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--runs", type=int, default=RUNS)
+    ap.add_argument("--seeds", type=int, default=SEEDS)
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
     build = os.path.abspath(args.build)
@@ -136,24 +158,36 @@ def main():
     numbers = {tuple(k): n for n, k in enumerate(keys, 1)}
 
     # (mutant, rule, what, must crash)
-    todo = [(0, "none", "the core as it is", False)]
+    todo = []
     for rules, must in ((CONTROLS, True), (SLOW + NOT_SEEN if args.all else [], None)):
         for rule, function, code in rules:
             key = (ms.LOAD, function, code, "never true")
             if key not in numbers:
                 sys.exit("fuzz_control: %s, `%s` is not a mutant of today's core" % (function, code))
             todo.append((numbers[key], rule, "%s, `%s` never true" % (function, code), must))
-    bad = 0
+    bad, last = 0, 1
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        results = pool.map(lambda t: fuzz(target, t[0], args.runs, out), todo)
-        for (number, rule, what, must), (runs, said) in zip(todo, results):
+        clean = [pool.submit(fuzz, target, 0, args.runs, out, 1)]
+        found = [pool.submit(first_crash, target, t[0], args.runs, args.seeds, out) for t in todo]
+        for (number, rule, what, must), f in zip(todo, found):
+            seed, runs, said = f.result()
             ok = must is None or (runs is not None) == must
             bad += not ok
+            last = max(last, seed or 1)
             print("%s %s off (%s): %s" % ("ok  " if ok else "FAIL", rule, what,
-                                          "no crash in %d inputs" % args.runs if runs is None
-                                          else "crash after %d inputs: %s" % (runs, said)), flush=True)
-    print("%s fuzz control: %d rules switched off, each found within %d inputs; none without a mutant"
-          % ("ok  " if bad == 0 else "FAIL", len(CONTROLS), args.runs))
+                                          "no crash in %d inputs with seeds 1 to %d" % (args.runs, args.seeds)
+                                          if runs is None else
+                                          "crash after %d inputs with seed %d: %s" % (runs, seed, said)), flush=True)
+        clean += [pool.submit(fuzz, target, 0, args.runs, out, seed) for seed in range(2, last + 1)]
+        for seed, f in enumerate(clean, 1):
+            runs, said = f.result()
+            bad += runs is not None
+            print("%s the core as it is, seed %d: %s" % ("ok  " if runs is None else "FAIL", seed,
+                                                         "no crash in %d inputs" % args.runs if runs is None
+                                                         else "crash after %d inputs: %s" % (runs, said)), flush=True)
+    print("%s fuzz control: %d rules switched off, each found within %d inputs with one of seeds 1 to %d; "
+          "none without a mutant with %s" % ("ok  " if bad == 0 else "FAIL", len(CONTROLS), args.runs, args.seeds,
+                                             "seed 1" if last == 1 else "seeds 1 to %d" % last))
     return 1 if bad else 0
 
 

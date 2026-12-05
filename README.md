@@ -60,8 +60,8 @@ What has been shown so far:
   only, and each of the other 86 has a written reason
   ([docs/mutation-sweep.tsv](docs/mutation-sweep.tsv)).
 - **The fuzzer finds holes.** With any one of twelve of the loader's checks switched off, the fuzzer
-  finds a bad plan within about 30 000 inputs, on macOS and on Linux. M3's long run, at least 8
-  CPU-hours with no crash, is not reported yet.
+  finds a bad plan, on macOS and on Linux: eleven of them within 55 000 inputs, the twelfth within a
+  few hundred thousand. M3's long run, at least 8 CPU-hours with no crash, is not reported yet.
 
 One M2 item has no result: the "context matters" test ran once and measured nothing, because the
 Mac was too busy ([docs/context-test.md](docs/context-test.md)). This work is agent-driven, so the
