@@ -25,9 +25,11 @@
  * An access that breaks one of these is reported even if it changes no output and lands in memory
  * that an address sanitizer allows: a table's neighbour, another SCRATCH buffer, the decoded ops.
  *
- * Usage: access_monitor DIR...   each with a MANIFEST.tsv (core_tests/golden) or an index.tsv
- * (tools/load_corpus.py), whose first column names the blobs
+ * Usage: access_monitor GOLDEN_DIR [DIR...]
+ * GOLDEN_DIR is core_tests/golden, whose blobs the controls below use.
  */
+#define _DEFAULT_SOURCE /* glibc's dirent.h, with -std=c17 */
+#include <dirent.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -38,7 +40,7 @@
 #include "fcp/fcp.h"
 #include "plan.h"
 
-/* A plan is run up to this W(P). One above it is only loaded. */
+/* A plan is run up to this W(P) and this many elements of SCRATCH. One above it is only loaded. */
 #define MAX_EXEC_WORK (UINT64_C(1) << 20)
 
 /* Spare elements on both sides of each array, so that the controls below stay in our memory. */
@@ -503,7 +505,8 @@ static void check_blob(const char *name, const uint8_t *blob, uint64_t len)
     const fcp_status s = load(blob, len, &arena, &plan);
     check_load();
     ++total.blobs;
-    if (s == FCP_OK && fcp_plan_work(plan) <= MAX_EXEC_WORK) {
+    if (s == FCP_OK && fcp_plan_work(plan) <= MAX_EXEC_WORK &&
+        fcp_plan_work_elems(plan) <= MAX_EXEC_WORK) {
         execute(plan);
         ++total.ran;
         total.steps += m.steps;
@@ -533,29 +536,25 @@ static uint8_t *read_file(const char *dir, const char *name, uint64_t *len)
     return need(realloc(b, size + 1));
 }
 
-static uint64_t check_directory(const char *dir, const char *list)
+/* Every file in `dir` with the extension .blob, and every one without an extension: the golden
+ * blobs, tools/load_corpus.py's, and a fuzzer's corpus. */
+static uint64_t check_directory(const char *dir)
 {
-    char path[1024], line[1024];
-    snprintf(path, sizeof path, "%s/%s", dir, list);
-    FILE *f = fopen(path, "r");
-    if (f == NULL)
+    DIR *d = opendir(dir);
+    if (d == NULL)
         return 0;
     uint64_t blobs = 0;
-    while (fgets(line, sizeof line, f) != NULL) {
-        char name[256];
-        line[strcspn(line, "\t\n")] = '\0';
-        const size_t k = strlen(line);
-        if (strcmp(line, "file") == 0 || (k > 3 && strcmp(line + k - 3, ".io") == 0))
+    for (const struct dirent *e; (e = readdir(d)) != NULL;) {
+        const char *dot = strrchr(e->d_name, '.');
+        if (dot != NULL && strcmp(dot, ".blob") != 0)
             continue;
-        snprintf(name, sizeof name, "%s%s", line,
-                 k > 5 && strcmp(line + k - 5, ".blob") == 0 ? "" : ".blob");
         uint64_t len = 0;
-        uint8_t *blob = read_file(dir, name, &len);
-        check_blob(name, blob, len);
+        uint8_t *blob = read_file(dir, e->d_name, &len);
+        check_blob(e->d_name, blob, len);
         free(blob);
         ++blobs;
     }
-    fclose(f);
+    closedir(d);
     return blobs;
 }
 
@@ -663,11 +662,11 @@ static void check_controls(const char *golden)
 int main(int argc, char **argv)
 {
     if (argc < 2) {
-        fprintf(stderr, "usage: access_monitor GOLDEN_DIR [CORPUS_DIR]\n");
+        fprintf(stderr, "usage: access_monitor GOLDEN_DIR [DIR...]\n");
         return 2;
     }
     for (int i = 1; i < argc; ++i) {
-        if (check_directory(argv[i], i == 1 ? "MANIFEST.tsv" : "index.tsv") == 0) {
+        if (check_directory(argv[i]) == 0) {
             fprintf(stderr, "access_monitor: no blobs in %s\n", argv[i]);
             return 2;
         }

@@ -90,12 +90,17 @@ gh workflow run ci --ref <branch> -f exit_full=true
 The same preset and job also run the loader's bounds arithmetic at 12 bits on every input of one term
 (`core_tests/test_corner.c`), which a routine run only samples.
 
-Fuzzing, and the mutation sweep over the core (about 3 minutes of three processes on the M4):
+Fuzzing, the fuzzer's control, and the mutation sweep over the core (about 3 minutes of three
+processes on the M4):
 
 ```bash
 tools/run_fuzzers.sh build/fuzz 60
+python3 -I tools/fuzz_control.py build/fuzz --jobs 3
 cmake --preset asan && python3 -I tools/mutation_sweep.py build/asan --jobs 3
 ```
+
+The long fuzz run is `.github/workflows/fuzz.yml`, started by hand on GitHub's Linux runners; it runs
+`tools/fuzz_campaign.py` on four runners with four processes each.
 
 ### Toolchain notes (macOS 26, Apple M4)
 
@@ -156,7 +161,9 @@ option cannot quietly build a plain configuration. What these controls do not co
 | `tools/check_proofs.sh` | z3 gives each query in `proofs/z3/` the answer its file expects: a lemma has no counterexample, and the controls next to it show that its premises can be met and are needed. The limits in those files are compared with the macros in the core's headers |
 | `tools/mutation_sweep.py` | breaks each condition of the loader and the executor, one at a time, and runs the C driver with ASan and UBSan: 788 mutants. 698 are noticed by a test that is named, 86 are not, each with the reason, and 4 are noticed with some compilers only ([docs/mutation-sweep.tsv](docs/mutation-sweep.tsv)). It fails if the list is not today's core, if a mutant that a test noticed now passes, or if one has no reason |
 | `core_tests/access_monitor.c` | a ctest of the plain builds: every load and store of the core, built at -O0, while it loads the golden blobs and the corpus and runs the valid ones. The loader reads each byte of the blob once; an op touches only the buffers and tables that it names, reads only elements that were written, and makes the number of accesses that [docs/format.md](docs/format.md) §5 charges it for. Twelve damaged plans must each be reported |
-| `tools/selftest.sh` | 180 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, the golden files, the proofs, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
+| `fuzz/load.c`, `fuzz/mutate.c` | the load-and-execute fuzz target, with a mutator that knows the format. Every array of a run sits against a guard page, the memory that no op has written holds a different NaN in each of two runs, and the outputs must agree. `tools/run_fuzzers.sh` fails if a short run did not break every rule but W1, and `fuzz/replay.c` runs the same target without libFuzzer, as a ctest of the plain, ASan, MSan and `-fbounds-safety` builds |
+| `tools/fuzz_control.py` | switches off the test of one rule of the loader at a time (12 of them) and requires the fuzz target to crash within 400 000 inputs, and the core as it is not to. The rules that it finds only slowly or not at all are listed in it, and the golden blobs and the access monitor cover them |
+| `tools/selftest.sh` | 190 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, fuzz_campaign, the lengths and codelet generators, the golden files, the proofs, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
 
 `git config core.hooksPath tools/hooks` installs the hooks. Before each `git commit` and each
 merge commit they check the staged tree, not the working tree, with the staged copy of each

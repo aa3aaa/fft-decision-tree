@@ -10,9 +10,13 @@
 #     bugs (core/san_probe.c), which proves each UBSan group reached the core;
 #   - every member of the core archive must reference __asan_init, and every member with code the
 #     libFuzzer coverage hook, because the other canaries are separate translation units.
-# Every other target must run clean. Each input gets at most 10 s (-timeout), so a hang fails in
-# seconds rather than after libFuzzer's default 20 minutes. Crash inputs and logs are written to
-# <build-dir>/fuzz-work/.
+# Every other target must run clean, and fuzz_load must have got somewhere: its log has to show that
+# fcp_load returned the status of every rule but W1, and that at least one input in a hundred was a
+# plan that ran. Its seeds are valid plans, so each rejection is one that the fuzzer found. W1 needs a
+# plan far above the target's limits; golden blobs have it.
+#
+# Each input gets at most 10 s (-timeout), so a hang fails in seconds rather than after libFuzzer's
+# default 20 minutes. Crash inputs and logs are written to <build-dir>/fuzz-work/.
 set -eu
 
 if [ $# -ne 2 ]; then
@@ -57,7 +61,7 @@ for exe in "$build"/fuzz/fuzz_*; do
     log="$build/fuzz-work/$name.log"
     rc=0
     if [ -d "$seeds" ]; then
-        "$exe" -max_total_time="$secs" -timeout=10 -seed=1 -rss_limit_mb=1024 \
+        "$exe" -max_total_time="$secs" -timeout=10 -seed=1 -rss_limit_mb=1024 -max_len=16384 \
             -artifact_prefix="$work/" -print_final_stats=1 "$work" "$seeds" >"$log" 2>&1 || rc=$?
     else
         "$exe" -max_total_time="$secs" -timeout=10 -seed=1 -rss_limit_mb=1024 \
@@ -83,7 +87,19 @@ for exe in "$build"/fuzz/fuzz_*; do
         fi
     elif [ "$rc" -eq 0 ]; then
         runs=$(sed -n 's/^stat::number_of_executed_units: *//p' "$log" | tail -1)
-        echo "ok   $name: ${secs}s, ${runs:-?} runs, no crash"
+        if [ "$name" != fuzz_load ]; then
+            echo "ok   $name: ${secs}s, ${runs:-?} runs, no crash"
+            continue
+        fi
+        inputs=$(sed -n 's/^status::inputs: *//p' "$log")
+        plans=$(sed -n 's/^status::plans_run: *//p' "$log")
+        never=$(sed -n 's/^status::\(FCP_[A-Z0-9_]*\): 0$/\1/p' "$log" | grep -v '^FCP_E_W1_WORK$' | tr '\n' ' ')
+        if [ -n "$never" ] || [ "$((${plans:-0} * 100))" -lt "${inputs:-1}" ]; then
+            echo "FAIL $name: ${plans:-no} plans ran of ${inputs:-?} inputs; never returned: ${never:-(none)}"
+            status=1
+        else
+            echo "ok   $name: ${secs}s, ${runs:-?} runs, no crash, ${plans} plans run, every rule but W1 broken"
+        fi
     else
         echo "FAIL $name: rc=$rc"
         tail -40 "$log"

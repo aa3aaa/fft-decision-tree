@@ -1,0 +1,71 @@
+name: fuzz
+
+# The long fuzz run, by hand only: `gh workflow run fuzz.yml --ref <branch> -f seconds=3600`. Four runners
+# with four processes each, so an hour is about 16 CPU-hours (summary.tsv in each artifact has the CPU time
+# that the processes used). ci.yml fuzzes every push for a minute.
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds for each fuzz process
+        type: string
+        default: "3600"
+
+permissions:
+  contents: read
+
+jobs:
+  campaign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Toolchain
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq ninja-build clang-18 libclang-rt-18-dev
+          # As in ci.yml's linux-sanitize.
+          sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: The fuzz target, and the access monitor from a plain build
+        run: |
+          cmake --preset ci-linux-fuzz
+          cmake --build --preset ci-linux-fuzz
+          cmake --preset ci-linux
+          cmake --build --preset ci-linux --target access_monitor
+      - name: The sanitizers are on, and the target finds a hole
+        run: |
+          tools/run_fuzzers.sh build/ci-linux-fuzz 60
+          python3 -I tools/fuzz_control.py build/ci-linux-fuzz --jobs 4
+      - name: Campaign
+        env:
+          SECONDS_EACH: ${{ inputs.seconds }}
+          RUNNER_NUMBER: ${{ matrix.runner }}
+        run: |
+          python3 -I tools/fuzz_campaign.py build/ci-linux-fuzz build/ci-linux/core_tests/access_monitor \
+            campaign --seconds "$SECONDS_EACH" --workers 4 --seed "$((RUNNER_NUMBER * 100))"
+      - name: What ran
+        if: always()
+        run: |
+          {
+            echo "commit $GITHUB_SHA"
+            for d in core include/fcp fuzz; do echo "tree $d $(git rev-parse "HEAD:$d")"; done
+            clang-18 --version | head -1
+          } | tee campaign/what-ran.txt
+          cat campaign/summary.tsv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: campaign-${{ matrix.runner }}
+          path: |
+            campaign/*.tsv
+            campaign/*.txt
+            campaign/*.log
+            campaign/*-crash-*
+            campaign/*-timeout-*
+            campaign/*-oom-*
+            campaign/corpus/
+          if-no-files-found: error

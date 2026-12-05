@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=180
+expected=193
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -538,6 +538,17 @@ if core_from "$asan $cov" 2>/dev/null; then
     stub fuzz_plan 1 "==1==ERROR: AddressSanitizer: SEGV"
     expect fail "run_fuzzers: a real target that crashes" "$RF" "$fz" 1
     rm -f "$fz/fuzz/fuzz_plan"
+    nl='
+'
+    stub fuzz_load 0 "status::FCP_E_W1_WORK: 0${nl}status::inputs: 900${nl}status::plans_run: 9"
+    expect pass "run_fuzzers: every rule but W1 was broken, and enough plans ran" "$RF" "$fz" 1
+    stub fuzz_load 0 "status::FCP_E_D1_DENSE: 0${nl}status::inputs: 900${nl}status::plans_run: 9"
+    expect fail "run_fuzzers: a rule that no input broke" "$RF" "$fz" 1
+    stub fuzz_load 0 "status::FCP_E_W1_WORK: 0${nl}status::inputs: 901${nl}status::plans_run: 9"
+    expect fail "run_fuzzers: fewer than one input in a hundred is a plan that runs" "$RF" "$fz" 1
+    stub fuzz_load 0 "stat::number_of_executed_units: 7"
+    expect fail "run_fuzzers: a load target that counts nothing" "$RF" "$fz" 1
+    rm -f "$fz/fuzz/fuzz_load"
     stub fuzz_canary_ubsan 0 "nothing happened"
     expect fail "run_fuzzers: a canary that runs clean" "$RF" "$fz" 1
     stub fuzz_canary_ubsan 1 "a.c:3: runtime error: signed integer overflow"
@@ -554,11 +565,51 @@ else
     for c in "missing canaries fail the run" "the core UBSan canaries are required" \
         "canaries that crash as planted" "a zero-padded duration is rejected" \
         "a core canary with another canary's report" "a canary without a registered pattern" \
-        "a real target that crashes" "a canary that runs clean" "an uninstrumented core" \
+        "a real target that crashes" "every rule but W1 was broken, and enough plans ran" \
+        "a rule that no input broke" "fewer than one input in a hundred is a plan that runs" \
+        "a load target that counts nothing" "a canary that runs clean" "an uninstrumented core" \
         "a core with ASan but no coverage" "a core with coverage but no ASan"; do
         setup_failed "run_fuzzers: $c"
     done
 fi
+
+# ---- fuzz_campaign.py, with a stub target and a stub monitor ---------------------------
+fc="$tmp/fc"
+mkdir -p "$fc/fuzz"
+# campaign <worker's exit code> <monitor> <the target's output>: two workers, in a new directory
+campaign() {
+    printf '#!/bin/sh\necho "%s"\nexit %s\n' "$3" "$1" >"$fc/fuzz/fuzz_load"
+    chmod +x "$fc/fuzz/fuzz_load"
+    rm -rf "$fc/out"
+    python3 -I "$root/tools/fuzz_campaign.py" "$fc" "$2" "$fc/out" --seconds 1
+}
+fc_counts="stat::number_of_executed_units: 5
+status::FCP_OK: 4
+status::inputs: 5
+status::plans_run: 4
+status::cpu_seconds: 1"
+expect pass "fuzz_campaign: two workers and the monitor are clean" campaign 0 true "$fc_counts"
+expect pass "fuzz_campaign: the summary has the counts" grep -q '^2	0	1	5	4	.*	4$' "$fc/out/summary.tsv"
+expect fail "fuzz_campaign: a worker that crashes" campaign 1 true "$fc_counts"
+expect fail "fuzz_campaign: a worker that reports no counts" campaign 0 true "done"
+expect fail "fuzz_campaign: the monitor reports something" campaign 0 false "$fc_counts"
+expect fail "fuzz_campaign: the output directory exists" python3 -I "$root/tools/fuzz_campaign.py" "$fc" true "$fc/out" --seconds 1
+
+# ---- fuzz_control.py: the link line it takes from ninja ---------------------------------
+# link_flags <link line> <expected words, joined by spaces>
+link_flags() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import fuzz_control as f
+got = " ".join(f.link_flags(sys.argv[2])); print(got); sys.exit(got != sys.argv[3])' "$root/tools" "$1" "$2"
+}
+lf_objs="fuzz/CMakeFiles/fuzz_load.dir/load.c.o fuzz/CMakeFiles/fuzz_load.dir/mutate.c.o"
+expect pass "fuzz_control: the link line keeps the flags and drops the objects, the core and -o" \
+    link_flags ": && /usr/bin/cc -O2 -arch arm64 $lf_objs -o fuzz/fuzz_load core/libfcp_core.a /abs/rt.a -lc++ && :" \
+    "/usr/bin/cc -O2 -arch arm64 /abs/rt.a -lc++"
+expect pass "fuzz_control: the link line drops the linker's dependency file (CMake on Linux)" \
+    link_flags "/usr/bin/cc -g -Xlinker --dependency-file=fuzz/x/link.d -Wl,--dependency-file=y.d -Xlinker -z \
+-Xlinker now $lf_objs -o fuzz/fuzz_load core/libfcp_core.a" "/usr/bin/cc -g -Xlinker -z -Xlinker now"
+expect pass "fuzz_control: a library of the link line stays, relative to the build directory" \
+    link_flags "/usr/bin/cc $lf_objs lib/libother.a -o fuzz/fuzz_load core/libfcp_core.a" "/usr/bin/cc lib/libother.a"
 
 # ---- gen_lengths.py --check: the frozen lengths file, byte for byte --------------------
 gl="$tmp/gl"
