@@ -61,6 +61,23 @@ NOT_SEEN = [
 ]
 
 
+def link_flags(line):
+    """The target's link line (`ninja -t commands`) without its objects, the core's archive, its output and the
+    linker's dependency file (CMake on Linux), so that it links the broken core instead. The paths left in it
+    are relative to the build directory, where the link runs."""
+    words, link, i = shlex.split(line), [], 0
+    while i < len(words):
+        w = words[i]
+        if w == "-o" or (w == "-Xlinker" and words[i + 1:i + 2] and words[i + 1].startswith("--dependency-file")):
+            i += 2
+            continue
+        i += 1
+        if w not in (":", "&&", "core/libfcp_core.a") and not w.endswith(".o") \
+                and not w.startswith("-Wl,--dependency-file"):
+            link.append(w)
+    return link
+
+
 def build_target(build, out, jobs):
     """Builds fuzz_load with the broken core, in `out`. Returns (target, the mutants' keys)."""
     commands = ms.compile_commands(build)
@@ -77,17 +94,12 @@ def build_target(build, out, jobs):
                        text=True)
     if r.returncode != 0:
         sys.exit("fuzz_control: ninja -t commands: %s" % r.stderr)
-    words = shlex.split(r.stdout.strip().split("\n")[-1])
-    link, i = [], 0
-    while i < len(words):
-        if words[i] == "-o":
-            i += 2
-            continue
-        if words[i] not in (":", "&&", "core/libfcp_core.a") and not words[i].endswith(".o"):
-            link.append(words[i])
-        i += 1
+    link = link_flags(r.stdout.strip().split("\n")[-1])
     target = os.path.join(out, "fuzz_load")
-    ms.run(link[:1] + [os.path.join(out, "select.c")] + list(objects) + link[1:] + ["-o", target])
+    command = link[:1] + [os.path.join(out, "select.c")] + list(objects) + link[1:] + ["-o", target]
+    r = subprocess.run(command, capture_output=True, text=True, errors="replace", cwd=build)
+    if r.returncode != 0:
+        sys.exit("fuzz_control: %s\n%s" % (shlex.join(command), r.stderr[-4000:]))
     return target, keys
 
 

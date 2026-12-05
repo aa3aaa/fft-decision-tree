@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=190
+expected=193
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -594,6 +594,22 @@ expect fail "fuzz_campaign: a worker that crashes" campaign 1 true "$fc_counts"
 expect fail "fuzz_campaign: a worker that reports no counts" campaign 0 true "done"
 expect fail "fuzz_campaign: the monitor reports something" campaign 0 false "$fc_counts"
 expect fail "fuzz_campaign: the output directory exists" python3 -I "$root/tools/fuzz_campaign.py" "$fc" true "$fc/out" --seconds 1
+
+# ---- fuzz_control.py: the link line it takes from ninja ---------------------------------
+# link_flags <link line> <expected words, joined by spaces>
+link_flags() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import fuzz_control as f
+got = " ".join(f.link_flags(sys.argv[2])); print(got); sys.exit(got != sys.argv[3])' "$root/tools" "$1" "$2"
+}
+lf_objs="fuzz/CMakeFiles/fuzz_load.dir/load.c.o fuzz/CMakeFiles/fuzz_load.dir/mutate.c.o"
+expect pass "fuzz_control: the link line keeps the flags and drops the objects, the core and -o" \
+    link_flags ": && /usr/bin/cc -O2 -arch arm64 $lf_objs -o fuzz/fuzz_load core/libfcp_core.a /abs/rt.a -lc++ && :" \
+    "/usr/bin/cc -O2 -arch arm64 /abs/rt.a -lc++"
+expect pass "fuzz_control: the link line drops the linker's dependency file (CMake on Linux)" \
+    link_flags "/usr/bin/cc -g -Xlinker --dependency-file=fuzz/x/link.d -Wl,--dependency-file=y.d -Xlinker -z \
+-Xlinker now $lf_objs -o fuzz/fuzz_load core/libfcp_core.a" "/usr/bin/cc -g -Xlinker -z -Xlinker now"
+expect pass "fuzz_control: a library of the link line stays, relative to the build directory" \
+    link_flags "/usr/bin/cc $lf_objs lib/libother.a -o fuzz/fuzz_load core/libfcp_core.a" "/usr/bin/cc lib/libother.a"
 
 # ---- gen_lengths.py --check: the frozen lengths file, byte for byte --------------------
 gl="$tmp/gl"
