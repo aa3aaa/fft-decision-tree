@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=169
+expected=180
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -732,6 +732,49 @@ if git clone -q --depth 1 "file://$G" "$G-shallow"; then
     expect fail "golden: a shallow clone, which does not hold the freeze" \
         sh -c 'cd "$1" && tools/check_golden.sh' _ "$G-shallow"
 else setup_failed "golden: a shallow clone, which does not hold the freeze"; fi
+
+# ---- check_proofs.sh: a lemma, a control or a constant that no longer holds fails ------------
+P="$tmp/proofs"
+proofs() { Z3="${Z3:-z3}" "$P/tools/check_proofs.sh"; }
+proofs_tree() { # proofs_tree [<file> <sed expression>]: today's proofs and headers, one of them edited
+    rm -rf "$P" && mkdir -p "$P/tools" "$P/core" "$P/include" "$P/proofs"
+    cp "$root/tools/check_proofs.sh" "$P/tools/"
+    cp -R "$root/proofs/z3" "$P/proofs/"
+    cp -R "$root/include/fcp" "$P/include/"
+    cp "$root/core/plan.h" "$P/core/"
+    if [ $# -eq 2 ]; then
+        sed "$2" "$P/$1" >"$P/edited"
+        if cmp -s "$P/edited" "$P/$1"; then
+            echo "proofs_tree: '$2' changes nothing in $1" >&2
+            exit 2
+        fi
+        mv "$P/edited" "$P/$1"
+    fi
+}
+proofs_tree
+expect pass "proofs: today's lemmas and controls" proofs
+proofs_tree proofs/z3/corner.smt2 's/^(assert (and (< i1 c1) (< i2 c2)/(assert (and (< i2 c2)/'
+expect fail "proofs: a lemma without a premise it needs" proofs
+proofs_tree proofs/z3/width.smt2 's/^; The lemma, with.*$/(assert false)/'
+expect fail "proofs: premises that contradict each other" proofs
+proofs_tree core/plan.h 's/(UINT32_C(1) << 28)/(UINT32_C(1) << 29)/'
+expect fail "proofs: a limit of the core changed and the proof did not" proofs
+proofs_tree proofs/z3/dense.smt2 's/; = FCP_MAX_WORK$/; = the work limit/'
+expect fail "proofs: a constant tied to no macro" proofs
+proofs_tree proofs/z3/corner.smt2 '1,/^; expect: unsat$/s/^; expect: unsat$/; a lemma/'
+expect fail "proofs: a query with no expectation" proofs
+proofs_tree proofs/z3/corner.smt2 '1,/^(check-sat)$/s/^(check-sat)$/(check-sat-assuming (true))/'
+expect fail "proofs: a query of another form" proofs
+proofs_tree
+printf '(declare-const x Int)\n; expect: sat\n(assert (< 0 x))\n(check-sat)\n' >"$P/proofs/z3/extra.smt2"
+expect fail "proofs: a file with controls and no lemma" proofs
+proofs_tree
+rm "$P"/proofs/z3/*.smt2
+expect fail "proofs: no files" proofs
+proofs_tree
+printf '#!/bin/sh\necho timeout\n' >"$P/z3" && chmod +x "$P/z3"
+expect fail "proofs: z3 gives up" env Z3="$P/z3" "$P/tools/check_proofs.sh"
+expect fail "proofs: no z3" env Z3="$P/none" "$P/tools/check_proofs.sh"
 
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
