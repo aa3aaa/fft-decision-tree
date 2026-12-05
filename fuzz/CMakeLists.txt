@@ -1,3 +1,15 @@
+# The load-and-execute target as a plain program that runs it on files (replay.c), in the builds that
+# have no libFuzzer. The seed corpus and the golden blobs: they hold at least this many plans that the
+# target runs.
+if(NOT FCP_FUZZ)
+  add_executable(fuzz_replay replay.c load.c)
+  target_link_libraries(fuzz_replay PRIVATE fcp_core)
+  target_compile_options(fuzz_replay PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes)
+  add_test(NAME fuzz_replay COMMAND fuzz_replay 270
+    ${CMAKE_CURRENT_SOURCE_DIR}/corpus/load ${PROJECT_SOURCE_DIR}/core_tests/golden)
+  return()
+endif()
+
 # libFuzzer targets. Each target is named fuzz_<name>; tools/run_fuzzers.sh runs every one, with
 # fuzz/corpus/<name>/ as its seed corpus when that directory exists.
 function(fcp_add_fuzzer name)
@@ -6,9 +18,9 @@ function(fcp_add_fuzzer name)
   target_compile_options(fuzz_${name} PRIVATE ${FCP_WARNINGS})
 endfunction()
 
-# fcp_load and fcp_execute on arbitrary blobs, with the two-fill monitor (fuzz/load.c). Its seeds
-# in fuzz/corpus/load/ come from tools/load_corpus.py --seeds-dir.
-fcp_add_fuzzer(load load.c)
+# fcp_load and fcp_execute on arbitrary blobs, with the two-fill monitor (load.c) and the mutator that
+# knows the format (mutate.c). Its seeds in fuzz/corpus/load/ come from tools/load_corpus.py --seeds-dir.
+fcp_add_fuzzer(load load.c mutate.c)
 
 # Planted bugs, the null controls. tools/run_fuzzers.sh requires fuzz_canary to die with an ASan
 # heap-buffer-overflow report, fuzz_canary_ubsan with a UBSan signed-overflow report and each
