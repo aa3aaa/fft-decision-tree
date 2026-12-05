@@ -208,10 +208,17 @@ target finds a blob that shows it. What they leave open:
 - **Two more are found, but too slowly to be part of the check** (`SLOW`): O4 after about a million
   inputs, and D1's last test after about 80 000, on the author's Mac.
 - **The control counts inputs, not seconds.** docs/plan.md §5 asks that the fuzzer find a removed
-  bounds check within a fixed time. Each of the twelve rules must instead be found within 400 000
-  inputs from the seed corpus, with a fixed random seed, which does not depend on how fast or how busy
-  the machine is. The number of inputs that a rule needs differs between platforms and compilers,
-  since libFuzzer's mutations do; on the author's Mac the slowest of the twelve took about 23 000.
+  bounds check within a fixed time. Each of the twelve rules must instead be found by a run of at most
+  400 000 inputs from the seed corpus, with one of the random seeds 1 to 5, tried in turn: a budget that
+  does not depend on how fast or how busy the machine is.
+- **A run of the control is not repeatable.** libFuzzer does not run the same on two machines, or
+  always twice on one, with the same seed. With seed 1, one Linux runner found O2's test of an op's
+  table after 18 029 inputs, and another, in the first long run of `fuzz.yml`, not in 400 000. With
+  seeds 1 to 10 on the author's Mac, the other eleven rules were found every time within 55 000
+  inputs, and that one took from 8 564 to 320 491 inputs, with one miss. An exponential fit gives a
+  miss of about one in eight for each seed; if seeds miss independently, the control fails for this
+  reason about once in 30 000 runs. A failure is still one to read: a rule that no seed finds may be a
+  real change.
 - **The target's limits are not the format's**: 2^14 elements in n and in the work area, 64 ops and
   2^20 element-steps in a plan that is run, and inputs of at most 16 KiB. A bigger plan is loaded and
   not run. The plans at the format's own limits are golden blobs.
