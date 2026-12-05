@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=193
+expected=195
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -610,6 +610,20 @@ expect pass "fuzz_control: the link line drops the linker's dependency file (CMa
 -Xlinker now $lf_objs -o fuzz/fuzz_load core/libfcp_core.a" "/usr/bin/cc -g -Xlinker -z -Xlinker now"
 expect pass "fuzz_control: a library of the link line stays, relative to the build directory" \
     link_flags "/usr/bin/cc $lf_objs lib/libother.a -o fuzz/fuzz_load core/libfcp_core.a" "/usr/bin/cc lib/libother.a"
+
+# first_crash <seeds> <expected (seed, inputs)>: with a stub target that crashes only with seed 3
+fcs="$tmp/fcs"
+mkdir -p "$fcs"
+printf '#!/bin/sh\ncase " $* " in *" -seed=3 "*) echo "stat::number_of_executed_units: 7" >&2; exit 1;; esac\nexit 0\n' \
+    >"$fcs/fuzz_load"
+chmod +x "$fcs/fuzz_load"
+first_crash() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import fuzz_control as f
+got = str(f.first_crash(sys.argv[2], 1, 10, int(sys.argv[3]), sys.argv[4])[:2]); print(got); sys.exit(got != sys.argv[5])' \
+        "$root/tools" "$fcs/fuzz_load" "$1" "$fcs" "$2"
+}
+expect pass "fuzz_control: a rule tries the next seed until a run crashes" first_crash 5 "(3, 7)"
+expect pass "fuzz_control: a rule that no seed finds" first_crash 2 "(None, None)"
 
 # ---- gen_lengths.py --check: the frozen lengths file, byte for byte --------------------
 gl="$tmp/gl"
