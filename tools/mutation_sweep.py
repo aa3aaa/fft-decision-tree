@@ -14,10 +14,11 @@ files are built with the compile commands of an existing build directory, so wit
 the tests are the C driver's (core_tests/). The build should be a sanitizer build: a mutant that reads out
 of bounds without changing an answer is then still noticed.
 
-The result. docs/mutation-sweep.tsv has a row for every mutant: "killed", and the test that fails, or
-"kept", and why no test can notice it. Without --write the sweep fails if the list of mutants in the file is
-not today's, if a "killed" mutant now passes every test, if a "kept" one fails one, or if a "kept" one has
-no reason. The kept ones also run on the corpus of core_tests/test_load.c (a few thousand generated blobs
+The result. docs/mutation-sweep.tsv has a row for every mutant: "killed", and the test that fails;
+"kept", and why no test can notice it; or "either", and why that depends on the compiler (a person writes
+that result, --write never does). Without --write the sweep fails if the list of mutants in the file is
+not today's, if a "killed" mutant now passes every test, if a "kept" one fails one, or if a "kept" or
+"either" one has no reason. The kept ones also run on the corpus of core_tests/test_load.c (a few thousand generated blobs
 against tools/fmt_model.py), so that a wrong reason has a chance of being found.
 
 Usage: python3 -I tools/mutation_sweep.py BUILD_DIR [--jobs N] [--write] [--only TEXT]
@@ -481,6 +482,9 @@ def main():
     for n, key in zip(numbers, keys):
         by, was = notices[n], old.get(tuple(key), ("", ""))
         name = "%s, %s: `%s` %s" % key
+        if was[0] == "either" and was[1]:
+            rows.append(tuple(key) + was)
+            continue
         if by is not None and not by.startswith("only the corpus"):
             rows.append(tuple(key) + ("killed", by))
             if was[0] == "kept":
@@ -505,9 +509,9 @@ def main():
         bad += ["  gone: %s" % "\t".join(k) for k in old if k not in now]
     for b in bad:
         print("mutation_sweep: " + b, file=sys.stderr)
-    killed = sum(r[4] == "killed" for r in rows)
-    print("%s mutation sweep: %d mutants, %d killed, %d kept with a reason%s"
-          % ("ok  " if not bad else "FAIL", len(rows), killed, sum(r[4] == "kept" and r[5] != "" for r in rows),
+    count = collections.Counter(r[4] for r in rows if r[5] != "")
+    print("%s mutation sweep: %d mutants, %d killed, %d kept with a reason, %d that depend on the compiler%s"
+          % ("ok  " if not bad else "FAIL", len(rows), count["killed"], count["kept"], count["either"],
              "" if not bad else ", %d problems" % len(bad)))
     return 1 if bad else 0
 

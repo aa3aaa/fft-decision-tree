@@ -175,9 +175,12 @@ golden blobs and the corpus. What they leave open:
   seen". Seven make an in-place DFT take the out-of-place codelet, whose `restrict` no longer holds then:
   undefined behaviour that today's compilers do not act on. Two change a length that only an
   `-fbounds-safety` build reads, and the sweep does not run that build.
-- **The reasons of the other 81 mutants that pass are arguments, not proofs.** Each says why the mutant
-  changes nothing that a caller can see. Every sweep also runs all 90 on the corpus, and the monitor was
+- **The reasons of the other 77 mutants that pass are arguments, not proofs.** Each says why the mutant
+  changes nothing that a caller can see. Every sweep also runs all 86 on the corpus, and the monitor was
   run on them once by hand, on the golden blobs. Neither reports any.
+- **Four mutants pass or fail with the compiler.** They compute `NULL + 0`, which C17 leaves undefined and
+  C2y defines. The UBSan of clang 18 (CI on Linux) reports it and that of a newer clang does not. The core
+  itself never computes it.
 - **One change at a time.** Two tests that each cover for the other would both look redundant; a pair
   of them broken together is not in the sweep.
 - **The generated codelets are not in the sweep.** They have no conditions but their loops. Their
