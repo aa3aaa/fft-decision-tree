@@ -157,8 +157,11 @@ What they do not show:
   the C code computes the formula is tested, not proven: at 8 bits on every input of one term, at 12
   bits too (in the job `linux-exit`, on demand; a routine run takes ten of the 4096 offsets), and at 2
   bits on every input of all five terms. The width the core uses is 64 bits.
-- **The executor forms its addresses with its own code** (`exec_addr` in `core/exec.c`). That it
-  evaluates the address the lemma is about is tested by the sanitizer builds and the fuzzer only.
+- **The executor forms its addresses with its own code**: `exec_addr` in `core/exec.c`, and for a DFT of
+  a fixed radix the generated codelets (`core/codelets/codelets.c`) for the innermost loop. That they
+  evaluate the address the lemma is about is tested, not proven: by the outputs the golden blobs and
+  the corpus expect, by `tests/codelet_test.cpp` (which elements a codelet touches), and by the
+  sanitizer builds and the fuzzer.
 - **That a tiling covers its range is tested, not proven**: on every op of the shapes listed at
   `load_geometry_matches_the_addresses` (`core_tests/test_load.c`), up to four loops.
 

@@ -57,7 +57,8 @@ runs on train lengths (such as the A/A check) are kept under `results/dev/`, fai
 ## Building
 
 Needs CMake ≥ 3.25, Ninja and clang. On macOS, the `fuzz` preset also needs Homebrew LLVM
-(`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy.
+(`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy. The scripted checks
+`tools/check_proofs.sh` and `tools/selftest.sh` need z3 (`brew install z3`).
 
 ```bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
@@ -84,7 +85,7 @@ ctest --preset dev-exit-full -j 2
 gh workflow run ci --ref <branch> -f exit_full=true
 ```
 
-The same preset and job also run the loader's bounds arithmetic on every 12-bit input
+The same preset and job also run the loader's bounds arithmetic at 12 bits on every input of one term
 (`core_tests/test_corner.c`), which a routine run only samples.
 
 Fuzzing:

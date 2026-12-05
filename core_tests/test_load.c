@@ -551,11 +551,16 @@ static void geometry_try(geometry_totals *tot, const geometry *g, uint64_t asize
     }
 }
 
-/* fcp_load against the addresses written out, for every op of these shapes: e 1 to 3, off 0 to 1,
- * and loops  counts   strides and inner 0      -        0 to 14 1      2 to 5   0 to 14 2      2 to
- * 4   0 to 12 3      2 to 3   0 1 2 3 4 6 8 9 12 18 (e 1 to 2) 4      2        0 1 2 3 4 8 16 (e 1
- * to 2) D1 is stated on the sorted (stride, count) pairs, so this is where "each element of [off,
- * off + extent) exactly once" is compared with what the rule accepts, both ways round. */
+/* fcp_load against the addresses written out, for every op of these shapes, with off 0 and 1, and
+ * inner from the same list as the strides (0 when e is 1):
+ *   - no loop, e 1 to 3: inner 0 to 14;
+ *   - 1 loop, e 1 to 3: counts 2 to 5, strides 0 to 14;
+ *   - 2 loops, e 1 to 3: counts 2 to 4, strides 0 to 12;
+ *   - 3 loops, e 1 to 2: counts 2 to 3, strides 0, 1, 2, 3, 4, 6, 8, 9, 12 and 18;
+ *   - 4 loops, e 1 to 2: count 2, strides 0, 1, 2, 3, 4, 8 and 16.
+ *
+ * D1 is stated on the sorted (stride, count) pairs, so this is where "each element of
+ * [off, off + extent) exactly once" is compared with what the rule accepts, both ways round. */
 FCPT_CASE(load_geometry_matches_the_addresses)
 {
     static const uint32_t dense15[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};

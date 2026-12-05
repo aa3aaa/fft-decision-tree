@@ -121,10 +121,10 @@ jobs:
           path: build/ci-linux-fuzz/fuzz-work/
           if-no-files-found: ignore
 
-  # M2's exit criterion in full, and core/corner.h on every 12-bit input: the label exit-full, which
-  # no other job runs. On demand only, with the input exit_full: a tag starts nothing, so dispatch it
-  # by hand on the commit that a milestone tag will name. The four shards take every fourth case each;
-  # ctest adds the fixtures a case needs to its shard.
+  # M2's exit criterion in full, and core/corner.h at 12 bits on every input of one term: the label
+  # exit-full, which no other job runs. On demand only, with the input exit_full: a tag starts nothing,
+  # so dispatch it by hand on the commit that a milestone tag will name. The four shards take every
+  # fourth case each; ctest adds the fixtures a case needs to its shard.
   linux-exit:
     if: github.event_name == 'workflow_dispatch' && inputs.exit_full
     runs-on: ubuntu-24.04
