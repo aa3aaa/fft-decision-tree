@@ -327,6 +327,41 @@ format::plan scratch_1()
     return p;
 }
 
+// In SCRATCH 2 (n is 1, so only OUT = IN counts): one op each with four loops, a codelet and a
+// GENERIC DFT in place.
+format::plan loops_4()
+{
+    format::plan p = hand_plan(1, {32});
+    p.tables = {complex_table(2, 1.0)};
+    format::slot all = affine(2, 0, 1, 2);
+    all.strides = {2, 4, 8, 16};
+    format::op codelet = make_op(format::kOpDft, 2, 0, 2, all, all);
+    codelet.ndims = 4;
+    codelet.counts = {2, 2, 2, 2};
+    format::op generic = codelet;
+    generic.op_flags = format::kDftGeneric;
+    generic.aux = affine(0, 0, 1);
+    p.ops = {make_op(format::kOpZero, 1, 0, 32, affine(2, 0, 0, 1)), codelet, generic,
+             make_op(format::kOpCopy, 1, 0, 1, affine(format::kOutId), affine(format::kInId))};
+    return p;
+}
+
+// SCRATCH 2 is the 4 elements right behind SCRATCH 3. Its upper half is written first: {x, 0},
+// whose DFT {x, x} goes to the lower half. Then one op reads its two ends, so all that lies between
+// them.
+format::plan halves_1()
+{
+    format::plan p = hand_plan(1, {4, 2});
+    p.buffers[2].work_off = 2;
+    p.buffers[3].work_off = 0;
+    p.ops = {make_op(format::kOpCopy, 1, 0, 1, affine(2, 2), affine(format::kInId)),
+             make_op(format::kOpZero, 1, 0, 1, affine(2, 3)),
+             make_op(format::kOpDft, 2, 0, 1, affine(2, 0, 1), affine(2, 2, 1)),
+             make_op(format::kOpCopy, 1, 0, 2, affine(3, 0, 0, 1), affine(2, 0, 0, 3)),
+             make_op(format::kOpCopy, 1, 0, 1, affine(format::kOutId), affine(3))};
+    return p;
+}
+
 // A stride and an inner of 2^28 - 1, the largest that a buffer has room for. The first two ops
 // read the two ends of IN, each into a SCRATCH that is not read.
 format::plan limit_strides()
@@ -401,6 +436,9 @@ const hand_stem kHandStems[] = {
     {"hand-index-1", "INDEXED SRC with bound 1, a table of 2 and a SCRATCH of 2", 0, index_1},
     {"hand-scratch-1", "SCRATCH out of order and with gaps, AUX next to DST in one buffer", 0,
      scratch_1},
+    {"hand-loops-1", "DFTs with four loops in place, a codelet and a GENERIC one", 0, loops_4},
+    {"hand-halves-1", "touching SCRATCH, DST below SRC in one buffer, the upper half written first",
+     0, halves_1},
     {"limit-strides", "SRC with a stride and an inner of 2^28 - 1", std::nullopt, limit_strides},
     {"limit-n-copy", "one COPY of 2^28 elements", std::nullopt, limit_n_copy},
     {"limit-entries-copy", "one COPY in a plan of 16 buffers and 64 tables", 0, limit_entries_copy},
@@ -436,7 +474,8 @@ std::vector<positive> positives()
 
 // ---- The negative blobs -------------------------------------------------------------------------
 
-// `base` with the `width` bytes at `at` set to `value`, little-endian.
+// `base`, which may be an earlier negative, with the `width` bytes at `at` set to `value`,
+// little-endian. With width 0 it is cut to `at` bytes instead.
 struct negative {
     const char *name;
     const char *base;
@@ -609,12 +648,88 @@ constexpr negative kNegatives[] = {
      "OUT[11] keeps the input, which does not count as written"},
     {"f1-short", "limit-n-copy-fwd", 100, 4, k2to28 - 1, FCP_E_F1_OUT,
      "the last element unwritten"},
+
+    // Added after format v1 was frozen, for what the mutation sweep (docs/mutation-sweep.tsv) found
+    // no test for: the first or last byte, entry, dimension or table, and values far out of range.
+    {"h1-short", "copy-1-fwd", 63, 0, 0, FCP_E_H1_HEADER, "shorter than a header"},
+    {"h1-magic-0", "copy-1-fwd", 0, 1, 102, FCP_E_H1_HEADER, "the first byte of the magic"},
+    {"h1-magic-1", "copy-1-fwd", 1, 1, 99, FCP_E_H1_HEADER, "the second byte of the magic"},
+    {"h1-magic-2", "copy-1-fwd", 2, 1, 112, FCP_E_H1_HEADER, "the third byte of the magic"},
+    {"h2-header-only", "copy-1-fwd", 64, 0, 0, FCP_E_H2_SIZE_FLAGS, "a header and nothing else"},
+    {"h4-n-ops", "copy-1-fwd", 30, 2, 2, FCP_E_H4_OFFSETS, "room for one op, and n_ops = 2"},
+    {"h4-past-end", "h4-n-ops", 44, 4, 352, FCP_E_H4_OFFSETS, "the second op is past the end"},
+    {"b1-reserved-3", "copy-1-fwd", 67, 1, 1, FCP_E_B1_BUFFER,
+     "the last reserved byte of a buffer's kind"},
+    {"b1-reserved-15", "copy-1-fwd", 79, 1, 1, FCP_E_B1_BUFFER,
+     "the last byte of a buffer's reserved word"},
+    {"s1-wrap", "hand-addb-1-fwd", 104, 4, 0xFFFFFFFF, FCP_E_S1_SCRATCH_RANGE,
+     "a SCRATCH whose end is 0 in 32 bits"},
+    {"t1-reserved-3", "rader-11-a-fwd", 155, 1, 1, FCP_E_T1_TABLE,
+     "the last byte of a table's reserved field"},
+    {"t1-reserved-15", "hand-cmul-1-fwd", 111, 1, 1, FCP_E_T1_TABLE,
+     "the last byte of a table's reserved word"},
+    {"t2-wrap", "hand-cmul-1-fwd", 100, 4, k2to28 + 2, FCP_E_T2_TABLE_DATA,
+     "a table whose size in 32 bits is that of its 2 entries"},
+    {"t2-padding-last", "rader-11-a-fwd", 1143, 1, 1, FCP_E_T2_TABLE_DATA,
+     "the last byte of padding is not zero"},
+    {"t3-last-entry", "hand-twout-6-fwd", 660, 4, 6, FCP_E_T3_INDEX_BOUND,
+     "the last entry of the last table is equal to its bound"},
+    {"t4-last-entry", "hand-twout-6-fwd", 660, 4, 3, FCP_E_T4_PERM,
+     "the last entry of the last table is there twice"},
+    {"o1-generic-1", "hand-cmul-1-fwd", 120, 4, 0x00040101, FCP_E_O1_OP,
+     "a GENERIC DFT of radix 1, valid but for that"},
+    {"o1-slot-reserved-last", "copy-1-fwd", 159, 1, 1, FCP_E_O1_OP,
+     "the last byte of a slot's reserved word"},
+    {"o1-none-target", "copy-1-fwd", 193, 1, 1, FCP_E_O1_OP, "a target on a slot of kind NONE"},
+    {"o1-none-inner", "copy-1-fwd", 200, 4, 1, FCP_E_O1_OP, "an inner on a slot of kind NONE"},
+    {"o1-none-stride", "limit-n-copy-fwd", 204, 4, 1, FCP_E_O1_OP,
+     "a stride on a slot of kind NONE"},
+    {"o1-none-stride-3", "hand-loops-1-fwd", 384, 4, 1, FCP_E_O1_OP,
+     "the fourth stride on a slot of kind NONE"},
+    {"o1-count-3", "hand-loops-1-fwd", 280, 4, k2to28 + 1, FCP_E_O1_OP,
+     "the fourth count above its cap"},
+    {"o1-count-3-1", "hand-loops-1-fwd", 280, 4, 1, FCP_E_O1_OP,
+     "the fourth loop has one iteration"},
+    {"o1-ndims-3", "hand-loops-1-fwd", 267, 1, 3, FCP_E_O1_OP, "a fourth loop past ndims"},
+    {"o1-stride-3", "hand-loops-1-fwd", 320, 4, k2to28 + 1, FCP_E_O1_OP,
+     "the fourth stride above its cap"},
+    {"o1-aux-inner", "hand-roots-5-fwd", 224, 4, k2to28 + 1, FCP_E_O1_OP,
+     "inner of AUX above its cap"},
+    {"o2-index-200", "hand-twout-6-fwd", 450, 1, 200, FCP_E_O2_SLOT,
+     "INDEXED names a table far past the last"},
+    {"o2-index-64", "limit-entries-copy-fwd", 1920, 4, 0x00400002, FCP_E_O2_SLOT,
+     "INDEXED names the table after the last of 64"},
+    {"o2-aux-table-200", "hand-cmul-1-fwd", 217, 1, 200, FCP_E_O2_SLOT,
+     "AUX names a table far past the last"},
+    {"o2-cmul-no-aux", "limit-entries-copy-fwd", 1856, 1, 2, FCP_E_O2_SLOT, "CMUL without an AUX"},
+    {"o2-aux-table-64", "o2-cmul-no-aux", 1952, 4, 0x00004001, FCP_E_O2_SLOT,
+     "AUX names the table after the last of 64"},
+    {"o2-roots-stride-3", "hand-loops-1-fwd", 512, 4, 1, FCP_E_O2_SLOT,
+     "GENERIC roots with a fourth stride"},
+    {"o3-inner-cap", "limit-strides-fwd", 328, 4, k2to28, FCP_E_O3_BOUNDS,
+     "an inner at its cap, which no buffer has room for"},
+    {"o3-stride-cap", "limit-strides-fwd", 204, 4, k2to28, FCP_E_O3_BOUNDS,
+     "a stride at its cap, which no buffer has room for"},
+    {"a1-stride-3", "hand-loops-1-fwd", 352, 4, 0, FCP_E_A1_ALIAS,
+     "in place, but SRC has another fourth stride"},
+    {"i1-last", "hand-twout-6-fwd", 164, 4, 5, FCP_E_I1_UNINIT,
+     "a read whose last element is not written"},
+    {"i1-hole", "hand-halves-1-fwd", 292, 4, 0, FCP_E_I1_UNINIT,
+     "a read of element 3 when 0 and 2 are written"},
+    {"i1-hole-next", "i1-hole", 588, 4, 1, FCP_E_I1_UNINIT,
+     "the same hole, and no later op reads past it"},
+    {"i1-between", "i1-hole-next", 452, 4, 0, FCP_E_I1_UNINIT,
+     "a read of element 1 when 2 and then 0 are written"},
 };
 
-// Sets the field and returns its old value.
-std::uint64_t patch(bytes &blob, const negative &g)
+// Sets the field, or cuts the blob, and says so as the manifest does.
+std::string patch(bytes &blob, const negative &g)
 {
-    if (g.at + std::size_t{g.width} > blob.size()) {
+    if (g.width == 0 && g.at < blob.size()) {
+        blob.resize(g.at);
+        return std::string(g.base) + " cut to " + std::to_string(g.at) + " bytes: " + g.note;
+    }
+    if (g.width == 0 || g.at + std::size_t{g.width} > blob.size()) {
         throw std::logic_error(std::string("golden: ") + g.name + " is outside its base");
     }
     std::uint64_t old = 0;
@@ -626,7 +741,8 @@ std::uint64_t patch(bytes &blob, const negative &g)
     if (old == g.value) {
         throw std::logic_error(std::string("golden: ") + g.name + " changes nothing");
     }
-    return old;
+    return std::string(g.base) + " " + std::to_string(g.at) + "/" + std::to_string(g.width) + " " +
+           std::to_string(old) + " -> " + std::to_string(g.value) + ": " + g.note;
 }
 
 // ---- The vector files ---------------------------------------------------------------------------
@@ -699,10 +815,7 @@ std::string manifest_text(const file_set &files, const std::vector<positive> &po
     }
     for (const negative &g : kNegatives) {
         bytes base = files.at(std::string(g.base) + ".blob");
-        const std::uint64_t old = patch(base, g);
-        rows[std::string(g.name) + ".blob"] = {
-            "-", std::string(g.base) + " " + std::to_string(g.at) + "/" + std::to_string(g.width) +
-                     " " + std::to_string(old) + " -> " + std::to_string(g.value) + ": " + g.note};
+        rows[std::string(g.name) + ".blob"] = {"-", patch(base, g)};
     }
     std::string out =
         "file\tbytes\tsha256\tstatus\tname\tn\tflags\twork_elems\twork\tL\tio\tsource\n";

@@ -18,6 +18,7 @@
 
 #include "check.h"
 #include "fcp/fcp.h"
+#include "plan.h"
 
 #ifndef FCP_CORPUS_DIR_DEFAULT
 #define FCP_CORPUS_DIR_DEFAULT "load-corpus"
@@ -622,6 +623,7 @@ FCPT_CASE(load_argument_checks)
     size_t len = tiny_blob(b);
     const uint64_t asize = fcp_arena_size(len);
     FCPT_CHECK(t, asize > 0 && asize % FCP_ARENA_ALIGN == 0);
+    FCPT_CHECK(t, fcp_arena_size(FCP_MAX_BLOB_BYTES) > FCP_MAX_BLOB_BYTES);
     FCPT_CHECK(t, fcp_arena_size(FCP_MAX_BLOB_BYTES + 1) == 0);
     uint8_t *arena = aligned_alloc(FCP_ARENA_ALIGN, asize + FCP_ARENA_ALIGN);
     FCPT_CHECK(t, arena != NULL);
@@ -632,6 +634,7 @@ FCPT_CASE(load_argument_checks)
     FCPT_CHECK(t, fcp_load(len, NULL, asize, arena, &plan) == FCP_E_NULL && plan == NULL);
     FCPT_CHECK(t, fcp_load(len, b, asize, NULL, &plan) == FCP_E_NULL);
     FCPT_CHECK(t, fcp_load(FCP_MAX_BLOB_BYTES + 1, b, asize, arena, &plan) == FCP_E_BLOB_SIZE);
+    FCPT_CHECK(t, fcp_load(FCP_MAX_BLOB_BYTES, b, asize, arena, &plan) == FCP_E_ARENA_SIZE);
     FCPT_CHECK(t, fcp_load(len, b, asize, arena + 8, &plan) == FCP_E_ARENA_ALIGN);
     FCPT_CHECK(t, fcp_load(len, b, asize - 1, arena, &plan) == FCP_E_ARENA_SIZE);
     FCPT_CHECK(t, fcp_load(len, b, asize, arena, &plan) == FCP_OK && plan != NULL);
@@ -643,6 +646,112 @@ FCPT_CASE(load_argument_checks)
     FCPT_CHECK(t, fcp_execute(plan, 2, xr, xi, yr, yi, 0, NULL, NULL) == FCP_OK);
     FCPT_CHECK(t, yr[0] == 3 && yi[0] == 8 && yr[1] == -1 && yi[1] == -2);
     free(arena);
+}
+
+/* An arena has room for the blob, and for the ops that a blob of its length can hold: one more for
+ * every 128 bytes, up to 4096 of them. */
+FCPT_CASE(load_arena_size)
+{
+    const uint64_t cap = 64 + 128 * 4096;
+    FCPT_CHECK(t, fcp_arena_size(cap) - fcp_arena_size(64) > (cap - 64) + 4096 * sizeof(fcp_op_d));
+    FCPT_CHECK(t, fcp_arena_size(cap + 12800) - fcp_arena_size(cap) == 12800);
+    /* Nothing is written past the size it names (the sanitizer builds check that), for a blob with
+     * as many ops as its length allows, and for one that is shorter than a header. */
+    for (size_t len = 0; len <= 224; len += 16) {
+        uint8_t b[224];
+        (void)tiny_blob(b);
+        const uint64_t asize = fcp_arena_size(len);
+        void *arena = aligned_alloc(FCP_ARENA_ALIGN, asize);
+        const fcp_plan *plan = NULL;
+        FCPT_CHECK(t, arena != NULL);
+        FCPT_CHECK(t, arena == NULL || fcp_load(len, b, asize, arena, &plan) ==
+                                           (len < 64    ? FCP_E_H1_HEADER
+                                            : len < 224 ? FCP_E_H2_SIZE_FLAGS
+                                                        : FCP_OK));
+        free(arena);
+    }
+}
+
+/* fcp_execute on six arrays of two elements: in_re, in_im, out_re, out_im, work_re, work_im. */
+static fcp_status execute_six(const fcp_plan *plan, double *const p[6])
+{
+    return fcp_execute(plan, 2, p[0], p[1], p[2], p[3], 2, p[4], p[5]);
+}
+
+/* Each of the six arrays missing, not aligned, overlapping another one and at the end of the
+ * address space, for a plan that has a work area, out of place and in place (where in is out). */
+FCPT_CASE(execute_array_checks)
+{
+    for (unsigned in_place = 0; in_place < 2; ++in_place) {
+        uint8_t b[224];
+        const size_t len = tiny_blob(b);
+        b[24] = 2; /* work_elems */
+        if (in_place) {
+            b[20] = FCP_PLAN_IN_PLACE;
+            b[96 + 65] = 1; /* SRC is OUT */
+        }
+        const uint64_t asize = fcp_arena_size(len);
+        void *arena = aligned_alloc(FCP_ARENA_ALIGN, asize);
+        const fcp_plan *plan = NULL;
+        FCPT_CHECK(t, arena != NULL);
+        if (arena == NULL)
+            return;
+        FCPT_CHECK(t, fcp_load(len, b, asize, arena, &plan) == FCP_OK);
+        FCPT_CHECK(t, plan != NULL && fcp_plan_work_elems(plan) == 2);
+
+        double buf[28] = {0};
+        double *p[6], *q[6];
+        /* Next to each other in both orders, where nothing overlaps. */
+        for (unsigned k = 0; k < 6; ++k) {
+            p[k] = buf + 2 * k;
+            q[k] = buf + 2 * (5 - k);
+        }
+        if (in_place)
+            p[0] = p[2], p[1] = p[3], q[0] = q[2], q[1] = q[3];
+        FCPT_CHECK(t, execute_six(plan, p) == FCP_OK);
+        FCPT_CHECK(t, execute_six(plan, q) == FCP_OK);
+        FCPT_CHECK(t, fcp_execute(plan, 2, p[0], p[1], p[2], p[3], 1, p[4], p[5]) ==
+                          FCP_E_EXEC_LENGTH);
+
+        /* From here on with two elements between them. */
+        for (unsigned k = 0; k < 6; ++k)
+            p[k] = buf + 2 + 4 * k;
+        if (in_place) {
+            FCPT_CHECK(t, execute_six(plan, p) == FCP_E_EXEC_ALIAS);
+            p[0] = p[2];
+            FCPT_CHECK(t, execute_six(plan, p) == FCP_E_EXEC_ALIAS);
+            p[0] = buf + 2, p[1] = p[3];
+            FCPT_CHECK(t, execute_six(plan, p) == FCP_E_EXEC_ALIAS);
+            p[0] = p[2];
+        }
+        FCPT_CHECK(t, execute_six(plan, p) == FCP_OK);
+        for (unsigned k = 0; k < 6; ++k) {
+            memcpy(q, p, sizeof q);
+            q[k] = NULL;
+            FCPT_CHECK(t, execute_six(plan, q) == FCP_E_NULL);
+            q[k] = (double *)(void *)((char *)p[k] + 4);
+            FCPT_CHECK(t, execute_six(plan, q) == FCP_E_EXEC_ALIGN);
+            q[k] = (double *)(UINTPTR_MAX - 7);
+            FCPT_CHECK(t, execute_six(plan, q) == FCP_E_EXEC_ALIAS);
+            for (unsigned other = in_place ? 2 : 0; other < 6; ++other) {
+                if (other == k)
+                    continue;
+                for (int by = -1; by <= 1; ++by) {
+                    q[k] = p[other] + by;
+                    if (in_place && (k == 2 || k == 3))
+                        q[k - 2] = q[k];
+                    /* In place, an array for in that is not out's is an error too, and in = out is
+                     * not one. */
+                    const int same = in_place && k < 2 && other == k + 2 && by == 0;
+                    FCPT_CHECK(t, execute_six(plan, q) == (same ? FCP_OK : FCP_E_EXEC_ALIAS));
+                }
+            }
+        }
+        /* The tag alone, with the address of the plan as fcp_load left it. */
+        ((struct fcp_plan *)arena)->tag ^= 1;
+        FCPT_CHECK(t, execute_six(plan, p) == FCP_E_EXEC_PLAN);
+        free(arena);
+    }
 }
 
 FCPT_CASE(execute_argument_checks)

@@ -34,8 +34,7 @@ typedef struct load_schema {
     uint32_t aux;  /* LOAD_AUX_* */
 } load_schema;
 
-/* One interval [lo, hi) of a written set. Sets are kept sorted by (set, lo), with the intervals
- * of one set disjoint and not touching. */
+/* One interval [lo, hi) of a written set. A set's intervals are disjoint and do not touch. */
 typedef struct load_ivl {
     uint64_t set;
     uint64_t lo;
@@ -163,11 +162,8 @@ static load_schema load_schema_of(uint32_t opcode, uint32_t r, uint32_t f)
             }
             return s;
         }
-        /* A fixed-radix DFT is valid only for a codelet in the generator's footprint table, and
-           takes its element counts from it (the table is checked to be dense below). */
-        if (f != 0u && f != FCP_DFT_TW_IN && f != FCP_DFT_TW_OUT) {
-            return s;
-        }
+        /* A fixed-radix DFT is valid only for a codelet in the generator's footprint table (so not
+           with other op_flags), and takes its element counts from it. */
 #define LOAD_FOOTPRINT(R, TW, DN, DL, DH, SN, SL, SH, AN, AL, AH)                                  \
     if (r == (R##u) && f == (uint32_t)(TW)) {                                                      \
         s = (load_schema){                                                                         \
@@ -468,9 +464,6 @@ static uint32_t load_slot_equal(const fcp_slot_d *a, const fcp_slot_d *b)
 
 static fcp_status load_o1(const fcp_op_d *op, uint32_t raw_ok)
 {
-    if (op->opcode < FCP_OP_DFT || op->opcode > FCP_OP_ADDB) {
-        return FCP_E_O1_OP;
-    }
     load_schema sh = load_schema_of(op->opcode, op->radix, op->op_flags);
     if (!sh.ok || op->ndims > FCP_MAX_DIMS || (raw_ok & LOAD_RAW_OP) == 0u) {
         return FCP_E_O1_OP;
@@ -643,14 +636,7 @@ static uint32_t load_sets_add(load_sets *p, uint64_t s, uint64_t lo, uint64_t hi
     if (p->count >= p->cap) {
         return 0;
     }
-    uint64_t pos = p->count;
-    while (pos > 0 &&
-           (p->v[pos - 1u].set > s || (p->v[pos - 1u].set == s && p->v[pos - 1u].lo > lo))) {
-        p->v[pos] = p->v[pos - 1u];
-        --pos;
-    }
-    p->v[pos] = (load_ivl){s, lo, hi};
-    ++p->count;
+    p->v[p->count++] = (load_ivl){s, lo, hi};
     return 1;
 }
 

@@ -34,7 +34,9 @@ typedef void (*fcpt_fn)(fcpt_ctx *t);
     X(corner_12_bits)                                                                              \
     X(corner_five_terms)                                                                           \
     X(load_argument_checks)                                                                        \
+    X(load_arena_size)                                                                             \
     X(execute_argument_checks)                                                                     \
+    X(execute_array_checks)                                                                        \
     X(load_geometry_matches_the_addresses)                                                         \
     X(load_w1_charges_generic_r_squared)                                                           \
     X(load_work_counts_generic_r_squared)                                                          \

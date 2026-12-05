@@ -21,9 +21,12 @@ target_include_directories(fcp_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 # -fno-math-errno: the core has no errno, and with it __builtin_sqrt is one instruction everywhere
 # (Linux targets default to -fmath-errno, which keeps a libm call). -fdenormal-fp-math=ieee undoes
 # a flush-to-zero mode that -fno-fast-math leaves alone.
+# -fstrict-flex-arrays=3: without it, clang takes an array at the end of a struct (the plan's 64
+# tables, a slot's strides) for a flexible one, and -fsanitize=bounds does not check its index.
 set(FCP_CORE_FLAGS
   -ffreestanding -nostdlibinc -fno-common -fno-fast-math -fno-math-errno -fdenormal-fp-math=ieee
-  -ffp-contract=off -fno-strict-aliasing "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/core_config.h\"")
+  -ffp-contract=off -fno-strict-aliasing -fstrict-flex-arrays=3
+  "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/core_config.h\"")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
   # Without hardware FMA, __builtin_fma lowers to a call to libm's fma, which the core may not
   # make. arm64 always has FMA. core_config.h refuses an x86-64 core built without it (an x86_64
