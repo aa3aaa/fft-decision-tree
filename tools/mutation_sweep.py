@@ -21,7 +21,7 @@ no reason. The kept ones also run on the corpus of core_tests/test_load.c (a few
 against tools/fmt_model.py), so that a wrong reason has a chance of being found.
 
 Usage: python3 -I tools/mutation_sweep.py BUILD_DIR [--jobs N] [--write] [--only TEXT]
-       BUILD_DIR    a configured and built tree, such as build/asan
+       BUILD_DIR    a configured build directory, such as build/asan
        --write      write docs/mutation-sweep.tsv; the reasons of mutants that are still kept stay
        --only TEXT  only the mutants whose row contains TEXT, and nothing is compared or written
 """
