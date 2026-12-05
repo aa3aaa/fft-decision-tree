@@ -285,13 +285,13 @@
     },
     {
       "name": "dev-exit-full",
-      "displayName": "Apple clang, Debug: the exit-full label only (M2's full exit sweep)",
+      "displayName": "Apple clang, Debug: the exit-full label only (M2's full exit sweep, and the 12-bit bounds check)",
       "configurePreset": "dev",
       "inherits": "exit-full-only"
     },
     {
       "name": "ci-linux-exit-full",
-      "displayName": "CI: clang 18, RelWithDebInfo: the exit-full label only (M2's full exit sweep)",
+      "displayName": "CI: clang 18, RelWithDebInfo: the exit-full label only (M2's full exit sweep, and the 12-bit bounds check)",
       "configurePreset": "ci-linux",
       "inherits": "exit-full-only"
     }

@@ -458,6 +458,164 @@ static size_t tiny_blob(uint8_t b[224])
     return 224;
 }
 
+/* ---- O3, D1 and F1 against a list of the addresses --------------------------------------- */
+
+/* One op that writes OUT, the rest of the plan valid: ZERO (e = 1) or a radix-e DFT whose SRC is
+ * IN[0] over and over. */
+typedef struct geometry {
+    uint32_t e;
+    uint32_t ndims;
+    uint32_t counts[4];
+    uint32_t strides[4];
+    uint32_t inner;
+    uint32_t off;
+} geometry;
+
+enum { GEO_MAX = 1024 }; /* more than the largest address any geometry below has, plus 2 */
+
+/* What fcp_load must say when OUT has n elements, from the addresses themselves: the op's one write
+ * goes past OUT (O3), or is not every element of [off, last] once (D1), or leaves some of OUT
+ * unwritten (F1). hits[a] is how often the op writes element a, and last the largest a. */
+static fcp_status geometry_status(const uint8_t *hits, uint32_t off, uint32_t last, uint32_t n)
+{
+    if (last >= n)
+        return FCP_E_O3_BOUNDS;
+    for (uint32_t a = off; a <= last; ++a)
+        if (hits[a] != 1)
+            return FCP_E_D1_DENSE;
+    return off == 0 && last == n - 1 ? FCP_OK : FCP_E_F1_OUT;
+}
+
+typedef struct geometry_totals {
+    uint64_t loads;
+    uint64_t wrong;
+    uint64_t seen[4]; /* OK, O3, D1, F1 */
+} geometry_totals;
+
+static void geometry_try(geometry_totals *tot, const geometry *g, uint64_t asize, void *arena)
+{
+    uint8_t hits[GEO_MAX] = {0};
+    uint32_t last = 0;
+    uint32_t i[4];
+    for (i[0] = 0; i[0] < g->counts[0]; ++i[0])
+        for (i[1] = 0; i[1] < g->counts[1]; ++i[1])
+            for (i[2] = 0; i[2] < g->counts[2]; ++i[2])
+                for (i[3] = 0; i[3] < g->counts[3]; ++i[3])
+                    for (uint32_t j = 0; j < g->e; ++j) {
+                        uint32_t a = g->off + j * g->inner;
+                        for (unsigned d = 0; d < 4; ++d)
+                            a += i[d] * g->strides[d];
+                        hits[a] += hits[a] < 2; /* 2 stands for "more than once" */
+                        last = a > last ? a : last;
+                    }
+
+    uint8_t b[224];
+    (void)tiny_blob(b);
+    uint8_t *op = b + 96;
+    op[3] = (uint8_t)g->ndims;
+    put_le(op + 40, g->inner, 4);
+    put_le(op + 36, g->off, 4);
+    for (unsigned d = 0; d < 4; ++d) {
+        put_le(op + 4 + 4 * d, g->counts[d], 4);
+        put_le(op + 44 + 4 * d, g->strides[d], 4);
+    }
+    if (g->e == 1) {
+        op[0] = HB_ZERO;
+        memset(op + 64, 0, 32); /* no SRC */
+    }
+    op[1] = (uint8_t)g->e;
+    op[72] = 0; /* SRC inner */
+
+    /* OUT one element too short, just long enough, and one element longer. */
+    for (uint32_t n = last; n <= last + 2; ++n) {
+        if (n == 0)
+            continue;
+        put_le(b + 16, n, 4);
+        put_le(b + 68, n, 4);
+        put_le(b + 84, n, 4);
+        const fcp_plan *plan = NULL;
+        const fcp_status got = fcp_load(sizeof b, b, asize, arena, &plan);
+        const fcp_status want = geometry_status(hits, g->off, last, n);
+        if (got != want && tot->wrong++ == 0)
+            fprintf(stderr,
+                    "fcp_load says %s, the addresses say %s: n %u, e %u, inner %u, off %u, "
+                    "(count, stride) (%u, %u) (%u, %u) (%u, %u) (%u, %u)\n",
+                    fcp_status_name(got), fcp_status_name(want), n, g->e, g->inner, g->off,
+                    g->counts[0], g->strides[0], g->counts[1], g->strides[1], g->counts[2],
+                    g->strides[2], g->counts[3], g->strides[3]);
+        ++tot->loads;
+        ++tot->seen[want == FCP_OK            ? 0
+                    : want == FCP_E_O3_BOUNDS ? 1
+                    : want == FCP_E_D1_DENSE  ? 2
+                                              : 3];
+    }
+}
+
+/* fcp_load against the addresses written out, for every op of these shapes, with off 0 and 1, and
+ * inner from the same list as the strides (0 when e is 1):
+ *   - no loop, e 1 to 3: inner 0 to 14;
+ *   - 1 loop, e 1 to 3: counts 2 to 5, strides 0 to 14;
+ *   - 2 loops, e 1 to 3: counts 2 to 4, strides 0 to 12;
+ *   - 3 loops, e 1 to 2: counts 2 to 3, strides 0, 1, 2, 3, 4, 6, 8, 9, 12 and 18;
+ *   - 4 loops, e 1 to 2: count 2, strides 0, 1, 2, 3, 4, 8 and 16.
+ *
+ * D1 is stated on the sorted (stride, count) pairs, so this is where "each element of
+ * [off, off + extent) exactly once" is compared with what the rule accepts, both ways round. */
+FCPT_CASE(load_geometry_matches_the_addresses)
+{
+    static const uint32_t dense15[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+    static const uint32_t some10[] = {0, 1, 2, 3, 4, 6, 8, 9, 12, 18};
+    static const uint32_t some7[] = {0, 1, 2, 3, 4, 8, 16};
+    static const struct {
+        const uint32_t *strides;
+        uint32_t n_strides;
+        uint32_t max_count;
+        uint32_t max_e;
+    } shapes[5] = {{dense15, 15, 1, 3},
+                   {dense15, 15, 5, 3},
+                   {dense15, 13, 4, 3},
+                   {some10, 10, 3, 2},
+                   {some7, 7, 2, 2}};
+    const uint64_t asize = fcp_arena_size(224);
+    void *arena = aligned_alloc(FCP_ARENA_ALIGN, asize);
+    FCPT_CHECK(t, arena != NULL);
+    if (arena == NULL)
+        return;
+    geometry_totals tot = {0};
+    for (uint32_t nd = 0; nd <= 4; ++nd) {
+        const uint32_t ns = shapes[nd].n_strides;
+        const uint32_t nc = nd == 0 ? 1 : shapes[nd].max_count - 1;
+        uint32_t choices = 1; /* of nd (count, stride) pairs */
+        for (uint32_t d = 0; d < nd; ++d)
+            choices *= nc * ns;
+        for (uint32_t e = 1; e <= shapes[nd].max_e; ++e)
+            for (uint32_t in = 0; in < (e == 1 ? 1 : ns); ++in)
+                for (uint32_t off = 0; off <= 1; ++off)
+                    for (uint32_t v = 0; v < choices; ++v) {
+                        geometry g = {.e = e,
+                                      .ndims = nd,
+                                      .counts = {1, 1, 1, 1},
+                                      .inner = shapes[nd].strides[in],
+                                      .off = off};
+                        uint32_t rest = v;
+                        for (uint32_t d = 0; d < nd; ++d) {
+                            g.counts[d] = 2 + rest % nc;
+                            rest /= nc;
+                            g.strides[d] = shapes[nd].strides[rest % ns];
+                            rest /= ns;
+                        }
+                        geometry_try(&tot, &g, asize, arena);
+                    }
+    }
+    free(arena);
+    printf("# %llu plans: OK %llu, O3 %llu, D1 %llu, F1 %llu\n", (unsigned long long)tot.loads,
+           (unsigned long long)tot.seen[0], (unsigned long long)tot.seen[1],
+           (unsigned long long)tot.seen[2], (unsigned long long)tot.seen[3]);
+    FCPT_CHECK(t, tot.wrong == 0);
+    for (unsigned k = 0; k < 4; ++k)
+        FCPT_CHECK(t, tot.seen[k] > 0);
+}
+
 FCPT_CASE(load_argument_checks)
 {
     uint8_t b[224];

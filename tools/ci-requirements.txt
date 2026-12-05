@@ -3,5 +3,7 @@
 # clang-format must match the development Mac's Homebrew LLVM (21.1.8): versions format differently.
 # clang-tidy 21.1.6 is the closest wheel to the Mac's 21.1.8; 18 (Ubuntu's) lacks
 # clang-analyzer-security.ArrayBound.
+# z3 4.15.4 is the development Mac's Homebrew version (tools/check_proofs.sh).
 clang-format==21.1.8 --hash=sha256:d12b864b596b80810cdd7f97556c485dc09cfe2952503958535f01359e025fbb
 clang-tidy==21.1.6 --hash=sha256:685e549e80461afb0f0c420ecfd0427e8bf38b927e989bdfee49dab4a9794cd1
+z3-solver==4.15.4.0 --hash=sha256:7e103a6f203f505b8b8b8e5c931cc407c95b61556512d4921c1ddc0b3f41b08e

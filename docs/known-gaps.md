@@ -148,6 +148,23 @@ Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the form
   a misreading that was there when they were written is in them too, unless it makes an output
   wrong.
 
+## The bounds proofs (M3)
+
+`proofs/z3/` and the small-width tests (`core_tests/test_corner.c`) are about O3's bound, D1 and W(P).
+What they do not show:
+
+- **The formulas are written by hand.** The limits in them are compared with the core's headers. That
+  the C code computes the formula is tested, not proven: at 8 bits on every input of one term, at 12
+  bits too (in the job `linux-exit`, on demand; a routine run takes ten of the 4096 offsets), and at 2
+  bits on every input of all five terms. The width the core uses is 64 bits.
+- **The executor forms its addresses with its own code**: `exec_addr` in `core/exec.c`, and for a DFT of
+  a fixed radix the generated codelets (`core/codelets/codelets.c`) for the innermost loop. That they
+  evaluate the address the lemma is about is tested, not proven: by the outputs the golden blobs and
+  the corpus expect, by `tests/codelet_test.cpp` (which elements a codelet touches), and by the
+  sanitizer builds and the fuzzer.
+- **That a tiling covers its range is tested, not proven**: on every op of the shapes listed at
+  `load_geometry_matches_the_addresses` (`core_tests/test_load.c`), up to four loops.
+
 ## The M1 review (27 Nov 2026)
 
 An adversarial review of M1 kept 58 findings. The ones that could happen by accident are fixed

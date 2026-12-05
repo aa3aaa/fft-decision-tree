@@ -57,7 +57,8 @@ runs on train lengths (such as the A/A check) are kept under `results/dev/`, fai
 ## Building
 
 Needs CMake ≥ 3.25, Ninja and clang. On macOS, the `fuzz` preset also needs Homebrew LLVM
-(`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy.
+(`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy. The scripted checks
+`tools/check_proofs.sh` and `tools/selftest.sh` need z3 (`brew install z3`).
 
 ```bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
@@ -83,6 +84,9 @@ demand:
 ctest --preset dev-exit-full -j 2
 gh workflow run ci --ref <branch> -f exit_full=true
 ```
+
+The same preset and job also run the loader's bounds arithmetic at 12 bits on every input of one term
+(`core_tests/test_corner.c`), which a routine run only samples.
 
 Fuzzing:
 
@@ -146,7 +150,8 @@ option cannot quietly build a plain configuration. What these controls do not co
 | `tools/check_provenance.sh` | a best-effort net against the report and its authors' details: no document files by name, no file with a document, archive or image signature, no binary files outside `fuzz/corpus/`, `core_tests/golden/` and `results/fixture/`, no file names with newlines, and no student-ID or course-code shapes in contents (every blob, symlinks and binaries included, read as bytes with NULs removed), paths, messages (every line) or identities. It checks the index (pre-commit hook), each commit message (commit-msg hook), and every blob, path, commit message, identity and annotated tag reachable from any ref (CI, `--history`, after fetching every ref; replace refs are ignored). Any git error fails it |
 | `tidy` preset | clang-tidy (bugprone, cert, clang-analyzer); no recursion across all core files, checked on one TU that includes them all (calls through function pointers are not followed). Because of that TU, `static` names and macros must be unique across `core/`: prefix them with the file's name |
 | `tools/check_golden.sh` | format v1 is frozen: no golden file and no row of its manifest has changed or gone since the commit that froze it, or since a later release tag |
-| `tools/selftest.sh` | 169 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, the golden files, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
+| `tools/check_proofs.sh` | z3 gives each query in `proofs/z3/` the answer its file expects: a lemma has no counterexample, and the controls next to it show that its premises can be met and are needed. The limits in those files are compared with the macros in the core's headers |
+| `tools/selftest.sh` | 180 self-tests of the scripted checks (freestanding, vectorised, instrumented, core flags, core rules, provenance, run_fuzzers, the lengths and codelet generators, the golden files, the proofs, and the hooks), each with a compliant input and the violations it claims to catch, under an isolated git configuration. A case whose fixture cannot be built fails, and the total is checked. What has no self-test yet is listed in [docs/known-gaps.md](docs/known-gaps.md) |
 
 `git config core.hooksPath tools/hooks` installs the hooks. Before each `git commit` and each
 merge commit they check the staged tree, not the working tree, with the staged copy of each
@@ -168,6 +173,7 @@ core_tests/   plain-C17 test driver for the core, the only runner in the MSan bu
               golden/, fixed blobs of plan format v1 and what each must give
 tests/        GoogleTest suite: planner, the exit sweep (accuracy), properties, harness
 fuzz/         libFuzzer targets (load-and-execute), canaries and seed corpus
+proofs/       z3 lemmas about the loader's bounds check
 tools/        the format model, the lowerings, the generators, checks, self-tests, hooks
 results/      prereg/ (the frozen lengths), dev/ (development runs)
 docs/         plan, prereg, format, threat model, lowerings, planners, known gaps, provenance

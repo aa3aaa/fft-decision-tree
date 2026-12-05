@@ -1,11 +1,19 @@
 # Plain-C17 driver for the core's tests: the only test runner in the MSan build, where GoogleTest
 # would need an instrumented libc++, so it must stay free of C++.
-add_executable(fcp_core_tests driver.c test_status.c test_load.c test_golden.c)
+add_executable(fcp_core_tests driver.c test_status.c test_corner.c test_load.c test_golden.c)
 target_link_libraries(fcp_core_tests PRIVATE fcp_core m)
+# test_corner.c defines core/corner.h's arithmetic at other widths.
+target_include_directories(fcp_core_tests PRIVATE ${PROJECT_SOURCE_DIR}/core)
 # -Wmissing-prototypes: an FCPT_CASE missing from FCPT_CASES has no prototype, so a case that
 # would never run is a build error.
 target_compile_options(fcp_core_tests PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes -Wmissing-prototypes)
 add_test(NAME core_tests COMMAND fcp_core_tests)
+# core/corner.h at 12 bits on all 2^36 inputs of one term, in 16 slices.
+foreach(_k RANGE 15)
+  add_test(NAME corner_12_bits_full_${_k} COMMAND fcp_core_tests corner_12_bits)
+  set_tests_properties(corner_12_bits_full_${_k} PROPERTIES
+    LABELS exit-full ENVIRONMENT FCP_CORNER_SLICE=${_k})
+endforeach()
 
 # The differential corpus for load_corpus_matches_model (test_load.c), from tools/fmt_model.py.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)

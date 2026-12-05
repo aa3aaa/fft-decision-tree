@@ -24,9 +24,11 @@
 #define FCP_MAX_WORK (UINT64_C(1) << 34)
 /* O1 caps every count, slot stride and inner at 2^28 (format.md section 5). */
 #define FCP_MAX_FIELD (UINT32_C(1) << 28)
-/* The staging area past the plan's SCRATCH for a GENERIC or INDEXED DFT op: two blocks of 64
- * elements (exec.c). */
-#define FCP_STAGE_ELEMS 128u
+/* The most elements an invocation has in one slot: the largest radix of a GENERIC DFT. */
+#define FCP_MAX_RADIX 64u
+/* The staging area past the plan's SCRATCH for a GENERIC or INDEXED DFT op: two blocks of
+ * FCP_MAX_RADIX elements (exec.c). */
+#define FCP_STAGE_ELEMS (2u * FCP_MAX_RADIX)
 
 #define FCP_HEADER_BYTES 64u
 #define FCP_BUFFER_BYTES 16u

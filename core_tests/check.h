@@ -30,8 +30,12 @@ typedef void (*fcpt_fn)(fcpt_ctx *t);
     X(every_status_has_its_own_name)                                                               \
     X(unknown_status_has_a_name)                                                                   \
     X(codes_no_blob_gives_are_the_ones_written_here)                                               \
+    X(corner_8_bits)                                                                               \
+    X(corner_12_bits)                                                                              \
+    X(corner_five_terms)                                                                           \
     X(load_argument_checks)                                                                        \
     X(execute_argument_checks)                                                                     \
+    X(load_geometry_matches_the_addresses)                                                         \
     X(load_w1_charges_generic_r_squared)                                                           \
     X(load_work_counts_generic_r_squared)                                                          \
     X(load_corpus_matches_model)                                                                   \

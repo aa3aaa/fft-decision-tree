@@ -65,14 +65,14 @@ jobs:
             ExitM2Full/Sweep.WithinTheErrorBound/{b000,b255,n65537} \
             ExitM2Full/Reference.DdFftAgreesWithNaive/r{0,7} \
             ExitM2Full.ReferenceAgreesOnTheTestLengths \
-            B1primeExitFull.MinimumOverEveryShapeTo128
+            B1primeExitFull.MinimumOverEveryShapeTo128 corner_12_bits_full_{0,15}
           buckets=$(ctest --preset ci-linux-exit-full -N |
             grep -cE 'Test +#[0-9]+: ExitM2Full/Sweep\.WithinTheErrorBound/b[0-9]{3}$' || true)
           if [ "$buckets" -ne 255 ]; then
             echo "::error::$buckets exit-full buckets are registered, not 255"
             exit 1
           fi
-          if ctest --preset ci-linux -N | grep -E 'Test +#[0-9]+: [^ ]*(ExitFull|ExitM2Full)[./]'; then
+          if ctest --preset ci-linux -N | grep -E 'Test +#[0-9]+: ([^ ]*(ExitFull|ExitM2Full)[./]|corner_12_bits_full)'; then
             echo "::error::an exit-full case is registered under the routine preset ci-linux"
             exit 1
           fi
@@ -121,10 +121,10 @@ jobs:
           path: build/ci-linux-fuzz/fuzz-work/
           if-no-files-found: ignore
 
-  # M2's exit criterion in full: the label exit-full, which no other job runs. On demand only, with
-  # the input exit_full: a tag starts nothing, so dispatch it by hand on the commit that a milestone
-  # tag will name. The four shards take every fourth case each; ctest adds the fixtures a case needs
-  # to its shard.
+  # M2's exit criterion in full, and core/corner.h at 12 bits on every input of one term: the label
+  # exit-full, which no other job runs. On demand only, with the input exit_full: a tag starts nothing,
+  # so dispatch it by hand on the commit that a milestone tag will name. The four shards take every
+  # fourth case each; ctest adds the fixtures a case needs to its shard.
   linux-exit:
     if: github.event_name == 'workflow_dispatch' && inputs.exit_full
     runs-on: ubuntu-24.04
@@ -217,6 +217,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes -r tools/ci-requirements.txt
           echo "CLANG_FORMAT=$RUNNER_TEMP/venv/bin/clang-format" >> "$GITHUB_ENV"
           echo "CLANG_TIDY=$RUNNER_TEMP/venv/bin/clang-tidy" >> "$GITHUB_ENV"
+          echo "Z3=$RUNNER_TEMP/venv/bin/z3" >> "$GITHUB_ENV"
       - name: Provenance (index and every commit)
         run: |
           # checkout fetches branches and tags; fetch every other ref too (notes and the like),
@@ -238,6 +239,8 @@ jobs:
         run: |
           python3 -I tools/fmt_model.py
           for f in tools/lowerings/lower_*.py; do python3 -I "$f"; done
+      - name: z3 proves the bounds lemmas
+        run: CC=clang-18 tools/check_proofs.sh
       - name: Format
         run: tools/check_format.sh
       - name: Core source rules
