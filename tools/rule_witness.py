@@ -202,15 +202,16 @@ def tests_of(commands, keys):
 
 # ---- the build -------------------------------------------------------------------------------------
 
-def build_monitor(build, out, jobs):
-    """Builds the access monitor with the broken core, in `out`. Returns (the monitor, the tests)."""
+def build_monitor(build, out, jobs, select=(SELECT_H, SELECT_C)):
+    """Builds the access monitor with the broken core, in `out`. Returns (the monitor, the tests). `select` is
+    the header and the source that say which mutants are on (tools/planner_bugs.py has its own)."""
     plain = ms.compile_commands(build)
     traced = ms.compile_commands(build, lambda args: "-fsanitize=thread" in args)
     core = sorted(p for p in traced if p.startswith("core/"))
     if ms.LOAD not in core or MONITOR not in plain:
         sys.exit("rule_witness: %s has no access monitor; configure it without sanitizers" % build)
     keys = ms.write_mutants(plain, out)
-    for name, text in (("select.h", SELECT_H), ("select.c", SELECT_C)):
+    for name, text in zip(("select.h", "select.c"), select):
         with open(os.path.join(out, name), "w") as g:
             g.write(text)
     steps = [ms.compile_step(traced, p, out) for p in core] + [ms.compile_step(plain, MONITOR, out)]

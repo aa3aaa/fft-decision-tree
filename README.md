@@ -33,6 +33,8 @@ Why split it like this? A plan can come from a cache file on disk, from another 
 bug in the planner's eight thousand lines. The aim is that a planner bug can make a plan slow or
 wrong, or get it rejected, but can never make the core touch memory outside what it was given. So
 memory safety rests on the core alone: under 2,000 lines of hand-written C, plus generated codelets.
+To test that, 20 bugs were put into the planner on purpose: the core rejected the plans of 16 of
+them, and every other plan they changed gave a wrong answer without touching memory it should not.
 The rules are in [docs/format.md](docs/format.md) §6, the threat model in
 [docs/threat-model.md](docs/threat-model.md), and the guarantee with its evidence in
 [docs/guarantee.md](docs/guarantee.md).

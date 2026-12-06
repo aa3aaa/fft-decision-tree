@@ -155,6 +155,14 @@ target_compile_definitions(fcp_golden_gen PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS
 add_test(NAME golden_matches_planner
   COMMAND fcp_golden_gen --check ${PROJECT_SOURCE_DIR}/core_tests/golden)
 
+# The harness of the planner bug injection (tools/planner_bugs.py builds it again with the bugs).
+# Built here with today's planner, every request must plan and run right: the control.
+add_executable(fcp_planner_bugs planner_bugs.cpp)
+target_link_libraries(fcp_planner_bugs PRIVATE fcp_planner fcp_core fcp_ref)
+target_compile_options(fcp_planner_bugs PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_planner_bugs PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+add_test(NAME planner_bugs_control COMMAND fcp_planner_bugs)
+
 # The harness tests, macOS only like the harness.
 if(APPLE)
   add_executable(fcp_bench_tests bench_test.cpp)

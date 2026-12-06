@@ -85,6 +85,9 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
   for its build. Each run first requires every golden blob to get its own status without a mutant. The
   monitor's `--one` mode has one ctest, on a blob that is rejected: a correct core gives it no
   violation to print.
+- `tools/planner_bugs.py` has self-tests for how it puts an edit behind its switch, how it reads the
+  core's outcome, and the switch of the monitor's mutants, not for its build or its runs. Each run
+  first requires every request to plan and run right, and clean under the monitor, without a bug.
 
 ## Plan format v1 (M1)
 
@@ -252,6 +255,23 @@ does not show:
 - **A test is one condition the tool can parse**: an `if` that returns the status, each operand of a
   top-level `||` in it, or a `? FCP_OK :` return. The tool stops on any other return of a rule's
   status. A test written some other way is not tried.
+
+## The planner bug injection (M3)
+
+`tools/planner_bugs.py` puts bugs into the planner's lowerings one at a time and asks the core what it
+makes of the plans (`docs/planner-bugs.tsv`, `docs/guarantee.md`). What it does not show:
+
+- **The bugs are chosen by hand**: 20, one edit each, plus three where the planner's own checks might
+  catch them. A bug of another kind, or two at once, is not tried.
+- **The requests are a fixed list of 24.** A bug that only a request outside the list reaches is not
+  seen. No node of a request may have a pre-registered test or stress length, which leaves out radix
+  8 among others.
+- **A wrong answer is judged on the four pre-registered accuracy inputs of its length** against the
+  bound 8*u*L. A bug whose plan is wrong on other inputs only would look harmless.
+- **The monitor's limits apply**: it sees the core at -O0, and a blob above 2^20 element-steps is only
+  loaded. No blob of the list is that big.
+- **What a violation breaks is read as `tools/rule_witness.py` reads it** (its `BREAKS`), with the
+  same limits.
 
 ## The M1 review (27 Nov 2026)
 

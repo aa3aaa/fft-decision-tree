@@ -79,6 +79,10 @@ In so far:
 - the rule witnesses, which switch off each test of the loader and ask the access monitor what the
   golden blobs do then ([rule-witnesses.tsv](rule-witnesses.tsv)): ten rules have a blob that
   would break the guarantee without them;
+- the planner bug injection, which puts 20 bugs into the planner's lowerings one at a time
+  ([planner-bugs.tsv](planner-bugs.tsv)): the core rejects the plans of 16 of them, every other
+  plan they change gives a wrong answer that stays inside the guarantee, and the planner's own checks
+  catch none of them;
 - the guarantee document ([guarantee.md](guarantee.md)), and the threat model marked final.
 
-Still to come: planner bug injection. [checks.md](checks.md) describes each check.
+[checks.md](checks.md) describes each check.
