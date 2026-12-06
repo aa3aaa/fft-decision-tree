@@ -51,6 +51,10 @@ if(NOT (FCP_SANITIZE OR FCP_MSAN OR FCP_FUZZ OR FCP_BOUNDS_SAFETY))
     COMMAND access_monitor ${CMAKE_CURRENT_SOURCE_DIR}/golden ${FCP_CORPUS_DIR}
       ${PROJECT_SOURCE_DIR}/fuzz/corpus/load)
   set_tests_properties(access_monitor PROPERTIES FIXTURES_REQUIRED load_corpus)
+  # One blob, as tools/rule_witness.py runs it.
+  add_test(NAME access_monitor_one
+    COMMAND access_monitor --one ${CMAKE_CURRENT_SOURCE_DIR}/golden h1-magic.blob)
+  set_tests_properties(access_monitor_one PROPERTIES PASS_REGULAR_EXPRESSION "^FCP_E_H1_HEADER, not run\n$")
 endif()
 
 # Null controls for the sanitizer builds: a planted bug per sanitizer that must be reported, and a

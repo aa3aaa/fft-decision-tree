@@ -324,14 +324,17 @@ __attribute__((constructor)) static void pick(void)
 """
 
 
-def compile_commands(build):
-    """{path below the root: the arguments without the source, the output and the dependency file}"""
+def compile_commands(build, want=None):
+    """{path below the root: the arguments without the source, the output and the dependency file}. With
+    `want`, only the commands whose arguments it returns true for (tools/rule_witness.py's traced core)."""
     with open(os.path.join(build, "compile_commands.json")) as f:
         entries = json.load(f)
     commands = {}
     for e in entries:
         path = os.path.relpath(os.path.join(e["directory"], e["file"]), ROOT)
         args = e["arguments"] if "arguments" in e else shlex.split(e["command"])
+        if want is not None and not want(args):
+            continue
         kept, i = [], 0
         while i < len(args):
             if args[i] in ("-o", "-MF", "-MT"):

@@ -143,6 +143,11 @@ jobs:
           cmake --preset ci-linux-asan
           grep -qx 'FCP_SANITIZE:BOOL=ON' build/ci-linux-asan/CMakeCache.txt
           python3 -I tools/mutation_sweep.py build/ci-linux-asan --jobs 4
+      - name: Rule witnesses on the access monitor
+        run: |
+          # Configured only: the tool builds what it needs from the compile commands.
+          cmake --preset ci-linux
+          python3 -I tools/rule_witness.py build/ci-linux --jobs 4
 
   # M2's exit criterion in full, and core/corner.h at 12 bits on every input of one term: the label
   # exit-full, which no other job runs. On demand only, with the input exit_full: a tag starts nothing,

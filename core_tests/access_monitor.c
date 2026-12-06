@@ -26,7 +26,11 @@
  * that an address sanitizer allows: a table's neighbour, another SCRATCH buffer, the decoded ops.
  *
  * Usage: access_monitor GOLDEN_DIR [DIR...]
- * GOLDEN_DIR is core_tests/golden, whose blobs the controls below use.
+ *        access_monitor --one DIR NAME
+ * GOLDEN_DIR is core_tests/golden, whose blobs the controls below use. --one checks the blob
+ * DIR/NAME alone, for tools/rule_witness.py: it prints each kind of violation the first time it
+ * happens, so that a crash after it does not lose it, and then the status of fcp_load and whether
+ * the plan ran.
  */
 #define _DEFAULT_SOURCE /* glibc's dirent.h, with -std=c17 */
 #include <dirent.h>
@@ -125,18 +129,51 @@ static struct {
     char first[256];
 } m;
 
+static int one; /* --one */
+
+/* --one prints each kind of violation once: two messages are of one kind when they differ only in
+ * their numbers. Past the table's size, every message is printed. */
+static struct {
+    char key[32][sizeof m.first];
+    unsigned kinds;
+} printed;
+
+static void print_once(const char *text)
+{
+    char key[sizeof m.first];
+    size_t k = 0;
+    for (const char *p = text; *p != '\0' && k + 1 < sizeof key; ++p)
+        if (*p < '0' || *p > '9')
+            key[k++] = *p;
+        else if (k == 0 || key[k - 1] != '#')
+            key[k++] = '#';
+    key[k] = '\0';
+    for (unsigned i = 0; i < printed.kinds; ++i)
+        if (strcmp(printed.key[i], key) == 0)
+            return;
+    if (printed.kinds < sizeof printed.key / sizeof printed.key[0])
+        memcpy(printed.key[printed.kinds++], key, sizeof key);
+    printf("violation: %s\n", text);
+    fflush(stdout);
+}
+
 static void violation(const char *format, ...) __attribute__((format(printf, 1, 2)));
 static void violation(const char *format, ...)
 {
-    if (m.violations++ == 0) {
-        va_list ap;
-        va_start(ap, format);
-        const int phase = m.phase;
-        m.phase = OFF;
-        vsnprintf(m.first, sizeof m.first, format, ap);
-        m.phase = phase;
-        va_end(ap);
-    }
+    if (m.violations++ != 0 && !one)
+        return;
+    char text[sizeof m.first];
+    va_list ap;
+    va_start(ap, format);
+    const int phase = m.phase;
+    m.phase = OFF;
+    vsnprintf(text, sizeof text, format, ap);
+    if (m.violations == 1)
+        memcpy(m.first, text, sizeof text);
+    if (one)
+        print_once(text);
+    m.phase = phase;
+    va_end(ap);
 }
 
 static int within(uintptr_t a, uint64_t size, const void *base, uint64_t bytes)
@@ -213,7 +250,8 @@ static void array_access(unsigned i, uint64_t off, uint64_t size, int store)
         if (!src && !aux)
             what = "is outside the buffers of SRC and AUX";
         else if (!(src && x->owner[e] == m.now.src + 1) && !(aux && x->owner[e] == m.now.aux + 1))
-            what = "reads an element that nothing has written to this buffer";
+            what = x->owner[e] == 0 ? "reads an element that nothing has written"
+                                    : "reads an element that another buffer wrote last";
         else if (x->wrote[e] == stamp)
             what = "reads an element that this op has already written";
     }
@@ -282,8 +320,22 @@ static void arena_access(uint64_t off, uint64_t size, int store)
                 return;
             }
         }
-        violation("op %lld: a load from byte %llu of the arena, which is in no table that it names",
-                  (long long)m.next - 1, (unsigned long long)off);
+        uint32_t other = NONE; /* the table it is in, if any */
+        for (uint32_t t = 0; t < m.blob[29]; ++t) {
+            uint64_t at = 0, bytes = 0;
+            table_at(m.blob, t, &at, &bytes);
+            at += m.plan->blob_off;
+            if (off >= at && off + size <= at + bytes)
+                other = t;
+        }
+        if (other == NONE)
+            violation("op %lld: a load from byte %llu of the arena, which is in no table that it "
+                      "names, and in no other table",
+                      (long long)m.next - 1, (unsigned long long)off);
+        else
+            violation("op %lld: a load from byte %llu of the arena, which is in no table that it "
+                      "names, but in table %u",
+                      (long long)m.next - 1, (unsigned long long)off, other);
     }
 }
 
@@ -505,12 +557,16 @@ static void check_blob(const char *name, const uint8_t *blob, uint64_t len)
     const fcp_status s = load(blob, len, &arena, &plan);
     check_load();
     ++total.blobs;
+    const char *what = s == FCP_OK ? "above the limits" : "not run";
     if (s == FCP_OK && fcp_plan_work(plan) <= MAX_EXEC_WORK &&
         fcp_plan_work_elems(plan) <= MAX_EXEC_WORK) {
         execute(plan);
         ++total.ran;
         total.steps += m.steps;
+        what = "run";
     }
+    if (one)
+        printf("%s, %s\n", fcp_status_name(s), what);
     report(name);
     free(arena);
 }
@@ -661,8 +717,17 @@ static void check_controls(const char *golden)
 
 int main(int argc, char **argv)
 {
-    if (argc < 2) {
-        fprintf(stderr, "usage: access_monitor GOLDEN_DIR [DIR...]\n");
+    if (argc == 4 && strcmp(argv[1], "--one") == 0) {
+        one = 1;
+        uint64_t len = 0;
+        uint8_t *blob = read_file(argv[2], argv[3], &len);
+        check_blob(argv[3], blob, len);
+        free(blob);
+        return total.failures != 0;
+    }
+    if (argc < 2 || argv[1][0] == '-') {
+        fprintf(stderr, "usage: access_monitor GOLDEN_DIR [DIR...]\n"
+                        "       access_monitor --one DIR NAME\n");
         return 2;
     }
     for (int i = 1; i < argc; ++i) {
