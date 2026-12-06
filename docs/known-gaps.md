@@ -284,8 +284,8 @@ bytes. What it does not show:
 - **Blobs of at most 224 bytes.** That is a header, IN and OUT, and one op: the smallest plan that
   loads. No table fits, so the proof never runs T1 to T4 on a table, O2's checks of a slot that
   names a table always refuse, and no rule sees two ops. Every longer blob rests on the
-  tests, the sanitizer builds, the fuzzer and the access monitor. A run at 224 bytes takes 3 to 7
-  minutes and up to 3.2 GB on the Mac, and lengths with more ops or tables would take more.
+  tests, the sanitizer builds, the fuzzer and the access monitor. A run at 224 bytes takes about 3
+  minutes and 3.2 GB on the Mac, and lengths with more ops or tables would take more.
 - **Below 224 bytes, the proof runs on a copy of the loader** in which the calls after
   `load_header` are an assertion that they are not reached. CBMC proves the assertion, so the copy
   does what the loader does at those lengths. The cut control shows that the assertion fails where
