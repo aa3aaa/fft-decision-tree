@@ -1,0 +1,105 @@
+== runner 1
+ok   every member of libfcp_core.a references: __asan_init code:__sanitizer_cov_8bit_counters_init
+ok   fuzz_canary: crashed as planted (rc=1)
+ok   fuzz_canary_core_add: crashed as planted (rc=1)
+ok   fuzz_canary_core_inc: crashed as planted (rc=1)
+ok   fuzz_canary_core_narrow: crashed as planted (rc=1)
+ok   fuzz_canary_core_shl1: crashed as planted (rc=1)
+ok   fuzz_canary_ubsan: crashed as planted (rc=1)
+ok   fuzz_load: 60s, 3314888 runs, no crash, 322892 plans run, every rule but W1 broken
+ok   S1 off (load_buffers, `(uint64_t)b->work_off + b->len > pl->work_elems` never true): crash after 1330 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   T2 off (load_tables, `e->data != cursor` never true): crash after 6310 inputs with seed 1: fuzz_load: fcp_load returns the status of a rule (FCP_E_INTERNAL)
+ok   T3 off (load_tables, `load_u32(c, e->data + 4u * k) >= e->bound` never true): crash after 2509 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   T4 off (load_tables, `!ok` never true): crash after 345 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   O1 off (load_o1, `op->counts[d] < 2u` never true): crash after 643 inputs with seed 1: runtime error: unsigned integer overflow
+ok   O2 off (load_buffer_slot_ok, `s->target >= pl->n_buffers` never true): crash after 29582 inputs with seed 1: runtime error: index 34 out of bounds for type 'const fcp_buf_d[16]' (aka 'const struct fcp_buf_d[16]')
+ok   O2 off (load_o2, `a->target >= pl->n_tables` never true): crash after 87424 inputs with seed 2: runtime error: index 111 out of bounds for type 'const fcp_tab_d[64]' (aka 'const struct fcp_tab_d[64]')
+ok   O3 off (load_ops, `hi >= load_slot_limit(pl, slots[i], is_table)` never true): crash after 410 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   D2 off (load_ops, `(t->flags & FCP_TAB_PERM) == 0u` never true): crash after 12597 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   D3 off (load_ops, `op->dst.target == FCP_BUF_IN` never true): crash after 3175 inputs with seed 1: runtime error: applying zero offset to null pointer
+ok   I1 off (load_ops, `!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)` never true): crash after 202 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   F1 off (load_ops, `!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)` never true): crash after 233 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   the core as it is, seed 1: no crash in 400000 inputs
+ok   the core as it is, seed 2: no crash in 400000 inputs
+ok   fuzz control: 12 rules switched off, each found within 400000 inputs with one of seeds 1 to 5; none without a mutant with seeds 1 to 2
+# 2418 blobs loaded, 1883 run, 369588 element-steps, at most 23.0 accesses of fcp_load for each byte of a blob
+ok access monitor: 0 failures
+ok   fuzz campaign: 4 workers, 3.89 CPU-hours, 420931612 inputs, 50067251 plans run, 2152 inputs in the merged corpus
+== runner 2
+ok   every member of libfcp_core.a references: __asan_init code:__sanitizer_cov_8bit_counters_init
+ok   fuzz_canary: crashed as planted (rc=1)
+ok   fuzz_canary_core_add: crashed as planted (rc=1)
+ok   fuzz_canary_core_inc: crashed as planted (rc=1)
+ok   fuzz_canary_core_narrow: crashed as planted (rc=1)
+ok   fuzz_canary_core_shl1: crashed as planted (rc=1)
+ok   fuzz_canary_ubsan: crashed as planted (rc=1)
+ok   fuzz_load: 60s, 2664373 runs, no crash, 268979 plans run, every rule but W1 broken
+ok   S1 off (load_buffers, `(uint64_t)b->work_off + b->len > pl->work_elems` never true): crash after 311 inputs with seed 1: runtime error: applying zero offset to null pointer
+ok   T2 off (load_tables, `e->data != cursor` never true): crash after 15522 inputs with seed 1: fuzz_load: fcp_load returns the status of a rule (FCP_E_INTERNAL)
+ok   T3 off (load_tables, `load_u32(c, e->data + 4u * k) >= e->bound` never true): crash after 345 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   T4 off (load_tables, `!ok` never true): crash after 788 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   O1 off (load_o1, `op->counts[d] < 2u` never true): crash after 268 inputs with seed 1: runtime error: unsigned integer overflow
+ok   O2 off (load_buffer_slot_ok, `s->target >= pl->n_buffers` never true): crash after 15781 inputs with seed 1: runtime error: index 59 out of bounds for type 'const fcp_buf_d[16]' (aka 'const struct fcp_buf_d[16]')
+ok   O2 off (load_o2, `a->target >= pl->n_tables` never true): crash after 61519 inputs with seed 1: runtime error: index 255 out of bounds for type 'const fcp_tab_d[64]' (aka 'const struct fcp_tab_d[64]')
+ok   O3 off (load_ops, `hi >= load_slot_limit(pl, slots[i], is_table)` never true): crash after 896 inputs with seed 1: runtime error: unsigned integer overflow
+ok   D2 off (load_ops, `(t->flags & FCP_TAB_PERM) == 0u` never true): crash after 7247 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   D3 off (load_ops, `op->dst.target == FCP_BUF_IN` never true): crash after 511 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   I1 off (load_ops, `!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)` never true): crash after 208 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   F1 off (load_ops, `!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)` never true): crash after 245 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   the core as it is, seed 1: no crash in 400000 inputs
+ok   fuzz control: 12 rules switched off, each found within 400000 inputs with one of seeds 1 to 5; none without a mutant with seed 1
+# 2395 blobs loaded, 1848 run, 359772 element-steps, at most 23.0 accesses of fcp_load for each byte of a blob
+ok access monitor: 0 failures
+ok   fuzz campaign: 4 workers, 3.95 CPU-hours, 354346194 inputs, 41586694 plans run, 2129 inputs in the merged corpus
+== runner 3
+ok   every member of libfcp_core.a references: __asan_init code:__sanitizer_cov_8bit_counters_init
+ok   fuzz_canary: crashed as planted (rc=1)
+ok   fuzz_canary_core_add: crashed as planted (rc=1)
+ok   fuzz_canary_core_inc: crashed as planted (rc=1)
+ok   fuzz_canary_core_narrow: crashed as planted (rc=1)
+ok   fuzz_canary_core_shl1: crashed as planted (rc=1)
+ok   fuzz_canary_ubsan: crashed as planted (rc=1)
+ok   fuzz_load: 60s, 2746087 runs, no crash, 278339 plans run, every rule but W1 broken
+ok   S1 off (load_buffers, `(uint64_t)b->work_off + b->len > pl->work_elems` never true): crash after 311 inputs with seed 1: runtime error: applying zero offset to null pointer
+ok   T2 off (load_tables, `e->data != cursor` never true): crash after 15522 inputs with seed 1: fuzz_load: fcp_load returns the status of a rule (FCP_E_INTERNAL)
+ok   T3 off (load_tables, `load_u32(c, e->data + 4u * k) >= e->bound` never true): crash after 345 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   T4 off (load_tables, `!ok` never true): crash after 788 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   O1 off (load_o1, `op->counts[d] < 2u` never true): crash after 268 inputs with seed 1: runtime error: unsigned integer overflow
+ok   O2 off (load_buffer_slot_ok, `s->target >= pl->n_buffers` never true): crash after 15781 inputs with seed 1: runtime error: index 59 out of bounds for type 'const fcp_buf_d[16]' (aka 'const struct fcp_buf_d[16]')
+ok   O2 off (load_o2, `a->target >= pl->n_tables` never true): crash after 159958 inputs with seed 1: runtime error: index 246 out of bounds for type 'const fcp_tab_d[64]' (aka 'const struct fcp_tab_d[64]')
+ok   O3 off (load_ops, `hi >= load_slot_limit(pl, slots[i], is_table)` never true): crash after 896 inputs with seed 1: runtime error: unsigned integer overflow
+ok   D2 off (load_ops, `(t->flags & FCP_TAB_PERM) == 0u` never true): crash after 7247 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   D3 off (load_ops, `op->dst.target == FCP_BUF_IN` never true): crash after 511 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   I1 off (load_ops, `!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)` never true): crash after 208 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   F1 off (load_ops, `!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)` never true): crash after 245 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   the core as it is, seed 1: no crash in 400000 inputs
+ok   fuzz control: 12 rules switched off, each found within 400000 inputs with one of seeds 1 to 5; none without a mutant with seed 1
+# 2414 blobs loaded, 1864 run, 395887 element-steps, at most 23.0 accesses of fcp_load for each byte of a blob
+ok access monitor: 0 failures
+ok   fuzz campaign: 4 workers, 3.95 CPU-hours, 329771126 inputs, 39303142 plans run, 2148 inputs in the merged corpus
+== runner 4
+ok   every member of libfcp_core.a references: __asan_init code:__sanitizer_cov_8bit_counters_init
+ok   fuzz_canary: crashed as planted (rc=1)
+ok   fuzz_canary_core_add: crashed as planted (rc=1)
+ok   fuzz_canary_core_inc: crashed as planted (rc=1)
+ok   fuzz_canary_core_narrow: crashed as planted (rc=1)
+ok   fuzz_canary_core_shl1: crashed as planted (rc=1)
+ok   fuzz_canary_ubsan: crashed as planted (rc=1)
+ok   fuzz_load: 60s, 2759582 runs, no crash, 275735 plans run, every rule but W1 broken
+ok   S1 off (load_buffers, `(uint64_t)b->work_off + b->len > pl->work_elems` never true): crash after 311 inputs with seed 1: runtime error: applying zero offset to null pointer
+ok   T2 off (load_tables, `e->data != cursor` never true): crash after 18069 inputs with seed 1: fuzz_load: fcp_load returns the status of a rule (FCP_E_INTERNAL)
+ok   T3 off (load_tables, `load_u32(c, e->data + 4u * k) >= e->bound` never true): crash after 345 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   T4 off (load_tables, `!ok` never true): crash after 788 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   O1 off (load_o1, `op->counts[d] < 2u` never true): crash after 268 inputs with seed 1: runtime error: unsigned integer overflow
+ok   O2 off (load_buffer_slot_ok, `s->target >= pl->n_buffers` never true): crash after 7216 inputs with seed 1: runtime error: index 126 out of bounds for type 'const fcp_buf_d[16]' (aka 'const struct fcp_buf_d[16]')
+ok   O2 off (load_o2, `a->target >= pl->n_tables` never true): crash after 159438 inputs with seed 1: runtime error: index 85 out of bounds for type 'const fcp_tab_d[64]' (aka 'const struct fcp_tab_d[64]')
+ok   O3 off (load_ops, `hi >= load_slot_limit(pl, slots[i], is_table)` never true): crash after 896 inputs with seed 1: runtime error: unsigned integer overflow
+ok   D2 off (load_ops, `(t->flags & FCP_TAB_PERM) == 0u` never true): crash after 7247 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   D3 off (load_ops, `op->dst.target == FCP_BUF_IN` never true): crash after 511 inputs with seed 1: AddressSanitizer:DEADLYSIGNAL
+ok   I1 off (load_ops, `!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)` never true): crash after 208 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   F1 off (load_ops, `!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)` never true): crash after 245 inputs with seed 1: fuzz_load: OUT depends on an element that no op wrote (FCP_OK)
+ok   the core as it is, seed 1: no crash in 400000 inputs
+ok   fuzz control: 12 rules switched off, each found within 400000 inputs with one of seeds 1 to 5; none without a mutant with seed 1
+# 2366 blobs loaded, 1838 run, 349195 element-steps, at most 23.0 accesses of fcp_load for each byte of a blob
+ok access monitor: 0 failures
+ok   fuzz campaign: 4 workers, 3.95 CPU-hours, 337949013 inputs, 40471980 plans run, 2100 inputs in the merged corpus
