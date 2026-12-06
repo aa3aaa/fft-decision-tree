@@ -79,7 +79,7 @@ MEMORY = ("pointer_dereference", "array_bounds", "pointer_arithmetic", "pointer_
 def loops(length):
     ops = max(1, (length - 64 - 32) // 128)
     return [
-        (r"for \(uint64_t k = 0; k < blob_len; \+\+k\)", length + 1),     # the copy of the blob
+        (r"for \(uint64_t k = 0; k <=? blob_len; \+\+k\)", length + 1),   # the copy (<= in a mutant)
         (r"for \(uint32_t k = width; k > 0; --k\)", 9),                    # one field, at most 8 bytes
         (r"for \(uint64_t k = 0; k < len; \+\+k\)", 17),                   # load_zero, at most 16 bytes
         (r"[ij] < pl->n_buffers", min(16, max(2, (length - 64 - 128) // 16)) + 1),
