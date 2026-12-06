@@ -1,6 +1,7 @@
 # Threat model
 
-Status: **draft (M1)**. It is finished with the guarantee document in M3. What the M1 checks leave open is in `docs/known-gaps.md`.
+Status: **final (M3)**. The guarantee below is restated with its evidence, clause by clause, in
+[guarantee.md](guarantee.md). What the checks leave open is in [known-gaps.md](known-gaps.md).
 
 ## What is trusted
 
@@ -17,7 +18,7 @@ Status: **draft (M1)**. It is finished with the guarantee document in M3. What t
   - a plan cache file on disk that another user or process can write;
   - a plan received over IPC from a less trusted process;
   - a bug in the planner itself.
-- **The planner** (`planner/`, C++20, about 10k lines). It is outside the trusted computing base
+- **The planner** (`planner/`, C++20, about 8k lines). It is outside the trusted computing base
   by design. A planner bug may make a plan slow or numerically wrong, or get it rejected; it must
   never make the core unsafe. M3's planner bug injection tests that claim.
 
@@ -29,7 +30,9 @@ it is written, run for longer than the blob's size implies, or make `fcp_load` i
 
 ## The guarantee
 
-This is from `docs/plan.md` §2, and is restated with its evidence in M3.
+This is from `docs/plan.md` §2. [guarantee.md](guarantee.md) restates it with its evidence, and
+adds two parts from the attacker's goals above: the memory that `fcp_load` may touch, and
+W(P) ≤ 2^34.
 
 > For every blob of length up to L_max, `fcp_load` terminates in O(len + n_ops²) steps (n_ops ≤ 4096; I1's interval merging is the quadratic part) and either
 > rejects it with a specific status or produces a plan P.
@@ -66,8 +69,10 @@ Each of these comes from the attacker model above.
   around every array and a monitor for reads of unwritten memory, and `tools/fuzz_control.py` shows
   that it finds the hole when one of twelve rules is switched off. `core_tests/access_monitor.c`
   checks every load and store of the core at -O0 against the plan: the blob is read once, and each
-  op touches only what it names. And `docs/mutation-sweep.tsv` shows, for each condition in the
-  loader and the executor, the test that fails when it is broken, or why none can.
+  op touches only what it names. `docs/mutation-sweep.tsv` shows, for each condition in the
+  loader and the executor, the test that fails when it is broken, or why none can. And
+  `docs/rule-witnesses.tsv` shows, for each of the loader's tests, the golden blobs that would break
+  the guarantee if that test were gone.
 - **An opaque plan type.** `fcp_plan` is an incomplete type, so a caller cannot cast arbitrary
   memory into a "verified" plan.
 - **No control flow in plans.** Ops run in order, with no loops, calls or branches, so

@@ -73,7 +73,12 @@ In so far:
 - the mutation sweep over the core's conditions ([mutation-sweep.tsv](mutation-sweep.tsv)) and the
   access monitor, which watches every load and store of the core;
 - the structure-aware load-and-execute fuzz target, its replay under MSan and `-fbounds-safety`, and
-  the control that switches off one rule at a time and requires the fuzzer to find it.
+  the control that switches off one rule at a time and requires the fuzzer to find it;
+- the long fuzz run, 15.74 CPU-hours with 0 crashes on 5 Dec, which meets the exit criterion of at
+  least 8 ([results/fuzz/m3-campaign](../results/fuzz/m3-campaign/README.md));
+- the rule witnesses, which switch off each test of the loader and ask the access monitor what the
+  golden blobs do then ([rule-witnesses.tsv](rule-witnesses.tsv)): ten rules have a blob that
+  would break the guarantee without them;
+- the guarantee document ([guarantee.md](guarantee.md)), and the threat model marked final.
 
-Still to come: planner bug injection, the guarantee document, and the long fuzz run (at least 8
-CPU-hours with no crash). [checks.md](checks.md) describes each check.
+Still to come: planner bug injection. [checks.md](checks.md) describes each check.

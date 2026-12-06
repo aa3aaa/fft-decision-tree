@@ -30,11 +30,12 @@ fcp_execute (C17): runs it; no heap, no globals, no recursion, no libm
 ```
 
 Why split it like this? A plan can come from a cache file on disk, from another process, or from a
-bug in the planner's ten thousand lines. The aim is that a planner bug can make a plan slow or
+bug in the planner's eight thousand lines. The aim is that a planner bug can make a plan slow or
 wrong, or get it rejected, but can never make the core touch memory outside what it was given. So
 memory safety rests on the core alone: under 2,000 lines of hand-written C, plus generated codelets.
-The rules are in [docs/format.md](docs/format.md) §6, and the guarantee and its assumptions in
-[docs/threat-model.md](docs/threat-model.md).
+The rules are in [docs/format.md](docs/format.md) §6, the threat model in
+[docs/threat-model.md](docs/threat-model.md), and the guarantee with its evidence in
+[docs/guarantee.md](docs/guarantee.md).
 
 ## Where it stands
 
@@ -61,7 +62,11 @@ What has been shown so far:
   ([docs/mutation-sweep.tsv](docs/mutation-sweep.tsv)).
 - **The fuzzer finds holes.** With any one of twelve of the loader's checks switched off, the fuzzer
   finds a bad plan, on macOS and on Linux: eleven of them within 55 000 inputs, the twelfth within a
-  few hundred thousand. M3's long run, at least 8 CPU-hours with no crash, is not reported yet.
+  few hundred thousand. With all of them on, M3's long run found nothing in 15.74 CPU-hours
+  ([results/fuzz/m3-campaign](results/fuzz/m3-campaign/README.md)).
+- **The guarantee has its evidence** ([docs/guarantee.md](docs/guarantee.md)). Each clause names
+  what shows it: a z3 proof, a test, the fuzzer, or only an argument. For ten of the 23 rules, a
+  golden blob would break the guarantee if that rule's test were switched off.
 
 One M2 item has no result: the "context matters" test ran once and measured nothing, because the
 Mac was too busy ([docs/context-test.md](docs/context-test.md)). This work is agent-driven, so the
@@ -199,11 +204,13 @@ fft-decision-tree/
 │   └── ...
 ├── results/
 │   ├── prereg/                # The frozen transform lengths
+│   ├── fuzz/                  # The long fuzz runs
 │   └── dev/                   # Development runs on train lengths, failed ones included
 ├── docs/
 │   ├── plan.md                # Milestones and design decisions
 │   ├── format.md              # Plan format v1 and the verifier's rules
-│   ├── threat-model.md        # The guarantee and its assumptions
+│   ├── threat-model.md        # The attacker, and what is trusted
+│   ├── guarantee.md           # The guarantee, clause by clause, with its evidence
 │   ├── prereg.md              # The pre-registered evaluation; also its deviations and provenance
 │   ├── checks.md              # Every check on the core, and the planted bugs
 │   ├── known-gaps.md          # What the checks do not cover
