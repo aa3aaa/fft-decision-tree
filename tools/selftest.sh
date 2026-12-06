@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=218
+expected=241
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -708,6 +708,80 @@ expect pass "rule_witness: fcp_load reading outside what it was given" breaks \
 expect pass "rule_witness: an element of OUT that no op wrote" breaks "violation: no op has written element 2 of OUT" "OUT"
 expect pass "rule_witness: more element-steps than W(P)" breaks "violation: 2 element-steps, and W(P) is 1" "W(P)"
 expect pass "rule_witness: a blob that runs clean breaks nothing" breaks "ran clean" "-"
+
+# ---- planner_bugs.py: the edits behind their switches, and what it makes of an outcome ----
+# pb_patch <source text> <edits: a Python list of (number, target, wrong, before, after)> <expected text>
+pb_patch() {
+    python3 -I -c 'import sys, ast; sys.path.insert(0, sys.argv[1]); import planner_bugs as p
+edits = [p.edit(n, "f.cpp", t, w, "", b, a) for n, t, w, b, a in ast.literal_eval(sys.argv[3])]
+try:
+    got = p.patch(sys.argv[2], edits)[0]
+except ValueError as e:
+    got = "error: %s" % e
+print(got); sys.exit(got != sys.argv[4])' "$root/tools" "$1" "$2" "$3"
+}
+expect pass "planner_bugs: an expression behind its switch" pb_patch 'int f(int a) { return a + 1; }' \
+    '[(3, "a + 1", "a - 1", "", "")]' 'int f(int a) { return (FCP_PLANNER_BUG(3) ? (a - 1) : (a + 1)); }'
+expect pass "planner_bugs: a statement left out behind its switch" pb_patch 'g(); h();' \
+    '[(4, "h();", None, "", "")]' 'g(); if (!FCP_PLANNER_BUG(4)) { h(); }'
+expect pass "planner_bugs: a check behind the checks' switch" pb_patch 'if (x != y) { throw e; }' \
+    '[("checks", "x != y", "false", "", "")]' 'if ((FCP_PLANNER_CHECKS_OFF ? (false) : (x != y))) { throw e; }'
+expect pass "planner_bugs: context picks one of two places" pb_patch 'a = t(1); b = t(1);' \
+    '[(5, "t(1)", "t(2)", "b = ", "")]' 'a = t(1); b = (FCP_PLANNER_BUG(5) ? (t(2)) : (t(1)));'
+expect pass "planner_bugs: two edits of one file, in any order" pb_patch 'x = 1; y = 2;' \
+    '[(2, "2", "0", "y = ", ""), (1, "1", "0", "x = ", "")]' \
+    'x = (FCP_PLANNER_BUG(1) ? (0) : (1)); y = (FCP_PLANNER_BUG(2) ? (0) : (2));'
+expect pass "planner_bugs: a target that is not there" pb_patch 'int a;' '[(1, "b", "c", "", "")]' \
+    "error: f.cpp: 'b' occurs 0 times, not once"
+expect pass "planner_bugs: a target that occurs twice" pb_patch 'a = t(1); b = t(1);' \
+    '[(5, "t(1)", "t(2)", "", "")]' "error: f.cpp: 't(1)' occurs 2 times, not once"
+expect pass "planner_bugs: occurrences that overlap count twice" pb_patch 'aaa' '[(1, "aa", "b", "", "")]' \
+    "error: f.cpp: 'aa' occurs 2 times, not once"
+expect pass "planner_bugs: what is left out must be a statement" pb_patch 'g(); h();' \
+    '[(4, "h()", None, "", "")]' "error: f.cpp: 'h()' is left out, and it is not a statement"
+expect pass "planner_bugs: two edits that overlap" pb_patch 'x = 12;' \
+    '[(1, "12", "0", "", ""), (2, "2", "0", "", "")]' "error: f.cpp: two edits overlap at line 1"
+
+# pb_core <the core's outcome> <expected: evidence, rule, loaded>
+pb_core() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import planner_bugs as p
+c = sys.argv[2]; got = "%s %s %s" % (p.evidence(c), p.rule_of(c), p.loaded(c)); print(got); sys.exit(got != sys.argv[3])' \
+        "$root/tools" "$1" "$2"
+}
+expect pass "planner_bugs: a rule rejects the blob" pb_core "rejected: FCP_E_O3_SLOT_EXTENT" "rule O3 False"
+expect pass "planner_bugs: a status of no rule" pb_core "rejected: FCP_E_INTERNAL" "None None False"
+expect pass "planner_bugs: a wrong answer" pb_core "wrong answer" "wrong None True"
+expect pass "planner_bugs: a wrong answer of NaN" pb_core "wrong answer: NaN" "wrong None True"
+expect pass "planner_bugs: a right answer" pb_core "right" "None None True"
+expect pass "planner_bugs: the planner made no plan" pb_core "refused: fcp::planner::lower: no" "None None False"
+
+# pb_changed <the control's planner|core|blob> <the bug's> <expected>
+pb_changed() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import planner_bugs as p
+def o(s):
+    planner, core, blob = s.split("|")
+    return p.Outcome(planner, core, ("d", "b", blob.encode()) if blob else None, "-")
+got = str(p.changed(o(sys.argv[2]), o(sys.argv[3]))); print(got); sys.exit(got != sys.argv[4])' \
+        "$root/tools" "$1" "$2" "$3"
+}
+expect pass "planner_bugs: the same blob and outcome is no change" pb_changed "plan|right|AB" "plan|right|AB" False
+expect pass "planner_bugs: another blob, though still right" pb_changed "plan|right|AB" "plan|right|AC" True
+expect pass "planner_bugs: no plan at all" pb_changed "plan|right|AB" "refused: x|refused: x|" True
+expect pass "planner_bugs: the same blob, which only the checks refuse" pb_changed "plan|right|AB" \
+    "refused: x|right|AB" True
+
+# pb_select <FCP_MUTANTS, or unset> <expected: those of mutants 1 to 5 that are on, each with a comma>
+pb_select() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import planner_bugs as p
+open(sys.argv[2], "w").write(p.SELECT_C + "#include <stdio.h>\nint main(void)\n{\n    for (unsigned i = 1; i <= 5; ++i)\n        if (fcp_mutant_on(i))\n            printf(\"%u,\", i);\n    return 0;\n}\n")' \
+        "$root/tools" "$tmp/pb_select.c" &&
+        "$CC" -std=c17 "$tmp/pb_select.c" -o "$tmp/pb_select" &&
+        if [ "$1" = unset ]; then got=$(env -u FCP_MUTANTS "$tmp/pb_select"); else got=$(FCP_MUTANTS=$1 "$tmp/pb_select"); fi &&
+        echo "$got" && [ "$got" = "$2" ]
+}
+expect pass "planner_bugs: the monitor's core with no mutant on" pb_select unset ""
+expect pass "planner_bugs: the monitor's core with one mutant on" pb_select 3 "3,"
+expect pass "planner_bugs: the monitor's core with a rule's mutants on" pb_select 1,4,5 "1,4,5,"
 
 # ---- gen_lengths.py --check: the frozen lengths file, byte for byte --------------------
 gl="$tmp/gl"

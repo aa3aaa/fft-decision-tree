@@ -51,7 +51,8 @@ attacks, or an attacker in the same address space (who would break the third ass
 
 The guarantee is about the trusted core: `core/` and `include/fcp/`, in freestanding C17, with no
 heap, no globals, no recursion and no libm. The planner is C++20 and outside it: whatever plan the
-planner writes, the core checks it before running it.
+planner writes, the core checks it before running it. [Bugs in the planner](#bugs-in-the-planner)
+tests that with 20 bugs put into it on purpose.
 
 | Part | Lines | Trusted |
 |---|---:|---|
@@ -195,6 +196,68 @@ a witness only where one of them happens to make a test the only thing standing 
 monitor. The mutation sweep is the other half: every test in the loader is noticed by some test of
 the repository when it is broken, or has a written reason why not.
 
+## Bugs in the planner
+
+The planner is not trusted, so a bug in it must not matter to memory safety. `docs/plan.md` §5 asks
+for the direct test: inject 20 bugs into the lowering, and each must give either a rejected plan or
+a memory-safe wrong answer. `tools/planner_bugs.py` does it, and
+[planner-bugs.tsv](planner-bugs.tsv) records every result.
+
+**The bugs.** Each is one small edit of a planner source, of the kind someone writing a lowering
+could make: a wrong stride or length, an index map without its `mod`, a twiddle off by one, a
+buffer given the wrong role, a statement left out. Nine are in the Stockham lowering
+(`stockham.cpp`), four in Good-Thomas (`goodthomas.cpp`), two in the passes of the general
+emitter (`passes.cpp`), three in Rader (`rader.cpp`), one in the layout of the SCRATCH buffers
+(`builder.cpp`) and one in the general emitter's Bluestein block (`compose.cpp`). The tool's `BUGS`
+list says what each one does.
+
+**The requests.** A harness (`tests/planner_bugs.cpp`) lowers 24 requests with one bug switched on
+at a time: M1's `plan()`, each entry point's lowering, and composed trees that go through the
+general emitter, forward and inverse, in place and not. It asks the planner twice, with its own
+checks of a finished plan and without them, and gives the second blob to the core. A blob that
+loads is run on the pre-registered accuracy inputs against the double-double reference, and then
+through the access monitor. Without a bug, every request plans, loads, runs within its bound and
+runs clean.
+
+**What the core did.** Over bugs 1 to 20, a blob changed for 85 (bug, request) pairs:
+
+| The core | Bugs | Pairs |
+|---|---:|---:|
+| rejected the plan | 16 | 62 |
+| loaded it, and the answer is wrong | 6 | 23 |
+| loaded it, and the monitor saw an access outside the guarantee | 0 | 0 |
+
+Bugs 3 and 4 are in both of the first two rows: with the last pass left out, or with the passes
+writing OUT and SCRATCH the wrong way round, some plans are rejected by F1 or H3 and the others
+give a wrong answer. Thirteen rules did the rejecting, O3 (bounds) most often. The six bugs with
+wrong answers (3, 4, 6, 12, 15, 18) give errors of 10^13 to 4·10^14 times the bound, so the output
+is not slightly off but unrelated to the transform. Every one of those 23 runs was clean under the
+monitor: a memory-safe wrong answer, as the plan requires.
+
+**The planner's own checks refused none of the 85.** It has six (the general emitter's size and
+stride checks, M1's stride check, and three in Bluestein, Rader and the buffer layout). For these
+bugs the core was the only thing between the planner's mistake and the caller.
+
+**The positive control.** Each rejected blob is run through the monitor again, with every test of
+its rule switched off by the mutation sweep's mutants (the table's `rule off` and `breaks`). Of the
+62, 36 then trip the monitor, so the rule, and not the plan's luck, is what kept them out:
+
+- 25, from seven bugs (3, 4, 5, 7, 10, 11, 16), break the guarantee itself: a read outside the
+  arrays and the tables or of an element that nothing wrote (G1), a write outside the arrays (G2),
+  or an element of OUT never written (G4);
+- 11, from four bugs (9, 14, 17, 19), break the format only, like A1's witnesses above: an op that
+  reads what it has already written, an element that another buffer wrote last, or a table that the
+  op does not name.
+
+Another 23 are still rejected by a second rule (I1, A1 or F1), which is defence in depth. Three run
+clean: two of bug 13's, whose CRT table lacks its PERM flag but is still the right permutation,
+and one of bug 19's.
+
+**Three extra bugs** (21 to 23) sit where the planner's own checks might catch a mistake. Two do:
+Bluestein's zero padding left out, and a Rader block's first input not copied, are refused by the
+planner, and I1 rejects them too. The third, a chain's step that may write the buffer it reads,
+passes the planner's checks on one request, and A1 rejects it.
+
 ## What is not shown
 
 The full list is in [known-gaps.md](known-gaps.md). The main points:
@@ -212,10 +275,9 @@ The full list is in [known-gaps.md](known-gaps.md). The main points:
 - **Four of the loader's tests are not found by the fuzzer** (S2, A1, A2, and D3 for an op's
   source): a plan that breaks one of them stays inside memory that the plan owns. The golden blobs,
   the C tests and the mutation sweep cover them.
-- **Planner bug injection is still to come.** `docs/plan.md` §5 asks for 20 bugs injected into the
-  planner's lowerings, each of which must give a rejected plan or a memory-safe wrong answer. It is
-  the direct evidence that a planner bug cannot make the core unsafe. Its results will be added
-  here.
+- **The planner's bugs are 20 chosen by hand**, run on 24 requests. A bug elsewhere in the planner,
+  or one that only another request would reach, is not tried. The evidence for a planner bug that
+  nobody thought of is the rest of this document: the core checks every plan the same way.
 - **The cost of the `-fbounds-safety` build is not reported yet.** It is a timing, and timings are
   taken on a quiet machine, apart from this work.
 
@@ -223,10 +285,15 @@ The full list is in [known-gaps.md](known-gaps.md). The main points:
 
 Every number in this document comes from a check that CI runs on each push: `tools/check_proofs.sh`,
 the ctests of the plain and sanitizer builds (golden blobs, `test_load`, `test_corner`, the access
-monitor), `tools/mutation_sweep.py` and `tools/rule_witness.py` in the verifier job, and the fuzz
-smoke run and its control. The long fuzz run is `.github/workflows/fuzz.yml`, dispatched by hand. To
-rerun the rule witnesses on a configured build:
+monitor), `tools/mutation_sweep.py`, `tools/rule_witness.py` and `tools/planner_bugs.py` in the
+verifier job, and the fuzz smoke run and its control. The long fuzz run is
+`.github/workflows/fuzz.yml`, dispatched by hand. To rerun the rule witnesses and the planner's bugs
+on a configured build:
 
 ```bash
 python3 -I tools/rule_witness.py build/dev --jobs 2
+```
+
+```bash
+python3 -I tools/planner_bugs.py build/dev --jobs 2
 ```
