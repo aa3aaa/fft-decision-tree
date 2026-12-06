@@ -12,7 +12,8 @@ ways, and each must give the answer it expects:
   - the reach control, at REACH_LEN bytes: the harness with FCP_CBMC_REACH, which asserts that no
     blob loads. CBMC must refute that with a blob that loads, so the proof's lengths hold plans that
     pass every rule, and the harness's assumptions can all hold at once. The cut control (below)
-    runs with it;
+    and the arena control run with it: the harness with FCP_CBMC_PAST_ARENA writes the byte past
+    fcp_arena_size, and CBMC must report it, so the arena's type hides no access past its end;
   - the mutants (MUTANTS), at REACH_LEN bytes: copies of core/load.c with one edit each that breaks
     one of the properties. CBMC must find the property that the mutant names failing. The text an
     edit replaces must occur exactly once, or the tool stops.
@@ -37,7 +38,7 @@ is the C compiler used to preprocess (default clang: core_config.h refuses any o
 binary (default cbmc).
 
 Usage: python3 -I tools/cbmc_load.py [--max-blob B] [--lengths L,L-L] [--jobs N]
-                                      [--only proof|reach|mutants]
+                                      [--only proof|controls|mutants]
 """
 import argparse
 import concurrent.futures
@@ -105,10 +106,9 @@ MUTANTS = [
     ("an arena 64 bytes short is accepted",
      "if (arena_size < lay.total) {", "if (arena_size + 64u < lay.total) {",
      "a smaller arena is refused, and nothing in it is written"),
-    ("the ops are decoded into the interval pool, which is shorter",
-     "fcp_op_d *ops = (fcp_op_d *)(pl->arena + pl->ops_off);",
-     "fcp_op_d *ops = (fcp_op_d *)(pl->arena + pl->ivl_off);",
-     MEMORY),
+    # None writes past the arena: two that did (the ops decoded into the interval pool, the blob
+    # copied there) each used more than 3 GB without a verdict, one after 39 minutes. The arena
+    # control stands in.
     ("O2 lets an INDEXED slot name a table that does not exist",
      "return s->index < pl->n_tables && pl->tables[s->index].kind == FCP_TAB_INDEX_U32;",
      "return pl->tables[s->index].kind == FCP_TAB_INDEX_U32;",
@@ -217,7 +217,8 @@ def edited(name, edits):
 def job(kind, name, length, mutant, cc, cbmc, tmp):
     """One run in its own folder: (kind, name, length, verdict as expected?, what CBMC said, s)."""
     d = tempfile.mkdtemp(dir=tmp)
-    defines = ["FCP_CBMC_BLOB_LEN=%d" % length] + (["FCP_CBMC_REACH"] if kind == "reach" else [])
+    defines = ["FCP_CBMC_BLOB_LEN=%d" % length] + {"reach": ["FCP_CBMC_REACH"],
+                                                    "arena": ["FCP_CBMC_PAST_ARENA"]}.get(kind, [])
     edits = [mutant[:2]] if mutant else []
     if kind == "cut" or (kind == "proof" and length < REACH_LEN):
         edits += [(call, CUT_TEXT) for call in CUT]
@@ -236,6 +237,9 @@ def job(kind, name, length, mutant, cc, cbmc, tmp):
     elif kind == "reach":
         ok = status == "failure" and [text for _, text in failed] == ["reach: no blob loads"]
         said = "a blob loads" if ok else (described(failed) or "no blob loads")
+    elif kind == "arena":
+        ok = status == "failure" and len(failed) == 1 and failed[0][0] in MEMORY
+        said = "the byte past the arena is reported" if ok else (described(failed) or "nothing fails")
     elif kind == "cut":
         ok = status == "failure" and [text for _, text in failed] == [CUT_SAYS]
         said = "the cut is reached" if ok else (described(failed) or "the cut is not reached")
@@ -264,8 +268,8 @@ def main():
                    help="the proof covers every blob length from 0 to this (default %d)" % DEFAULT_MAX_BLOB)
     p.add_argument("--lengths", help="prove these lengths only, as L or L-L, comma-separated")
     p.add_argument("--jobs", type=int, default=1)
-    p.add_argument("--only", choices=["proof", "reach", "mutants"],
-                   help="run only the proof, the reach and cut controls, or the mutants")
+    p.add_argument("--only", choices=["proof", "controls", "mutants"],
+                   help="run only the proof, the reach, cut and arena controls, or the mutants")
     a = p.parse_args()
     if a.max_blob < REACH_LEN:
         fail("--max-blob must be at least %d: no smaller blob loads" % REACH_LEN)
@@ -283,9 +287,10 @@ def main():
     jobs = []
     if a.only in (None, "proof"):
         jobs += [("proof", "fcp_load", n, None) for n in lengths if n >= REACH_LEN]
-    if a.only in (None, "reach"):
+    if a.only in (None, "controls"):
         jobs.append(("reach", "a blob that loads", REACH_LEN, None))
         jobs.append(("cut", "a blob that passes load_header", REACH_LEN, None))
+        jobs.append(("arena", "a write past the arena", REACH_LEN, None))
     if a.only in (None, "mutants"):
         jobs += [("mutant", name, REACH_LEN, (old, new, want)) for name, old, new, want in MUTANTS]
     if a.only in (None, "proof"):

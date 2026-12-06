@@ -25,7 +25,10 @@
  *
  * With FCP_CBMC_REACH it adds one assertion that must fail: that no blob loads. CBMC's
  * counterexample is then a plan of FCP_CBMC_BLOB_LEN bytes that loads, which shows that the length
- * holds plans that pass every rule and that the assumptions below can all hold at once. */
+ * holds plans that pass every rule and that the assumptions below can all hold at once.
+ *
+ * With FCP_CBMC_PAST_ARENA it writes the byte just past fcp_arena_size(blob_len), which CBMC must
+ * report: the typed arena ends where the loader's arena ends, so no access past it is hidden. */
 #include <stddef.h>
 #include <stdint.h>
 
@@ -83,6 +86,10 @@ void harness(void)
     const uint64_t j = nondet_u64();
     __CPROVER_assume(j < need);
     const uint8_t arena_byte = ((const uint8_t *)arena)[j];
+#ifdef FCP_CBMC_PAST_ARENA
+    ((uint8_t *)arena)[need] = 0u;
+    __CPROVER_assume(0);
+#endif
 
     const fcp_plan *plan = NULL;
     const fcp_status s = fcp_load(blob_len, blob, arena_size, arena, &plan);

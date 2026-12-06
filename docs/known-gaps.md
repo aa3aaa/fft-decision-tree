@@ -89,7 +89,8 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
   core's outcome, and the switch of the monitor's mutants, not for its build or its runs. Each run
   first requires every request to plan and run right, and clean under the monitor, without a bug.
 - `tools/cbmc_load.py` has none, as the lint job has no CBMC. Each run carries its controls: a blob
-  that loads, the cut reached where it must be, and four mutants that CBMC must catch.
+  that loads, the cut reached where it must be, a write past the arena, and three mutants that CBMC
+  must catch.
 
 ## Plan format v1 (M1)
 
@@ -283,8 +284,8 @@ bytes. What it does not show:
 - **Blobs of at most 224 bytes.** That is a header, IN and OUT, and one op: the smallest plan that
   loads. No table fits, so the proof never runs T1 to T4 on a table, O2's checks of a slot that
   names a table always refuse, and no rule sees two ops. Every longer blob rests on the
-  tests, the sanitizer builds, the fuzzer and the access monitor. One run at 224 bytes takes about 7
-  minutes and 2 GB on the Mac, and lengths with more ops or tables take more.
+  tests, the sanitizer builds, the fuzzer and the access monitor. A run at 224 bytes takes 3 to 7
+  minutes and up to 3.2 GB on the Mac, and lengths with more ops or tables would take more.
 - **Below 224 bytes, the proof runs on a copy of the loader** in which the calls after
   `load_header` are an assertion that they are not reached. CBMC proves the assertion, so the copy
   does what the loader does at those lengths. The cut control shows that the assertion fails where
@@ -307,9 +308,12 @@ bytes. What it does not show:
 - **The loop bounds are the tool's.** `LOOPS` gives each loop the most iterations a blob of that
   length allows, and CBMC's unwinding assertions prove that each bound is enough. A loop `LOOPS`
   does not know stops the tool.
-- **The four mutants are chosen by hand**: a read past the blob, an arena too short accepted, ops
-  written past the arena's end, and an index past the table array. Each shows that a kind of
-  property can fail, not that every bug of its kind would.
+- **The three mutants are chosen by hand**: a read past the blob, an arena too short accepted, and
+  an index past the table array. Each shows that a kind of property can fail, not that every bug
+  of its kind would. None of them writes past the arena: two mutants that did (the ops decoded into
+  the interval pool, the blob copied there) each used more than 3 GB without a verdict, one after
+  39 minutes. The arena control, a write one byte past `fcp_arena_size` in the harness, shows
+  instead that CBMC reports such a write, but not how soon it would find one deep in the loader.
 
 ## The M1 review (27 Nov 2026)
 
