@@ -154,6 +154,26 @@ jobs:
           # The same configured build: the tool builds the planner again with its bugs behind switches.
           python3 -I tools/planner_bugs.py build/ci-linux --jobs 4
 
+  # CBMC's bounded proof of fcp_load, with its controls. The release package, pinned by its digest:
+  # Ubuntu's own cbmc is several major versions older than the one the proof was written against.
+  cbmc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Toolchain
+        run: |
+          mkdir "$RUNNER_TEMP/cbmc-deb"
+          cd "$RUNNER_TEMP/cbmc-deb"
+          curl -fsSL --retry 3 -o cbmc.deb \
+            https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb
+          echo 'b3721aa541038384d7801ea3aeabbcddc3e8845ac8f1cbff637cf8dec7481ac8  cbmc.deb' | sha256sum -c -
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y -qq clang-18 ./cbmc.deb
+          cbmc --version
+      - name: Bounded proof of fcp_load
+        run: CC=clang-18 python3 -I tools/cbmc_load.py --jobs 4
+
   # M2's exit criterion in full, and core/corner.h at 12 bits on every input of one term: the label
   # exit-full, which no other job runs. On demand only, with the input exit_full: a tag starts nothing,
   # so dispatch it by hand on the commit that a milestone tag will name. The four shards take every

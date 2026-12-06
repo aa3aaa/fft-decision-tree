@@ -88,6 +88,9 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
 - `tools/planner_bugs.py` has self-tests for how it puts an edit behind its switch, how it reads the
   core's outcome, and the switch of the monitor's mutants, not for its build or its runs. Each run
   first requires every request to plan and run right, and clean under the monitor, without a bug.
+- `tools/cbmc_load.py` has none, as the lint job has no CBMC. Each run carries its controls: a blob
+  that loads, the cut reached where it must be, a write past the arena, and three mutants that CBMC
+  must catch.
 
 ## Plan format v1 (M1)
 
@@ -272,6 +275,45 @@ makes of the plans (`docs/planner-bugs.tsv`, `docs/guarantee.md`). What it does 
   loaded. No blob of the list is that big.
 - **What a violation breaks is read as `tools/rule_witness.py` reads it** (its `BREAKS`), with the
   same limits.
+
+## CBMC's proof of `fcp_load` (after M3)
+
+`tools/cbmc_load.py` runs CBMC on `proofs/cbmc/load_harness.c` once for each blob length up to 224
+bytes. What it does not show:
+
+- **Blobs of at most 224 bytes.** That is a header, IN and OUT, and one op: the smallest plan that
+  loads. No table fits, so the proof never runs T1 to T4 on a table, O2's checks of a slot that
+  names a table always refuse, and no rule sees two ops. Every longer blob rests on the
+  tests, the sanitizer builds, the fuzzer and the access monitor. A run at 224 bytes takes about 3
+  minutes and 3.2 GB on the Mac, and lengths with more ops or tables would take more.
+- **Below 224 bytes, the proof runs on a copy of the loader** in which the calls after
+  `load_header` are an assertion that they are not reached. CBMC proves the assertion, so the copy
+  does what the loader does at those lengths. The cut control shows that the assertion fails where
+  a blob can pass the header.
+- **`fcp_load` only.** The executor, and what a loaded plan does when it runs, are not in the proof.
+  Nor are a NULL pointer or a misaligned arena: the harness gives neither, and `fcp_load` returns
+  before it touches memory for each.
+- **The arena's size is at most `fcp_arena_size`.** A larger arena is not in the proof. `fcp_load`
+  only compares `arena_size` with the size it needs and stores it in the plan.
+- **CBMC reads the source, not the binary.** It checks the preprocessed C with its own semantics. What
+  clang makes of it at `-O2` is tested by the sanitizer builds and the fuzzer.
+- **CBMC checks objects, not the parts of the arena.** The arena is one object, so an access that
+  leaves the blob's copy but stays in the arena, a read of the ops past the copy's end say, is in
+  bounds to CBMC. The access monitor, on the golden blobs and the corpus, checks that the loader
+  reads each byte of the blob once.
+- **The harness types the arena** as `load_layout_for` lays it out (`struct cbmc_arena`), so that
+  CBMC can track the plan's fields; in an untyped arena the proof does not fit in memory. The type
+  does not change which accesses are in bounds, and the harness asserts that its size is
+  `fcp_arena_size`.
+- **The loop bounds are the tool's.** `LOOPS` gives each loop the most iterations a blob of that
+  length allows, and CBMC's unwinding assertions prove that each bound is enough. A loop `LOOPS`
+  does not know stops the tool.
+- **The three mutants are chosen by hand**: a read past the blob, an arena too short accepted, and
+  an index past the table array. Each shows that a kind of property can fail, not that every bug
+  of its kind would. None of them writes past the arena: two mutants that did (the ops decoded into
+  the interval pool, the blob copied there) each used more than 3 GB without a verdict, one after
+  39 minutes. The arena control, a write one byte past `fcp_arena_size` in the harness, shows
+  instead that CBMC reports such a write, but not how soon it would find one deep in the loader.
 
 ## The M1 review (27 Nov 2026)
 

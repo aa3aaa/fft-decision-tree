@@ -262,10 +262,12 @@ passes the planner's checks on one request, and A1 rejects it.
 
 The full list is in [known-gaps.md](known-gaps.md). The main points:
 
-- **Freedom from undefined behaviour is tested, not proven.** It rests on UBSan, ASan, MSan and
-  `-fbounds-safety` over the golden blobs, the corpus and the fuzzer. CBMC is not used yet: its
-  install was approved on 6 Dec, and its bounded proof of `fcp_load` (`docs/plan.md` §5, item 8)
-  comes after M3.
+- **Freedom from undefined behaviour is tested, not proven, except in one corner.** CBMC proves it
+  for `fcp_load` on every blob of at most 224 bytes, with every arena size up to `fcp_arena_size`:
+  every access stays in the blob or the arena, and no signed overflow, undefined shift or division
+  by zero happens (`tools/cbmc_load.py`, after M3). That is the smallest plan that loads, with one
+  op and no table. Longer blobs, and the executor, rest on UBSan, ASan, MSan and `-fbounds-safety`
+  over the golden blobs, the corpus and the fuzzer.
 - **The lemmas cover the formulas, not the C code.** The tests at small widths link the two. The
   executor's own address code (`exec_addr`, and the codelets' inner loops) is tested, not proven.
 - **The access monitor sees the core at -O0**, on the plans it is given, up to 2^20 element-steps. An

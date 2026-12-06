@@ -92,8 +92,10 @@ The exit criteria are met:
   killed with some compilers only, and 86 have a reason;
 - the long fuzz run gave 15.74 CPU-hours with 0 crashes, against at least 8.
 
-Two items of the plan's §5 come after the tag:
+Two items of the plan's §5 came after the tag:
 
 - the cost of the `-fbounds-safety` build (item 5). The build itself runs in CI; its cost is a
-  timing, taken on a quiet machine;
-- CBMC's bounded proof of `fcp_load` (item 8), whose install was approved on 6 Dec.
+  timing, taken on a quiet machine, and is not yet taken;
+- CBMC's bounded proof of `fcp_load` (item 8), done on 6 Dec for blobs of at most 224 bytes
+  (`tools/cbmc_load.py`). Its bound and what it leaves out are in
+  [known-gaps.md](known-gaps.md).
