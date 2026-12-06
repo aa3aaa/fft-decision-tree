@@ -185,9 +185,13 @@ def verify(cbmc, files, length, stop_on_fail):
     for m in out:
         if "cProverStatus" in m:
             status = m["cProverStatus"]
-        for p in m.get("result", []):
-            if p.get("status") == "FAILURE":
+        # Each property's verdict is in a list of results, or, with --stop-on-fail, the one that
+        # failed is a message of its own.
+        for p in m.get("result", []) + ([m] if "property" in m else []):
+            if p.get("status") in ("FAILURE", "failed"):
                 failed.append((p["property"].split(".")[-2], p.get("description", "")))
+    if status == "failure" and not failed:
+        fail("%s failed with no property named" % shlex.join(command[:3]))
     errors = [m["messageText"] for m in out if m.get("messageType") == "ERROR"]
     if status not in ("success", "failure") or errors:
         fail("%s ended without a verdict (exit %d): %s" % (shlex.join(command[:3]), r.returncode,
