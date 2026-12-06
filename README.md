@@ -88,7 +88,8 @@ the registered plan are listed in [docs/prereg-deviations.md](docs/prereg-deviat
 
 You need CMake ≥ 3.25, Ninja and clang. On macOS, the `fuzz` preset also needs Homebrew LLVM
 (`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy. The proofs and
-the self-tests need z3 (`brew install z3`).
+the self-tests need z3 (`brew install z3`), and CBMC's proof of the loader needs CBMC
+(`brew install cbmc`).
 
 ```bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
@@ -150,6 +151,9 @@ Several independent layers, each run in CI:
 - **A proven bounds check.** z3 lemmas show that the one number the loader compares with a
   buffer's length bounds every address the plan can form, and that 64-bit arithmetic computes it
   exactly. The C code that computes it is tested against the same formulas at small bit widths.
+- **A bounded proof of the loader.** CBMC proves that `fcp_load` stays inside the blob and the
+  arena, and has no undefined behaviour, for every blob of at most 224 bytes with any contents.
+  That bound holds the smallest plans that load: one op, no table.
 - **Mutation testing.** Every condition in the loader and executor is broken in turn, and a test
   must notice, or the reason it does not is written down.
 - **An access monitor.** On every golden and corpus plan, it watches each load and store of the
@@ -195,6 +199,7 @@ fft-decision-tree/
 ├── fuzz/                      # libFuzzer load-and-execute target and its canaries
 │   └── corpus/                # Seed inputs
 ├── proofs/z3/                 # z3 lemmas about the loader's bounds check
+├── proofs/cbmc/               # CBMC's harness for the bounded proof of fcp_load
 ├── tools/
 │   ├── fmt_model.py           # Executable specification of plan format v1
 │   ├── lowerings/             # Python model of each lowering, which the C++ is tested against
