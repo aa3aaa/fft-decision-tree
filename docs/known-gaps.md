@@ -81,6 +81,10 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
   guards other than fast-math and the x86-64 FMA check have no self-tests.
 - `tools/mutation_sweep.py` has none either. Each run first requires the core without a mutant to pass,
   and then every mutant listed as killed to be noticed again.
+- `tools/rule_witness.py` has self-tests for how it finds the tests and reads the monitor's output, not
+  for its build. Each run first requires every golden blob to get its own status without a mutant. The
+  monitor's `--one` mode has one ctest, on a blob that is rejected: a correct core gives it no
+  violation to print.
 
 ## Plan format v1 (M1)
 
@@ -202,9 +206,10 @@ target finds a blob that shows it. What they leave open:
 - **Four tests of the loader are not seen by the target** (`NOT_SEEN` in `tools/fuzz_control.py`). With
   each one switched off, 2 million inputs gave no crash: S2, A1, A2, and D3 for the source of an op. A
   blob that breaks one of them makes an op read or write memory that the plan owns, in the same order
-  in both runs, so neither a guard page, a sanitizer nor the fills notice it. The golden blobs, the C
-  tests and the access monitor check those rules, and the mutation sweep shows that a test notices
-  each of them.
+  in both runs, so neither a guard page, a sanitizer nor the fills notice it. The golden blobs and the
+  C tests check those rules, and the mutation sweep shows that a test notices each of them. The access
+  monitor reports A1's golden blobs with A1's test switched off. With S2's, A2's or D3's switched off,
+  their golden blobs run clean or are rejected by I1 or F1 (`docs/rule-witnesses.tsv`).
 - **Two more are found, but too slowly to be part of the check** (`SLOW`): O4 after about a million
   inputs, and D1's last test after about 80 000, on the author's Mac.
 - **The control counts inputs, not seconds.** docs/plan.md §5 asks that the fuzzer find a removed
@@ -227,6 +232,26 @@ target finds a blob that shows it. What they leave open:
 - **A status count says that the fuzzer found a blob that breaks a rule**, not that it found every way
   to break it. The seeds are all valid plans, so each rejection in the counts is one that the fuzzer
   made itself.
+
+## The rule witnesses (M3)
+
+`tools/rule_witness.py` switches off each test of the loader that returns a rule's status, and runs that
+rule's golden blobs through the access monitor (`docs/rule-witnesses.tsv`, `docs/guarantee.md`). What it
+does not show:
+
+- **It tries the golden blobs only**, 1 to 47 of them per rule. A rule with no witness may still be
+  the only thing that stops some other plan; twelve rules have none.
+- **One test at a time.** Two tests that stop the same blob both look unneeded for it.
+- **What a violation breaks is read from the monitor's message**, by the patterns in the tool's
+  `BREAKS`. A new kind of message counts as breaking the format only until a pattern names it.
+- **The monitor prints each kind of violation once**, and two messages are of one kind when they
+  differ only in their numbers. Past 32 kinds it prints every message. A run is judged by its worst
+  kind.
+- **The monitor's limits apply**: it sees the core at -O0, and a blob above 2^20 element-steps is only
+  loaded. Five blobs are too big to run with their test switched off.
+- **A test is one condition the tool can parse**: an `if` that returns the status, each operand of a
+  top-level `||` in it, or a `? FCP_OK :` return. The tool stops on any other return of a rule's
+  status. A test written some other way is not tried.
 
 ## The M1 review (27 Nov 2026)
 

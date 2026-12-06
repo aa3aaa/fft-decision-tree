@@ -1,0 +1,168 @@
+rule	function	code	mutation	blob	breaks	outcome
+H1	load_header	pl->blob_len < FCP_HEADER_BYTES	never true	h1-short.blob	-	rejected: FCP_E_H2_SIZE_FLAGS
+H1	load_header	load_u8(c, 0) != 'F'	never true	h1-magic-0.blob	-	ran clean
+H1	load_header	load_u8(c, 1) != 'C'	never true	h1-magic-1.blob	-	ran clean
+H1	load_header	load_u8(c, 2) != 'P'	never true	h1-magic-2.blob	-	ran clean
+H1	load_header	load_u8(c, 3) != '1'	never true	h1-magic.blob	-	ran clean
+H1	load_header	load_u16(c, 4) != 1u	never true	h1-version-2.blob	-	ran clean
+H1	load_header	load_u16(c, 6) != FCP_HEADER_BYTES	never true	h1-header-size.blob	-	ran clean
+H2	load_header	total != pl->blob_len	never true	h2-header-only.blob	-	rejected: FCP_E_INTERNAL
+H2	load_header	total != pl->blob_len	never true	h2-total-size.blob	-	ran clean
+H2	load_header	!load_zero(c, 48, 16)	never true	h2-reserved-48.blob	-	ran clean
+H2	load_header	!load_zero(c, 48, 16)	never true	h2-reserved-63.blob	-	ran clean
+H2	load_header	(flags & ~(uint32_t)(FCP_PLAN_INVERSE | FCP_PLAN_IN_PLACE)) != 0u	never true	h2-flag-bit-2.blob	-	ran clean
+H3	load_header	n < 1u	never true	h3-n-0.blob	-	rejected: FCP_E_B1_BUFFER
+H3	load_header	n > FCP_MAX_N	never true	h3-n.blob	-	rejected: FCP_E_B1_BUFFER
+H3	load_header	work > FCP_MAX_N	never true	h3-work-elems.blob	-	loaded, too big for the monitor to run
+H3	load_header	nb < 2u	never true	h3-n-buffers-1.blob	-	rejected: FCP_E_H4_OFFSETS
+H3	load_header	nb > FCP_MAX_BUFFERS	never true	h3-n-buffers.blob	-	rejected: FCP_E_H4_OFFSETS
+H3	load_header	nt > FCP_MAX_TABLES	never true	h3-n-tables.blob	-	rejected: FCP_E_H4_OFFSETS
+H3	load_header	no < 1u	never true	h3-n-ops-0.blob	-	rejected: FCP_E_H4_OFFSETS
+H3	load_header	no > FCP_MAX_OPS	never true	h3-n-ops.blob	-	rejected: FCP_E_H4_OFFSETS
+H4	load_header	load_u32(c, 32) != want	never true	h4-off-buffers.blob	-	ran clean
+H4	load_header	load_u32(c, 36) != want	never true	h4-off-tables.blob	reads	violation: op 1: a load from byte 2376 of the arena, which is in no table that it names, and in no other table
+H4	load_header	load_u32(c, 40) != want	never true	h4-off-ops.blob	W(P)	violation: 0 element-steps, and W(P) is 1
+H4	load_header	off_data != want	never true	h4-n-ops.blob	-	rejected: FCP_E_INTERNAL
+H4	load_header	off_data != want	never true	h4-off-data.blob	-	ran clean
+H4	load_header	off_data > total	never true	h4-past-end.blob	-	rejected: FCP_E_INTERNAL
+B1	load_buffers	kind != want	never true	b1-kind-3.blob	-	ran clean
+B1	load_buffers	!load_zero(c, at + 1, 3)	never true	b1-reserved-3.blob	-	ran clean
+B1	load_buffers	!load_zero(c, at + 1, 3)	never true	b1-reserved.blob	-	ran clean
+B1	load_buffers	load_u32(c, at + 12) != 0u	never true	b1-reserved-15.blob	-	ran clean
+B1	load_buffers	load_u32(c, at + 12) != 0u	never true	b1-reserved-word.blob	-	ran clean
+B1	load_buffers	len != pl->n	never true	b1-in-len.blob	-	ran clean
+B1	load_buffers	len != pl->n	never true	b1-out-len.blob	-	rejected: FCP_E_O3_BOUNDS
+B1	load_buffers	work_off != 0u	never true	b1-work-off.blob	-	ran clean
+B1	load_buffers	len < 1u	never true	b1-scratch-len.blob	-	rejected: FCP_E_O3_BOUNDS
+S1	load_buffers	(uint64_t)b->work_off + b->len > pl->work_elems	never true	s1-work-off.blob	writes	violation: op 1: a store of 8 bytes outside the arrays, the arena and the stack
+S1	load_buffers	(uint64_t)b->work_off + b->len > pl->work_elems	never true	s1-wrap.blob	writes	violation: op 0: a store of 8 bytes outside the arrays, the arena and the stack
+S2	load_buffers	ai < aj + pl->buffers[j].len	never true	s2-apart.blob	-	ran clean
+S2	load_buffers	ai < aj + pl->buffers[j].len	never true	s2-work-off.blob	-	ran clean
+T1	load_tables	kind != FCP_TAB_COMPLEX	never true	t1-kind-3.blob	-	rejected: FCP_E_T2_TABLE_DATA
+T1	load_tables	load_u16(c, at + 2) != 0u	never true	t1-reserved-3.blob	-	ran clean
+T1	load_tables	load_u16(c, at + 2) != 0u	never true	t1-reserved.blob	-	ran clean
+T1	load_tables	load_u32(c, at + 12) != 0u	never true	t1-reserved-15.blob	-	ran clean
+T1	load_tables	load_u32(c, at + 12) != 0u	never true	t1-reserved-word.blob	-	ran clean
+T1	load_tables	len < 1u	never true	t1-len-0.blob	-	rejected: FCP_E_T2_TABLE_DATA
+T1	load_tables	flags != 0u	never true	t1-complex-flag.blob	-	ran clean
+T1	load_tables	bound != 0u	never true	t1-complex-bound.blob	-	ran clean
+T1	load_tables	(flags & ~(uint32_t)FCP_TAB_PERM) != 0u	never true	t1-flag-bit-1.blob	-	ran clean
+T1	load_tables	(flags & FCP_TAB_PERM) != 0u	never true	t1-perm-bound.blob	-	rejected: FCP_E_O4_INDEX_TARGET
+T2	load_tables	e->data != cursor	never true	t2-data-off.blob	-	ran clean
+T2	load_tables	__builtin_add_overflow(cursor, padded, &end)	never true	-	-	every blob of the rule is still rejected by it
+T2	load_tables	end > pl->blob_len	never true	-	-	every blob of the rule is still rejected by it
+T2	load_tables	!load_zero(c, cursor + size, padded - size)	never true	t2-padding-last.blob	-	ran clean
+T2	load_tables	!load_zero(c, cursor + size, padded - size)	never true	t2-padding.blob	-	ran clean
+T2	load_tables	cursor != pl->blob_len	never true	t2-short.blob	-	ran clean
+T3	load_tables	load_u32(c, e->data + 4u * k) >= e->bound	never true	t3-entry.blob	reads	violation: op 0: a load of 8 bytes outside the arrays, the arena and the stack
+T3	load_tables	load_u32(c, e->data + 4u * k) >= e->bound	never true	t3-last-entry.blob	-	rejected: FCP_E_T4_PERM
+T4	load_tables	!ok	never true	t4-last-entry.blob	OUT	violation: no op has written element 5 of OUT
+T4	load_tables	!ok	never true	t4-repeat.blob	OUT	violation: no op has written element 0 of OUT
+O1	load_o1	!sh.ok	never true	o1-addb-0.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-addb-2.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-addb-65.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-addb-flag.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-both-tw.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-cmul-flag.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-cmul-radix.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-copy-flag.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-copy-radix.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-generic-1.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-generic-65.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-generic-tw.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-op-flag-bit-3.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-opcode-5-cmul.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-opcode-5.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-opcode-7.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-radix-6.blob	-	rejected: FCP_E_O2_SLOT
+O1	load_o1	!sh.ok	never true	o1-zero-flag.blob	W(P)	violation: 2 element-steps, and W(P) is 1
+O1	load_o1	!sh.ok	never true	o1-zero-radix.blob	W(P)	violation: 2 element-steps, and W(P) is 1
+O1	load_o1	op->ndims > FCP_MAX_DIMS	never true	o1-ndims-5.blob	-	ran clean
+O1	load_o1	(raw_ok & LOAD_RAW_OP) == 0u	never true	o1-op-reserved-31.blob	-	ran clean
+O1	load_o1	(raw_ok & LOAD_RAW_OP) == 0u	never true	o1-op-reserved.blob	-	ran clean
+O1	load_o1	op->counts[d] > FCP_MAX_FIELD	never true	o1-count-3.blob	-	rejected: FCP_E_O3_BOUNDS
+O1	load_o1	op->counts[d] > FCP_MAX_FIELD	never true	o1-count.blob	-	rejected: FCP_E_O3_BOUNDS
+O1	load_o1	slots[i]->inner > FCP_MAX_FIELD	never true	o1-aux-inner.blob	-	rejected: FCP_E_O3_BOUNDS
+O1	load_o1	slots[i]->inner > FCP_MAX_FIELD	never true	o1-inner.blob	-	rejected: FCP_E_O3_BOUNDS
+O1	load_o1	slots[i]->strides[d] > FCP_MAX_FIELD	never true	o1-stride-3.blob	-	rejected: FCP_E_O3_BOUNDS
+O1	load_o1	slots[i]->strides[d] > FCP_MAX_FIELD	never true	o1-stride.blob	-	rejected: FCP_E_O3_BOUNDS
+O1	load_o1	op->counts[d] < 2u	never true	o1-count-1.blob	-	ran clean
+O1	load_o1	op->counts[d] < 2u	never true	o1-count-3-1.blob	-	ran clean
+O1	load_o1	op->counts[d] != 1u	never true	o1-count-unused.blob	-	rejected: FCP_E_D1_DENSE
+O1	load_o1	slots[0]->strides[d] != 0u	never true	o1-dst-stride-unused.blob	-	ran clean
+O1	load_o1	slots[1]->strides[d] != 0u	never true	o1-src-stride-unused.blob	-	ran clean
+O1	load_o1	slots[2]->strides[d] != 0u	never true	o1-aux-stride-unused.blob	-	ran clean
+O1	load_o1	(raw_ok & ((uint32_t)LOAD_RAW_DST << i)) == 0u	never true	o1-aux-reserved-word.blob	-	ran clean
+O1	load_o1	(raw_ok & ((uint32_t)LOAD_RAW_DST << i)) == 0u	never true	o1-dst-reserved-word.blob	-	ran clean
+O1	load_o1	(raw_ok & ((uint32_t)LOAD_RAW_DST << i)) == 0u	never true	o1-slot-reserved-byte.blob	-	ran clean
+O1	load_o1	(raw_ok & ((uint32_t)LOAD_RAW_DST << i)) == 0u	never true	o1-slot-reserved-last.blob	-	ran clean
+O1	load_o1	(raw_ok & ((uint32_t)LOAD_RAW_DST << i)) == 0u	never true	o1-slot-reserved-word.blob	-	ran clean
+O1	load_o1	s->kind == FCP_SLOT_NONE	never true	o1-none-inner.blob	-	ran clean
+O1	load_o1	s->kind == FCP_SLOT_NONE	never true	o1-none-off.blob	-	ran clean
+O1	load_o1	s->kind == FCP_SLOT_NONE	never true	o1-none-stride-3.blob	-	ran clean
+O1	load_o1	s->kind == FCP_SLOT_NONE	never true	o1-none-stride.blob	-	loaded, too big for the monitor to run
+O1	load_o1	s->kind == FCP_SLOT_NONE	never true	o1-none-target.blob	-	ran clean
+O1	load_o1	s->kind != FCP_SLOT_INDEXED	never true	o1-affine-index.blob	-	ran clean
+O1	load_o1	sh.e[i] == 1u	never true	o1-inner-unused.blob	-	ran clean
+O2	load_o2	!load_buffer_slot_ok(pl, &op->dst)	never true	o2-index-200.blob	load	violation: a load of 4 bytes outside the blob, the arena and the stack
+O2	load_o2	!load_buffer_slot_ok(pl, &op->dst)	never true	o2-index-kind.blob	-	rejected: FCP_E_D2_SCATTER
+O2	load_o2	!load_buffer_slot_ok(pl, &op->dst)	never true	o2-index-table.blob	-	rejected: FCP_E_O3_BOUNDS
+O2	load_o2	!load_buffer_slot_ok(pl, &op->src)	never true	o2-index-64.blob	-	rejected: FCP_E_O3_BOUNDS
+O2	load_o2	!load_buffer_slot_ok(pl, &op->src)	never true	o2-slot-kind-3.blob	-	ran clean
+O2	load_o2	!load_buffer_slot_ok(pl, &op->src)	never true	o2-src-target.blob	-	rejected: FCP_E_O3_BOUNDS
+O2	load_o2	op->src.kind != FCP_SLOT_NONE	never true	o2-zero-src.blob	-	ran clean
+O2	load_o2	a->kind == FCP_SLOT_NONE	always true	o2-copy-aux.blob	-	ran clean
+O2	load_o2	a->kind != FCP_SLOT_AFFINE	never true	o2-aux-indexed.blob	-	ran clean
+O2	load_o2	a->kind != FCP_SLOT_AFFINE	never true	o2-cmul-no-aux.blob	-	ran clean
+O2	load_o2	a->target >= pl->n_tables	never true	o2-aux-table-200.blob	load	violation: a load of 4 bytes outside the blob, the arena and the stack
+O2	load_o2	pl->tables[a->target].kind != FCP_TAB_COMPLEX	never true	o2-aux-table-kind.blob	reads	violation: op 1: a load from byte 2544 of the arena, which is in no table that it names, and in no other table
+O2	load_o2	a->strides[d] != 0u	never true	o2-roots-stride-3.blob	-	rejected: FCP_E_O3_BOUNDS
+O2	load_o2	a->strides[d] != 0u	never true	o2-roots-stride.blob	-	rejected: FCP_E_O3_BOUNDS
+O2	load_o2	a->target < pl->n_buffers	always true	o2-aux-target.blob	-	rejected: FCP_E_O3_BOUNDS
+D1	load_d1	st[0] != 1u	never true	d1-inner-0.blob	-	rejected: FCP_E_F1_OUT
+D1	load_d1	st[0] != 1u	never true	d1-stride-2.blob	-	loaded, too big for the monitor to run
+D1	load_d1	st[i] == st[i - 1u]	never true	-	-	every blob of the rule is still rejected by it
+D1	load_d1	__builtin_mul_overflow(st[i - 1u], ct[i - 1u], &want)	never true	-	-	every blob of the rule is still rejected by it
+D1	load_d1	st[i] != want	never true	d1-gap.blob	-	ran clean
+D1	load_d1	st[i] != want	never true	d1-overlap.blob	-	rejected: FCP_E_A1_ALIAS
+D1	load_d1	__builtin_mul_overflow(st[m - 1u], ct[m - 1u], extent)	never true	-	-	every blob of the rule is still rejected by it
+O3	load_ops	bad	never true	-	-	every blob of the rule is still rejected by it
+O3	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	o3-aux-buffer.blob	-	rejected: FCP_E_I1_UNINIT
+O3	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	o3-aux-table.blob	reads	violation: op 0: a load from byte 2136 of the arena, which is in no table that it names, and in no other table
+O3	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	o3-dst-off.blob	-	rejected: FCP_E_F1_OUT
+O3	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	o3-index-off.blob	format	violation: op 0: a load from byte 2320 of the arena, which is in no table that it names, but in table 1
+O3	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	o3-inner-cap.blob	-	rejected: FCP_E_I1_UNINIT
+O3	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	o3-src-off.blob	-	rejected: FCP_E_I1_UNINIT
+O3	load_ops	hi >= load_slot_limit(pl, slots[i], is_table)	never true	o3-stride-cap.blob	-	rejected: FCP_E_I1_UNINIT
+O4	load_ops	ds[i]->kind == FCP_SLOT_INDEXED	never true	o4-dst.blob	-	rejected: FCP_E_F1_OUT
+O4	load_ops	ds[i]->kind == FCP_SLOT_INDEXED	never true	o4-target-len.blob	-	rejected: FCP_E_I1_UNINIT
+D2	load_ops	(t->flags & FCP_TAB_PERM) == 0u	never true	d2-not-perm.blob	-	ran clean
+D2	load_ops	d->off != 0u	never true	-	-	every blob of the rule is still rejected by it
+D2	load_ops	extent != t->len	never true	d2-part.blob	OUT	violation: no op has written element 2 of OUT
+D3	load_ops	op->dst.target == FCP_BUF_IN	never true	d3-dst-in.blob	-	rejected: FCP_E_F1_OUT
+D3	load_ops	op->src.kind != FCP_SLOT_NONE	never true	d3-in-place-src-in.blob	-	rejected: FCP_E_I1_UNINIT
+D3	load_ops	sh.aux == LOAD_AUX_BUFFER	never true	d3-in-place-aux-in.blob	-	rejected: FCP_E_I1_UNINIT
+A1	load_ops	load_overlap(hd, hs)	never true	a1-index.blob	-	ran clean
+A1	load_ops	load_overlap(hd, hs)	never true	a1-inner.blob	-	ran clean
+A1	load_ops	load_overlap(hd, hs)	never true	a1-kind.blob	format	violation: op 1: the load of element 6 of OUT re reads an element that this op has already written
+A1	load_ops	load_overlap(hd, hs)	never true	a1-off.blob	-	rejected: FCP_E_I1_UNINIT
+A1	load_ops	load_overlap(hd, hs)	never true	a1-overlap.blob	-	rejected: FCP_E_I1_UNINIT
+A1	load_ops	load_overlap(hd, hs)	never true	a1-stride-3.blob	format	violation: op 1: the load of element 0 of work re reads an element that this op has already written
+A1	load_ops	load_overlap(hd, hs)	never true	a1-stride.blob	format	violation: op 1: the load of element 0 of work re reads an element that this op has already written
+A2	load_ops	load_overlap(hd, ha)	never true	a2-aux-is-dst.blob	-	rejected: FCP_E_I1_UNINIT
+A2	load_ops	load_overlap(hd, ha)	never true	a2-aux-same-slot.blob	-	rejected: FCP_E_I1_UNINIT
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-aux.blob	reads	violation: op 2: the load of element 4 of work re reads an element that nothing has written
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-between.blob	reads	violation: op 2: the load of element 3 of work re reads an element that nothing has written
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-count.blob	reads	violation: op 2: the load of element 5 of work re reads an element that nothing has written
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-hole-next.blob	reads	violation: op 2: the load of element 5 of work re reads an element that nothing has written
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-hole.blob	reads	violation: op 2: the load of element 5 of work re reads an element that nothing has written
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-in-place.blob	reads	violation: op 1: the load of element 0 of work re reads an element that nothing has written
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-last.blob	reads	violation: op 1: the load of element 5 of work re reads an element that nothing has written
+I1	load_ops	!load_sets_covers(&sets, s->target, h.lo, h.hi + 1u)	never true	i1-unwritten.blob	reads	violation: op 0: the load of element 0 of work re reads an element that nothing has written
+W1	load_ops	__builtin_mul_overflow(inv, (uint64_t)op->counts[d], &inv)	never true	-	-	every blob of the rule is still rejected by it
+W1	load_ops	__builtin_mul_overflow(per, per, &per)	never true	-	-	every blob of the rule is still rejected by it
+W1	load_ops	__builtin_mul_overflow(inv, per, &steps)	never true	-	-	every blob of the rule is still rejected by it
+W1	load_ops	__builtin_add_overflow(work, steps, &work)	never true	-	-	every blob of the rule is still rejected by it
+W1	load_ops	work > FCP_MAX_WORK	never true	w1-one-over.blob	-	loaded, too big for the monitor to run
+F1	load_ops	!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)	never true	f1-in-place.blob	OUT	violation: no op has written element 11 of OUT
+F1	load_ops	!load_sets_covers(&sets, LOAD_SET_OUT_WRITTEN, 0, pl->n)	never true	f1-short.blob	-	loaded, too big for the monitor to run

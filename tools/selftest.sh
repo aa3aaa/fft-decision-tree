@@ -26,7 +26,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=195
+expected=218
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -624,6 +624,90 @@ got = str(f.first_crash(sys.argv[2], 1, 10, int(sys.argv[3]), sys.argv[4])[:2]);
 }
 expect pass "fuzz_control: a rule tries the next seed until a run crashes" first_crash 5 "(3, 7)"
 expect pass "fuzz_control: a rule that no seed finds" first_crash 2 "(None, None)"
+
+# ---- rule_witness.py: the tests it switches off, and what it makes of the monitor's output ----
+# rule_tests <C source> <expected [(rule, code, mutation), ...]>
+rule_tests() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import rule_witness as w
+t = sys.argv[2].encode()
+got = str([(r, t[b:e].decode(), m) for b, e, r, m in w.rule_tests(t)]); print(got); sys.exit(got != sys.argv[3])' \
+        "$root/tools" "$1" "$2"
+}
+rw_src='static fcp_status f(uint32_t a, uint32_t b, uint32_t c)
+{
+    if (a < 1u ||
+        (b > 2u && c != 0u) || (a == 3u)) {
+        return FCP_E_H3_LIMITS;
+    }
+    if (c == 5u) {
+        return FCP_E_INTERNAL;
+    }
+    for (uint32_t k = 0; k < c; ++k) {
+        if (!load_zero(k)) {
+            return FCP_E_T2_TABLE_DATA;
+        }
+    }
+    if (c == 9u) {
+        return c > 1u ? FCP_E_D1_DENSE : FCP_OK;
+    }
+    return (b != 0u) ? FCP_OK : FCP_E_O2_SLOT;
+}'
+expect pass "rule_witness: each test of a rule, and the mutant that switches it off" rule_tests "$rw_src" \
+    "[('H3', 'a < 1u', 'never true'), ('H3', 'b > 2u', 'never true'), ('H3', 'a == 3u', 'never true'), \
+('T2', '!load_zero(k)', 'never true'), ('D1', 'c > 1u', 'never true'), ('O2', 'b != 0u', 'always true')]"
+expect fail "rule_witness: a rule's status returned in a shape it does not know" rule_tests \
+    'if (b == 7u) { a = 0; return FCP_E_O1_OP; }' "[]"
+expect fail "rule_witness: a test that no one mutant switches off" rule_tests \
+    'if (!(a || b)) { return FCP_E_H1_HEADER; }' "[('H1', '!(a || b)', 'never true')]"
+
+# outcome <exit code|timeout> <the monitor's output, | for a new line> <expected>
+outcome() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import rule_witness as w
+code = None if sys.argv[2] == "timeout" else int(sys.argv[2])
+got = w.outcome(code, sys.argv[3].replace("|", "\n"), code is None); print(got); sys.exit(got != sys.argv[4])' \
+        "$root/tools" "$1" "$2" "$3"
+}
+rw_said="violation: a load of 8 bytes outside the blob, the arena and the stack"
+expect pass "rule_witness: a violation, though the monitor crashed after it" outcome -11 "$rw_said" "$rw_said"
+expect pass "rule_witness: a violation, and the status after it" outcome 1 "$rw_said|FCP_OK, run" "$rw_said"
+rw_twice="violation: op 3: the store of element 1 of OUT re writes the element a second time in one op"
+rw_out="violation: no op has written element 0 of OUT"
+expect pass "rule_witness: the worst violation, not the first" outcome 1 "$rw_twice|$rw_out|FCP_OK, run" "$rw_out"
+expect pass "rule_witness: the first of two that break the same part" outcome 1 \
+    "$rw_twice|violation: op 4: the store of element 1 of OUT re writes the element a second time in one op" \
+    "$rw_twice"
+expect pass "rule_witness: a crash before any violation" outcome -11 "" "crash"
+expect pass "rule_witness: another rule rejects the blob" outcome 0 "FCP_E_H2_SIZE_FLAGS, not run" \
+    "rejected: FCP_E_H2_SIZE_FLAGS"
+expect pass "rule_witness: the blob loads and runs clean" outcome 0 "FCP_OK, run" "ran clean"
+expect pass "rule_witness: the blob loads and is too big to run" outcome 0 "FCP_OK, above the limits" \
+    "loaded, too big for the monitor to run"
+expect pass "rule_witness: no end within the time limit" outcome timeout "" "no end in 60 s"
+expect fail "rule_witness: the monitor did not start" outcome 2 "" "crash"
+
+# breaks <outcome> <expected>: the part of the guarantee that an outcome breaks
+breaks() {
+    python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import rule_witness as w
+got = w.breaks(sys.argv[2]); print(got); sys.exit(got != sys.argv[3])' "$root/tools" "$1" "$2"
+}
+expect pass "rule_witness: a store outside every array breaks the writes" breaks \
+    "violation: op 1: a store of 8 bytes outside the arrays, the arena and the stack" "writes"
+expect pass "rule_witness: a read of IN outside the op's buffers breaks only the format" breaks \
+    "violation: op 0: the load of element 0 of IN re is outside the buffers of SRC and AUX" "format"
+expect pass "rule_witness: a read of an element that nothing wrote breaks the reads" breaks \
+    "violation: op 2: the load of element 5 of work re reads an element that nothing has written" "reads"
+expect pass "rule_witness: a read of what another buffer wrote breaks only the format" breaks \
+    "violation: op 2: the load of element 5 of work re reads an element that another buffer wrote last" "format"
+expect pass "rule_witness: a read of the arena outside every table breaks the reads" breaks \
+    "violation: op 1: a load from byte 2376 of the arena, which is in no table that it names, and in no other table" \
+    "reads"
+expect pass "rule_witness: a read of a table the op does not name breaks only the format" breaks \
+    "violation: op 1: a load from byte 2376 of the arena, which is in no table that it names, but in table 2" "format"
+expect pass "rule_witness: fcp_load reading outside what it was given" breaks \
+    "violation: a load of 4 bytes outside the blob, the arena and the stack" "load"
+expect pass "rule_witness: an element of OUT that no op wrote" breaks "violation: no op has written element 2 of OUT" "OUT"
+expect pass "rule_witness: more element-steps than W(P)" breaks "violation: 2 element-steps, and W(P) is 1" "W(P)"
+expect pass "rule_witness: a blob that runs clean breaks nothing" breaks "ran clean" "-"
 
 # ---- gen_lengths.py --check: the frozen lengths file, byte for byte --------------------
 gl="$tmp/gl"
