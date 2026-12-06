@@ -64,9 +64,7 @@ M2's "context matters" test, a codelet at its in-parent strides against unit str
 and measured nothing: the Mac was too busy in every round (`results/dev/m2-context-1`,
 [context-test.md](context-test.md)).
 
-## M3: the verifier complete (since 5 Dec, under way)
-
-In so far:
+## M3: the verifier complete (5 to 6 Dec, `v0.3`)
 
 - z3 lemmas about the loader's bounds check, and tests of its arithmetic at small widths
   (`proofs/z3/`, `core_tests/test_corner.c`);
@@ -74,8 +72,7 @@ In so far:
   access monitor, which watches every load and store of the core;
 - the structure-aware load-and-execute fuzz target, its replay under MSan and `-fbounds-safety`, and
   the control that switches off one rule at a time and requires the fuzzer to find it;
-- the long fuzz run, 15.74 CPU-hours with 0 crashes on 5 Dec, which meets the exit criterion of at
-  least 8 ([results/fuzz/m3-campaign](../results/fuzz/m3-campaign/README.md));
+- the long fuzz run on 5 Dec ([results/fuzz/m3-campaign](../results/fuzz/m3-campaign/README.md));
 - the rule witnesses, which switch off each test of the loader and ask the access monitor what the
   golden blobs do then ([rule-witnesses.tsv](rule-witnesses.tsv)): ten rules have a blob that
   would break the guarantee without them;
@@ -86,3 +83,17 @@ In so far:
 - the guarantee document ([guarantee.md](guarantee.md)), and the threat model marked final.
 
 [checks.md](checks.md) describes each check.
+
+The exit criteria are met:
+
+- every rule of the loader has a negative test: at least one of the 161 broken golden blobs, with
+  the status it must get;
+- every mutant of the sweep is killed or has a written reason: of 788, a named test kills 698, 4 are
+  killed with some compilers only, and 86 have a reason;
+- the long fuzz run gave 15.74 CPU-hours with 0 crashes, against at least 8.
+
+Two items of the plan's §5 come after the tag:
+
+- the cost of the `-fbounds-safety` build (item 5). The build itself runs in CI; its cost is a
+  timing, taken on a quiet machine;
+- CBMC's bounded proof of `fcp_load` (item 8), whose install was approved on 6 Dec.
