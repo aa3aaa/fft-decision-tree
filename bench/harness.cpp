@@ -123,24 +123,47 @@ batch build_and_time(const candidate &c, ref::SplitMix64 &rng, const session_con
 }
 
 std::uint64_t probe_after_pause(const candidate &c, ref::SplitMix64 &rng, const session_config &cfg,
-                                const bench_env &e)
+                                const bench_env &e, const probe_sink &sink)
 {
     instance inst = c.make(rng);
     inst.run(inst.ctx);
+    std::uint64_t t_ps = 0, t_pe = 0;
     if (cfg.probe_pause_s > 0) {
+        t_ps = e.now();
         e.spin(cfg.probe_pause_s); // deviation 4: one spin; the doublings then run back to back
+        t_pe = e.now();
     }
     std::uint64_t found = 0;
-    for (std::uint64_t m = 1; m != 0 && found == 0; m <<= 1) {
-        const batch b = e.time(inst, m);
+    int doubling = 0;
+    for (std::uint64_t m = 1; m != 0 && found == 0; m <<= 1, ++doubling) {
+        batch b = e.time(inst, m);
         if (ticks_to_ns(b.ticks) >= cfg.probe_min_ns) {
             found = m;
+        }
+        if (sink) {
+            // Outside the timed calls, like the ledger fields build_and_time sets.
+            b.pause_us = doubling == 0 ? ticks_to_ns(t_pe - t_ps) / 1e3 : 0.0;
+            b.layout = inst.layout;
+            sink(doubling, b);
         }
     }
     if (inst.release) {
         inst.release();
     }
     return found;
+}
+
+ledger_row probe_row(std::uint64_t n, const std::string &id, int doubling, const batch &b)
+{
+    ledger_row r;
+    r.n = n;
+    r.round = kProbeRound;
+    r.round_try = 0;
+    r.id = id;
+    r.batch_try = doubling;
+    r.b = b;
+    r.accepted = false;
+    return r;
 }
 
 void warm_up(double seconds)
@@ -266,7 +289,11 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
     // The probes run once per (session, N, candidate), before round 1, and are not data.
     for (auto &c : cands) {
         if (c.m == 0) {
-            c.m = probe_after_pause(c, rng, cfg, e);
+            c.m = probe_after_pause(c, rng, cfg, e, [&](int doubling, const batch &b) {
+                if (ledger) {
+                    ledger(probe_row(n, c.id, doubling, b));
+                }
+            });
         }
     }
     res.cells.resize(cands.size());

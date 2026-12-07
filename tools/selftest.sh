@@ -12,6 +12,12 @@ CC=${CC:-cc}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/fcp-selftest.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
+# The fuzz launchers take the bench lock (tools/bench_lock.py). Here they take a lock of their own,
+# never the real ~/.fcp-bench.lock, and no outer hold is inherited.
+FCP_BENCH_LOCK="$tmp/bench.lock"
+export FCP_BENCH_LOCK
+unset FCP_BENCH_LOCK_HELD
+
 # The developer's git configuration (commit.cleanup, hooks, identity) must not change outcomes.
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_CONFIG_NOSYSTEM=1
@@ -26,7 +32,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=241
+expected=250
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -503,6 +509,37 @@ rm -rf "$tmp/shallow"
 git clone -q --depth 1 "file://$R" "$tmp/shallow" 2>/dev/null
 expect fail "provenance: --history refuses a shallow clone" prov "$tmp/shallow" --history
 
+# ---- bench_lock.py: the lock the fuzz launchers share with the harness ------------------
+BL="$root/tools/bench_lock.py"
+holder=
+# hold_lock: another process takes the lock and keeps it until release_lock. It is sleep itself, so
+# killing it closes the last descriptor and frees the lock.
+hold_lock() {
+    rm -f "$tmp/lock-ready"
+    python3 -I "$BL" -- sh -c 'touch "$1"; exec sleep 60' _ "$tmp/lock-ready" &
+    holder=$!
+    i=0
+    while [ ! -f "$tmp/lock-ready" ] && [ "$i" -lt 200 ]; do
+        sleep 0.1
+        i=$((i + 1))
+    done
+}
+release_lock() {
+    kill "$holder" 2>/dev/null || true
+    wait "$holder" 2>/dev/null || true
+    holder=
+}
+expect pass "bench_lock: a free lock runs the command" python3 -I "$BL" -- true
+expect fail "bench_lock: the command's own failure is its exit" python3 -I "$BL" -- false
+expect fail "bench_lock: usage without --" python3 -I "$BL" true
+hold_lock
+expect fail "bench_lock: refuses while another process holds the lock" python3 -I "$BL" -- true
+expect pass "bench_lock: that refusal is exit 75 and names the lock" sh -c \
+    'python3 -I "$1" -- true 2>"$2/lock-err"; [ $? -eq 75 ] && grep -q "holds the bench lock" "$2/lock-err"' _ "$BL" "$tmp"
+expect pass "bench_lock: an outer launcher's hold is honoured" env FCP_BENCH_LOCK_HELD=1 python3 -I "$BL" -- true
+release_lock
+expect pass "bench_lock: free again once the holder ends" python3 -I "$BL" -- true
+
 # ---- run_fuzzers.sh, with stub targets -------------------------------------------------
 fz="$tmp/fz"
 mkdir -p "$fz/fuzz" "$fz/core"
@@ -528,6 +565,10 @@ if core_from "$asan $cov" 2>/dev/null; then
     stub fuzz_canary_core_narrow 1 "san_probe.c:20: runtime error: implicit conversion from type 'int' of value 256"
     stub fuzz_canary_core_shl1 1 "san_probe.c:26: runtime error: left shift of 2147483648 by 1 places"
     expect pass "run_fuzzers: canaries that crash as planted" "$RF" "$fz" 1
+    hold_lock
+    expect pass "run_fuzzers: refuses while the bench lock is held, before any target" sh -c \
+        '"$1" "$2" 1 >"$3/rf-out" 2>&1; rc=$?; [ "$rc" -eq 75 ] && ! grep -q canary "$3/rf-out"' _ "$RF" "$fz" "$tmp"
+    release_lock
     expect fail "run_fuzzers: a zero-padded duration is rejected" "$RF" "$fz" 00
     stub fuzz_canary_core_add 1 "san_probe.c:26: runtime error: left shift of 2147483648 by 1 places"
     expect fail "run_fuzzers: a core canary with another canary's report" "$RF" "$fz" 1
@@ -563,7 +604,8 @@ if core_from "$asan $cov" 2>/dev/null; then
     else setup_failed "run_fuzzers: a core with coverage but no ASan"; fi
 else
     for c in "missing canaries fail the run" "the core UBSan canaries are required" \
-        "canaries that crash as planted" "a zero-padded duration is rejected" \
+        "canaries that crash as planted" "refuses while the bench lock is held, before any target" \
+        "a zero-padded duration is rejected" \
         "a core canary with another canary's report" "a canary without a registered pattern" \
         "a real target that crashes" "every rule but W1 was broken, and enough plans ran" \
         "a rule that no input broke" "fewer than one input in a hundred is a plan that runs" \
@@ -594,6 +636,10 @@ expect fail "fuzz_campaign: a worker that crashes" campaign 1 true "$fc_counts"
 expect fail "fuzz_campaign: a worker that reports no counts" campaign 0 true "done"
 expect fail "fuzz_campaign: the monitor reports something" campaign 0 false "$fc_counts"
 expect fail "fuzz_campaign: the output directory exists" python3 -I "$root/tools/fuzz_campaign.py" "$fc" true "$fc/out" --seconds 1
+hold_lock
+expect pass "fuzz_campaign: refuses while the bench lock is held, and makes nothing" sh -c \
+    'rm -rf "$2/out2"; python3 -I "$1/tools/fuzz_campaign.py" "$2" true "$2/out2" --seconds 1; [ $? -eq 75 ] && [ ! -e "$2/out2" ]' _ "$root" "$fc"
+release_lock
 
 # ---- fuzz_control.py: the link line it takes from ninja ---------------------------------
 # link_flags <link line> <expected words, joined by spaces>

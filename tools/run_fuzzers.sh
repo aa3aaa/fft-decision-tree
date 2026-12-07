@@ -33,6 +33,13 @@ case $secs in
 esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 
+# docs/plan.md §4: the fuzz launcher respects the bench lock. Start again under tools/bench_lock.py,
+# which takes ~/.fcp-bench.lock as the harness's preflight does, and refuses (exit 75) while a timing
+# run holds it. The fuzzers then inherit the lock.
+if [ "${FCP_BENCH_LOCK_HELD:-}" != 1 ]; then
+    exec python3 -I "$root/tools/bench_lock.py" -- "$0" "$@"
+fi
+
 # Apple's ASan aborts on error by default; make both platforms exit the same way.
 ASAN_OPTIONS=${ASAN_OPTIONS:-abort_on_error=0:detect_leaks=0}
 UBSAN_OPTIONS=${UBSAN_OPTIONS:-abort_on_error=0:print_stacktrace=1:halt_on_error=1}

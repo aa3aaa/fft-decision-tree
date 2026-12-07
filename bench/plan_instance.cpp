@@ -10,6 +10,8 @@
 #include <string>
 #include <utility>
 
+#include <unistd.h>
+
 namespace fcp::bench {
 
 namespace {
@@ -79,63 +81,143 @@ std::string layout_text(const std::vector<alloc_record> &allocs)
     return out;
 }
 
+namespace {
+
+// One instance of the plan in blob[0, len): what plan_factory and plan_file_factory build.
+instance make_instance(const std::uint8_t *blob, std::uint64_t len, ref::SplitMix64 &rng)
+{
+    auto *c = new plan_ctx;
+    std::string layout;
+    try {
+        const std::uint64_t size = fcp_arena_size(len);
+        c->arena = size != 0 ? std::aligned_alloc(FCP_ARENA_ALIGN, static_cast<std::size_t>(size))
+                             : nullptr;
+        if (c->arena == nullptr) {
+            throw std::runtime_error("plan_factory: no arena for this blob");
+        }
+        const fcp_status s = fcp_load(len, blob, size, c->arena, &c->plan);
+        if (s != FCP_OK) {
+            throw std::runtime_error(std::string("plan_factory: fcp_load: ") + fcp_status_name(s));
+        }
+        c->n = fcp_plan_n(c->plan);
+        c->w = fcp_plan_work_elems(c->plan);
+        c->in_re = place(c->pools[0], c->slots[0], c->n, rng);
+        c->in_im = place(c->pools[1], c->slots[1], c->n, rng);
+        c->out_re = place(c->pools[2], c->slots[2], c->n, rng);
+        c->out_im = place(c->pools[3], c->slots[3], c->n, rng);
+        if (c->w != 0) {
+            c->w_re = place(c->pools[4], c->slots[4], c->w, rng);
+            c->w_im = place(c->pools[5], c->slots[5], c->w, rng);
+        }
+        // The layout is read back from what was allocated: it draws nothing and allocates
+        // nothing the transform uses.
+        static const char *const kNames[6] = {"in_re", "in_im", "out_re", "out_im", "w_re", "w_im"};
+        std::vector<alloc_record> allocs{{"arena", c->arena, -1}};
+        for (std::size_t i = 0; i < (c->w != 0 ? 6u : 4u); ++i) {
+            allocs.push_back({kNames[i], c->pools[i], static_cast<int>(c->slots[i])});
+        }
+        layout = layout_text(allocs);
+        if ((fcp_plan_flags(c->plan) & FCP_PLAN_IN_PLACE) != 0) {
+            c->in_re = c->out_re;
+            c->in_im = c->out_im;
+        }
+        ref::SplitMix64 in(kInputSeed ^ c->n);
+        for (std::uint64_t j = 0; j < c->n; ++j) {
+            c->in_re[j] = ref::uniform_pm1(in.next());
+            c->in_im[j] = ref::uniform_pm1(in.next());
+        }
+    } catch (...) {
+        free_ctx(c);
+        throw;
+    }
+    instance inst;
+    inst.run = run_plan;
+    inst.ctx = c;
+    inst.release = [c] { free_ctx(c); };
+    inst.layout = std::move(layout);
+    return inst;
+}
+
+std::vector<std::uint8_t> read_whole(const std::string &path, std::uint64_t size)
+{
+    std::FILE *f = std::fopen(path.c_str(), "rb");
+    if (f == nullptr) {
+        throw std::runtime_error("plan_file_factory: cannot open " + path);
+    }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    const std::size_t got = size != 0 ? std::fread(bytes.data(), 1, bytes.size(), f) : 0;
+    const bool more = std::fgetc(f) != EOF;
+    const bool bad = std::ferror(f) != 0;
+    std::fclose(f);
+    if (bad || got != bytes.size() || more) {
+        throw std::runtime_error("plan_file_factory: " + path + " does not hold exactly " +
+                                 std::to_string(size) + " bytes");
+    }
+    return bytes;
+}
+
+} // namespace
+
 factory plan_factory(std::shared_ptr<const std::vector<std::uint8_t>> blob)
 {
-    return [blob](ref::SplitMix64 &rng) {
-        auto *c = new plan_ctx;
-        std::string layout;
-        try {
-            const std::uint64_t size = fcp_arena_size(blob->size());
-            c->arena = size != 0
-                           ? std::aligned_alloc(FCP_ARENA_ALIGN, static_cast<std::size_t>(size))
-                           : nullptr;
-            if (c->arena == nullptr) {
-                throw std::runtime_error("plan_factory: no arena for this blob");
-            }
-            const fcp_status s = fcp_load(blob->size(), blob->data(), size, c->arena, &c->plan);
-            if (s != FCP_OK) {
-                throw std::runtime_error(std::string("plan_factory: fcp_load: ") +
-                                         fcp_status_name(s));
-            }
-            c->n = fcp_plan_n(c->plan);
-            c->w = fcp_plan_work_elems(c->plan);
-            c->in_re = place(c->pools[0], c->slots[0], c->n, rng);
-            c->in_im = place(c->pools[1], c->slots[1], c->n, rng);
-            c->out_re = place(c->pools[2], c->slots[2], c->n, rng);
-            c->out_im = place(c->pools[3], c->slots[3], c->n, rng);
-            if (c->w != 0) {
-                c->w_re = place(c->pools[4], c->slots[4], c->w, rng);
-                c->w_im = place(c->pools[5], c->slots[5], c->w, rng);
-            }
-            // The layout is read back from what was allocated: it draws nothing and allocates
-            // nothing the transform uses.
-            static const char *const kNames[6] = {"in_re",  "in_im", "out_re",
-                                                  "out_im", "w_re",  "w_im"};
-            std::vector<alloc_record> allocs{{"arena", c->arena, -1}};
-            for (std::size_t i = 0; i < (c->w != 0 ? 6u : 4u); ++i) {
-                allocs.push_back({kNames[i], c->pools[i], static_cast<int>(c->slots[i])});
-            }
-            layout = layout_text(allocs);
-            if ((fcp_plan_flags(c->plan) & FCP_PLAN_IN_PLACE) != 0) {
-                c->in_re = c->out_re;
-                c->in_im = c->out_im;
-            }
-            ref::SplitMix64 in(kInputSeed ^ c->n);
-            for (std::uint64_t j = 0; j < c->n; ++j) {
-                c->in_re[j] = ref::uniform_pm1(in.next());
-                c->in_im[j] = ref::uniform_pm1(in.next());
-            }
-        } catch (...) {
-            free_ctx(c);
-            throw;
-        }
-        instance inst;
-        inst.run = run_plan;
-        inst.ctx = c;
-        inst.release = [c] { free_ctx(c); };
-        inst.layout = std::move(layout);
-        return inst;
+    return [blob](ref::SplitMix64 &rng) { return make_instance(blob->data(), blob->size(), rng); };
+}
+
+factory plan_file_factory(std::string path, std::uint64_t size)
+{
+    return [path = std::move(path), size](ref::SplitMix64 &rng) {
+        const std::vector<std::uint8_t> bytes = read_whole(path, size);
+        return make_instance(bytes.data(), bytes.size(), rng);
     };
+}
+
+std::string write_blob_file(const std::string &dir, const std::string &name,
+                            const std::vector<std::uint8_t> &blob)
+{
+    const std::string path = dir + "/" + name;
+    // "wbx": C11's exclusive mode, so an existing file is never overwritten.
+    std::FILE *f = std::fopen(path.c_str(), "wbx");
+    if (f == nullptr) {
+        throw std::runtime_error("write_blob_file: cannot create " + path +
+                                 " (it may exist already)");
+    }
+    const std::size_t put = blob.empty() ? 0 : std::fwrite(blob.data(), 1, blob.size(), f);
+    const bool bad = std::ferror(f) != 0;
+    if (std::fclose(f) != 0 || bad || put != blob.size()) {
+        throw std::runtime_error("write_blob_file: cannot write " + path + " whole");
+    }
+    return path;
+}
+
+blob_dir::blob_dir()
+{
+    const char *tmp = std::getenv("TMPDIR");
+    std::string pattern = std::string(tmp != nullptr && *tmp != '\0' ? tmp : "/tmp");
+    if (pattern.back() != '/') {
+        pattern += '/';
+    }
+    pattern += "fcp-blobs-XXXXXX";
+    std::vector<char> buf(pattern.begin(), pattern.end());
+    buf.push_back('\0');
+    if (mkdtemp(buf.data()) == nullptr) {
+        throw std::runtime_error("blob_dir: mkdtemp failed for " + pattern);
+    }
+    path_ = buf.data();
+}
+
+blob_dir::~blob_dir()
+{
+    for (const std::string &f : files_) {
+        std::remove(f.c_str());
+    }
+    rmdir(path_.c_str());
+}
+
+std::string blob_dir::write(const std::string &name, const std::vector<std::uint8_t> &blob)
+{
+    std::string p = write_blob_file(path_, name, blob);
+    files_.push_back(p);
+    return p;
 }
 
 } // namespace fcp::bench

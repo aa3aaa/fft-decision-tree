@@ -1,7 +1,7 @@
 // The harness pieces that time nothing: the length policy, the flags, the median and the
 // shuffle, fcp_aa's values, and the runners' order of steps through bench_env fakes. The one
-// timing test spins a busy loop, not a transform. The plan_factory tests build instances and
-// never run them.
+// timing test spins a busy loop, not a transform. The plan_factory and plan_file_factory tests
+// build instances and never run them.
 #include "aa_config.hpp"
 #include "fcp/fcp.h"
 #include "fcp/planner.hpp"
@@ -20,7 +20,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fcp::bench {
@@ -1084,6 +1086,130 @@ TEST(Harness, PlanFactoryLayoutNamesEveryAllocation)
     }
     EXPECT_TRUE(saw_work);
     EXPECT_TRUE(saw_none);
+}
+
+// ---- M4: the probe in the ledger, and blobs read from a file before each batch -----------------
+
+TEST(Harness, ProbeBatchesGoToTheSink)
+{
+    recorder r;
+    r.layout = "fake@0x40";
+    const bench_env e = fake_env(r);
+    const candidate c{"sentinel", fake_factory(r, "sentinel"), 0};
+    ref::SplitMix64 rng(5);
+    std::vector<std::pair<int, batch>> got;
+    const std::uint64_t m = probe_after_pause(
+        c, rng, session_config{}, e, [&](int d, const batch &b) { got.emplace_back(d, b); });
+    // 1000 ns per call: m = 128, so eight doublings, m = 1, 2, ..., 128.
+    EXPECT_EQ(m, 128u);
+    ASSERT_EQ(got.size(), 8u);
+    for (std::size_t i = 0; i < got.size(); ++i) {
+        EXPECT_EQ(got[i].first, static_cast<int>(i));
+        EXPECT_EQ(got[i].second.m, std::uint64_t{1} << i);
+        EXPECT_EQ(got[i].second.layout, "fake@0x40");
+        // The spin before the first doubling, as the clock measured it; none before the others.
+        EXPECT_DOUBLE_EQ(got[i].second.pause_us, i == 0 ? ticks_to_ns(ticks_for(0.1)) / 1e3 : 0.0);
+    }
+    // The sink changes nothing the probe does.
+    EXPECT_EQ(r.events(), probe_events("sentinel", 0.1, 128));
+    const ledger_row row = probe_row(1024, "plan", 3, got[3].second);
+    EXPECT_EQ(row.n, 1024u);
+    EXPECT_EQ(row.round, kProbeRound);
+    EXPECT_EQ(row.round_try, 0);
+    EXPECT_EQ(row.id, "plan");
+    EXPECT_EQ(row.batch_try, 3);
+    EXPECT_EQ(row.b.m, 8u);
+    EXPECT_FALSE(row.accepted);
+}
+
+TEST(Harness, RunLengthLedgersTheProbesItRuns)
+{
+    length_fixture x;
+    for (auto &c : x.cands) {
+        c.m = 0;
+    }
+    x.run();
+    // 2000 ns per call: m = 64, seven doublings each, the plan's before the twin's, before round 1.
+    ASSERT_GE(x.rows.size(), 14u);
+    for (std::size_t i = 0; i < 14; ++i) {
+        const ledger_row &row = x.rows[i];
+        EXPECT_EQ(row.round, kProbeRound) << i;
+        EXPECT_EQ(row.id, i < 7 ? "plan" : "twin") << i;
+        EXPECT_EQ(row.batch_try, static_cast<int>(i % 7)) << i;
+        EXPECT_EQ(row.b.m, std::uint64_t{1} << (i % 7)) << i;
+        EXPECT_EQ(row.n, 64u) << i;
+        EXPECT_FALSE(row.accepted) << i;
+    }
+    for (std::size_t i = 14; i < x.rows.size(); ++i) {
+        EXPECT_NE(x.rows[i].round, kProbeRound) << i;
+    }
+    // Candidates probed already add no rows.
+    length_fixture y;
+    y.run();
+    for (const auto &row : y.rows) {
+        EXPECT_NE(row.round, kProbeRound);
+    }
+}
+
+// Overwrites path with these bytes (write_blob_file never overwrites).
+void overwrite(const std::string &path, const std::vector<std::uint8_t> &bytes)
+{
+    std::FILE *f = std::fopen(path.c_str(), "wb");
+    ASSERT_NE(f, nullptr);
+    ASSERT_EQ(std::fwrite(bytes.data(), 1, bytes.size(), f), bytes.size());
+    ASSERT_EQ(std::fclose(f), 0);
+}
+
+TEST(Harness, PlanFileFactoryReadsTheFileForEveryInstance)
+{
+    const auto blob = blob_of(64);
+    blob_dir dir;
+    const std::string path = dir.write("64.blob", *blob);
+    const factory f = plan_file_factory(path, blob->size());
+    // It draws what plan_factory draws, and its layout names the same allocations.
+    ref::SplitMix64 a(0xF11E), b(0xF11E);
+    instance from_file = f(a);
+    instance from_memory = plan_factory(blob)(b);
+    EXPECT_EQ(a.next(), b.next());
+    EXPECT_EQ(parse_layout(from_file.layout).size(), parse_layout(from_memory.layout).size());
+    from_file.release();
+    from_memory.release();
+    // Each make() reads the file again: one byte more or less, and it refuses.
+    std::vector<std::uint8_t> longer = *blob;
+    longer.push_back(0);
+    overwrite(path, longer);
+    EXPECT_THROW(f(a), std::runtime_error);
+    overwrite(path, std::vector<std::uint8_t>(blob->begin(), blob->end() - 1));
+    EXPECT_THROW(f(a), std::runtime_error);
+    // The right bytes again, and it loads.
+    overwrite(path, *blob);
+    instance again = f(a);
+    EXPECT_FALSE(again.layout.empty());
+    again.release();
+    // A file that is not there.
+    EXPECT_THROW(plan_file_factory(dir.path() + "/missing.blob", blob->size())(a),
+                 std::runtime_error);
+}
+
+TEST(Harness, BlobFilesAreNeverOverwrittenAndGoWithTheirDirectory)
+{
+    const auto blob = blob_of(16);
+    std::string path, dir_path;
+    {
+        blob_dir dir;
+        dir_path = dir.path();
+        EXPECT_NE(dir_path.find("fcp-blobs-"), std::string::npos);
+        path = dir.write("16.blob", *blob);
+        EXPECT_EQ(path, dir_path + "/16.blob");
+        EXPECT_THROW(dir.write("16.blob", std::vector<std::uint8_t>{1, 2, 3}), std::runtime_error);
+        EXPECT_THROW(write_blob_file(dir_path, "16.blob", *blob), std::runtime_error);
+        // The refused writes left the file as it was.
+        instance inst =
+            plan_file_factory(path, blob->size())(*std::make_unique<ref::SplitMix64>(1));
+        inst.release();
+    }
+    EXPECT_EQ(std::fopen(path.c_str(), "rb"), nullptr);
+    EXPECT_EQ(std::fopen(dir_path.c_str(), "rb"), nullptr);
 }
 
 } // namespace
