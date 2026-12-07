@@ -226,3 +226,4 @@ against what the grids above say they compute.
 
 The prior of each coefficient is read from `cases.tsv` by a rule fixed in PR C, before any fit:
 which cases set it, and how. No Stage A value chooses a feature, a grid point or a training plan.
+The rule is in [fit.md](fit.md) §2, and `fcp_prior` applies it.

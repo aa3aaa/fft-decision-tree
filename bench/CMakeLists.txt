@@ -89,4 +89,15 @@ if(TARGET fcp_planner)
   target_compile_definitions(fcp_micro PRIVATE
     FCP_MICRO_BUILD_TYPE="$<CONFIG>"
     FCP_MICRO_NATIVE=$<BOOL:${FCP_NATIVE}>)
+
+  # The Stage A prior (docs/fit.md section 2): B2's coefficients fitted to Stage A's plan cases,
+  # from a run's cases.tsv. It times nothing: the features come from the plans, the times from
+  # the file.
+  add_library(fcp_prior_lib STATIC prior.cpp)
+  target_link_libraries(fcp_prior_lib PUBLIC fcp_micro_lib fcp_model fcp_planner)
+  target_include_directories(fcp_prior_lib PUBLIC ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_prior_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_prior prior_main.cpp)
+  target_link_libraries(fcp_prior PRIVATE fcp_prior_lib)
+  target_compile_options(fcp_prior PRIVATE ${FCP_WARNINGS})
 endif()
