@@ -11,7 +11,10 @@
 #include "explain.hpp"
 #include "features.hpp"
 #include "node_ops.hpp"
+#include "plan_runner.hpp"
 #include "prereg_lengths.hpp"
+#include "reference.hpp"
+#include "rel_diff.hpp"
 
 #include "fcp/planner/compose.hpp"
 #include "fcp/planner/errors.hpp"
@@ -23,9 +26,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <numeric>
+#include <optional>
 #include <random>
 #include <set>
 #include <sstream>
@@ -697,6 +703,245 @@ TEST(ModelExplain, ReportShowsTheTreeAndItsSum)
                   p.plan.ops.size())
             << n;
     }
+}
+
+// ---- A node on its own (docs/lowerings/composition.md section 10)
+// --------------------------------
+
+// The train and unlisted lengths in [lo, hi], every `every`-th of each, each through
+// require_non_test.
+std::vector<std::uint64_t> non_test(std::uint64_t lo, std::uint64_t hi, std::size_t every)
+{
+    std::vector<std::uint64_t> out;
+    for (const prereg::split s : {prereg::split::train, prereg::split::unlisted}) {
+        const std::vector<std::uint64_t> all = prereg::lengths_in(lo, hi, s);
+        for (std::size_t i = 0; i < all.size(); i += every) {
+            prereg::require_non_test(all[i]);
+            out.push_back(all[i]);
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// A node's context, with the maps its mapped sides read and write through: src's entries drawn
+// with repeats, dst's a permutation.
+struct given_context {
+    context c;
+    std::vector<std::uint32_t> src_map;
+    std::vector<std::uint32_t> dst_map;
+
+    format::plan plan(const tree &t, bool inverse) const
+    {
+        return emit_in_context(t, c.B, c.m, c.src_mapped ? &src_map : nullptr,
+                               c.dst_mapped ? &dst_map : nullptr, inverse);
+    }
+};
+
+// The contexts of t, for each (B, m) whose extent t.n*B*m is at most max_extent and no test
+// length: all four mapped and unmapped ones.
+std::vector<given_context> contexts_of(const tree &t, std::uint64_t max_extent,
+                                       std::mt19937_64 &rng)
+{
+    static constexpr std::array<std::array<std::uint64_t, 2>, 6> kBm{
+        {{1, 1}, {2, 1}, {1, 3}, {3, 2}, {4, 4}, {1, 7}}};
+    std::vector<given_context> out;
+    for (const auto &[B, m] : kBm) {
+        const std::uint64_t extent = t.n * B * m;
+        if (extent > max_extent || prereg::is_test_length(extent)) {
+            continue;
+        }
+        prereg::require_non_test(extent);
+        std::vector<std::uint32_t> src(extent);
+        for (std::uint32_t &v : src) {
+            v = static_cast<std::uint32_t>(rng() % extent);
+        }
+        std::vector<std::uint32_t> dst(extent);
+        std::iota(dst.begin(), dst.end(), 0u);
+        std::shuffle(dst.begin(), dst.end(), rng);
+        for (const bool sm : {false, true}) {
+            for (const bool dm : {false, true}) {
+                out.push_back({context{t.n, B, m, sm, dm, false}, src, dst});
+            }
+        }
+    }
+    return out;
+}
+
+// A random tree of n that validate_tree takes, or none in 20 tries.
+std::optional<tree> valid_tree(tree_gen &g, std::uint64_t n)
+{
+    for (int i = 0; i < 20; ++i) {
+        tree t = g.any(n);
+        try {
+            validate_tree(t);
+            return t;
+        } catch (const std::exception &) {
+        }
+    }
+    return std::nullopt;
+}
+
+// Each op of a node on its own has the shape B2's DP gives it in that context, in every mapped and
+// unmapped context, and the core loads the plan.
+TEST(ModelContext, ANodeOnItsOwnHasTheShapesB2Costs)
+{
+    tree_gen g(24681357, false);
+    std::mt19937_64 rng(97531);
+    std::size_t compared = 0;
+    std::size_t mapped = 0;
+    std::size_t batched = 0;
+    for (const std::uint64_t n : non_test(2, 1000, 4)) {
+        for (int i = 0; i < 2; ++i) {
+            const std::optional<tree> t = valid_tree(g, n);
+            if (!t) {
+                continue;
+            }
+            for (const given_context &gc : contexts_of(*t, 4096, rng)) {
+                format::plan p;
+                try {
+                    p = gc.plan(*t, false);
+                } catch (const unlowerable &) {
+                    continue;
+                }
+                const std::string what =
+                    "n = " + std::to_string(n) + " B = " + std::to_string(gc.c.B) +
+                    " m = " + std::to_string(gc.c.m) + (gc.c.src_mapped ? " src mapped" : "") +
+                    (gc.c.dst_mapped ? " dst mapped" : "") + ": " + to_text(*t);
+                ASSERT_EQ(p.n, n * gc.c.B * gc.c.m) << what;
+                ASSERT_EQ(shapes_in(*t, gc.c), shapes_of(p)) << what;
+                const test::loaded_plan lp(format::serialize(p));
+                ASSERT_EQ(lp.status(), FCP_OK) << fcp_status_name(lp.status()) << ", " << what;
+                ++compared;
+                mapped += gc.c.src_mapped || gc.c.dst_mapped;
+                batched += gc.c.B * gc.c.m > 1;
+            }
+        }
+    }
+    EXPECT_GT(compared, 2000u);
+    EXPECT_GT(mapped, 1000u);
+    EXPECT_GT(batched, 1000u);
+}
+
+// With B = m = 1 and no maps, a node on its own is the general emitter's plan of its tree.
+TEST(ModelContext, TheRootContextIsTheGeneralPlan)
+{
+    tree_gen g(11223344, false);
+    std::size_t compared = 0;
+    for (const std::uint64_t n : non_test(2, 2000, 5)) {
+        const std::optional<tree> t = valid_tree(g, n);
+        if (!t) {
+            continue;
+        }
+        for (const bool inverse : {false, true}) {
+            std::vector<std::uint8_t> general;
+            try {
+                general = format::serialize(emit_general(*t, inverse, false));
+            } catch (const unlowerable &) {
+                EXPECT_THROW(emit_in_context(*t, 1, 1, nullptr, nullptr, inverse), unlowerable);
+                continue;
+            }
+            ASSERT_EQ(format::serialize(emit_in_context(*t, 1, 1, nullptr, nullptr, inverse)),
+                      general)
+                << n << ": " << to_text(*t);
+            ++compared;
+        }
+    }
+    EXPECT_GT(compared, 500u);
+}
+
+// A node on its own computes its V transforms in the layout of composition.md section 2: element j
+// of vector beta at position j*V + beta of IN, output k of vector beta = c + B*a at position
+// (k + n*a)*B + c of OUT, each position through its map when there is one. Each vector checked is
+// within 8*u*L of the double-double reference: all of them when V <= 6, else the first, the last
+// and four drawn. Both directions.
+TEST(ModelContext, ANodeOnItsOwnComputesItsTransforms)
+{
+    tree_gen g(55667788, false);
+    std::mt19937_64 rng(13579);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    std::size_t checked = 0;
+    for (const std::uint64_t n : non_test(2, 250, 2)) {
+        const std::optional<tree> t = valid_tree(g, n);
+        if (!t) {
+            continue;
+        }
+        const double bound = 8.0 * std::ldexp(1.0, -53) * accuracy_depth(with_kernel_depths(*t));
+        for (const given_context &gc : contexts_of(*t, 2048, rng)) {
+            const bool inverse = rng() % 2 == 1;
+            format::plan p;
+            try {
+                p = gc.plan(*t, inverse);
+            } catch (const unlowerable &) {
+                continue;
+            }
+            const std::uint64_t B = gc.c.B;
+            const std::uint64_t V = B * gc.c.m;
+            ref::vec x{std::vector<double>(n * V), std::vector<double>(n * V)};
+            for (std::size_t i = 0; i < x.re.size(); ++i) {
+                x.re[i] = u(rng);
+                x.im[i] = u(rng);
+            }
+            const ref::vec y = test::loaded_plan(format::serialize(p)).run(x, test::nan_fill(7));
+            const auto at = [](const std::vector<std::uint32_t> &map, bool mapped,
+                               std::uint64_t pos) { return mapped ? map[pos] : pos; };
+            std::vector<std::uint64_t> vectors;
+            for (std::uint64_t beta = 0; beta < V; ++beta) {
+                vectors.push_back(beta);
+            }
+            if (V > 6) {
+                std::shuffle(vectors.begin() + 1, vectors.end() - 1, rng);
+                vectors.erase(vectors.begin() + 5, vectors.end() - 1);
+            }
+            for (const std::uint64_t beta : vectors) {
+                ref::vec xb{std::vector<double>(n), std::vector<double>(n)};
+                for (std::uint64_t j = 0; j < n; ++j) {
+                    const std::uint64_t e = at(gc.src_map, gc.c.src_mapped, j * V + beta);
+                    xb.re[j] = x.re[e];
+                    xb.im[j] = x.im[e];
+                }
+                ref::vec_dd got{std::vector<ref::dd>(n), std::vector<ref::dd>(n)};
+                const std::uint64_t c = beta % B;
+                const std::uint64_t a = beta / B;
+                for (std::uint64_t k = 0; k < n; ++k) {
+                    const std::uint64_t e = at(gc.dst_map, gc.c.dst_mapped, (k + n * a) * B + c);
+                    got.re[k] = ref::dd{y.re[e], 0.0};
+                    got.im[k] = ref::dd{y.im[e], 0.0};
+                }
+                const double err = test::rel_diff(got, ref::dft_naive(xb, inverse ? 1 : -1));
+                ASSERT_LE(err, bound) << "n = " << n << " B = " << B << " m = " << gc.c.m
+                                      << " vector " << beta << ": " << to_text(*t);
+            }
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 500u);
+}
+
+TEST(ModelContext, Refusals)
+{
+    const tree t = codelet_node(4);
+    std::vector<std::uint32_t> ok(8);
+    std::iota(ok.begin(), ok.end(), 0u);
+    EXPECT_NO_THROW(emit_in_context(t, 2, 1, &ok, &ok, false));
+    EXPECT_THROW(emit_in_context(t, 0, 2, nullptr, nullptr, false), std::invalid_argument);
+    EXPECT_THROW(emit_in_context(t, 2, 0, nullptr, nullptr, false), std::invalid_argument);
+    // A map of another length, a src entry past the extent, a dst map that is no permutation.
+    const std::vector<std::uint32_t> short_map(7, 0);
+    EXPECT_THROW(emit_in_context(t, 2, 1, &short_map, nullptr, false), std::invalid_argument);
+    std::vector<std::uint32_t> past = ok;
+    past[3] = 8;
+    EXPECT_THROW(emit_in_context(t, 2, 1, &past, nullptr, false), std::invalid_argument);
+    EXPECT_THROW(emit_in_context(t, 2, 1, nullptr, &past, false), std::invalid_argument);
+    std::vector<std::uint32_t> twice = ok;
+    twice[3] = 2;
+    EXPECT_NO_THROW(emit_in_context(t, 2, 1, &twice, nullptr, false)); // src may repeat
+    EXPECT_THROW(emit_in_context(t, 2, 1, nullptr, &twice, false), std::invalid_argument);
+    // A context past 2^28 elements has no plan in format v1.
+    EXPECT_THROW(emit_in_context(t, std::uint64_t{1} << 26, 2, nullptr, nullptr, false),
+                 unlowerable);
+    EXPECT_THROW(emit_in_context(t, std::uint64_t{1} << 62, 1 << 4, nullptr, nullptr, false),
+                 unlowerable);
 }
 
 } // namespace
