@@ -282,6 +282,8 @@ jobs:
         run: CC=clang-18 tools/selftest.sh
       - name: No golden file has changed since format v1 was frozen
         run: tools/check_golden.sh
+      - name: No frozen path differs from model-v1 until freeze-end
+        run: tools/check_frozen.sh
       - name: Pre-registered lengths match their generator
         run: python3 -I tools/gen_lengths.py --check
       - name: Codelets match their generator, and the generator's graphs are correct
