@@ -6,7 +6,8 @@ Reading the slot ledgers into that table comes with the launcher and the ledger 
 So do the null control's run and the secondary outcomes of §6.
 
 - Code:
-  - `analysis/gate.*` and `fcp_gate`: the gate;
+  - `analysis/gate.*` and `fcp_gate`: the gate, with `analysis/table.*` (shared with the outcomes of
+    §6);
   - `analysis/bootstrap.py`: the separate stdlib Python bootstrap;
   - `analysis/gen_fixtures.py`: the fixtures' generator.
 - Fixtures: `results/fixture/`.
@@ -101,4 +102,5 @@ The ctest tests:
   - the session read three times, as S1 to S3;
   - three train sessions;
   - three conditions.
-- **The secondary outcomes of §6** (G, regret, τ_b, the sign tests) come with PR E.
+- **The secondary outcomes of §6** (G, regret, τ_b, the sign tests) are in [outcomes.md](outcomes.md).
+  `fcp_gate --above-64` gives the gate statistics with N ≤ 64 removed, which §6 reports.
