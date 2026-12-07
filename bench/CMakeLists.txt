@@ -37,6 +37,12 @@ add_executable(fcp_preflight preflight_main.cpp)
 target_link_libraries(fcp_preflight PRIVATE fcp_bench)
 target_compile_options(fcp_preflight PRIVATE ${FCP_WARNINGS})
 
+# The vDSP wrapper (docs/vdsp.md): Accelerate's DFT and FFT entry points as harness instances, the
+# reference column. Its own library, so only what uses it links Accelerate.
+add_library(fcp_vdsp_lib STATIC vdsp.cpp)
+target_link_libraries(fcp_vdsp_lib PUBLIC fcp_bench "-framework Accelerate")
+target_compile_options(fcp_vdsp_lib PRIVATE ${FCP_WARNINGS})
+
 # The A/A check on train lengths (M1). It needs the planner, which the tidy build leaves out.
 if(TARGET fcp_planner)
   add_executable(fcp_aa aa_main.cpp)
