@@ -35,12 +35,18 @@ The list is tab-separated with the header `n id tree`. Lines starting with `#` a
   `fcp_accuracy` write it.
 - **id:** 1 to 40 of `[A-Za-z0-9_.-]`. It is unique within its length. `sentinel` and `round` are
   reserved.
+- **vDSP's entry points:** a tree of `vdsp:dft` or `vdsp:fft` times that entry point of the vDSP
+  wrapper, forward and out of place, in place of a plan ([vdsp.md](vdsp.md)). This is for the
+  train timing that fixes the wrapper's entry-point rule, whose list is
+  `bench/vdsp_rule_plans.tsv`. Such a line has no plan bytes, and `fcp_fit` refuses a list that
+  holds one.
 
 Before the preflight, the tool refuses the list (exit 2) if any of these holds:
 - a length is not a train length;
 - an id appears twice at one length;
 - a tree is not one of its length, or has no plan in format v1;
-- two plans of one length have the same bytes;
+- a `vdsp:` tree names neither entry point, or one that vDSP does not take at its length;
+- two plans of one length have the same bytes, or one entry point appears twice at a length;
 - a length has more than 64 plans. 64 is the most the sample can hold: 16 top plans shared by
   the three seeds, plus 10 neighbours and 6 uniform plans for each seed.
 

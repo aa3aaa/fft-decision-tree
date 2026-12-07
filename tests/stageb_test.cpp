@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <set>
@@ -194,6 +195,70 @@ TEST(StageBList, ATreeWithoutAPlanIsRefused)
         ++refused;
     }
     EXPECT_GT(refused, 0);
+}
+
+TEST(StageBList, VdspEntryPointsAreLinesOfTheirOwn)
+{
+    // The entry-point rule's timing (docs/vdsp.md): vDSP's two entry points beside a plan of the
+    // same train length, which vDSP takes through both. 192 = 3 * 2^6 it takes through the DFT
+    // routine only.
+    const std::uint64_t n = 1024, odd = 192;
+    ASSERT_EQ(table().of(n), split::train);
+    ASSERT_EQ(table().of(odd), split::train);
+    const std::vector<std::string> plan = lines_of(n, 1);
+    ASSERT_EQ(plan.size(), 1u);
+    const std::string N = std::to_string(n), O = std::to_string(odd);
+    const std::vector<plan_spec> list =
+        parse({plan[0], N + "\tdft\tvdsp:dft", N + "\tfft\tvdsp:fft", O + "\tdft\tvdsp:dft"});
+    EXPECT_EQ(check_plans(table(), list), "");
+    EXPECT_FALSE(is_vdsp(list[0]));
+    EXPECT_TRUE(is_vdsp(list[1]));
+    EXPECT_EQ(vdsp_entry_of(list[1]), vdsp::entry::dft);
+    EXPECT_EQ(vdsp_entry_of(list[2]), vdsp::entry::fft);
+    EXPECT_THROW(vdsp_entry_of(list[0]), std::invalid_argument);
+    EXPECT_THROW(plan_of(list[1]), std::invalid_argument);
+    EXPECT_NO_THROW(plan_of(list[0]));
+
+    // An entry point vDSP does not take at that length.
+    EXPECT_NE(check_plans(table(), parse({O + "\tfft\tvdsp:fft"})).find("does not take"),
+              std::string::npos);
+    // A name that is neither entry point.
+    EXPECT_NE(check_plans(table(), parse({N + "\tx\tvdsp:fftw"})).find("not vdsp:dft or vdsp:fft"),
+              std::string::npos);
+    // One entry point twice at one length, under two ids.
+    EXPECT_NE(check_plans(table(), parse({N + "\ta\tvdsp:dft", N + "\tb\tvdsp:dft"}))
+                  .find("same entry point"),
+              std::string::npos);
+    // Not a train length: an unlisted power of two, which vDSP would take.
+    const std::uint64_t u = std::uint64_t{1} << 21;
+    ASSERT_EQ(table().of(u), split::unlisted);
+    EXPECT_NE(
+        check_plans(table(), parse({std::to_string(u) + "\tdft\tvdsp:dft"})).find("not a train"),
+        std::string::npos);
+}
+
+TEST(StageBList, TheVdspRuleListIsBothEntryPointsAtEachTrainPowerOfTwo)
+{
+    // bench/vdsp_rule_plans.tsv, which the entry-point rule's timing runs (docs/vdsp.md section 4).
+    std::ifstream in(FCP_VDSP_RULE_PLANS);
+    ASSERT_TRUE(in) << FCP_VDSP_RULE_PLANS;
+    const std::vector<plan_spec> list = read_plans(in);
+    EXPECT_EQ(check_plans(table(), list), "");
+    std::set<std::string> got, want;
+    for (const plan_spec &p : list) {
+        EXPECT_TRUE(is_vdsp(p)) << p.tree;
+        EXPECT_EQ(p.tree, "vdsp:" + p.id) << "the id names the entry point";
+        got.insert(std::to_string(p.n) + " " + p.tree);
+    }
+    for (std::uint64_t n = 2; n <= (std::uint64_t{1} << 20); n *= 2) {
+        if (table().of(n) == split::train) {
+            want.insert(std::to_string(n) + " vdsp:dft");
+            want.insert(std::to_string(n) + " vdsp:fft");
+        }
+    }
+    EXPECT_EQ(got, want);
+    EXPECT_EQ(list.size(), want.size());
+    EXPECT_EQ(want.size(), 16u);
 }
 
 TEST(StageBList, SmokeIsTheFirstPlanOfEachLength)

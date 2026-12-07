@@ -1,0 +1,20 @@
+# The train timing that fixes the vDSP wrapper's entry-point rule (docs/vdsp.md section 4): both
+# of vDSP's entry points at each train length that is a power of two, where the rule has a choice.
+#     fcp_stageb --plans bench/vdsp_rule_plans.tsv --out DIR
+n	id	tree
+16	dft	vdsp:dft
+16	fft	vdsp:fft
+64	dft	vdsp:dft
+64	fft	vdsp:fft
+256	dft	vdsp:dft
+256	fft	vdsp:fft
+1024	dft	vdsp:dft
+1024	fft	vdsp:fft
+16384	dft	vdsp:dft
+16384	fft	vdsp:fft
+65536	dft	vdsp:dft
+65536	fft	vdsp:fft
+524288	dft	vdsp:dft
+524288	fft	vdsp:fft
+1048576	dft	vdsp:dft
+1048576	fft	vdsp:fft

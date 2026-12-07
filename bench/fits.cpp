@@ -97,6 +97,12 @@ fit_pair fit_seed(const length_table &t, int f, const std::vector<stageb::plan_s
     if (const std::string why = stageb::check_plans(t, plans); !why.empty()) {
         throw std::invalid_argument("fits: the plan list: " + why);
     }
+    for (const stageb::plan_spec &p : plans) {
+        if (stageb::is_vdsp(p)) {
+            throw std::invalid_argument("fits: " + key_of(p.n, p.id) +
+                                        " is a vDSP entry point, not a training plan");
+        }
+    }
     std::map<std::string, const cell_line *> by_key;
     for (const cell_line &c : cells) {
         if (!by_key.emplace(key_of(c.n, c.id), &c).second) {

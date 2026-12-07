@@ -24,6 +24,15 @@ struct alloc_record {
     int slot = -1;
 };
 
+// elems doubles at a 128 B-aligned offset drawn from rng (one below(kOffsetSlots)), in a fresh
+// allocation stored in pool, which the caller frees with std::free; slot is the offset in 128 B
+// units. Throws std::bad_alloc. Every instance the harness times places its buffers this way.
+double *place_buffer(void *&pool, std::uint64_t &slot, std::uint64_t elems, ref::SplitMix64 &rng);
+
+// The input every instance of length n gets, fixed per n and not drawn from the session RNG:
+// SplitMix64 from 'FCPINPUT' ^ n, re[j] then im[j] for each j, uniform in [-1, 1).
+void fill_input(std::uint64_t n, double *re, double *im);
+
 // An instance's layout, for the ledger's layout column: its allocations in order, separated by
 // ';', each written name@0x<base in hex> and, for a placed buffer, +s<slot>. plan_factory lists
 // the arena, then in_re, in_im, out_re, out_im and, when the plan has work buffers, w_re and w_im:
