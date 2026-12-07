@@ -192,6 +192,15 @@ add_test(NAME gate_fixture_bootstrap_matches_python
 add_test(NAME gate_fixtures_are_generated
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/analysis/gen_fixtures.py --check)
 
+# The audit sample of docs/prereg.md section 6 (planner/audit.hpp). Untimed; the test lengths only in
+# one aggregate case.
+add_executable(fcp_audit_tests audit_test.cpp)
+target_link_libraries(fcp_audit_tests PRIVATE fcp_planner fcp_ref GTest::gtest_main)
+target_include_directories(fcp_audit_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+target_compile_options(fcp_audit_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_audit_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_audit_tests DISCOVERY_MODE PRE_TEST)
+
 # The generator of the golden blobs (core_tests/golden/README.md). Built with the tests, so that a
 # change to the planner's interface cannot leave it broken.
 add_executable(fcp_golden_gen golden_gen.cpp)

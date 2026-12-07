@@ -129,3 +129,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   the class-stratified bootstrap of `docs/prereg.md` §5 in `fcp_gate`, a separate stdlib Python
   bootstrap that matches it bit for bit, and the three fixtures of §5 in CI (shared plans fail, a
   planted effect passes, the two bootstraps agree).
+- the audit sample of `docs/prereg.md` §6, ahead of the rest of PR D
+  ([planners/audit.md](planners/audit.md)): 64 trees per length by stratum, drawn from the plan
+  space, and `fcp_audit`. On the train lengths 9.6% of the drawn trees have no plan in format v1,
+  and leave the sample as deviation 6 says. Its reading of "without replacement" is for the author
+  to confirm.
