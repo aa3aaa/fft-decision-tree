@@ -159,3 +159,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   is caught), and `tools/check_frozen.sh` runs the prereg's `git diff --quiet model-v1` over the
   frozen paths in CI. The accuracy check now covers all 160 train lengths: 9 254 of the 10 240 audit
   plans pass, 986 have no plan, and none fails.
+- a node on its own in its context, the first piece of B3m
+  ([lowerings/composition.md](lowerings/composition.md) §10): `emit_in_context` writes the plan of a
+  subtree as its parent's context places it, with the context's extent as the plan's n, since
+  format v1 has no root batch count. Its ops are the shapes B2 costs there, the core loads it, and
+  its outputs match the reference; the maps a context's instance uses are B3m's to choose.
