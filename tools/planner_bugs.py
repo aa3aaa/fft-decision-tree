@@ -217,7 +217,10 @@ def run(command, cwd=ROOT):
 def build_harness(build, out, jobs):
     """Builds the harness with the edited planner, in `out`. Returns (the harness, {edit: its line})."""
     commands = ms.compile_commands(build, lambda args: "-fsanitize=thread" not in args)
-    planner = sorted(p for p in commands if p.startswith("planner/") and p.endswith(".cpp"))
+    # The planner is the fcp_planner library's sources; a program in planner/ (fcp_explain's main) is not.
+    library = ms.compile_commands(
+        build, lambda args: "-fsanitize=thread" not in args and any("/fcp_planner.dir/" in a for a in args))
+    planner = sorted(p for p in library if p.startswith("planner/") and p.endswith(".cpp"))
     missing = [p for p in CORE + REF + [HARNESS] if p not in commands]
     if missing or not planner:
         sys.exit("planner_bugs: %s has no compile command for %s" % (build, " ".join(missing) or "the planner"))
