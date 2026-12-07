@@ -23,8 +23,21 @@ add_library(fcp_planner STATIC
   b1.cpp
   b0.cpp
   baselines.cpp
+  features.cpp
+  node_ops.cpp
+  b2.cpp
+  explain.cpp
 )
 add_library(fcp::planner ALIAS fcp_planner)
 target_include_directories(fcp_planner PUBLIC ${PROJECT_SOURCE_DIR}/include
                                        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(fcp_planner PRIVATE ${FCP_WARNINGS})
+
+# fcp_explain (docs/planners/b2.md section 6): B2's prediction for one plan, split up. It reads the
+# pre-registered lengths to refuse a test length (docs/prereg.md section 2).
+add_executable(fcp_explain explain_main.cpp)
+target_link_libraries(fcp_explain PRIVATE fcp_planner)
+target_include_directories(fcp_explain PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/tests)
+target_compile_definitions(fcp_explain
+  PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
+target_compile_options(fcp_explain PRIVATE ${FCP_WARNINGS})
