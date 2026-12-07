@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """Writes the gate's three fixtures (docs/prereg.md section 5, docs/gate.md) into results/fixture/,
 deterministically from SplitMix64 seeded 'FCPFIXT1'. Synthetic data: the lengths are 10^7 + k, no
-length of results/prereg/lengths.tsv, and no time in them was measured.
+length of results/prereg/lengths.tsv, and no time in them was measured. Only +, -, * and / of
+doubles, no libm call, so every platform writes the same bytes.
 
     python3 -I analysis/gen_fixtures.py          writes the three files
     python3 -I analysis/gen_fixtures.py --check  exit 0 if the committed files are what it writes
 
 - gate-shared.tsv: B1'-fit_f and B2_f share every plan, so T is equal and r = 0 exactly; the twin
-  differs by up to 2%. Delta = -M < 0, so the gate must fail.
-- gate-planted.tsv: B1'-fit_f is slower than B2_f by r = 0.1 + U(-0.015, 0.015) in every row, the
-  twin within 1%: Delta is about 0.095, so the gate must pass. Three lengths miss a cell in one
+  differs by up to 1%. Delta = -M < 0, so the gate must fail.
+- gate-planted.tsv: B1'-fit_f is slower than B2_f by a factor e^0.1 * (1 + U(-0.015, 0.015)) in
+  every row, so r is within 0.015 of 0.1, and the twin within 1%: Delta is about 0.095, so the gate
+  must pass. Three lengths miss a cell in one
   session and leave the gate set.
 - gate-bootstrap.tsv: r and a for 150 lengths across the six classes, for fcp_gate's bootstrap
   against analysis/bootstrap.py's.
 """
 
-import math
 import os
 import sys
 
@@ -24,6 +25,7 @@ CLASSES = ["pow2", "smooth", "coprime", "prime_smooth", "prime_rough", "large_pf
 PER_CLASS = [10, 28, 28, 28, 28, 28]  # 150
 CANDIDATES = ["b1fit_1", "b1fit_2", "b1fit_3", "b2_1", "b2_2", "b2_3", "twin"]
 MASK = (1 << 64) - 1
+E_TENTH = 1.1051709180756477  # e^0.1, written out so that no libm call is made
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "results", "fixture")
 
@@ -66,7 +68,7 @@ def times_table(rng, comment, r_of, missing=()):
         for s in range(3):
             b2 = [size * (1 + 0.05 * rng.uniform()) for _ in range(3)]
             b1 = [b2[f] * r_of(rng) for f in range(3)]
-            twin = b2[0] * math.exp(0.02 * (rng.uniform() - 0.5))
+            twin = b2[0] * (1 + 0.02 * (rng.uniform() - 0.5))
             cells = [g17(v) for v in b1 + b2 + [twin]]
             if (n, s) in missing:
                 cells[6] = "NA"
@@ -82,11 +84,11 @@ def shared(rng):
 
 
 def planted(rng):
-    comment = ("# Fixture 2 (docs/prereg.md section 5): r = 0.1 + U(-0.015, 0.015), |a| below\n"
-               "# 0.01, so Delta is about 0.095: the gate must pass. Three lengths miss the twin\n"
-               "# in one session. Synthetic, from analysis/gen_fixtures.py.\n")
+    comment = ("# Fixture 2 (docs/prereg.md section 5): r within 0.015 of 0.1, |a| below 0.01,\n"
+               "# so Delta is about 0.095: the gate must pass. Three lengths miss the twin in\n"
+               "# one session. Synthetic, from analysis/gen_fixtures.py.\n")
     missing = {(10 ** 7 + 5, 0), (10 ** 7 + 60, 1), (10 ** 7 + 140, 2)}
-    return times_table(rng, comment, lambda g: math.exp(0.1 + 0.03 * (g.uniform() - 0.5)),
+    return times_table(rng, comment, lambda g: E_TENTH * (1 + 0.03 * (g.uniform() - 0.5)),
                        missing)
 
 

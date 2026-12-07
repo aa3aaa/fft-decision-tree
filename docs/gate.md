@@ -65,12 +65,14 @@ relative 1e-12, as §5 says.
 - Their 150 lengths are 10⁷ + k, so none is a length of `lengths.tsv`.
 - The classes have 10, 28, 28, 28, 28 and 28 lengths.
 - No time in them was measured.
+- The generator uses only +, −, × and ÷ of doubles, with no libm call, so it writes the same bytes on
+  every platform.
 - `--check` proves that the committed files are what the generator writes.
 
 | Fixture | What it holds | Result |
 |---|---|---|
-| `gate-shared.tsv` | B1′-fit_f and B2_f share every plan, so their T are equal and r = 0 exactly; the twin is off by up to 2% | Δ = −M ≈ −0.005 in all nine conditions, lower bounds −0.0051 to −0.0054: **the gate fails**, as §5 requires |
-| `gate-planted.tsv` | r = 0.1 + U(−0.015, 0.015), \|a\| under 0.01; three lengths miss the twin in one session | 𝒩 = 147, three left out ("missing in S1/S2/S3"); Δ ≈ 0.095, every lower bound above 0.093: **the gate passes** |
+| `gate-shared.tsv` | B1′-fit_f and B2_f share every plan, so their T are equal and r = 0 exactly; the twin is off by up to 1% | Δ = −M ≈ −0.005 in all nine conditions, lower bounds −0.0051 to −0.0054: **the gate fails**, as §5 requires |
+| `gate-planted.tsv` | r within 0.015 of 0.1, \|a\| under 0.01; three lengths miss the twin in one session | 𝒩 = 147, three left out ("missing in S1/S2/S3"); Δ ≈ 0.095, every lower bound above 0.093: **the gate passes** |
 | `gate-bootstrap.tsv` | r and a for 150 lengths, with class-dependent shifts and a 5% heavy tail | `fcp_gate --ra` and `bootstrap.py` agree on all 36 values, bit for bit |
 
 The ctest tests:
