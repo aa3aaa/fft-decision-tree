@@ -125,3 +125,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   weighted NNLS with a ridge toward the prior, λ by cross-validation over folds of lengths, the
   VIF > 10 merges, and `fcp_prior`, which fits θ0 to Stage A's own 723 plan cases. Stage B's
   training sample is still to come; its top 16 are an open question (fit.md §4).
+- the gate's analysis, ahead of the rest of PR E ([gate.md](gate.md)): the gate set, r, a, Δ and
+  the class-stratified bootstrap of `docs/prereg.md` §5 in `fcp_gate`, a separate stdlib Python
+  bootstrap that matches it bit for bit, and the three fixtures of §5 in CI (shared plans fail, a
+  planted effect passes, the two bootstraps agree).
