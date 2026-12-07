@@ -226,6 +226,17 @@ TEST(Fits, Refusals)
     std::vector<stageb::plan_spec> dup = plans;
     dup[1].id = dup[0].id;
     EXPECT_THROW(fits::fit_seed(table(), 1, dup, cells, theta0), std::invalid_argument);
+    // A vDSP entry point, which stageb times but which is no training plan: its own length (1024,
+    // a train length above the sample's), timed.
+    std::vector<stageb::plan_spec> with_vdsp = plans;
+    ASSERT_LT(plans.back().n, 1024u);
+    ASSERT_EQ(table().of(1024), split::train);
+    with_vdsp.push_back({1024, "dft", "vdsp:dft", plans.back().group + 1});
+    ASSERT_EQ(stageb::check_plans(table(), with_vdsp), "");
+    std::vector<fits::cell_line> with_vdsp_cells = cells;
+    with_vdsp_cells.push_back({1024, "dft", "1000", "timed", "vdsp:dft"});
+    EXPECT_THROW(fits::fit_seed(table(), 1, with_vdsp, with_vdsp_cells, theta0),
+                 std::invalid_argument);
     // A prior that is not one.
     pm::theta bad = theta0;
     bad[0] = -1;

@@ -2,11 +2,13 @@
 
 Status: **a piece of PR D of M4**. It is the vDSP row of `docs/plan.md` §3 (Baselines): Accelerate's
 complex DFT in double precision, a descriptive column only. `model-v1` freezes it with the planners
-(`docs/prereg.md` §2), and E1–E3 and T1–T3 time it for every test N it accepts. Two pieces are not
-here: the rule that picks its entry point, and the train timing that fixes that rule (§4).
+(`docs/prereg.md` §2), and E1–E3 and T1–T3 time it for every test N it accepts. The rule that picks
+its entry point is not here: its form is for the author, and the train timing that fixes it has
+not run (§4).
 
 - Code: `bench/vdsp.hpp`, `bench/vdsp.cpp` (`fcp_vdsp_lib`, macOS only, links Accelerate).
-- Tests: `tests/vdsp_test.cpp` (`fcp_vdsp_tests`).
+- Tests: `tests/vdsp_test.cpp` (`fcp_vdsp_tests`); the `vdsp:` lines of `fcp_stageb`'s list in
+  `tests/stageb_test.cpp`.
 
 Nothing here times anything. The tests run vDSP on train lengths only, each through
 `require_non_test`.
@@ -72,8 +74,16 @@ point's direction fails the test at every length and direction it runs that entr
 
   The suggestion here is (a). It is one bit with nothing to extrapolate, and since the two give
   the same bits (§3), the rule can only change call overhead.
-- **The timing that fixes it is not built.** It would be `fcp_stageb`'s session, with the two vDSP
-  instances (`vdsp_factory`) in place of plans, on the 8 powers of two.
+- **The timing that fixes it** is `fcp_stageb`'s session over `bench/vdsp_rule_plans.tsv`: both
+  entry points at each of the 8 train powers of two, as `vdsp:dft` and `vdsp:fft` lines
+  ([stage-b.md](stage-b.md) §2). The session is Stage B's: preflight, sentinel and 11 shuffled
+  rounds per length. Its `cells.tsv` gives T for each entry at each length, which either form of
+  the rule reads. It has not run: it is a timing run, for a quiet Mac.
+
+  ```
+  mkdir results/dev/vdsp-rule-1
+  build/release/bench/fcp_stageb --plans bench/vdsp_rule_plans.tsv --out results/dev/vdsp-rule-1
+  ```
 - **Plan §3's list of lengths** (24, 48, 80, 240, 3072, 5120, 15360 accepted; 1000, 17, 112
   rejected) is not the pre-registered split: in `results/prereg/lengths.tsv`, 240 is a train length
   and 24, 48 and 80 are not listed. The wrapper asks vDSP, so it does not use the list.

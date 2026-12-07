@@ -100,7 +100,7 @@ if(TARGET fcp_planner)
   # Its driver follows fcp_micro's, behind injected hooks, so its tests time nothing. No test runs
   # the executable.
   add_library(fcp_stageb_lib STATIC stageb.cpp)
-  target_link_libraries(fcp_stageb_lib PUBLIC fcp_micro_lib fcp_planner)
+  target_link_libraries(fcp_stageb_lib PUBLIC fcp_micro_lib fcp_planner fcp_vdsp_lib)
   target_compile_options(fcp_stageb_lib PRIVATE ${FCP_WARNINGS})
   add_executable(fcp_stageb stageb_main.cpp clockdiag_sys.cpp)
   target_link_libraries(fcp_stageb PRIVATE fcp_stageb_lib)
