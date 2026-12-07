@@ -150,7 +150,7 @@ gtest_discover_tests(fcp_exit_full_tests DISCOVERY_MODE PRE_TEST
 # The cost model (docs/planners/b2.md): features, the DP's pieces, B2, B2⁻, B1′-fit, fcp explain.
 # On train and unlisted lengths only (docs/prereg.md section 2).
 add_executable(fcp_model_tests model_test.cpp)
-target_link_libraries(fcp_model_tests PRIVATE fcp_planner GTest::gtest_main)
+target_link_libraries(fcp_model_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
 target_include_directories(fcp_model_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
 target_compile_options(fcp_model_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_model_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")

@@ -62,6 +62,8 @@ enum : std::uint64_t { // the first entry of a key
     kRaderIn,
     kRaderOut,
     kReversal,
+    kGivenIn, // the maps emit_in_context is given: no other name starts with either
+    kGivenOut,
 };
 
 // No count, stride or offset of a plan v1 holds passes its work area's cap.
@@ -87,10 +89,19 @@ class emitter {
         : b_(u32(t.n), inverse, in_place, limits)
     {
         emit(t, 1, 1, real(in_place ? kOutId : kInId), real(kOutId));
-        if (cells_) {
-            b_.reserve(*cells_, cells_high_);
-        }
-        b_.lay_out_scratch();
+        finish();
+    }
+
+    // t in a context of its own (emit_in_context): V = B*m transforms from IN, through src_map
+    // when there is one, to OUT, through dst_map when there is one, in a plan of length t.n*B*m.
+    // The caller has checked the sizes and the maps.
+    emitter(const tree &t, std::uint64_t B, std::uint64_t m,
+            const std::vector<std::uint32_t> *src_map, const std::vector<std::uint32_t> *dst_map,
+            bool inverse, const builder_limits &limits)
+        : b_(u32(t.n * B * m), inverse, false, limits)
+    {
+        emit(t, B, m, given(kInId, src_map, kGivenIn), given(kOutId, dst_map, kGivenOut));
+        finish();
     }
 
     format::plan take()
@@ -99,6 +110,14 @@ class emitter {
     }
 
   private:
+    void finish()
+    {
+        if (cells_) {
+            b_.reserve(*cells_, cells_high_);
+        }
+        b_.lay_out_scratch();
+    }
+
     builder b_;
     std::array<std::optional<std::uint8_t>, 3> temps_;
     std::optional<std::uint8_t> cells_; // x_0 and A_0 of the open Rader blocks, stacked
@@ -113,6 +132,17 @@ class emitter {
     {
         place p;
         p.buf = buf;
+        return p;
+    }
+
+    // buf, or buf through a map the caller gives, named by its tag alone.
+    static place given(std::uint8_t buf, const std::vector<std::uint32_t> *map, std::uint64_t tag)
+    {
+        place p = real(buf);
+        if (map != nullptr) {
+            p.name = {tag};
+            p.map = std::make_shared<const std::vector<std::uint32_t>>(*map);
+        }
         return p;
     }
 
@@ -548,6 +578,47 @@ format::plan call(const entry_point &e, const tree &t, bool inverse, bool in_pla
 format::plan emit_general(const tree &t, bool inverse, bool in_place, const builder_limits &limits)
 {
     return emitter(t, inverse, in_place, limits).take();
+}
+
+format::plan emit_in_context(const tree &t, std::uint64_t B, std::uint64_t m,
+                             const std::vector<std::uint32_t> *src_map,
+                             const std::vector<std::uint32_t> *dst_map, bool inverse,
+                             const builder_limits &limits)
+{
+    validate_tree(t);
+    if (B == 0 || m == 0) {
+        throw std::invalid_argument("fcp::planner::emit_in_context: B and m must be at least 1");
+    }
+    constexpr std::uint64_t cap = std::uint64_t{1} << 28;
+    if (t.n > cap || B > cap / t.n || m > cap / (t.n * B)) {
+        throw unlowerable(v1_limit::work_elems,
+                          "fcp::planner::emit_in_context: a context of more than 2^28 elements, "
+                          "and plan format v1 takes at most 2^28");
+    }
+    const std::uint64_t extent = t.n * B * m;
+    if (src_map != nullptr &&
+        (src_map->size() != extent || std::any_of(src_map->begin(), src_map->end(),
+                                                  [&](std::uint32_t i) { return i >= extent; }))) {
+        throw std::invalid_argument("fcp::planner::emit_in_context: src_map needs " +
+                                    std::to_string(extent) + " entries, each below that");
+    }
+    if (dst_map != nullptr) {
+        std::vector<bool> hit(extent, false);
+        bool is_perm = dst_map->size() == extent;
+        for (std::size_t i = 0; is_perm && i < dst_map->size(); ++i) {
+            const std::uint32_t at = (*dst_map)[i];
+            is_perm = at < extent && !hit[at];
+            if (is_perm) {
+                hit[at] = true;
+            }
+        }
+        if (!is_perm) {
+            throw std::invalid_argument("fcp::planner::emit_in_context: dst_map is not a "
+                                        "permutation of [0, " +
+                                        std::to_string(extent) + ")");
+        }
+    }
+    return emitter(t, B, m, src_map, dst_map, inverse, limits).take();
 }
 
 format::plan lower(const tree &t, bool inverse, bool in_place)

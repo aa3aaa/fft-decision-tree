@@ -96,4 +96,25 @@ lowering_choice choose_lowering(const char *who, const tree &t, bool in_place);
 format::plan emit_general(const tree &t, bool inverse, bool in_place,
                           const builder_limits &limits = {});
 
+// compose.cpp: t emitted by the general emitter in a context of composition.md section 2, as a plan
+// of its own. A node runs this way in the context a parent gives it: V = B*m transforms of length
+// t.n, element j of vector beta read at position j*V + beta of IN, output k of vector
+// beta = c + B*a written at position (k + t.n*a)*B + c of OUT. Format v1 has no root batch count,
+// so the plan's n is the context's extent, t.n*B*m (docs/lowerings/composition.md section 10).
+//   - src_map, when given, is the src's map: position i of IN is element (*src_map)[i]. It has
+//     t.n*B*m entries, each below that. dst_map, the same for OUT, is a permutation.
+//   - The plan is out of place. With B = m = 1 and no maps it is emit_general(t, inverse, false),
+//     byte for byte; an IN_PLACE root is emit_general's alone.
+//   - Its ops are those the emitter writes for t at that place in any parent, up to buffer and
+//     table ids and offsets: shapes_in(t, c) of planner/node_ops.hpp, with c's mapped sides those
+//     given a map. A Rader node's second transform with the kernel folded in has no plan of its
+//     own: it runs in its Rader node's.
+// Throws std::invalid_argument for a malformed tree, B or m of 0, or a map that is not as above;
+// unlowerable for a context past 2^28 elements or a plan past one of format v1's caps, as the
+// builder finds it.
+format::plan emit_in_context(const tree &t, std::uint64_t B, std::uint64_t m,
+                             const std::vector<std::uint32_t> *src_map,
+                             const std::vector<std::uint32_t> *dst_map, bool inverse,
+                             const builder_limits &limits = {});
+
 } // namespace fcp::planner

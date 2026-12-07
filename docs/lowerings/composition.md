@@ -346,3 +346,43 @@ same recursion in another language. So the checks are of the plans themselves:
 `tests/compose_test.cpp` has them. A test length is the root of a tree in it only as one of all N ≤ 4096,
 which are planned and loaded there and never run. As a node inside another length's plan it may appear,
 and often does (`docs/prereg.md` §2, deviation 1).
+
+## 10. A node on its own
+
+B3m times each candidate of a node in the context its parent gives it (`docs/prereg.md` §2): V
+transforms of length n in the layout of §2, from a place to a place. Format v1 has no root batch
+count. IN and OUT are exactly the plan's n long, and nothing in a plan says it computes one DFT. So a
+node runs on its own as a plan whose n is its context's **extent**, n·V:
+
+```
+emit_in_context(t, B, m, src_map, dst_map)  =  emit(t, B, m, IN [through src_map], OUT [through dst_map])
+```
+
+on a builder of length n·B·m. This is the root's call of §2 with B and m kept, and a map on either side
+when the context has one. The maps are given: which map a context's instance uses is B3m's choice, not
+the emitter's.
+
+- **What it is.** Its ops are the ones the emitter writes for t at that place in any parent, with
+  other buffer and table ids and offsets. Inside a parent, `src` may be a transient. Here it is IN, so
+  the node's own transients are the lowest free ones. Each op's shape (`planner/features.hpp`) is the
+  same either way: `shapes_in(t, c)` of `planner/node_ops.hpp`, the list B2's DP costs.
+- **Why it loads.** §5 holds as it does for the root:
+  - I1: IN starts written, and every position the node reads is below n·V.
+  - F1: the node's last op writes all n·V positions of `dst`, here all of OUT.
+  - D2: a given `dst_map` is a permutation of [0, n·V), so OUT through it is a PERM table that the
+    last op covers.
+  - D3: IN is never written, since only a transient is ever overwritten after its last read.
+- **What it is not.**
+  - A Rader node's second transform with the kernel folded in has no plan of its own. Its first pass
+    reads the kernel table, so it runs inside its Rader node.
+  - An IN_PLACE root is `emit_general`'s alone: no other context is in place.
+  - With B = m = 1 and no maps, the plan is `emit_general(t, inverse, false)`, byte for byte.
+- **Lengths.** A context's extent is the root's N through splits and Good-Thomas nodes. Under a
+  convolution it is V·M, which can be a test length although the tree's N is not. A test that runs a
+  node on its own checks both n and n·V with `require_non_test`.
+
+`tests/model_test.cpp` checks, on random trees of train and unlisted lengths:
+- the shapes against `shapes_in` in all four mapped and unmapped contexts;
+- that the core loads every such plan;
+- the outputs against the double-double reference, through the layout of §2;
+- the root case against `emit_general`, byte for byte.
