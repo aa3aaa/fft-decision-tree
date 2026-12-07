@@ -138,3 +138,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   with its held-out best, interval and guard, test-B's confirmation, regret, τ_b, the prediction
   error, the sign tests with Holm and their calibration on the twin, and the breakdowns, in
   `fcp_outcomes`. Seven readings of the prereg are for the author to confirm (outcomes.md §8).
+- the accuracy check of `docs/prereg.md` §4, ahead of the rest of PR F ([accuracy.md](accuracy.md)):
+  a tree is lowered, its blob hashed, loaded and run on the four inputs of §4, and its largest error
+  held to 8·u·L, in `fcp_accuracy`. Step 2 of the freeze will run it to write
+  `accuracy-model-v1.tsv`. On the train lengths' audit sample every plan that lowers passes.
