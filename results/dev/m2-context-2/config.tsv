@@ -1,0 +1,66 @@
+key	value
+tool	fcp_context
+test	context matters, docs/plan.md M2 row; docs/context-test.md
+exploratory	yes
+pass_fail	none
+mode	full
+run	2
+frequency_tol	0.02
+sentinel_tol	0.06
+max_csw	0
+max_host_load	0.5
+rounds	31
+max_reruns	3
+batch_pause_s	0.1
+batch_pause_kind	spin
+batch_pause_place	untimed_then_pause_then_timed
+probe_pause_s	0.1
+probe_pause_place	once_before_first_doubling
+probe_min_ns	100000
+round_pause_s	1 (spin)
+load_window_s	1 (spin opens each length)
+ref_batches	31
+ref_warm_s	0.3
+ref_frequency_guard	4.415e9 0.01
+sentinel_n	1024
+flag6_extra_trigger	1
+void_b	logical_batches_with_sentinel
+seed	0x4643504354585432
+bands	8,256,4096,65536,1048576
+max_load15	1.5
+lengths	68
+lengths_sha256	0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3
+battery_gate	AC Power, ExternalConnected 1, InstantAmperage 0 to 100 mA, FullyCharged 1 or IsCharging 0, InstantAmperage or ExternalConnected unread fails, FullyCharged and IsCharging both unread fails, adapter watts recorded not checked
+battery_during	ExternalConnected 1 and InstantAmperage -100 to 100 mA, read before each length and at the end, one per UpdateTime, listed with no threshold
+deviation	5
+parents	69
+parents_timed	68
+max_run	1024
+radix8_unit	0
+twin_rule	a second instance of the ctx of the parent's timed pass number rank mod (its timed passes), both from 0, rank over the timed parents ascending; its ctx's m
+passes	346
+passes_timed	308
+passes_identical	27
+passes_radix8_off	10
+preflight.ac_power	ok AC Power
+preflight.battery_idle	ok InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 17 W
+preflight.low_power_mode_off	ok lowpowermode         0
+preflight.thermal_nominal	ok pressure level 0
+preflight.no_fuzz_processes	ok none
+preflight.load_average	ok 1/5/15 min 1.09 1.12 1.13 (15-min limit 1.50)
+preflight.bench_lock	ok held ~/.fcp-bench.lock
+preflight.no_pageouts	ok 0 pageouts in 2.000000 s
+hw_model	Mac16,13
+cpu_brand	Apple M4
+macos_version	26.6.2
+macos_build	25G83
+build_type	Release
+native	1
+started_utc	2026-12-06T17:05:26Z
+parent_order	6912,518616,16807,2400,2401,72,70,1215,67228,524288,62208,168,65536,25,450,214326,236196,1024,42,204120,10,240,1600,15120,1048576,714420,18144,25600,675,126,100,1176,10368,45360,35,420175,2016,663552,12,4320,21,64,36015,113400,784,16384,21168,720,256,1344,165888,245,235298,393660,560,50176,54880,448,4608,10584,500,140,192,317520,63,350,4050,500000
+sentinel_m	64
+sentinel_ns	1753.906
+reference_frequency_hz	4415191977
+ended_utc	2026-12-06T17:47:49Z
+wall_s	2545.446
+exit	0

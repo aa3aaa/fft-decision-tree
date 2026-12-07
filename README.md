@@ -70,10 +70,16 @@ What has been shown so far:
   what shows it: a z3 proof, a test, the fuzzer, or only an argument. For ten of the 23 rules, a
   golden blob would break the guarantee if that rule's test were switched off.
 
-One M2 item has no result: the "context matters" test ran once and measured nothing, because the
-Mac was too busy ([docs/context-test.md](docs/context-test.md)). This work is agent-driven, so the
-plan's hour estimates do not measure it; [docs/milestones.md](docs/milestones.md) gives the dates
-and the details of each milestone, and [docs/plan.md](docs/plan.md) the full plan.
+M2's "context matters" test is exploratory and decides nothing. Its second run measured 296 of 308
+codelet passes, each at its strides inside a plan against unit strides
+([docs/context-test.md](docs/context-test.md)). Where both sides run the same code (238 middle and
+last passes), the median ratio is 0.99, with 28 passes slower and 14 faster than the null allows.
+Where the code path changes (58 first passes), it is 1.66, with 56 slower and none faster. The null,
+two timings of one plan, differed by at most a factor of 1.11.
+
+This work is agent-driven, so the plan's hour estimates do not measure it;
+[docs/milestones.md](docs/milestones.md) gives the dates and the details of each milestone, and
+[docs/plan.md](docs/plan.md) the full plan.
 
 ## Results
 
