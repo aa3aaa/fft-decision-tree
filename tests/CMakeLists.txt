@@ -166,6 +166,13 @@ target_compile_options(fcp_space_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_space_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_space_tests DISCOVERY_MODE PRE_TEST)
 
+# The fits' numerics on synthetic data (docs/fit.md): NNLS, ridge, folds, VIF merges.
+add_executable(fcp_fit_tests fit_test.cpp)
+target_link_libraries(fcp_fit_tests PRIVATE fcp_model GTest::gtest_main)
+target_compile_options(fcp_fit_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_fit_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_fit_tests DISCOVERY_MODE PRE_TEST)
+
 # The generator of the golden blobs (core_tests/golden/README.md). Built with the tests, so that a
 # change to the planner's interface cannot leave it broken.
 add_executable(fcp_golden_gen golden_gen.cpp)
