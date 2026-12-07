@@ -29,6 +29,7 @@ add_library(fcp_planner STATIC
   explain.cpp
   natural.cpp
   plan_space.cpp
+  audit.cpp
 )
 add_library(fcp::planner ALIAS fcp_planner)
 target_include_directories(fcp_planner PUBLIC ${PROJECT_SOURCE_DIR}/include
@@ -43,3 +44,12 @@ target_include_directories(fcp_explain PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PRO
 target_compile_definitions(fcp_explain
   PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
 target_compile_options(fcp_explain PRIVATE ${FCP_WARNINGS})
+
+# fcp_audit (planner/audit.hpp): the audit sample of docs/prereg.md section 6 for a split of the
+# pre-registered lengths, or for non-test lengths named on their own. Untimed.
+add_executable(fcp_audit audit_main.cpp)
+target_link_libraries(fcp_audit PRIVATE fcp_planner fcp_ref)
+target_include_directories(fcp_audit PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/tests)
+target_compile_definitions(fcp_audit
+  PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
+target_compile_options(fcp_audit PRIVATE ${FCP_WARNINGS})
