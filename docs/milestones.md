@@ -113,3 +113,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - Stage A's grids, committed on their own before any run ([stage-a.md](stage-a.md)), and
   `fcp_micro`, which times them: 759 cases in 48 groups, about 20 minutes on a quiet Mac. It has
   not run yet.
+- the cost model's features (41 coefficients in 9 groups), B2's DP over exact contexts with fixed
+  point costs, B2⁻ and B1′-fit's structure, and `fcp_explain`
+  ([planners/b2.md](planners/b2.md)). The additivity check holds on every plan of the prototypes
+  and the tests, all on train lengths; no coefficient is fitted yet.
