@@ -126,8 +126,28 @@ std::vector<plan_spec> read_plans(std::istream &in)
     return out;
 }
 
+bool is_vdsp(const plan_spec &p)
+{
+    return p.tree.rfind("vdsp:", 0) == 0;
+}
+
+vdsp::entry vdsp_entry_of(const plan_spec &p)
+{
+    if (p.tree == "vdsp:dft") {
+        return vdsp::entry::dft;
+    }
+    if (p.tree == "vdsp:fft") {
+        return vdsp::entry::fft;
+    }
+    throw std::invalid_argument("\"" + p.tree + "\" is not vdsp:dft or vdsp:fft");
+}
+
 format::plan plan_of(const plan_spec &p)
 {
+    if (is_vdsp(p)) {
+        throw std::invalid_argument(p.id + " is vDSP's " + p.tree.substr(5) +
+                                    " entry point, which has no plan");
+    }
     const planner::tree t = planner::from_text(p.tree);
     if (t.n != p.n) {
         throw std::invalid_argument("the tree of " + p.id + " has length " + std::to_string(t.n) +
@@ -177,6 +197,7 @@ std::string check_plans(const length_table &t, const std::vector<plan_spec> &pla
         }
         std::set<std::string> ids;
         std::map<std::vector<std::uint8_t>, std::string> bytes;
+        std::map<std::string, std::string> entries;
         for (const std::size_t i : g) {
             const plan_spec &p = plans[i];
             if (p.n != n) {
@@ -184,6 +205,24 @@ std::string check_plans(const length_table &t, const std::vector<plan_spec> &pla
             }
             if (!ids.insert(p.id).second) {
                 return "n = " + std::to_string(n) + " lists the id " + p.id + " twice";
+            }
+            if (is_vdsp(p)) {
+                vdsp::entry e{};
+                try {
+                    e = vdsp_entry_of(p);
+                } catch (const std::exception &ex) {
+                    return "n = " + std::to_string(n) + ", " + p.id + ": " + ex.what();
+                }
+                if (!vdsp::accepts(n, e)) {
+                    return "n = " + std::to_string(n) + ", " + p.id + ": vDSP's " +
+                           std::string(vdsp::name(e)) + " entry point does not take this length";
+                }
+                const auto [it, fresh] = entries.emplace(p.tree, p.id);
+                if (!fresh) {
+                    return "n = " + std::to_string(n) + ": " + p.id +
+                           " is the same entry point as " + it->second;
+                }
+                continue;
             }
             std::vector<std::uint8_t> blob;
             try {

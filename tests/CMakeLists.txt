@@ -246,6 +246,12 @@ if(APPLE)
   target_link_libraries(fcp_bench_tests PRIVATE fcp_bench fcp_planner GTest::gtest_main)
   target_compile_options(fcp_bench_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_bench_tests DISCOVERY_MODE PRE_TEST)
+  # The vDSP wrapper on train lengths, against §4's reference: it runs vDSP, and times nothing.
+  add_executable(fcp_vdsp_tests vdsp_test.cpp)
+  target_link_libraries(fcp_vdsp_tests PRIVATE fcp_vdsp_lib fcp_ref GTest::gtest_main)
+  target_compile_options(fcp_vdsp_tests PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_vdsp_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+  gtest_discover_tests(fcp_vdsp_tests DISCOVERY_MODE PRE_TEST)
   # fcp_clockdiag's logic and runners, with fakes only: nothing here times a transform.
   add_executable(fcp_clockdiag_tests clockdiag_test.cpp)
   target_link_libraries(fcp_clockdiag_tests PRIVATE fcp_clockdiag_lib GTest::gtest_main)
@@ -282,6 +288,8 @@ if(APPLE)
   add_executable(fcp_stageb_tests stageb_test.cpp)
   target_link_libraries(fcp_stageb_tests PRIVATE fcp_stageb_lib GTest::gtest_main)
   target_include_directories(fcp_stageb_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_definitions(fcp_stageb_tests
+    PRIVATE FCP_VDSP_RULE_PLANS="${PROJECT_SOURCE_DIR}/bench/vdsp_rule_plans.tsv")
   target_compile_options(fcp_stageb_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_stageb_tests DISCOVERY_MODE PRE_TEST)
   # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.

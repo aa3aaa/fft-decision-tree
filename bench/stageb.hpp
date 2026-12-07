@@ -17,6 +17,7 @@
 #include "lengths.hpp"
 #include "micro.hpp"
 #include "power.hpp"
+#include "vdsp.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -40,7 +41,8 @@ inline constexpr double kIncompleteShare = 0.25;
 
 // ---- The plan list ------------------------------------------------------------------------------
 
-// A line of the plan list: n, id and the tree in its canonical text (planner::to_text).
+// A line of the plan list: n, id and the tree in its canonical text (planner::to_text), or one of
+// vDSP's entry points (below).
 struct plan_spec {
     std::uint64_t n = 0;
     std::string id;
@@ -55,14 +57,25 @@ struct plan_spec {
 // does.
 std::vector<plan_spec> read_plans(std::istream &in);
 
+// vDSP's entry points as candidates (docs/vdsp.md): a line whose tree is "vdsp:dft" or "vdsp:fft"
+// is timed through that entry point (vdsp::vdsp_factory), forward and out of place, in place of a
+// plan. They are there for the train timing that fixes the entry-point rule; they have no plan
+// bytes, and the fits refuse them.
+bool is_vdsp(const plan_spec &p);
+
+// The entry point a vDSP line names. Throws std::invalid_argument for a tree that starts "vdsp:"
+// and is neither of the two, or that does not start so.
+vdsp::entry vdsp_entry_of(const plan_spec &p);
+
 // The plan of a list line: its tree lowered forward and out of place. Throws what from_text and
-// lower throw, and std::invalid_argument for a tree of another length.
+// lower throw, and std::invalid_argument for a tree of another length or a vDSP line.
 format::plan plan_of(const plan_spec &p);
 
 // "" when the list may be timed, else why not: the length table must parse, and the list must be
 // non-empty; every n a train length of t; every (n, id) once; every tree one of n, lowerable
-// forward and out of place; no two plans of one n with the same bytes; at most kGroupMax plans of
-// one n. It lowers every plan, one length at a time.
+// forward and out of place, or a vDSP entry point that vDSP takes at n; no two plans of one n with
+// the same bytes, and no entry point twice at one n; at most kGroupMax lines of one n. It lowers
+// every plan, one length at a time.
 std::string check_plans(const length_table &t, const std::vector<plan_spec> &plans);
 
 // --smoke's plans: the first plan of each length, in list order.
@@ -157,7 +170,7 @@ struct hooks {
     // that stopped it); the blobs of a length live between the two.
     std::function<void(int group)> group_begin, group_end;
     // A plan's factory: its blob (plan_of) is written to a file of its length and read back before
-    // each batch. Throws when a blob cannot be written.
+    // each batch; a vDSP line's is vdsp::vdsp_factory. Throws when a blob cannot be written.
     std::function<factory(const plan_spec &)> make_factory;
 };
 

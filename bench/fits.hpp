@@ -60,9 +60,9 @@ struct fit_pair {
 };
 
 // The two fits of seed f. Throws std::invalid_argument for f outside 1 to 3; a list that
-// stageb::check_plans refuses; a cells.tsv row given twice; a plan of the list that cells.tsv does
-// not have, or has with another tree; a timed row whose T is not a number above 0; and what
-// model::fit throws.
+// stageb::check_plans refuses, or that has a vDSP line; a cells.tsv row given twice; a plan of the
+// list that cells.tsv does not have, or has with another tree; a timed row whose T is not a number
+// above 0; and what model::fit throws.
 fit_pair fit_seed(const length_table &t, int f, const std::vector<stageb::plan_spec> &plans,
                   const std::vector<cell_line> &cells, const planner::model::theta &prior,
                   const planner::model::feature_params &params = {});

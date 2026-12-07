@@ -177,6 +177,9 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
     h.group_begin = [&](int) { group_blobs = std::make_unique<blob_dir>(); };
     h.group_end = [&](int) { group_blobs.reset(); };
     h.make_factory = [&](const stageb::plan_spec &p) -> factory {
+        if (stageb::is_vdsp(p)) {
+            return vdsp::vdsp_factory(p.n, stageb::vdsp_entry_of(p));
+        }
         // The plan goes away here, and its bytes once written: the batches read the file.
         const std::vector<std::uint8_t> blob = format::serialize(stageb::plan_of(p));
         return plan_file_factory(group_blobs->write(p.id + ".blob", blob), blob.size());

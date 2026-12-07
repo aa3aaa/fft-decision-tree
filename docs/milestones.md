@@ -147,3 +147,15 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   ledger and refusals; `fcp_fit` turns its `cells.tsv` into B2_f and B1′-fit_f for one seed (§5 of
   the prereg). The tests drive the session on a fake clock and fit made-up times. The sample is
   still to be drawn (fit.md §4).
+- the vDSP wrapper, ahead of the rest of PR D ([vdsp.md](vdsp.md)): Accelerate's DFT and FFT
+  entry points as harness instances, placed and filled as plans are. On the train lengths the DFT
+  routine takes 10 lengths and the FFT routine the 8 powers of two among them; the two give the same
+  bits there, with errors at most 4.7·10⁻¹⁶. `fcp_stageb` times both entry points on the 8 train
+  powers of two (`bench/vdsp_rule_plans.tsv`), the run that fixes the rule between them; it has
+  not run, and the rule's form is for the author (vdsp.md §4).
+- two of the freeze's checks, ahead of the rest of PR F: `tools/check_builds.sh` builds the named
+  targets twice from clean trees in different directories and compares their SHA-256 (`fcp_stageb`
+  and `fcp_fit` come out the same and hold no path; `fcp_audit`, which compiles in its source path,
+  is caught), and `tools/check_frozen.sh` runs the prereg's `git diff --quiet model-v1` over the
+  frozen paths in CI. The accuracy check now covers all 160 train lengths: 9 254 of the 10 240 audit
+  plans pass, 986 have no plan, and none fails.

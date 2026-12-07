@@ -78,10 +78,17 @@ it:
 |---|---|---|---|---|---|
 | ≤ 4096 | 5 184 | 5 077 | 107 | 0 | 0 |
 | 4097 to 65536 | 2 624 | 2 265 | 359 | 0 | 0 |
+| 65537 to 1 048 576 | 2 432 | 1 912 | 520 | 0 | 0 |
+| all 160 | 10 240 | 9 254 | 986 | 0 | 0 |
 
-Every plan that lowers passes, with its error at most 0.061 of its bound (at N = 12). The 41 lengths
-from 4097 to 65536 took 140 s and 0.5 GB at most. The largest N take the most memory: the reference
-of N above 16384 holds four double-double vectors, and the plan's work area can be many times N.
+Every plan that lowers passes, with its error at most 0.061 of its bound (at N = 12); above 65536
+it is at most 0.026. The 41 lengths from 4097 to 65536 took 140 s and 0.5 GB at most. The 38 above
+65536 took 27 minutes, run one length at a time, and 3.0 GB at most (at N = 785033). The largest N
+take the most memory: the reference of N above 16384 holds four double-double vectors, and the
+plan's work area can be many times N.
+
+986 of the 10 240 plans (9.6%) have no plan in format v1, 879 of them above N = 4096. Each one's tree
+would need more than the 64 tables the format takes. §4 below keeps them as "no plan".
 
 ## 4. For the author
 

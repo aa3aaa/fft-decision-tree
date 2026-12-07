@@ -38,20 +38,6 @@ void free_ctx(plan_ctx *c)
     delete c;
 }
 
-// elems doubles at a 128 B-aligned offset drawn from rng, in a fresh allocation kept in pool;
-// slot is the offset in 128 B units.
-double *place(void *&pool, std::uint64_t &slot, std::uint64_t elems, ref::SplitMix64 &rng)
-{
-    slot = rng.below(kOffsetSlots);
-    const std::uint64_t off = 128 * slot;
-    const std::uint64_t bytes = (off + 8 * elems + 127) / 128 * 128;
-    pool = std::aligned_alloc(128, static_cast<std::size_t>(bytes));
-    if (pool == nullptr) {
-        throw std::bad_alloc();
-    }
-    return reinterpret_cast<double *>(static_cast<char *>(pool) + off);
-}
-
 void run_plan(void *ctx)
 {
     const auto *c = static_cast<const plan_ctx *>(ctx);
@@ -63,6 +49,27 @@ void run_plan(void *ctx)
 }
 
 } // namespace
+
+double *place_buffer(void *&pool, std::uint64_t &slot, std::uint64_t elems, ref::SplitMix64 &rng)
+{
+    slot = rng.below(kOffsetSlots);
+    const std::uint64_t off = 128 * slot;
+    const std::uint64_t bytes = (off + 8 * elems + 127) / 128 * 128;
+    pool = std::aligned_alloc(128, static_cast<std::size_t>(bytes));
+    if (pool == nullptr) {
+        throw std::bad_alloc();
+    }
+    return reinterpret_cast<double *>(static_cast<char *>(pool) + off);
+}
+
+void fill_input(std::uint64_t n, double *re, double *im)
+{
+    ref::SplitMix64 in(kInputSeed ^ n);
+    for (std::uint64_t j = 0; j < n; ++j) {
+        re[j] = ref::uniform_pm1(in.next());
+        im[j] = ref::uniform_pm1(in.next());
+    }
+}
 
 std::string layout_text(const std::vector<alloc_record> &allocs)
 {
@@ -101,13 +108,13 @@ instance make_instance(const std::uint8_t *blob, std::uint64_t len, ref::SplitMi
         }
         c->n = fcp_plan_n(c->plan);
         c->w = fcp_plan_work_elems(c->plan);
-        c->in_re = place(c->pools[0], c->slots[0], c->n, rng);
-        c->in_im = place(c->pools[1], c->slots[1], c->n, rng);
-        c->out_re = place(c->pools[2], c->slots[2], c->n, rng);
-        c->out_im = place(c->pools[3], c->slots[3], c->n, rng);
+        c->in_re = place_buffer(c->pools[0], c->slots[0], c->n, rng);
+        c->in_im = place_buffer(c->pools[1], c->slots[1], c->n, rng);
+        c->out_re = place_buffer(c->pools[2], c->slots[2], c->n, rng);
+        c->out_im = place_buffer(c->pools[3], c->slots[3], c->n, rng);
         if (c->w != 0) {
-            c->w_re = place(c->pools[4], c->slots[4], c->w, rng);
-            c->w_im = place(c->pools[5], c->slots[5], c->w, rng);
+            c->w_re = place_buffer(c->pools[4], c->slots[4], c->w, rng);
+            c->w_im = place_buffer(c->pools[5], c->slots[5], c->w, rng);
         }
         // The layout is read back from what was allocated: it draws nothing and allocates
         // nothing the transform uses.
@@ -121,11 +128,7 @@ instance make_instance(const std::uint8_t *blob, std::uint64_t len, ref::SplitMi
             c->in_re = c->out_re;
             c->in_im = c->out_im;
         }
-        ref::SplitMix64 in(kInputSeed ^ c->n);
-        for (std::uint64_t j = 0; j < c->n; ++j) {
-            c->in_re[j] = ref::uniform_pm1(in.next());
-            c->in_im[j] = ref::uniform_pm1(in.next());
-        }
+        fill_input(c->n, c->in_re, c->in_im);
     } catch (...) {
         free_ctx(c);
         throw;

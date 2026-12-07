@@ -32,7 +32,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=250
+expected=265
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -1001,6 +1001,67 @@ if git clone -q --depth 1 "file://$G" "$G-shallow"; then
     expect fail "golden: a shallow clone, which does not hold the freeze" \
         sh -c 'cd "$1" && tools/check_golden.sh' _ "$G-shallow"
 else setup_failed "golden: a shallow clone, which does not hold the freeze"; fi
+
+# ---- check_frozen.sh: from model-v1 until freeze-end, the frozen paths stay as tagged ----------
+F="$tmp/frozen"
+froz() { (cd "$F" && tools/check_frozen.sh); }
+rm -rf "$F" && mkdir -p "$F/tools"
+cp "$root/tools/check_frozen.sh" "$F/tools/"
+git -C "$F" init -q
+git -C "$F" add tools
+stage "$F" planner/a.cpp 'a\n'
+stage "$F" results/prereg/lengths.tsv 'n\n'
+stage "$F" tools/gen_codelets.py 'g\n'
+stage "$F" docs/a.md 'd\n'
+stage "$F" results/raw/x.tsv 'x\n'
+gcommit "$F" -m base
+stage "$F" planner/a.cpp 'b\n'
+expect pass "frozen: before model-v1 is tagged, a planner change passes" froz
+gcommit "$F" -m change
+git -C "$F" tag model-v1
+expect pass "frozen: nothing changed since model-v1" froz
+stage "$F" docs/a.md 'e\n'
+stage "$F" results/raw/x.tsv 'y\n'
+stage "$F" tools/other.sh 'o\n'
+gcommit "$F" -m 'docs, a raw result and another tool'
+expect pass "frozen: paths that model-v1 does not freeze may change" froz
+stage "$F" planner/a.cpp 'c\n'
+expect fail "frozen: a staged planner change" froz
+gcommit "$F" -m planner
+expect fail "frozen: a committed planner change" froz
+git -C "$F" revert --no-edit HEAD >/dev/null
+expect pass "frozen: the change taken back" froz
+printf 'd\n' >"$F/planner/a.cpp"
+expect fail "frozen: an unstaged change to a tracked frozen file" froz
+git -C "$F" checkout -q -- planner/a.cpp
+stage "$F" bench/new.cpp 'n\n'
+expect fail "frozen: a new file under a frozen path" froz
+git -C "$F" reset -q --hard
+git -C "$F" rm -q results/prereg/lengths.tsv
+expect fail "frozen: a frozen file deleted" froz
+git -C "$F" reset -q --hard
+stage "$F" tools/gen_codelets.py 'h\n'
+expect fail "frozen: the codelet generator changed" froz
+git -C "$F" tag freeze-end
+expect pass "frozen: once freeze-end is tagged, the freeze is over" froz
+git -C "$F" tag -d freeze-end >/dev/null
+git -C "$F" reset -q --hard
+git -C "$F" tag -f -a -m 'the model freeze' model-v1 model-v1 >/dev/null
+expect pass "frozen: an annotated model-v1 tag, nothing changed" froz
+stage "$F" planner/a.cpp 'f\n'
+expect fail "frozen: an annotated model-v1 tag, a planner change" froz
+git -C "$F" reset -q --hard
+rm -rf "$F-shallow"
+if git clone -q --depth 1 "file://$F" "$F-shallow"; then
+    expect fail "frozen: a shallow clone, which may lack the tags" \
+        sh -c 'cd "$1" && tools/check_frozen.sh' _ "$F-shallow"
+else setup_failed "frozen: a shallow clone, which may lack the tags"; fi
+# The script's list against the prereg's own command, which spans three lines of docs/prereg.md.
+frozen_prereg=$(sed -n '/git diff --quiet model-v1 --$/,/results\/prereg`/p' "$root/docs/prereg.md" |
+    tr '\n' ' ' | sed 's/.*git diff --quiet model-v1 -- *//; s/`.*//; s/  */ /g; s/ *$//')
+frozen_script=$(sed -n 's/^paths="\(.*\)"$/\1/p' "$root/tools/check_frozen.sh")
+expect pass "frozen: the path list is docs/prereg.md's, word for word" \
+    sh -c '[ -n "$1" ] && [ "$1" = "$2" ]' _ "$frozen_script" "$frozen_prereg"
 
 # ---- check_proofs.sh: a lemma, a control or a constant that no longer holds fails ------------
 P="$tmp/proofs"
