@@ -192,6 +192,13 @@ add_test(NAME gate_fixture_bootstrap_matches_python
 add_test(NAME gate_fixtures_are_generated
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/analysis/gen_fixtures.py --check)
 
+# The outcomes of docs/prereg.md section 6 (docs/outcomes.md) on made-up tables.
+add_executable(fcp_outcomes_tests outcomes_test.cpp)
+target_link_libraries(fcp_outcomes_tests PRIVATE fcp_analysis GTest::gtest_main)
+target_compile_options(fcp_outcomes_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_outcomes_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_outcomes_tests DISCOVERY_MODE PRE_TEST)
+
 # The audit sample of docs/prereg.md section 6 (planner/audit.hpp). Untimed; the test lengths only in
 # one aggregate case.
 add_executable(fcp_audit_tests audit_test.cpp)

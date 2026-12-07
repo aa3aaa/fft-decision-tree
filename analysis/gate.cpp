@@ -16,105 +16,6 @@ namespace {
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
-[[noreturn]] void refuse(const std::string &what)
-{
-    throw std::invalid_argument("gate: " + what);
-}
-
-std::size_t class_index(const std::string &cls)
-{
-    for (std::size_t c = 0; c < kClasses.size(); ++c) {
-        if (kClasses[c] == cls) {
-            return c;
-        }
-    }
-    refuse("unknown class " + cls);
-}
-
-std::vector<std::string> split_tabs(const std::string &line)
-{
-    std::vector<std::string> out;
-    std::size_t at = 0;
-    for (;;) {
-        const std::size_t tab = line.find('\t', at);
-        out.push_back(line.substr(at, tab == std::string::npos ? std::string::npos : tab - at));
-        if (tab == std::string::npos) {
-            return out;
-        }
-        at = tab + 1;
-    }
-}
-
-std::uint64_t parse_n(const std::string &s, std::size_t line)
-{
-    if (s.empty() || s.size() > 19 || s.find_first_not_of("0123456789") != std::string::npos) {
-        refuse("line " + std::to_string(line) + ": n is not a decimal number");
-    }
-    return std::stoull(s);
-}
-
-double parse_real(const std::string &s, std::size_t line)
-{
-    std::size_t end = 0;
-    double v = kNaN;
-    try {
-        v = std::stod(s, &end);
-    } catch (const std::exception &) {
-        end = 0;
-    }
-    if (end != s.size() || s.empty() || !std::isfinite(v)) {
-        refuse("line " + std::to_string(line) + ": " + s + " is not a finite number");
-    }
-    return v;
-}
-
-// Lines of a table: comments and blank lines skipped, the header checked, each row split.
-std::vector<std::pair<std::size_t, std::vector<std::string>>>
-table_rows(std::istream &in, const std::vector<std::string> &header)
-{
-    std::vector<std::pair<std::size_t, std::vector<std::string>>> out;
-    std::string line;
-    std::size_t number = 0;
-    bool seen_header = false;
-    while (std::getline(in, line)) {
-        ++number;
-        if (line.empty() || line[0] == '#') {
-            continue;
-        }
-        std::vector<std::string> f = split_tabs(line);
-        if (!seen_header) {
-            if (f != header) {
-                refuse("line " + std::to_string(number) + ": not the table's header");
-            }
-            seen_header = true;
-            continue;
-        }
-        if (f.size() != header.size()) {
-            refuse("line " + std::to_string(number) + ": " + std::to_string(f.size()) +
-                   " columns, not " + std::to_string(header.size()));
-        }
-        out.emplace_back(number, std::move(f));
-    }
-    if (!seen_header) {
-        refuse("no header");
-    }
-    return out;
-}
-
-std::string g17(double v)
-{
-    char buf[40];
-    std::snprintf(buf, sizeof buf, "%.17g", v);
-    return buf;
-}
-
-std::string g6(double v)
-{
-    char buf[40];
-    std::snprintf(buf, sizeof buf, "%.6g", v);
-    return buf;
-}
-
 double mean_r(const std::vector<const gate_row *> &rows, int s, int f)
 {
     double sum = 0;
@@ -137,9 +38,7 @@ double mean_abs_a(const std::vector<const gate_row *> &rows, int s)
 
 gate_stats gate(const std::vector<gate_row> &rows, int replicates)
 {
-    if (replicates <= 0 || replicates % 40 != 0) {
-        refuse("the replicates are not a positive multiple of 40");
-    }
+    check_replicates(replicates);
     // Each class's rows, ascending n.
     std::array<std::vector<const gate_row *>, kClasses.size()> by_class;
     std::set<std::uint64_t> seen;
@@ -186,13 +85,7 @@ gate_stats gate(const std::vector<gate_row> &rows, int replicates)
     std::vector<const gate_row *> sample;
     sample.reserve(rows.size());
     for (int rep = 0; rep < replicates; ++rep) {
-        sample.clear();
-        for (const std::vector<const gate_row *> &members : by_class) {
-            const std::uint64_t nc = members.size();
-            for (std::uint64_t k = 0; k < nc; ++k) {
-                sample.push_back(members[static_cast<std::size_t>(rng.below(nc))]);
-            }
-        }
+        resample(rng, by_class, sample);
         for (int s = 0; s < kSessions; ++s) {
             const double m = mean_abs_a(sample, s);
             for (int f = 0; f < kFits; ++f) {
@@ -201,18 +94,11 @@ gate_stats gate(const std::vector<gate_row> &rows, int replicates)
             }
         }
     }
-    const auto k = static_cast<std::size_t>(replicates);
     st.pass = true;
     for (std::size_t s = 0; s < kSessions; ++s) {
         for (std::size_t f = 0; f < kFits; ++f) {
-            std::vector<double> &v = values[s][f];
-            std::sort(v.begin(), v.end());
-            quantiles &q = st.delta_q[s][f];
-            q.lower = v[k / 20 - 1];
-            q.upper = v[19 * k / 20];
-            q.two_lo = v[k / 40 - 1];
-            q.two_hi = v[39 * k / 40];
-            st.pass = st.pass && q.lower > 0;
+            st.delta_q[s][f] = quantiles_of(values[s][f]);
+            st.pass = st.pass && st.delta_q[s][f].lower > 0;
         }
     }
     return st;

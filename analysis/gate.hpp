@@ -7,6 +7,8 @@
 // divided by their number, so the Python implementation gets the same doubles.
 #pragma once
 
+#include "table.hpp"
+
 #include <array>
 #include <cstdint>
 #include <istream>
@@ -17,14 +19,9 @@
 
 namespace fcp::analysis {
 
-inline constexpr std::uint64_t kBootstrapSeed = 0x4643504253545231ULL; // 'FCPBSTR1'
-inline constexpr int kReplicates = 10000;
 inline constexpr int kFits = 3;
 inline constexpr int kSessions = 3;
 
-// The classes in the bootstrap's order (docs/prereg.md section 5).
-inline constexpr std::array<std::string_view, 6> kClasses{
-    "pow2", "smooth", "coprime", "prime_smooth", "prime_rough", "large_pf"};
 inline constexpr std::array<std::string_view, kSessions> kSessionNames{"S1", "S2", "S3"};
 
 // The seven candidates the gate reads, in the times table's column order.
@@ -39,16 +36,6 @@ struct gate_row {
     std::string cls;
     std::array<double, kSessions> a{};
     std::array<std::array<double, kFits>, kSessions> r{};
-};
-
-// The replicate values the prereg names, sorted ascending: the 500th, the 9,501st, the 250th and
-// the 9,751st (with 10,000 replicates; in general the (k/20)th, (19k/20 + 1)th, (k/40)th and
-// (39k/40 + 1)th of k).
-struct quantiles {
-    double lower = 0;  // one-sided 95% lower bound
-    double upper = 0;  // one-sided 95% upper bound
-    double two_lo = 0; // two-sided 95% interval
-    double two_hi = 0;
 };
 
 struct gate_stats {
