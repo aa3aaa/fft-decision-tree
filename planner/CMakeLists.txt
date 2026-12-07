@@ -27,6 +27,8 @@ add_library(fcp_planner STATIC
   node_ops.cpp
   b2.cpp
   explain.cpp
+  natural.cpp
+  plan_space.cpp
 )
 add_library(fcp::planner ALIAS fcp_planner)
 target_include_directories(fcp_planner PUBLIC ${PROJECT_SOURCE_DIR}/include
