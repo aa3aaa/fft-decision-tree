@@ -1,0 +1,101 @@
+# Stage B: whole plans timed on train lengths
+
+Status: **PR C of M4, third part.** This is the tool that times Stage B's training plans
+(`docs/plan.md` §3, Calibration). It times a list of plans it is given. Which plans go on that
+list (the top 16, the neighbours and the uniform plans of [fit.md](fit.md) §4) is decided
+separately, and so are the fits that read its output.
+
+- Code: `bench/stageb.*` (the list, the rows and the driver) and `bench/stageb_main.cpp`.
+- Tests: `tests/stageb_test.cpp` (`fcp_stageb_tests`). They drive the session on a fake clock and
+  time nothing. No test runs `fcp_stageb`.
+
+## 1. The rules it keeps
+
+- **Train lengths only.** Every plan's length must be a train length of
+  `results/prereg/lengths.tsv`. The tool refuses the whole list otherwise, before anything runs.
+- **Plans are timed whole.** Each plan is lowered forward and out of place, as in Stage A and
+  `fcp_aa`. No node of a plan is timed on its own (`docs/prereg.md` §2, the node rule).
+- **The harness of `docs/prereg.md` §3**, as `fcp_aa` and `fcp_micro` use it:
+  - the preflight and the bench lock;
+  - the sentinel's preflight and deviation 4's guard on the reference frequency;
+  - batches, their flags and re-runs;
+  - every blob written to a file and read back before each batch.
+- **11 rounds**, as agreed for Stage B on 7 Dec, not §3's 31.
+
+## 2. The plan list
+
+```
+fcp_stageb --plans FILE --out DIR [--run K] [--max-load15 X]
+fcp_stageb --smoke --plans FILE --out DIR
+```
+
+The list is tab-separated with the header `n id tree`. Lines starting with `#` are skipped.
+- **tree:** the plan's tree in its canonical text (`planner::to_text`), as `fcp_audit` and
+  `fcp_accuracy` write it.
+- **id:** 1 to 40 of `[A-Za-z0-9_.-]`. It is unique within its length. `sentinel` and `round` are
+  reserved.
+
+Before the preflight, the tool refuses the list (exit 2) if any of these holds:
+- a length is not a train length;
+- an id appears twice at one length;
+- a tree is not one of its length, or has no plan in format v1;
+- two plans of one length have the same bytes;
+- a length has more than 64 plans. 64 is the most the sample can hold: 16 top plans shared by
+  the three seeds, plus 10 neighbours and 6 uniform plans for each seed.
+
+## 3. The session
+
+The steps are `fcp_micro`'s, with lengths in place of its groups:
+1. the refusals above, `--out` (an existing directory, never under `results/raw` or
+   `results/prereg`), and no output file there already;
+2. the preflight and QoS;
+3. the output files and `config.tsv`'s values in force;
+4. the seed `'FCPSTGB1'` + K − 1 for `--run K`;
+5. the sentinel's preflight and the reference guard;
+6. the lengths in a shuffled order. For each length:
+   - a battery read;
+   - each plan's probe;
+   - 11 shuffled rounds over its plans, with the sentinel opening each round.
+
+**Smoke** (`--smoke`) times the first plan of each length for three rounds. It needs only the bench
+lock and no fuzz processes, and it reports a failed reference guard instead of stopping. Its
+`--out` may not be under `results/`.
+
+**Duration.** A batch costs about 0.11 s: its 0.1 s spin, its untimed call and at least 100 µs of
+timed calls. A length with P plans takes about 11 · (P + 1) · 0.11 s, plus its probes. For 160
+lengths of 64 plans that is about 4 hours. The smoke run takes a few minutes.
+
+## 4. Output
+
+All files are opened "wx" in `--out`; none is ever overwritten.
+
+| File | What it holds |
+|---|---|
+| `config.tsv` | every value in force, the preflight, the host, the plan list's path; at the end the order of the lengths, the sentinel, the wall time and the exit |
+| `ledger.tsv` | one row per batch, as `fcp_micro` writes it; group is the length's place among the list's lengths, ascending |
+| `cells.tsv` | one row per plan: n, id, group, m, T in ns (the median over the rounds), cycles and instructions per call, status (`timed`, `missing` or `not_run`), and the tree |
+| `power.tsv` | the battery reads: the preflight's, one before each length, and one at the end |
+| `summary.tsv` | per size band the lengths, plans and missing plans; the logical batches still flagged after their re-runs; whether more than 25% of the plans are missing; and that Stage B has no pass or fail |
+
+`cells.tsv` holds each plan's tree, so it is the fits' input on its own: the features of a plan
+come from lowering its tree, as `fcp_prior` does for Stage A's plan cases.
+
+**Exit codes** are `fcp_micro`'s:
+
+| Exit | Meaning |
+|---|---|
+| 0 | every length ran |
+| 1 | a sentinel batch stayed flagged in the preflight |
+| 2 | a refusal before anything ran: the list, the run number, the build (a full run needs Release with `FCP_NATIVE`) or `--out` |
+| 3 | `config.tsv` could not be written (nothing timed), or a length's blob could not be written (the run stopped there) |
+| 5 | the reference guard failed in a full run |
+| 6 | the preflight or QoS failed |
+| 8 | `--out` missing, an output file already there, or one that cannot be created |
+
+Exits 2, 6 and 8 time nothing and leave nothing behind.
+
+## 5. Not here
+
+- **The sample.** fit.md §4 still has two open questions: the ranking of the top 16, and whether
+  Stage A may move the feature constants. Neither changes this tool.
+- **The fits** read `cells.tsv`. That reader comes with the fits.

@@ -264,4 +264,11 @@ if(APPLE)
   target_link_libraries(fcp_prior_tests PRIVATE fcp_prior_lib GTest::gtest_main)
   target_compile_options(fcp_prior_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_prior_tests DISCOVERY_MODE PRE_TEST)
+  # fcp_stageb's plan list, rows and driver, with fakes only: it lowers train plans, and times and
+  # runs none.
+  add_executable(fcp_stageb_tests stageb_test.cpp)
+  target_link_libraries(fcp_stageb_tests PRIVATE fcp_stageb_lib GTest::gtest_main)
+  target_include_directories(fcp_stageb_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_stageb_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_stageb_tests DISCOVERY_MODE PRE_TEST)
 endif()
