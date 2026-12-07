@@ -62,8 +62,9 @@ prototype with merges, on exact times from a planted θ, did two:
 It missed the planted θ by 2.7% rms. Without merges the design determines every coefficient, as
 above.
 
-**What the prior does not do.** No Stage A value chooses a feature, a grid point or a training plan
-(`docs/stage-a.md`). The prior enters the fits only as the ridge's target and the merges' ratios.
+**Where the prior is used.** No Stage A value chooses a feature or a grid point (`docs/stage-a.md`).
+The prior enters the fits only as the ridge's target and the merges' ratios. Outside the fits it has
+one use: it ranks half of Stage B's top 16 plans (§4).
 
 ## 3. The fit
 
@@ -127,15 +128,22 @@ The design agreed on 7 Dec: 32 plans per train N per seed, 11 rounds.
 - **6 uniform random plans**, seeded: `plan_space::at(n, false, uniform_below(count, next))`
   (`docs/planners/plan-space.md` §4).
 
-**Open: the top 16, before Stage B is drawn.** `docs/stage-a.md` says that no Stage A value chooses
-a training plan. That excludes ranking by B2 under the Stage A prior. Two ways are consistent with
-it:
-- **(a)** the top 16 by B1′'s op count alone;
-- **(b)** the top 16 by B1′ and by B2 under a θ fixed in code before Stage A.
+**The top 16** (the author's decision of 8 Dec, before Stage A's run of record). For each train N,
+out of place:
+1. **8 by B1′:** the 8 plans with the least B1′ op count.
+2. **8 by B2 under the prior:** the 8 plans with the least B2 prediction under θ0, the θ file
+   `fcp_prior` writes from Stage A's run of record, among the plans not taken in step 1.
+3. **Ties** in either ranking go to the plan of lower rank in `plan_space` (`plan_space::rank`).
 
-The other way is to change that sentence of `docs/stage-a.md` before Stage A runs, which keeps
-plan §3's wording. This is the author's decision. The selection code will take the ranking as a
-parameter.
+This keeps plan §3's wording, "B1′/B2-prior top-16". The fit has to be accurate where B2 will
+choose, because a planner that takes the least prediction is drawn to the plans whose time the
+model underestimates. θ0 is the best estimate of this machine before Stage B, so its top plans are
+the nearest to B2's choices. Two other rankings were set aside:
+- **B1′'s op count alone:** it cannot see strides or memory traffic, and it ties a great deal;
+- **B1′ and B2 under a θ fixed in code before Stage A:** the same split, but the θ is a guess.
+
+The rank depends only on a plan's features, not on its Stage B time, so ranking by θ0 does not bias
+the fit. `docs/stage-a.md` was changed in the same commit to allow this use of the prior.
 
 **Also open: the feature constants.** b2.md calls the constants T₁, T₂, H, S_conf and S_page
 provisional until Stage A's bend points. `docs/stage-a.md` says that no Stage A value chooses a
