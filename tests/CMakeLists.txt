@@ -199,6 +199,19 @@ target_compile_options(fcp_outcomes_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_outcomes_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_outcomes_tests DISCOVERY_MODE PRE_TEST)
 
+# The accuracy check of docs/prereg.md section 4 over a plan list (docs/accuracy.md): fcp_accuracy,
+# which step 2 of the model freeze runs to write accuracy-model-v1.tsv, and its tests on train
+# lengths.
+add_executable(fcp_accuracy plan_accuracy_main.cpp)
+target_link_libraries(fcp_accuracy PRIVATE fcp_planner fcp_core fcp_ref)
+target_compile_options(fcp_accuracy PRIVATE ${FCP_WARNINGS})
+add_executable(fcp_plan_accuracy_tests plan_accuracy_test.cpp)
+target_link_libraries(fcp_plan_accuracy_tests PRIVATE fcp_planner fcp_core fcp_ref GTest::gtest_main)
+target_include_directories(fcp_plan_accuracy_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+target_compile_options(fcp_plan_accuracy_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_plan_accuracy_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_plan_accuracy_tests DISCOVERY_MODE PRE_TEST)
+
 # The audit sample of docs/prereg.md section 6 (planner/audit.hpp). Untimed; the test lengths only in
 # one aggregate case.
 add_executable(fcp_audit_tests audit_test.cpp)
