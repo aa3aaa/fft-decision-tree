@@ -156,6 +156,16 @@ target_compile_options(fcp_model_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_model_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_model_tests DISCOVERY_MODE PRE_TEST)
 
+# The plans B2 searches (docs/planners/plan-space.md): the counting DP, enumeration by rank, the
+# uniform draw, and B2's minimum over every plan of small lengths. B2 runs on train and unlisted
+# lengths only (docs/prereg.md section 2).
+add_executable(fcp_space_tests plan_space_test.cpp)
+target_link_libraries(fcp_space_tests PRIVATE fcp_planner fcp_ref GTest::gtest_main)
+target_include_directories(fcp_space_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+target_compile_options(fcp_space_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_space_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_space_tests DISCOVERY_MODE PRE_TEST)
+
 # The generator of the golden blobs (core_tests/golden/README.md). Built with the tests, so that a
 # change to the planner's interface cannot leave it broken.
 add_executable(fcp_golden_gen golden_gen.cpp)

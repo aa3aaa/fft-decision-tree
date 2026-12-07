@@ -117,3 +117,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   point costs, B2⁻ and B1′-fit's structure, and `fcp_explain`
   ([planners/b2.md](planners/b2.md)). The additivity check holds on every plan of the prototypes
   and the tests, all on train lengths; no coefficient is fitted yet.
+- the plan space: the counting DP, plan enumeration by rank and the uniform draw of
+  `docs/prereg.md` §6 ([planners/plan-space.md](planners/plan-space.md)). B2's minimum equals the
+  least prediction over every plan at twelve small train and unlisted lengths, in both
+  placements, for six random θ.
