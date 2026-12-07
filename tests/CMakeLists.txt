@@ -173,6 +173,25 @@ target_compile_options(fcp_fit_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_fit_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_fit_tests DISCOVERY_MODE PRE_TEST)
 
+# The M4 gate's analysis (docs/gate.md), and the three fixtures of docs/prereg.md section 5: the
+# gate must fail when B1′-fit and B2 share every plan, pass on a planted effect, and its bootstrap
+# must match the separate stdlib Python one to a relative 1e-12. The fixtures are what
+# analysis/gen_fixtures.py writes.
+add_executable(fcp_gate_tests gate_test.cpp)
+target_link_libraries(fcp_gate_tests PRIVATE fcp_analysis GTest::gtest_main)
+target_compile_options(fcp_gate_tests PRIVATE ${FCP_WARNINGS})
+gtest_discover_tests(fcp_gate_tests DISCOVERY_MODE PRE_TEST)
+set(FCP_FIXTURES ${PROJECT_SOURCE_DIR}/results/fixture)
+add_test(NAME gate_fixture_shared_plans_fail
+  COMMAND fcp_gate --times ${FCP_FIXTURES}/gate-shared.tsv --expect fail)
+add_test(NAME gate_fixture_planted_effect_passes
+  COMMAND fcp_gate --times ${FCP_FIXTURES}/gate-planted.tsv --expect pass)
+add_test(NAME gate_fixture_bootstrap_matches_python
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/analysis/bootstrap.py
+          --check $<TARGET_FILE:fcp_gate> ${FCP_FIXTURES}/gate-bootstrap.tsv)
+add_test(NAME gate_fixtures_are_generated
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/analysis/gen_fixtures.py --check)
+
 # The generator of the golden blobs (core_tests/golden/README.md). Built with the tests, so that a
 # change to the planner's interface cannot leave it broken.
 add_executable(fcp_golden_gen golden_gen.cpp)
