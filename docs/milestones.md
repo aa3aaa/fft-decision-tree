@@ -121,3 +121,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   `docs/prereg.md` §6 ([planners/plan-space.md](planners/plan-space.md)). B2's minimum equals the
   least prediction over every plan at twelve small train and unlisted lengths, in both
   placements, for six random θ.
+- the fitting procedure and the Stage A prior's rule, before Stage A runs ([fit.md](fit.md)):
+  weighted NNLS with a ridge toward the prior, λ by cross-validation over folds of lengths, the
+  VIF > 10 merges, and `fcp_prior`, which fits θ0 to Stage A's own 723 plan cases. Stage B's
+  training sample is still to come; its top 16 are an open question (fit.md §4).
