@@ -2,8 +2,8 @@
 
 Status: **PR C of M4, second part.** This page covers the fitting procedure and the Stage A prior's
 rule, both fixed before Stage A has run and before any fit. Still to come: Stage B's training
-sample (§4) and the fits themselves. The tool that times the sample is `fcp_stageb`
-([stage-b.md](stage-b.md)).
+sample (§4) and the fits themselves. The tools that time the sample and fit it are `fcp_stageb`
+and `fcp_fit` ([stage-b.md](stage-b.md)).
 
 - Sources: `docs/plan.md` §3 (Calibration), `docs/prereg.md` §5 (Fits, B1′-fit), the M4 design.
 - Code:

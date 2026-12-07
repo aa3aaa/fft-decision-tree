@@ -138,7 +138,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   with its held-out best, interval and guard, test-B's confirmation, regret, τ_b, the prediction
   error, the sign tests with Holm and their calibration on the twin, and the breakdowns, in
   `fcp_outcomes`. Seven readings of the prereg are for the author to confirm (outcomes.md §8).
-- Stage B's timing tool, ahead of the rest of PR C ([stage-b.md](stage-b.md)): `fcp_stageb` times
-  a list of whole plans on train lengths, 11 shuffled rounds per length, with `fcp_micro`'s
-  session, ledger and refusals. Its tests drive it on a fake clock. The sample it will time is
+- Stage B's tools, ahead of the rest of PR C ([stage-b.md](stage-b.md)): `fcp_stageb` times a
+  list of whole plans on train lengths, 11 shuffled rounds per length, with `fcp_micro`'s session,
+  ledger and refusals; `fcp_fit` turns its `cells.tsv` into B2_f and B1′-fit_f for one seed (§5 of
+  the prereg). The tests drive the session on a fake clock and fit made-up times. The sample is
   still to be drawn (fit.md §4).

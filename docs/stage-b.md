@@ -1,13 +1,14 @@
 # Stage B: whole plans timed on train lengths
 
 Status: **PR C of M4, third part.** This is the tool that times Stage B's training plans
-(`docs/plan.md` §3, Calibration). It times a list of plans it is given. Which plans go on that
-list (the top 16, the neighbours and the uniform plans of [fit.md](fit.md) §4) is decided
-separately, and so are the fits that read its output.
+(`docs/plan.md` §3, Calibration), and `fcp_fit` (§5), which turns its timings into the six fits.
+It times a list of plans it is given. Which plans go on that list (the top 16, the neighbours and
+the uniform plans of [fit.md](fit.md) §4) is decided separately.
 
-- Code: `bench/stageb.*` (the list, the rows and the driver) and `bench/stageb_main.cpp`.
-- Tests: `tests/stageb_test.cpp` (`fcp_stageb_tests`). They drive the session on a fake clock and
-  time nothing. No test runs `fcp_stageb`.
+- Code: `bench/stageb.*` (the list, the rows and the driver) and `bench/stageb_main.cpp`; the fits
+  in `bench/fits.*` and `fcp_fit` (`bench/fits_main.cpp`, §5).
+- Tests: `tests/stageb_test.cpp` (`fcp_stageb_tests`) drives the session on a fake clock and times
+  nothing; no test runs `fcp_stageb`. `tests/fits_test.cpp` (`fcp_fits_tests`) fits made-up times.
 
 ## 1. The rules it keeps
 
@@ -94,8 +95,35 @@ come from lowering its tree, as `fcp_prior` does for Stage A's plan cases.
 
 Exits 2, 6 and 8 time nothing and leave nothing behind.
 
-## 5. Not here
+## 5. The fits: `fcp_fit`
+
+```
+fcp_fit --cells CELLS_TSV --plans LIST --prior THETA --seed F --out-b2 FILE --out-b1fit FILE
+```
+
+`fcp_fit` turns a Stage B run into B2_f and B1′-fit_f, as `docs/prereg.md` §5 defines them, by the
+procedure of [fit.md](fit.md) §3. It times nothing.
+- **The rows** are seed f's training plans, given as a plan list in the format above. Each must be
+  in `cells.tsv` with the same tree. A plan that is missing or was not run is left out and listed.
+- **Each row's features** come from lowering its tree, forward and out of place, with the feature
+  constants in force. Its time is its T.
+- **B2_f** is the fit with the Stage A prior θ0 (`fcp_prior`'s θ file), every coefficient free,
+  the folds of 'FCPFIT0f' and the λ grid.
+- **B1′-fit_f** is the same fit on the same rows, weights, folds and grid. Only the coefficients
+  B1′-fit keeps are free, with their Stage A values as the prior; every other is 0.
+- **Output.** Both θ files, which `fcp_explain` and the planners read, and a report: the plans
+  used and left out, and for each fit λ, the cross-validation errors, the merges, the condition
+  numbers, the error, and each coefficient with its prior, value and VIF.
+
+It writes nothing if more than 25% of the seed's plans are left out. Exit codes: 0 written; 2 a
+usage error, an input it cannot read or refuses, or an incomplete sample; 8 an output that exists
+or cannot be written.
+
+The tests plant times that are exactly θ0's prediction. Then θ0 has no error and no ridge cost, and
+both fits must return it.
+
+## 6. Not here
 
 - **The sample.** fit.md §4 still has two open questions: the ranking of the top 16, and whether
-  Stage A may move the feature constants. Neither changes this tool.
-- **The fits** read `cells.tsv`. That reader comes with the fits.
+  Stage A may move the feature constants. Neither changes these tools. A seed's plan list and the
+  union that `fcp_stageb` times are both plan lists in the format above.
