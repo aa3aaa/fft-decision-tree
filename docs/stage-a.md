@@ -207,6 +207,21 @@ more than 25% of its cases are missing, or `config.tsv` has no `exit` line or `e
 incomplete, and a second run (`--run 2`) needs the author's word. The files of every run are
 committed as they are.
 
+## Running it
+
+From a clean checkout of `main` at the commit that adds `fcp_micro`, with the `release` preset
+(Apple clang, Release, `FCP_NATIVE` on), on a quiet Mac with nothing else running, on external
+power:
+
+    cmake --preset release
+    cmake --build build/release --target fcp_micro -j2
+    mkdir results/dev/stage-a-1
+    build/release/bench/fcp_micro --out results/dev/stage-a-1
+
+`fcp_micro --list` prints the 759 cases and times nothing. The unit tests check that list against
+a SHA-256 fixed when this code was committed, and check the plans of every case with n ≤ 4096
+against what the grids above say they compute.
+
 ## What comes after
 
 The prior of each coefficient is read from `cases.tsv` by a rule fixed in PR C, before any fit:

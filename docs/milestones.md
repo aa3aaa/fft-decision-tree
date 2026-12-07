@@ -101,3 +101,15 @@ Two items of the plan's §5 came after the tag:
 - CBMC's bounded proof of `fcp_load` (item 8), done on 6 Dec for blobs of at most 224 bytes
   (`tools/cbmc_load.py`). Its bound and what it leaves out are in
   [known-gaps.md](known-gaps.md).
+
+## M4: the cost model and the gate (from 7 Dec, in progress)
+
+The design and its three decisions (the prereg's full freeze list, Stage B at 32 plans per N per
+seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done so far:
+
+- the three harness gaps that [known-gaps.md](known-gaps.md) listed: every blob is read from a
+  file before each of its batches, the m probe is in the ledger, and the fuzz launchers take the
+  bench lock;
+- Stage A's grids, committed on their own before any run ([stage-a.md](stage-a.md)), and
+  `fcp_micro`, which times them: 759 cases in 48 groups, about 20 minutes on a quiet Mac. It has
+  not run yet.

@@ -190,4 +190,10 @@ if(APPLE)
   target_compile_definitions(fcp_context_tests PRIVATE
     FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
   gtest_discover_tests(fcp_context_tests DISCOVERY_MODE PRE_TEST)
+  # fcp_micro's grid, plans, loops and driver, with fakes only: it runs plans and loops, and times
+  # none.
+  add_executable(fcp_micro_tests micro_test.cpp)
+  target_link_libraries(fcp_micro_tests PRIVATE fcp_micro_lib fcp_core GTest::gtest_main)
+  target_compile_options(fcp_micro_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_micro_tests DISCOVERY_MODE PRE_TEST)
 endif()
