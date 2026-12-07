@@ -96,6 +96,19 @@ if(TARGET fcp_planner)
     FCP_MICRO_BUILD_TYPE="$<CONFIG>"
     FCP_MICRO_NATIVE=$<BOOL:${FCP_NATIVE}>)
 
+  # Stage B of the cost model (docs/stage-b.md): whole plans from a list, on train lengths only.
+  # Its driver follows fcp_micro's, behind injected hooks, so its tests time nothing. No test runs
+  # the executable.
+  add_library(fcp_stageb_lib STATIC stageb.cpp)
+  target_link_libraries(fcp_stageb_lib PUBLIC fcp_micro_lib fcp_planner)
+  target_compile_options(fcp_stageb_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_stageb stageb_main.cpp clockdiag_sys.cpp)
+  target_link_libraries(fcp_stageb PRIVATE fcp_stageb_lib)
+  target_compile_options(fcp_stageb PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_stageb PRIVATE
+    FCP_STAGEB_BUILD_TYPE="$<CONFIG>"
+    FCP_STAGEB_NATIVE=$<BOOL:${FCP_NATIVE}>)
+
   # The Stage A prior (docs/fit.md section 2): B2's coefficients fitted to Stage A's plan cases,
   # from a run's cases.tsv. It times nothing: the features come from the plans, the times from
   # the file.
@@ -106,4 +119,14 @@ if(TARGET fcp_planner)
   add_executable(fcp_prior prior_main.cpp)
   target_link_libraries(fcp_prior PRIVATE fcp_prior_lib)
   target_compile_options(fcp_prior PRIVATE ${FCP_WARNINGS})
+
+  # The fits of B2 and B1'-fit (docs/stage-b.md section 5) from Stage B's cells.tsv, a seed's
+  # plans and the Stage A prior. It times nothing: the features come from the plans.
+  add_library(fcp_fits_lib STATIC fits.cpp)
+  target_link_libraries(fcp_fits_lib PUBLIC fcp_stageb_lib fcp_model fcp_planner)
+  target_include_directories(fcp_fits_lib PUBLIC ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_fits_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_fit fits_main.cpp)
+  target_link_libraries(fcp_fit PRIVATE fcp_fits_lib)
+  target_compile_options(fcp_fit PRIVATE ${FCP_WARNINGS})
 endif()

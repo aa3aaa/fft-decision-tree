@@ -39,4 +39,8 @@ class length_table {
 // The SHA-256 of the compiled-in table, as hex.
 std::string_view builtin_lengths_sha256();
 
+// The compiled-in table's text, as results/prereg/lengths.tsv holds it (model::train_lengths reads
+// the classes from it).
+std::string_view builtin_lengths_text();
+
 } // namespace fcp::bench
