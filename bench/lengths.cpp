@@ -92,6 +92,11 @@ length_table length_table::parse(std::string_view tsv)
     return t;
 }
 
+std::string_view builtin_lengths_text()
+{
+    return kBuiltinTsv;
+}
+
 const length_table &length_table::builtin()
 {
     static const length_table table = [] {
