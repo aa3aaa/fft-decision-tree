@@ -1,0 +1,85 @@
+fcp_context --run 2 --out results/dev/m2-context-2 --max-load15 1.5 (exploratory; release build of af3d0c8968de8cf8464a29e4fb57f719b26a6d7b, pinned copy)
+fcp_context: the context test (docs/context-test.md), exploratory, no pass or fail
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 17 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.09 1.12 1.13 (15-min limit 1.50)
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+values frequency_tol 0.02; sentinel_tol 0.06; max_csw 0; max_host_load 0.5; rounds 31; max_reruns 3; batch_pause_s 0.1; batch_pause_kind spin; batch_pause_place untimed_then_pause_then_timed; probe_pause_s 0.1; probe_pause_place once_before_first_doubling; probe_min_ns 100000; round_pause_s 1 (spin); load_window_s 1 (spin opens each length); ref_batches 31; ref_warm_s 0.3; ref_frequency_guard 4.415e9 0.01; sentinel_n 1024; flag6_extra_trigger 1; void_b logical_batches_with_sentinel; seed 0x4643504354585432; bands 8,256,4096,65536,1048576; max_load15 1.5; lengths 68; lengths_sha256 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3; battery_gate AC Power, ExternalConnected 1, InstantAmperage 0 to 100 mA, FullyCharged 1 or IsCharging 0, InstantAmperage or ExternalConnected unread fails, FullyCharged and IsCharging both unread fails, adapter watts recorded not checked; battery_during ExternalConnected 1 and InstantAmperage -100 to 100 mA, read before each length and at the end, one per UpdateTime, listed with no threshold; deviation 5
+sentinel m 64  1753.9 ns/call  4.415 GHz
+1 n 6912  timed passes 5  missing 0  batch re-runs 0  round re-runs 0
+2 n 518616  timed passes 7  missing 0  batch re-runs 2  round re-runs 0
+3 n 16807  timed passes 5  missing 0  batch re-runs 1  round re-runs 1
+4 n 2400  timed passes 5  missing 0  batch re-runs 1  round re-runs 0
+5 n 2401  timed passes 4  missing 0  batch re-runs 0  round re-runs 1
+6 n 72  timed passes 1  missing 0  batch re-runs 0  round re-runs 0
+7 n 70  timed passes 2  missing 0  batch re-runs 1  round re-runs 0
+8 n 1215  timed passes 6  missing 0  batch re-runs 0  round re-runs 2
+9 n 67228  timed passes 6  missing 0  batch re-runs 1  round re-runs 2
+10 n 524288  timed passes 4  missing 4  batch re-runs 3  round re-runs 4
+11 n 62208  timed passes 7  missing 0  batch re-runs 9  round re-runs 4
+12 n 168  timed passes 1  missing 0  batch re-runs 0  round re-runs 0
+13 n 65536  timed passes 4  missing 0  batch re-runs 1  round re-runs 0
+14 n 25  timed passes 1  missing 0  batch re-runs 0  round re-runs 1
+15 n 450  timed passes 4  missing 0  batch re-runs 1  round re-runs 0
+16 n 214326  timed passes 10  missing 0  batch re-runs 0  round re-runs 0
+17 n 236196  timed passes 11  missing 0  batch re-runs 1  round re-runs 1
+18 n 1024  timed passes 2  missing 0  batch re-runs 0  round re-runs 0
+19 n 42  timed passes 2  missing 0  batch re-runs 0  round re-runs 0
+20 n 204120  timed passes 8  missing 0  batch re-runs 0  round re-runs 1
+21 n 10  timed passes 1  missing 0  batch re-runs 0  round re-runs 0
+22 n 240  timed passes 2  missing 0  batch re-runs 0  round re-runs 2
+23 n 1600  timed passes 4  missing 0  batch re-runs 0  round re-runs 0
+24 n 15120  timed passes 6  missing 0  batch re-runs 0  round re-runs 0
+25 n 1048576  timed passes 5  missing 0  batch re-runs 2  round re-runs 0
+26 n 714420  timed passes 10  missing 0  batch re-runs 1  round re-runs 0
+27 n 18144  timed passes 7  missing 0  batch re-runs 0  round re-runs 2
+28 n 25600  timed passes 5  missing 0  batch re-runs 0  round re-runs 0
+29 n 675  timed passes 4  missing 0  batch re-runs 1  round re-runs 1
+30 n 126  timed passes 3  missing 0  batch re-runs 1  round re-runs 0
+31 n 100  timed passes 2  missing 0  batch re-runs 0  round re-runs 0
+32 n 1176  timed passes 3  missing 0  batch re-runs 0  round re-runs 0
+33 n 10368  timed passes 5  missing 0  batch re-runs 0  round re-runs 0
+34 n 45360  timed passes 7  missing 0  batch re-runs 0  round re-runs 1
+35 n 35  timed passes 1  missing 0  batch re-runs 0  round re-runs 0
+36 n 420175  timed passes 7  missing 0  batch re-runs 0  round re-runs 0
+37 n 2016  timed passes 5  missing 0  batch re-runs 0  round re-runs 0
+38 n 663552  timed passes 8  missing 0  batch re-runs 1  round re-runs 0
+39 n 12  timed passes 1  missing 0  batch re-runs 0  round re-runs 0
+40 n 4320  timed passes 6  missing 0  batch re-runs 0  round re-runs 4
+41 n 21  timed passes 1  missing 0  batch re-runs 0  round re-runs 0
+42 n 64  timed passes 1  missing 0  batch re-runs 1  round re-runs 0
+43 n 36015  timed passes 6  missing 0  batch re-runs 0  round re-runs 2
+44 n 113400  timed passes 7  missing 0  batch re-runs 1  round re-runs 0
+45 n 784  timed passes 2  missing 2  batch re-runs 0  round re-runs 6
+46 n 16384  timed passes 4  missing 0  batch re-runs 0  round re-runs 0
+47 n 21168  timed passes 6  missing 0  batch re-runs 2  round re-runs 4
+48 n 720  timed passes 3  missing 0  batch re-runs 0  round re-runs 0
+49 n 256  timed passes 1  missing 0  batch re-runs 0  round re-runs 0
+50 n 1344  timed passes 4  missing 0  batch re-runs 0  round re-runs 0
+51 n 165888  timed passes 6  missing 0  batch re-runs 1  round re-runs 0
+52 n 245  timed passes 2  missing 0  batch re-runs 0  round re-runs 0
+53 n 235298  timed passes 7  missing 0  batch re-runs 1  round re-runs 1
+54 n 393660  timed passes 11  missing 0  batch re-runs 2  round re-runs 2
+55 n 560  timed passes 2  missing 0  batch re-runs 0  round re-runs 3
+56 n 50176  timed passes 5  missing 0  batch re-runs 0  round re-runs 0
+57 n 54880  timed passes 6  missing 6  batch re-runs 0  round re-runs 3
+58 n 448  timed passes 2  missing 0  batch re-runs 1  round re-runs 3
+59 n 4608  timed passes 5  missing 0  batch re-runs 0  round re-runs 0
+60 n 10584  timed passes 5  missing 0  batch re-runs 0  round re-runs 0
+61 n 500  timed passes 3  missing 0  batch re-runs 0  round re-runs 0
+62 n 140  timed passes 2  missing 0  batch re-runs 0  round re-runs 1
+63 n 192  timed passes 2  missing 0  batch re-runs 0  round re-runs 0
+64 n 317520  timed passes 8  missing 0  batch re-runs 0  round re-runs 1
+65 n 63  timed passes 2  missing 0  batch re-runs 0  round re-runs 0
+66 n 350  timed passes 3  missing 0  batch re-runs 0  round re-runs 1
+67 n 4050  timed passes 7  missing 0  batch re-runs 0  round re-runs 1
+68 n 500000  timed passes 8  missing 0  batch re-runs 1  round re-runs 0
+battery: 69 reads, 42 distinct updates, 42 in condition, share 1.0000 (information; no threshold applies)
+exploratory, no pass or fail; group	key	passes	present	ratio_median	ratio_geomean	ratio_min	ratio_max	ins_ratio_median	above_null	below_null
+path	same	247	238	0.99446	1.02070	0.82211	1.98684	0.99024	28	14
+path	changed	61	58	1.66023	1.70724	1.06430	3.55818	1.91545	56	0
+null: 65 twins, mean a 0.000916, mean |a| 0.008987, max |a| 0.104956

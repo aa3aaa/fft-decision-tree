@@ -1,0 +1,94 @@
+2026-12-06T13:42:15Z start: release build of af3d0c8968de8cf8464a29e4fb57f719b26a6d7b (pinned copy), out results/dev/m2-context-2, wait up to 8 h, tick 120 s
+2026-12-06T13:43:15Z not quiet: busy cores per 30 s window: 1.22 1.81 (limit 0.50)
+2026-12-06T13:46:15Z not quiet: busy cores per 30 s window: 0.11 1.02 (limit 0.50)
+2026-12-06T13:49:16Z not quiet: busy cores per 30 s window: 0.25 1.48 (limit 0.50)
+2026-12-06T13:52:16Z not quiet: busy cores per 30 s window: 1.58 1.21 (limit 0.50)
+2026-12-06T13:55:16Z not quiet: busy cores per 30 s window: 3.12 3.15 (limit 0.50)
+2026-12-06T13:58:17Z not quiet: busy cores per 30 s window: 3.17 3.17 (limit 0.50)
+2026-12-06T14:01:17Z not quiet: busy cores per 30 s window: 1.35 1.23 (limit 0.50)
+2026-12-06T14:04:17Z not quiet: busy cores per 30 s window: 1.11 1.07 (limit 0.50)
+2026-12-06T14:07:18Z not quiet: busy cores per 30 s window: 1.08 1.25 (limit 0.50)
+2026-12-06T14:10:18Z not quiet: busy cores per 30 s window: 1.06 1.08 (limit 0.50)
+2026-12-06T14:13:18Z not quiet: busy cores per 30 s window: 1.08 1.01 (limit 0.50)
+2026-12-06T14:16:18Z not quiet: busy cores per 30 s window: 1.29 1.12 (limit 0.50)
+2026-12-06T14:19:19Z not quiet: busy cores per 30 s window: 1.13 1.18 (limit 0.50)
+2026-12-06T14:22:19Z not quiet: busy cores per 30 s window: 1.07 1.17 (limit 0.50)
+2026-12-06T14:25:19Z not quiet: busy cores per 30 s window: 1.11 1.07 (limit 0.50)
+2026-12-06T14:28:20Z not quiet: busy cores per 30 s window: 1.71 1.09 (limit 0.50)
+2026-12-06T14:31:20Z not quiet: busy cores per 30 s window: 1.07 1.07 (limit 0.50)
+2026-12-06T14:34:20Z not quiet: busy cores per 30 s window: 1.09 1.08 (limit 0.50)
+2026-12-06T14:37:20Z not quiet: busy cores per 30 s window: 1.08 1.33 (limit 0.50)
+2026-12-06T14:40:21Z not quiet: busy cores per 30 s window: 1.14 1.15 (limit 0.50)
+2026-12-06T14:43:21Z not quiet: busy cores per 30 s window: 1.32 1.19 (limit 0.50)
+2026-12-06T14:46:21Z not quiet: busy cores per 30 s window: 1.07 1.08 (limit 0.50)
+2026-12-06T14:49:22Z not quiet: busy cores per 30 s window: 1.16 1.07 (limit 0.50)
+2026-12-06T14:52:22Z not quiet: busy cores per 30 s window: 1.07 1.08 (limit 0.50)
+2026-12-06T14:55:24Z
+FAIL battery_idle           InstantAmperage 1271 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 71, adapter 17 W
+FAIL load_average           1/5/15 min 1.12 1.42 1.61 (15-min limit 1.50)
+2026-12-06T14:58:27Z
+FAIL battery_idle           InstantAmperage 1266 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 72, adapter 17 W
+2026-12-06T15:01:27Z not quiet: busy cores per 30 s window: 0.16 0.62 (limit 0.50)
+2026-12-06T15:04:27Z not quiet: busy cores per 30 s window: 1.02 1.27 (limit 0.50)
+2026-12-06T15:07:27Z not quiet: busy cores per 30 s window: 0.88 0.60 (limit 0.50)
+2026-12-06T15:10:28Z not quiet: busy cores per 30 s window: 1.26 1.11 (limit 0.50)
+2026-12-06T15:13:28Z not quiet: busy cores per 30 s window: 1.08 1.04 (limit 0.50)
+2026-12-06T15:16:28Z not quiet: busy cores per 30 s window: 1.25 1.08 (limit 0.50)
+2026-12-06T15:19:29Z not quiet: busy cores per 30 s window: 1.07 1.00 (limit 0.50)
+2026-12-06T15:22:29Z not quiet: busy cores per 30 s window: 1.07 0.54 (limit 0.50)
+2026-12-06T15:25:29Z not quiet: busy cores per 30 s window: 1.06 0.91 (limit 0.50)
+2026-12-06T15:28:29Z not quiet: busy cores per 30 s window: 0.66 0.75 (limit 0.50)
+2026-12-06T15:31:30Z not quiet: busy cores per 30 s window: 0.55 0.62 (limit 0.50)
+2026-12-06T15:34:30Z not quiet: busy cores per 30 s window: 0.80 1.06 (limit 0.50)
+2026-12-06T15:37:30Z not quiet: busy cores per 30 s window: 1.09 1.18 (limit 0.50)
+2026-12-06T15:40:31Z not quiet: busy cores per 30 s window: 1.01 0.47 (limit 0.50)
+2026-12-06T15:43:31Z not quiet: busy cores per 30 s window: 0.82 0.58 (limit 0.50)
+2026-12-06T15:46:31Z not quiet: busy cores per 30 s window: 1.07 1.07 (limit 0.50)
+2026-12-06T15:49:32Z not quiet: busy cores per 30 s window: 0.52 0.71 (limit 0.50)
+2026-12-06T15:52:32Z not quiet: busy cores per 30 s window: 1.51 1.96 (limit 0.50)
+2026-12-06T15:55:32Z not quiet: busy cores per 30 s window: 0.74 1.01 (limit 0.50)
+2026-12-06T15:58:32Z not quiet: busy cores per 30 s window: 1.12 1.06 (limit 0.50)
+2026-12-06T16:01:33Z not quiet: busy cores per 30 s window: 1.08 1.07 (limit 0.50)
+2026-12-06T16:04:35Z
+FAIL battery_idle           InstantAmperage 739 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 96, adapter 17 W
+FAIL load_average           1/5/15 min 1.22 1.56 1.63 (15-min limit 1.50)
+2026-12-06T16:07:37Z
+FAIL battery_idle           InstantAmperage 648 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 96, adapter 17 W
+FAIL load_average           1/5/15 min 1.06 1.35 1.52 (15-min limit 1.50)
+2026-12-06T16:10:40Z
+FAIL battery_idle           InstantAmperage 603 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 97, adapter 17 W
+2026-12-06T16:13:42Z
+FAIL battery_idle           InstantAmperage 532 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 97, adapter 17 W
+2026-12-06T16:16:44Z
+FAIL battery_idle           InstantAmperage 473 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 98, adapter 17 W
+2026-12-06T16:19:47Z
+FAIL battery_idle           InstantAmperage 433 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 98, adapter 17 W
+2026-12-06T16:22:49Z
+FAIL battery_idle           InstantAmperage 396 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 99, adapter 17 W
+2026-12-06T16:25:51Z
+FAIL battery_idle           InstantAmperage 348 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 99, adapter 17 W
+2026-12-06T16:28:54Z
+FAIL battery_idle           InstantAmperage 266 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:31:56Z
+FAIL battery_idle           InstantAmperage 238 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:34:58Z
+FAIL battery_idle           InstantAmperage 221 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:38:01Z
+FAIL battery_idle           InstantAmperage 205 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:41:03Z
+FAIL battery_idle           InstantAmperage 192 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:44:03Z not quiet: busy cores per 30 s window: 0.29 0.82 (limit 0.50)
+2026-12-06T16:47:06Z
+FAIL battery_idle           InstantAmperage 168 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:50:08Z
+FAIL battery_idle           InstantAmperage 158 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:53:10Z
+FAIL battery_idle           InstantAmperage 152 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:56:13Z
+FAIL battery_idle           InstantAmperage 146 mA, ExternalConnected 1, FullyCharged 0, IsCharging 1, CurrentCapacity 100, adapter 17 W
+2026-12-06T16:59:15Z quiet (busy cores 0.06 0.23) and preflight passed after 66 tries; fcp_context starts (launch 1)
+2026-12-06T16:59:17Z fcp_context exited 6 before its first parent (launch 1, kept in stopped-1/): not run 2; waiting
+2026-12-06T17:02:19Z quiet (busy cores 0.06 0.07) and preflight passed after 67 tries; fcp_context starts (launch 2)
+2026-12-06T17:02:22Z fcp_context exited 6 before its first parent (launch 2, kept in stopped-2/): not run 2; waiting
+2026-12-06T17:05:24Z quiet (busy cores 0.31 0.17) and preflight passed after 68 tries; fcp_context starts (launch 3)
+2026-12-06T17:47:49Z fcp_context exited 0: launch 3 reached its first parent, so it is run 2 (exit 0)

@@ -1,0 +1,11 @@
+fcp_context --run 2 --out results/dev/m2-context-2 --max-load15 1.5 (exploratory; release build of af3d0c8968de8cf8464a29e4fb57f719b26a6d7b, pinned copy)
+fcp_context: the context test (docs/context-test.md), exploratory, no pass or fail
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 17 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.16 1.11 1.13 (15-min limit 1.50)
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight FAIL no_pageouts            3 pageouts in 2.000000 s
+fcp_context: preflight failed; nothing created

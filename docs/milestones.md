@@ -60,9 +60,11 @@ The exit criterion is met: every N from 2 to 4096 and the stress lengths are wit
 every family that applies and every baseline (`tests/exit_test.cpp`, run in full on arm64 and x86-64
 for the tag).
 
-M2's "context matters" test, a codelet at its in-parent strides against unit strides, has run once
-and measured nothing: the Mac was too busy in every round (`results/dev/m2-context-1`,
-[context-test.md](context-test.md)).
+M2's "context matters" test, a codelet at its in-parent strides against unit strides, is exploratory
+and has run twice ([context-test.md](context-test.md)). Run 1 measured nothing: the Mac was too busy
+in every round (`results/dev/m2-context-1`). Run 2, on 6 Dec, measured 296 of 308 passes
+(`results/dev/m2-context-2`): a median ratio of 0.99 where both sides run the same code, and 1.66 on
+first passes, where the code path changes.
 
 ## M3: the verifier complete (5 to 6 Dec, `v0.3`)
 

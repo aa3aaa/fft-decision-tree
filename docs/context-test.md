@@ -2,10 +2,10 @@
 
 `docs/plan.md`'s M2 row asks for a "context matters" test: a codelet at stride 1 against the strides
 it has inside a plan. `fcp_context` (`bench/context.hpp`) is that test. This page fixes what it
-measures and reports before any run. **It has been run once, and that run measured nothing** (Run 1,
-at the end). It is exploratory (`docs/prereg.md`
-§7): it has no pass or fail, its times are never used as T for any N, and no Stage A grid is drawn
-from them.
+measures and reports before any run. **It has been run twice: run 1 measured nothing, and run 2
+measured 296 of the 308 timed passes** (Run 1 and Run 2, at the end). It is exploratory
+(`docs/prereg.md` §7): it has no pass or fail, its times are never used as T for any N, and no Stage
+A grid is drawn from them.
 
 ## What may be timed
 - **Parents.** The 69 7-smooth train lengths that `fcp_aa` times, each with `planner::plan(n, false,
@@ -148,3 +148,42 @@ the two apart.
 before a launch: two windows in a row, of 30 s each, in which all processes together, the launcher's
 own included, use at most 0.5 of a core. That is flag 4's limit. It is checked before anything is
 timed.
+
+## Run 2
+
+The second run, `results/dev/m2-context-2`, on the author's word (choice 6). It used the same pinned
+Release build of `af3d0c8` (`v0.2`) and the seed `0x4643504354585432`. Its launcher started on 6 Dec
+2026 at 13:42:15 UTC. Of its first 65 tries, 46 were not quiet and 19 failed the preflight while the
+battery was still charging, 3 of them on the load average too. Launches 1 and 2, at 16:59 and 17:02
+UTC, passed the launcher's checks and then stopped in `fcp_context`'s own preflight on pageouts (4
+and 3 in 2 s), with exit 6 and nothing created. Their output is in `stopped-1/` and `stopped-2/`,
+and neither is run 2. Launch 3 started at 17:05:24 UTC, ran for 2545 s and exited 0, so it is run 2.
+`summary.tsv` says `incomplete 0`.
+
+**12 of the 308 timed passes are missing**, all from three parents: 524 288 (4 passes), 54 880 (6)
+and 784 (2). In each, one round and its three re-runs carried flag 4. Of the 58 round tries that
+were flagged, 49 carried flag 4, 8 flag 6 and 1 both. 37 batches were re-run, and none of the 23 396
+logical batches stayed flagged.
+
+The battery read 0 mA and 100% at all 70 readings, on external power. The adapter was 17 W, not the
+35 W that the run steps asked for. The gate records the watts and does not check them.
+
+**What it shows, exploratory: nothing is decided.** The null is 65 twins, with A = 0.105 (a factor
+of 1.11) and a mean |a| of 0.009.
+
+| `path` | Passes | Present | Median ratio | Geometric mean | Least | Greatest | Median ins ratio | c > A | c < −A |
+|---|---|---|---|---|---|---|---|---|---|
+| same | 247 | 238 | 0.994 | 1.021 | 0.822 | 1.987 | 0.990 | 28 | 14 |
+| changed | 61 | 58 | 1.660 | 1.707 | 1.064 | 3.558 | 1.915 | 56 | 0 |
+
+- **`path` same** (middle and last passes, where both sides run the vectorised loop): at the median,
+  a pass takes as long at its in-parent strides as at unit strides. The passes outside ±A are almost
+  all in the largest parents. Band 3 (n ≥ 65 536) holds 26 of the 28 above A and 11 of the 14 below,
+  and bands 0 and 1 have none. Among the kernels, only radix 16 with twiddles has a median above 1:
+  1.13, with 10 of its 18 present passes above A.
+- **`path` changed** (first passes, where ctx runs the general loop): ctx takes 1.66 times as long
+  at the median, and runs 1.92 times the instructions. By choice 8 there is no third candidate, so
+  the run does not split the code path from the strides.
+
+The other groups are in `summary.tsv`, and every pass is in `passes.tsv`. Run 2 is complete, so
+choice 6 asks for no further run.
