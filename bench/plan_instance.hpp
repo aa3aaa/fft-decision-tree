@@ -37,4 +37,37 @@ std::string layout_text(const std::vector<alloc_record> &allocs);
 // be data. The input is fixed per n (SplitMix64 from 'FCPINPUT' ^ n), not drawn from rng.
 factory plan_factory(std::shared_ptr<const std::vector<std::uint8_t>> blob);
 
+// docs/prereg.md §3 (Memory): "Each blob is kept in a file and read in before each of its
+// batches." This factory's make() reads the file at path whole, refuses it unless it holds exactly
+// size bytes, loads it as plan_factory does and frees the bytes read: fcp_load works on its own
+// copy in the arena. So no blob outlives the instance it built. It throws std::runtime_error,
+// naming the path, when the file cannot be read or has another size.
+factory plan_file_factory(std::string path, std::uint64_t size);
+
+// Writes blob to dir/name, a file that must not exist yet, and returns its path. Throws
+// std::runtime_error if it exists, or if it cannot be written whole.
+std::string write_blob_file(const std::string &dir, const std::string &name,
+                            const std::vector<std::uint8_t> &blob);
+
+// A fresh directory for one run's blob files, made with mkdtemp under $TMPDIR (or /tmp), and
+// removed with the files written into it through write() when the object goes away. The files are
+// scratch: what was timed is the plan the ledger names, not the file.
+class blob_dir {
+  public:
+    blob_dir();
+    ~blob_dir();
+    blob_dir(const blob_dir &) = delete;
+    blob_dir &operator=(const blob_dir &) = delete;
+    const std::string &path() const
+    {
+        return path_;
+    }
+    // write_blob_file(path(), name, blob), remembered for the removal.
+    std::string write(const std::string &name, const std::vector<std::uint8_t> &blob);
+
+  private:
+    std::string path_;
+    std::vector<std::string> files_;
+};
+
 } // namespace fcp::bench

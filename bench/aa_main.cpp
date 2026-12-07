@@ -27,6 +27,12 @@
 // fcp_aa prints the battery report: the distinct battery updates in condition, every read out of
 // condition and every change of the adapter's watts. The report never changes the result.
 //
+// docs/prereg.md §3 (Memory and Unit), as M4 fixed them: every blob, the sentinel's included, is
+// written once to a scratch directory (blob_dir, removed at the end) and read back from its file
+// before each batch, so no blob stays in memory between batches. The plan's probe is in the ledger:
+// one row per doubling, with round "probe", batch_try the doubling (m = 2^batch_try) and accepted
+// 0. The twin takes the plan's m, so it has no probe of its own.
+//
 //     fcp_aa [--out DIR] [--max-n N] [--lengths a,b,...] [--seed S] [--max-load15 X]
 #include "aa_config.hpp"
 #include "fcp/planner.hpp"
@@ -45,6 +51,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <iterator>
 #include <memory>
 #include <string>
@@ -252,11 +259,12 @@ int main(int argc, char **argv)
         if (ledger == nullptr) {
             return;
         }
+        const std::string round = r.round == kProbeRound ? "probe" : std::to_string(r.round);
         std::fprintf(
             ledger,
-            "%" PRIu64 "\t%d\t%d\t%s\t%d\t%" PRIu64 "\t%" PRIu64 "\t%.3f\t%" PRIu64 "\t%" PRIu64
+            "%" PRIu64 "\t%s\t%d\t%s\t%d\t%" PRIu64 "\t%" PRIu64 "\t%.3f\t%" PRIu64 "\t%" PRIu64
             "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%.0f\t%u\t%d\t%.3f\t%s\n",
-            r.n, r.round, r.round_try, r.id.c_str(), r.batch_try, r.b.m, r.b.ticks,
+            r.n, round.c_str(), r.round_try, r.id.c_str(), r.batch_try, r.b.m, r.b.ticks,
             r.b.m != 0 ? r.b.ns_per_call() : 0.0, r.b.cycles, r.b.pcycles, r.b.instructions,
             r.b.csw, r.b.pageouts, r.b.frequency_hz, r.b.flags, r.accepted ? 1 : 0, r.b.pause_us,
             r.b.layout.empty() ? "NA" : r.b.layout.c_str());
@@ -294,8 +302,21 @@ int main(int argc, char **argv)
     // The spin before the preflight's sentinel batches stays here, outside
     // run_sentinel_preflight, so fcp_clockdiag's std reference, which spins first itself, gets
     // no second one.
+    // Scratch files for the blobs, removed when main returns. A file is read back before each
+    // batch.
+    std::unique_ptr<blob_dir> blobs;
+    candidate sentinel;
+    try {
+        blobs = std::make_unique<blob_dir>();
+        const auto sb = blob_for(kSentinelN);
+        sentinel = candidate{"sentinel",
+                             plan_file_factory(blobs->write("sentinel.blob", *sb), sb->size()), 0};
+    } catch (const std::exception &ex) {
+        std::fprintf(stderr, "fcp_aa: %s; nothing timed\n", ex.what());
+        close_power();
+        return 1;
+    }
     warm_up(kRefWarmS);
-    candidate sentinel{"sentinel", plan_factory(blob_for(kSentinelN)), 0};
     const sentinel_preflight sp = run_sentinel_preflight(sentinel, rng, cfg, kRefBatches);
     if (!sp.ok) {
         std::fprintf(stderr, "fcp_aa: a sentinel batch stayed flagged in the preflight\n");
@@ -321,11 +342,25 @@ int main(int argc, char **argv)
     int pos = 0;
     for (std::uint64_t n : lengths) {
         read_battery("length_start", ++pos, n);
-        auto blob = blob_for(n);
-        candidate plan{"plan", plan_factory(blob), 0};
-        plan.m = probe_after_pause(plan, rng, cfg);
+        std::string path;
+        std::uint64_t size = 0;
+        try {
+            const auto blob = blob_for(n); // freed once written: the batches read the file
+            path = blobs->write(std::to_string(n) + ".blob", *blob);
+            size = blob->size();
+        } catch (const std::exception &ex) {
+            std::fprintf(stderr, "fcp_aa: %s; the run stops before n = %" PRIu64 "\n", ex.what(),
+                         n);
+            close_power();
+            return 1;
+        }
+        candidate plan{"plan", plan_file_factory(path, size), 0};
+        plan.m = probe_after_pause(plan, rng, cfg, bench_env{}, [&](int doubling, const batch &b) {
+            write_row(probe_row(n, plan.id, doubling, b));
+        });
         // The twin uses the plan's m (docs/prereg.md §3, Unit).
-        std::vector<candidate> cands{plan, candidate{"twin", plan_factory(blob), plan.m}};
+        std::vector<candidate> cands{plan,
+                                     candidate{"twin", plan_file_factory(path, size), plan.m}};
         const length_result r = run_length(n, cands, sentinel, sp.ref, cfg, rng, write_row);
         logical += r.logical_batches;
         still_flagged += r.flagged_after_reruns + r.sentinel_flagged_after_reruns;

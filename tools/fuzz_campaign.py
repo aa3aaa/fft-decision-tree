@@ -10,6 +10,9 @@ OUT_DIR gets worker-N.log, an input that crashed (worker-N-crash-...), corpus/ a
 worker, with the random seed, the CPU time, the runs, the plans that ran and how often fcp_load returned each
 status. The CPU time is the process's own (clock(3)), not the time that passed.
 
+It takes the bench lock first (tools/bench_lock.py), as tools/run_fuzzers.sh and tools/fuzz_control.py do,
+and refuses to start while a timing run holds it.
+
 Run tools/run_fuzzers.sh and tools/fuzz_control.py on the same build first: they check that the sanitizers are
 on and that the target finds a hole.
 
@@ -24,6 +27,10 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import bench_lock  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEEDS = os.path.join(ROOT, "fuzz/corpus/load")
@@ -47,6 +54,7 @@ def main():
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
+    lock = bench_lock.take("fuzz_campaign")  # held, with the workers, until main returns  # noqa: F841
     target = os.path.join(args.build, "fuzz", "fuzz_load")
     env = dict(os.environ, ASAN_OPTIONS="abort_on_error=0:detect_leaks=0",
                UBSAN_OPTIONS="abort_on_error=0:print_stacktrace=1:halt_on_error=1")

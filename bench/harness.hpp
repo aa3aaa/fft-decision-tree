@@ -174,8 +174,18 @@ batch build_and_time(const candidate &c, ref::SplitMix64 &rng, const session_con
 // The probe of §3 (Unit), which is not data: make, the untimed call, one spin of
 // cfg.probe_pause_s when it is above 0, then timed batches of m = 1, 2, 4, ... back to back until
 // one takes at least cfg.probe_min_ns, then release. Returns that m (0 if none does).
+//
+// §3 also says the probe "is recorded in the ledger". sink, when set, gets every doubling's batch,
+// with the doubling's index from 0 (so m = 2^doubling), the spin before the first doubling in its
+// pause_us, and the instance's layout. A ledger writes these as rows with round kProbeRound,
+// round_try 0, batch_try the doubling and accepted false, and prints the round as "probe".
+inline constexpr int kProbeRound = -1;
+using probe_sink = std::function<void(int doubling, const batch &b)>;
 std::uint64_t probe_after_pause(const candidate &c, ref::SplitMix64 &rng, const session_config &cfg,
-                                const bench_env &e = bench_env{});
+                                const bench_env &e = bench_env{}, const probe_sink &sink = {});
+
+// The ledger row of a probe's doubling, as above.
+ledger_row probe_row(std::uint64_t n, const std::string &id, int doubling, const batch &b);
 
 // Probes the sentinel's m, then runs `count` sentinel batches (each up to max_reruns re-runs for
 // flags 1, 3 and 5) and returns their median frequency and time. ok is false if any batch stays
@@ -192,7 +202,8 @@ sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &
                                           int count = 31);
 
 // Times every candidate of one length over cfg.rounds shuffled rounds (prereg §3). Each batch is
-// built by build_and_time. Candidates whose m is 0 are probed first.
+// built by build_and_time. Candidates whose m is 0 are probed first, and their probes' batches go
+// to the ledger as probe_row gives them.
 length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candidate &sentinel,
                          const reference &ref, const session_config &cfg, ref::SplitMix64 &rng,
                          const std::function<void(const ledger_row &)> &ledger);

@@ -73,4 +73,20 @@ if(TARGET fcp_planner)
   target_compile_definitions(fcp_context PRIVATE
     FCP_CONTEXT_BUILD_TYPE="$<CONFIG>"
     FCP_CONTEXT_NATIVE=$<BOOL:${FCP_NATIVE}>)
+
+  # Stage A of the cost model (docs/stage-a.md): the microbenchmarks, on kernels and on plans of
+  # train or unlisted lengths only. Its grid, plans and driver are behind injected hooks, so its
+  # tests time nothing. No test runs the executable.
+  add_library(fcp_micro_lib STATIC micro.cpp micro_loops.cpp)
+  target_link_libraries(fcp_micro_lib PUBLIC fcp_clockdiag2_lib fcp_clockdiag_lib fcp_bench
+                                             fcp_planner)
+  # planner/builder.hpp, the plan builder, which the planner keeps private.
+  target_include_directories(fcp_micro_lib PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_micro_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_micro micro_main.cpp clockdiag_sys.cpp)
+  target_link_libraries(fcp_micro PRIVATE fcp_micro_lib)
+  target_compile_options(fcp_micro PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_micro PRIVATE
+    FCP_MICRO_BUILD_TYPE="$<CONFIG>"
+    FCP_MICRO_NATIVE=$<BOOL:${FCP_NATIVE}>)
 endif()

@@ -21,6 +21,8 @@ in the same order in both of the target's runs, so neither a guard page, a sanit
 it. --all runs both too, and reports without failing. The access monitor (core_tests/access_monitor.c) and the
 golden blobs are what check those rules.
 
+It takes the bench lock first (tools/bench_lock.py) and refuses to start while a timing run holds it.
+
 Usage: python3 -I tools/fuzz_control.py BUILD_DIR [--jobs N] [--runs N] [--seeds N] [--all]
        BUILD_DIR  a fuzz build directory, such as build/fuzz, that has been built
        --runs N   the most inputs for each run (default: RUNS)
@@ -38,6 +40,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
+import bench_lock  # noqa: E402
 import mutation_sweep as ms  # noqa: E402
 
 RUNS = 400000
@@ -152,6 +155,7 @@ def main():
     ap.add_argument("--seeds", type=int, default=SEEDS)
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
+    lock = bench_lock.take("fuzz_control")  # held, with the children, until main returns  # noqa: F841
     build = os.path.abspath(args.build)
     out = os.path.join(build, "fuzz-control")
     target, keys = build_target(build, out, args.jobs)

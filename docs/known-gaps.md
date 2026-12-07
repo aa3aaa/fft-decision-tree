@@ -333,9 +333,13 @@ An adversarial review of M1 kept 58 findings. The ones that could happen by acci
   which ASan does not poison; the two-fill monitor sees only unwritten reads whose values reach OUT;
   and F1 ("writes every element of OUT") is not monitored for in-place plans. The access monitor
   (M3, above) checks all three on the golden blobs, the corpus and what the fuzzer keeps.
-- **Harness vs. the prereg's procedure.** Blobs stay in memory for a whole length instead of
-  being read from a file before each batch (§3 Memory); the m probe is not in the ledger; the
-  bench lock is not taken by the fuzz launcher. All of these must be fixed before `model-v1`.
+- **Harness vs. the prereg's procedure.** Fixed in M4, for the harness that `model-v1` will freeze
+  and for `fcp_aa`: blobs are read from a file before each batch (`plan_file_factory`), the m probe
+  is in the ledger (rows with round `probe`), and the fuzz launchers take the bench lock
+  (`tools/bench_lock.py`). `fcp_context` and the clock diagnostics, whose runs are over, still keep
+  their blobs in memory and leave their probes out of the ledger. The lock is advisory: a fuzz
+  target started by hand, outside the three launchers, does not take it, and the preflight's process
+  check is what sees it.
 
 The full list, with the status of each finding, is kept with the review's output outside the
 repository.

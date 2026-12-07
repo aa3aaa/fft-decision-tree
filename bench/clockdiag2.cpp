@@ -194,12 +194,14 @@ std::string ledger_header()
 
 std::string ledger_line(const ledger_row &r, double t_us)
 {
-    // fcp_aa's format, field for field (bench/aa_main.cpp, write_row), then t_us.
+    // fcp_aa's format, field for field (bench/aa_main.cpp, write_row, which prints a probe's
+    // round as "probe"), then t_us.
+    const std::string round = r.round == kProbeRound ? "probe" : std::to_string(r.round);
     char buf[512];
     std::snprintf(buf, sizeof buf,
-                  "%" PRIu64 "\t%d\t%d\t%s\t%d\t%" PRIu64 "\t%" PRIu64 "\t%.3f\t%" PRIu64
+                  "%" PRIu64 "\t%s\t%d\t%s\t%d\t%" PRIu64 "\t%" PRIu64 "\t%.3f\t%" PRIu64
                   "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%.0f\t%u\t%d\t%.3f\t",
-                  r.n, r.round, r.round_try, r.id.c_str(), r.batch_try, r.b.m, r.b.ticks,
+                  r.n, round.c_str(), r.round_try, r.id.c_str(), r.batch_try, r.b.m, r.b.ticks,
                   r.b.m != 0 ? r.b.ns_per_call() : 0.0, r.b.cycles, r.b.pcycles, r.b.instructions,
                   r.b.csw, r.b.pageouts, r.b.frequency_hz, r.b.flags, r.accepted ? 1 : 0,
                   r.b.pause_us);
