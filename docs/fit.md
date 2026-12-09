@@ -54,14 +54,25 @@ result was read. `fcp_prior` applies it before the fit (`bench/bends.hpp`):
    32 MiB. That is within two octaves of b2.md's 64 KiB and 8 MiB, except that T₁ does not go below
    32 KiB: no core's L1 is smaller, and a smaller copy's time is mostly its call. So T₁'s break is
    an L1 edge and T₂'s an L2 one, as plan.md's "β_level − β_L1" has them.
-4. **Fits.** For every pair of breaks, one in each window, that leaves at least 4 cases below
-   T₁'s, between the two and above T₂'s: the cases' own features with the two values as T₁ and T₂
-   (for a COPY these are `op`, `move`, `bytes.l2` and `bytes.dram`), fitted as θ0 is. The pair with
-   the least rms relative error wins, and a tie goes to the smaller T₁, then the smaller T₂. A
-   complete run has 192 such pairs.
-5. **Levels.** A break is clear when the fitted cost per element rises across it by at least 10%.
-   A level whose break is clear takes its value; any other keeps b2.md's value, 64 KiB or 8 MiB.
-   If `move`'s θ is 0, or there is no pair to fit, both keep them. So T₁ < T₂ always.
+4. **Fits.** For each choice of a break in T₁'s window or none, and a break in T₂'s window or
+   none, that leaves at least 4 cases on each side of each break: the cases' own features with the
+   two values as T₁ and T₂ (for a COPY these are `op`, `move`, `bytes.l2` and `bytes.dram`; a level
+   with no break is above every case), fitted as θ0 is. The choice with the least rms relative
+   error wins. A complete run has 13 × 17 = 221 choices. A choice without a break never fits better
+   than one with it, so "none" wins only when a window has no break with 4 cases on each side,
+   say because a group of cases is missing. The other level is then still found.
+5. **Clear steps.** A break is clear when the cost per element rises across it by at least 10%,
+   both in the fit and in the cases themselves:
+   - the fitted step: at T₁, `bytes.l2`'s θ times the 32 bytes per element over `move`'s θ; at
+     T₂, `bytes.dram`'s θ times them over `move`'s θ plus `bytes.l2`'s;
+   - the cases' rise: the 4 cases just below the break and the 4 just above it all lie within two
+     octaves of it, and the median of (time − `op`'s θ) / elements over those above is at least
+     10% more than over those below.
+6. **Levels.** A level whose break is clear takes its value; any other keeps b2.md's value,
+   64 KiB or 8 MiB. So T₁ < T₂ always.
+
+Two choices never give the same features, so the fits are never tied in practice; if two were, the
+first in order of T₁'s break, then T₂'s, with "none" last, would win.
 
 H, S_conf and S_page are not set from Stage A. plan.md ties H to "½ L1", a size of the chip, and
 S_page is the page size: neither is a bend of the bandwidth sweep. They keep b2.md's values.
@@ -82,16 +93,31 @@ either level. An adversarial review showed made-up curves on which it went wrong
 - a third level, such as a system-level cache inside the sweep, could move T₁ to 18 MiB;
 - a softened L1 edge could put T₂ below 1 MiB.
 
-The windows remove these. On the same kind of curves:
+The windows removed these. A second round of the same review found two more:
+- with a group of cases missing (61 `bw.copy` cases in three groups, and a run that drops one is
+  still complete), the windows could leave no pair at all, so a clear L1 edge was thrown away; or
+  T₁ was put beside the gap, where no case shows an edge;
+- one step between the windows, at 512 KiB or 1 MiB, became two clear levels, the fit sharing it
+  between the top of T₁'s window and the bottom of T₂'s.
+
+Letting a level have no break, and asking the cases themselves to show the rise, removed both. On
+made-up curves:
 - flat curves with ±2%, ±3% or ±5% noise give no level in any of 60 noise streams each (3 of 60
   at ±8%);
-- steps of 15% at the L1 and L2 edges under ±3% noise are found exactly in 20 of 20 streams;
+- steps of +80% and +150% at the L1 and L2 edges under ±3% noise are found exactly in 20 of 20
+  streams. Steps of only 15% are found exactly in 19 of 20; in the other, the cases' rise at the
+  L1 edge falls under 10% and T₁ keeps 64 KiB;
 - with a third level, +40% just above 32 MiB, T₁ stays exact. T₂ stays at the L2 edge when that
   edge's step is +40% too, but moves to the top of its window (about 29 MiB) when it is only 15%:
-  the model has one level above L1's, and the fit puts it where the cost rises most.
-
-A step outside both windows is not a level of the model: the fit may put a window's nearest break
-at it, but no level leaves its window.
+  the model has one level above L1's, and the fit puts it where the cost rises most;
+- with the last group missing, T₁ is exact and T₂ keeps 8 MiB. With the middle one missing, no
+  case lies between 64 KiB and 2.4 MiB, so T₁ keeps 64 KiB and T₂ is exact. With the first one
+  missing, T₁ is one grid step high (140 KiB, not 117 KiB): there are only 3 cases below the
+  edge;
+- a step an octave or more outside both windows gives no level. One less than half an octave
+  outside a window can still be found at that window's edge;
+- an L1 edge softened over 1 to 3 octaves gives a T₁ near the ramp's middle or at the top of its
+  window, with T₂ exact; softened over 4, T₂ keeps 8 MiB.
 
 **Why a fit, and not one case per coefficient.** Every Stage A case mixes several features. A
 codelet case pays its invocations, its calls and, at L2 and DRAM, its excess bytes. A strided
@@ -240,15 +266,17 @@ real grid, with made-up times:
 - a file of another grid, a repeated or unknown case, and a timed case without a positive T are
   refused.
 
-`tests/bends_test.cpp` (15 tests) checks the bend-point rule the same way, on Stage A's real grid
+`tests/bends_test.cpp` (17 tests) checks the bend-point rule the same way, on Stage A's real grid
 with made-up `bw.copy` times. It is macOS only too:
 - the footprints of the 154 bandwidth cases, and that `bytes.l2` is charged exactly above them;
 - a three-level curve gives both levels exactly, with the steps and θ planted;
 - a flat curve, steps under 10% and a step down keep b2.md's values;
-- a step at each of the 60 breaks: found exactly in a window, and no level outside its window;
+- a step at each of the 60 breaks is found exactly in a window, and no level leaves its window;
+- a step an octave or more outside both windows gives no level;
 - a third level does not move T₁;
 - noise on a flat curve and uneven small copies give no level; noise and outliers do not move
   real levels;
+- each missing group leaves the other level, and a gap places no level;
 - a smooth ramp, missing cases, too few cases, at least 4 cases a side;
 - the report, and rows refused as the prior refuses them.
 
@@ -257,7 +285,10 @@ Each of these changes to the rule makes some of them fail:
 - T₁'s window opened down to 2 KiB, or up to 512 KiB;
 - 3 cases a side;
 - T₂'s step taken over `move` alone;
-- a break's value taken as its lower footprint.
+- a break's value taken as its lower footprint;
+- the cases' rise not asked for, or taken from cases at any distance;
+- T₂ made to have a break.
 
-With `feature_params`' defaults set to a rule's values, as the commit after Stage A will set them,
-all 15 still pass.
+The order that breaks a tie is not tested: no two choices give the same features, so no test can
+tie them. With `feature_params`' defaults set to a rule's values, as the commit after Stage A will
+set them, all 17 still pass.

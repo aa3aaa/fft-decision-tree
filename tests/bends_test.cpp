@@ -246,6 +246,26 @@ TEST(BendPoints, EachLevelIsFoundOnlyInItsWindow)
     EXPECT_EQ(inside, 12u + 16u); // 12 breaks in T1's window, 16 in T2's
 }
 
+TEST(BendPoints, AStepAnOctaveOutsideBothWindowsIsNoLevel)
+{
+    // The fit can share one step between the windows out between T1's top and T2's bottom; the
+    // cases' own rise at each break is 0 there, so neither is a level.
+    const std::vector<std::uint64_t> F = copy_footprints();
+    std::size_t outside = 0;
+    for (std::size_t a = 0; a + 1 < F.size(); ++a) {
+        const std::uint64_t v = isqrt(F[a] * F[a + 1]);
+        if (!(v < kT1Least / 2 || (v > 2 * kT1Most && v < kT2Least / 2))) {
+            continue;
+        }
+        ++outside;
+        for (const double up : {0.5, 1.5}) {
+            const bend_result r = bends_of(cases_text(levels(F[a], up, 0, 0)));
+            EXPECT_EQ(r.params, b2()) << F[a] << " +" << up;
+        }
+    }
+    EXPECT_EQ(outside, 16u);
+}
+
 TEST(BendPoints, AThirdLevelDoesNotMoveT1)
 {
     // An L1 edge, an L2 edge and a third level above it: T1 stays at the L1 edge.
@@ -356,15 +376,53 @@ TEST(BendPoints, MissingCasesAreSkipped)
 
 TEST(BendPoints, TooFewCasesKeepB2sValues)
 {
-    // The 11 smallest cases left: no break in T1's window.
     const std::vector<std::uint64_t> F = copy_footprints();
+    const curve c = levels(128 * KiB, 0.8, 16 * MiB, 1.5);
+    // The 11 smallest cases left: no break in either window, so the one fit has none.
     const bend_result r =
-        bends_of(cases_text(levels(128 * KiB, 0.8, 16 * MiB, 1.5),
-                            copy_ids([&](std::uint64_t f) { return f > F[10]; })));
+        bends_of(cases_text(c, copy_ids([&](std::uint64_t f) { return f > F[10]; })));
     EXPECT_EQ(r.used, 11u);
-    EXPECT_EQ(r.pairs, 0u);
-    EXPECT_FALSE(r.fitted);
+    EXPECT_EQ(r.fits, 1u);
+    EXPECT_FALSE(r.lower.present);
+    EXPECT_FALSE(r.upper.present);
     EXPECT_EQ(r.params, b2());
+    // 3 cases left: nothing to fit.
+    const bend_result s =
+        bends_of(cases_text(c, copy_ids([&](std::uint64_t f) { return f > F[2]; })));
+    EXPECT_EQ(s.used, 3u);
+    EXPECT_EQ(s.fits, 0u);
+    EXPECT_FALSE(s.fitted);
+    EXPECT_EQ(s.params, b2());
+}
+
+TEST(BendPoints, AMissingGroupLeavesTheOtherLevel)
+{
+    // bw.copy's three groups: n up to 2049, then up to 65 536, then the rest. A group missing is a
+    // complete run still (19 or 21 cases of 759), and fcp_prior uses it.
+    const curve c = levels(128 * KiB, 0.8, 16 * MiB, 1.5);
+    const auto without = [&](std::uint64_t lo, std::uint64_t hi) {
+        return bends_of(
+            cases_text(c, copy_ids([&](std::uint64_t f) { return f >= lo && f <= hi; })));
+    };
+    // The last group: T2's window has no case, and T1 is still found exactly.
+    const bend_result last = without(32 * 77936, 64 * MiB);
+    EXPECT_FALSE(last.upper.present);
+    EXPECT_EQ(last.params.l2_bytes, value_at(128 * KiB));
+    EXPECT_EQ(last.params.dram_bytes, kB2T2);
+    // The first: T2 is found exactly, and T1 too, within the one case below its first break.
+    const bend_result first = without(0, 32 * 2049);
+    EXPECT_EQ(first.params.dram_bytes, value_at(16 * MiB));
+    EXPECT_TRUE(first.t1_from_rule);
+    EXPECT_GE(first.params.l2_bytes, value_at(128 * KiB));
+    EXPECT_LT(first.params.l2_bytes, 160 * KiB);
+    // The middle one: no case shows the L1 edge, so the fit's T1 beside the gap is not clear and
+    // T1 keeps b2.md's value; T2 is exact.
+    const bend_result middle = without(32 * 2435, 32 * 65536);
+    EXPECT_TRUE(middle.lower.present);
+    EXPECT_EQ(middle.lower.rise, 0.0);
+    EXPECT_FALSE(middle.t1_from_rule);
+    EXPECT_EQ(middle.params.l2_bytes, kB2T1);
+    EXPECT_EQ(middle.params.dram_bytes, value_at(16 * MiB));
 }
 
 TEST(BendPoints, EachSideHoldsAtLeastFourCases)
@@ -378,7 +436,7 @@ TEST(BendPoints, EachSideHoldsAtLeastFourCases)
         in2 += v >= kT2Least && v <= kT2Most ? 1 : 0;
     }
     const curve c = levels(128 * KiB, 0.8, 16 * MiB, 1.5);
-    EXPECT_EQ(bends_of(cases_text(c)).pairs, in1 * in2);
+    EXPECT_EQ(bends_of(cases_text(c)).fits, (in1 + 1) * (in2 + 1)); // each break or none
     // With 4 cases above the L2 step, T2 is found there; with 3, it cannot be.
     const auto above = std::upper_bound(F.begin(), F.end(), 16 * MiB) - F.begin();
     for (const std::size_t left : {4u, 3u}) {

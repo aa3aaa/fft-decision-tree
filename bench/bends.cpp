@@ -41,6 +41,10 @@ std::uint64_t isqrt(std::uint64_t x)
     return r;
 }
 
+// No break for a level: the index that stands for it, and a level no case is above.
+constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+constexpr std::uint64_t kAbove = std::numeric_limits<std::uint64_t>::max();
+
 std::string fmt(const char *f, double v)
 {
     char buf[64];
@@ -53,7 +57,16 @@ struct copy_case {
     std::uint64_t footprint = 0;
     std::vector<pm::op_shape> shapes;
     double time = 0;
+    double moved = 0; // the case's move feature: elements moved
 };
+
+// The median of a few values.
+double median(std::vector<double> v)
+{
+    std::sort(v.begin(), v.end());
+    const std::size_t h = v.size() / 2;
+    return v.size() % 2 == 1 ? v[h] : (v[h - 1] + v[h]) / 2;
+}
 
 } // namespace
 
@@ -94,7 +107,8 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
         }
         out.bytes_per_element = phi[f_l2] / phi[f_move];
         if (!std::isnan(T[k])) {
-            used.push_back({pm::footprint_of(shapes[0]), shapes, T[k]});
+            used.push_back(
+                {pm::footprint_of(shapes[0]), shapes, T[k], static_cast<double>(phi[f_move])});
         }
     }
     out.used = used.size();
@@ -122,27 +136,36 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
         in.time.push_back(used[i].time);
     }
     const std::vector<double> zero{0.0};
-    double best = std::numeric_limits<double>::infinity();
-    std::size_t best_a = 0, best_b = 0;
-    std::vector<double> best_theta;
     const std::size_t n = used.size();
     // The value of the break after F[a], and whether it is in T1's or T2's window.
     const auto value = [&](std::size_t a) { return isqrt(F[a] * F[a + 1]); };
-    const auto t1_window = [&](std::size_t a) {
-        return value(a) >= kT1Least && value(a) <= kT1Most;
-    };
-    const auto t2_window = [&](std::size_t b) {
-        return value(b) >= kT2Least && value(b) <= kT2Most;
-    };
+    std::vector<std::size_t> t1, t2; // the breaks of each window, ascending, then kNone
     for (std::size_t a = 0; a + 1 < F.size(); ++a) {
-        if (upto[a] < kMinSide || !t1_window(a)) {
-            continue;
+        if (value(a) >= kT1Least && value(a) <= kT1Most) {
+            t1.push_back(a);
         }
-        for (std::size_t b = a + 1; b + 1 < F.size(); ++b) {
-            if (upto[b] - upto[a] < kMinSide || n - upto[b] < kMinSide || !t2_window(b)) {
+        if (value(a) >= kT2Least && value(a) <= kT2Most) {
+            t2.push_back(a);
+        }
+    }
+    t1.push_back(kNone);
+    t2.push_back(kNone);
+    // Cases at or below a break, with kNone below every case or above them all.
+    const auto below = [&](std::size_t a, std::size_t none) { return a == kNone ? none : upto[a]; };
+
+    double best = std::numeric_limits<double>::infinity();
+    std::size_t best_a = kNone, best_b = kNone;
+    std::vector<double> best_theta;
+    for (const std::size_t a : t1) {
+        for (const std::size_t b : t2) {
+            const std::size_t lo = below(a, 0); // cases below T1's break
+            const std::size_t hi = below(b, n); // cases below T2's break
+            if ((a != kNone && lo < kMinSide) || hi < lo || hi - lo < kMinSide ||
+                (b != kNone && n - hi < kMinSide)) {
                 continue;
             }
-            const pm::feature_params params{value(a), value(b)};
+            const pm::feature_params params{a == kNone ? kAbove : value(a),
+                                            b == kNone ? kAbove : value(b)};
             in.phi = model::matrix(n, 4);
             for (std::size_t i = 0; i < n; ++i) {
                 const pm::fvec phi = pm::features_of(used[i].shapes, params);
@@ -152,8 +175,8 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
             }
             const model::fit_result r =
                 model::fit(in, {}, zero, std::numeric_limits<double>::infinity());
-            ++out.pairs;
-            if (r.rms_relative < best) { // strictly: a tie keeps the smaller F1, then F2
+            ++out.fits;
+            if (r.rms_relative < best) { // strictly: a tie keeps the earlier choice
                 best = r.rms_relative;
                 best_a = a;
                 best_b = b;
@@ -163,7 +186,7 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     }
     out.params.l2_bytes = kB2T1;
     out.params.dram_bytes = kB2T2;
-    if (out.pairs == 0) {
+    if (out.fits == 0) {
         return out;
     }
     out.fitted = true;
@@ -172,13 +195,39 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     out.theta_move = best_theta[1];
     out.theta_l2 = best_theta[2];
     out.theta_dram = best_theta[3];
+    // The cases' own rise across a break: the median time per element, less the fitted op, of the
+    // kMinSide cases just above it over that of the kMinSide just below, less 1; 0 unless they all
+    // lie within kNear of the break.
+    const auto rise = [&](std::size_t a) {
+        const std::size_t lo = upto[a];
+        if (lo < kMinSide || n - lo < kMinSide) {
+            return 0.0;
+        }
+        const double v = static_cast<double>(value(a));
+        if (static_cast<double>(used[lo - kMinSide].footprint) * kNear < v ||
+            static_cast<double>(used[lo + kMinSide - 1].footprint) > v * kNear) {
+            return 0.0;
+        }
+        std::vector<double> below, above;
+        for (std::size_t i = 0; i < kMinSide; ++i) {
+            below.push_back((used[lo - 1 - i].time - out.theta_op) / used[lo - 1 - i].moved);
+            above.push_back((used[lo + i].time - out.theta_op) / used[lo + i].moved);
+        }
+        const double b = median(below);
+        return b > 0 ? median(above) / b - 1 : 0.0;
+    };
     const auto make = [&](std::size_t a, double step) {
         fitted_break k;
+        if (a == kNone) {
+            return k;
+        }
+        k.present = true;
         k.below = F[a];
         k.above = F[a + 1];
         k.value = value(a);
         k.step = step;
-        k.clear = out.theta_move > 0 && step >= kMinStep;
+        k.rise = rise(a);
+        k.clear = out.theta_move > 0 && step >= kMinStep && k.rise >= kMinStep;
         return k;
     };
     const double bpe = static_cast<double>(out.bytes_per_element);
@@ -202,17 +251,20 @@ std::string report(const bend_result &r)
     std::string s;
     s += "bend.cases\t" + std::to_string(r.cases) + "\n";
     s += "bend.used\t" + std::to_string(r.used) + "\n";
-    s += "bend.pairs\t" + std::to_string(r.pairs) + "\n";
+    s += "bend.fits\t" + std::to_string(r.fits) + "\n";
     if (r.fitted) {
         s += "bend.theta_ns\top " + fmt("%.6g", r.theta_op) + "\tmove " +
              fmt("%.6g", r.theta_move) + "\tbytes.l2 " + fmt("%.6g", r.theta_l2) + "\tbytes.dram " +
              fmt("%.6g", r.theta_dram) + "\n";
         s += "bend.rms_relative\t" + fmt("%.4g", r.rms_relative) + "\n";
-        s += "bend.break\tbelow_bytes\tabove_bytes\tvalue_bytes\tstep\tclear\n";
+        s += "bend.break\tbelow_bytes\tabove_bytes\tvalue_bytes\tstep\trise\tclear\n";
         for (const auto &[name, k] : {std::pair{"lower", &r.lower}, std::pair{"upper", &r.upper}}) {
-            s += std::string("bend.") + name + "\t" + std::to_string(k->below) + "\t" +
-                 std::to_string(k->above) + "\t" + std::to_string(k->value) + "\t" +
-                 fmt("%.4g", k->step) + "\t" + (k->clear ? "yes" : "no") + "\n";
+            s += std::string("bend.") + name + "\t";
+            s += k->present ? std::to_string(k->below) + "\t" + std::to_string(k->above) + "\t" +
+                                  std::to_string(k->value) + "\t" + fmt("%.4g", k->step) + "\t" +
+                                  fmt("%.4g", k->rise) + "\t" + (k->clear ? "yes" : "no")
+                            : std::string("none");
+            s += "\n";
         }
     }
     s += "T1_bytes\t" + std::to_string(r.params.l2_bytes) + "\t" +
