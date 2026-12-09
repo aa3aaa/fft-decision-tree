@@ -67,11 +67,9 @@ std::vector<case_line> parse_cases(std::istream &in)
     return out;
 }
 
-prior_result stage_a_prior(const length_table &t, const std::vector<case_line> &rows,
-                           const planner::model::feature_params &params)
+std::vector<double> case_times(const std::vector<micro::case_spec> &grid,
+                               const std::vector<case_line> &rows)
 {
-    namespace pm = planner::model;
-    const std::vector<micro::case_spec> grid = micro::grid(t);
     std::map<std::string, std::size_t> index;
     for (std::size_t k = 0; k < grid.size(); ++k) {
         index[grid[k].id] = k;
@@ -89,35 +87,48 @@ prior_result stage_a_prior(const length_table &t, const std::vector<case_line> &
             throw std::invalid_argument("cases.tsv: " + r.id + "'s columns are not the grid's");
         }
     }
+    std::vector<double> out(grid.size(), std::numeric_limits<double>::quiet_NaN());
+    for (const auto &[k, r] : by_case) {
+        if (r->status != "timed") {
+            continue;
+        }
+        const std::string &s = r->t_ns;
+        std::size_t end = 0;
+        double T = 0;
+        try {
+            T = std::stod(s, &end);
+        } catch (const std::exception &) {
+            end = 0;
+        }
+        if (end != s.size() || !std::isfinite(T) || T <= 0) {
+            throw std::invalid_argument("cases.tsv: " + grid[k].id + " is timed with T " + s);
+        }
+        out[k] = T;
+    }
+    return out;
+}
+
+prior_result stage_a_prior(const length_table &t, const std::vector<case_line> &rows,
+                           const planner::model::feature_params &params)
+{
+    namespace pm = planner::model;
+    const std::vector<micro::case_spec> grid = micro::grid(t);
+    const std::vector<double> T = case_times(grid, rows);
 
     prior_result out;
     out.cases = grid.size();
     std::vector<std::size_t> used;
     std::vector<double> times;
     for (std::size_t k = 0; k < grid.size(); ++k) {
-        const auto it = by_case.find(k);
-        const bool timed = it != by_case.end() && it->second->status == "timed";
-        double T = 0;
-        if (timed) {
-            const std::string &s = it->second->t_ns;
-            std::size_t end = 0;
-            try {
-                T = std::stod(s, &end);
-            } catch (const std::exception &) {
-                end = 0;
-            }
-            if (end != s.size() || !std::isfinite(T) || T <= 0) {
-                throw std::invalid_argument("cases.tsv: " + grid[k].id + " is timed with T " + s);
-            }
-            ++out.present;
-        }
+        const bool timed = !std::isnan(T[k]);
+        out.present += timed ? 1 : 0;
         if (!grid[k].is_plan()) {
             continue;
         }
         ++out.plan_cases;
         if (timed) {
             used.push_back(k);
-            times.push_back(T);
+            times.push_back(T[k]);
         } else {
             out.left_out.push_back(grid[k].id);
         }

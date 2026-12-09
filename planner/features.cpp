@@ -165,6 +165,28 @@ std::vector<op_shape> shapes_of(const plan &p)
     return out;
 }
 
+std::uint64_t footprint_of(const op_shape &s)
+{
+    const op &o = s.op;
+    unsigned e[3] = {};
+    if (!op_schema(o.opcode, o.radix, o.op_flags, e)) {
+        throw std::invalid_argument("fcp::planner::model::footprint_of: an invalid op");
+    }
+    std::uint64_t footprint = 0;
+    const slot *data[2] = {&o.dst, &o.src};
+    for (int k = 0; k < 2; ++k) {
+        const slot &sl = *data[k];
+        if (sl.kind != kSlotNone) {
+            // 16 bytes of data per position, and 4 of index where the slot is indexed.
+            footprint += (sl.kind == kSlotIndexed ? 20 : 16) * span(o, sl, e[k]);
+        }
+    }
+    if (o.aux.kind != kSlotNone) {
+        footprint += 16 * span(o, o.aux, e[2]);
+    }
+    return footprint;
+}
+
 fvec features_of(const op_shape &s, const feature_params &params)
 {
     fvec f{};
@@ -216,7 +238,6 @@ fvec features_of(const op_shape &s, const feature_params &params)
     }
 
     // The data slots: re-indexing, strides, bytes moved.
-    std::uint64_t footprint = 0;
     std::uint64_t moved = 0;
     const slot *data[2] = {&o.dst, &o.src};
     for (int k = 0; k < 2; ++k) {
@@ -228,7 +249,6 @@ fvec features_of(const op_shape &s, const feature_params &params)
         const std::uint64_t sp = span(o, sl, e[k]);
         moved += 16 * elems;
         if (sl.kind == kSlotIndexed) {
-            footprint += 20 * sp; // 16 bytes of data and 4 of index per position
             f[f_table_bytes] += 4 * sp;
             f[f_index] += elems;
             if (sp > params.far_elems) {
@@ -236,7 +256,6 @@ fvec features_of(const op_shape &s, const feature_params &params)
             }
             continue;
         }
-        footprint += 16 * sp;
         std::uint64_t stride = 0;
         if (dft && !staged) {
             stride = o.ndims > 0 ? sl.strides[0] : sl.inner;
@@ -259,13 +278,10 @@ fvec features_of(const op_shape &s, const feature_params &params)
             f[f_stride2] += elems;
         }
     }
-    if (o.aux.kind != kSlotNone) {
-        const std::uint64_t sp = span(o, o.aux, e[2]);
-        footprint += 16 * sp;
-        if (o.opcode != kOpAddb) { // a COMPLEX table; ADDB's AUX is a buffer
-            f[f_table_bytes] += 16 * sp;
-        }
+    if (o.aux.kind != kSlotNone && o.opcode != kOpAddb) { // a COMPLEX table; ADDB's AUX is a buffer
+        f[f_table_bytes] += 16 * span(o, o.aux, e[2]);
     }
+    const std::uint64_t footprint = footprint_of(s);
     if (footprint > params.l2_bytes) {
         f[f_bytes_l2] += moved;
     }

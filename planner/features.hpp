@@ -61,13 +61,16 @@ using fvec = std::array<std::uint64_t, kFeatures>;
 
 fvec &operator+=(fvec &a, const fvec &b);
 
-// The constants of section 2, provisional until Stage A (docs/planners/b2.md).
+// The constants of section 2 (docs/planners/b2.md). T1 and T2 are set by the bend-point rule from
+// Stage A's bw.copy cases (bench/bends.hpp, docs/fit.md section 2); fcp_prior refuses to write θ0
+// until these defaults are the rule's values. H, S_conf and S_page are fixed.
 struct feature_params {
     std::uint64_t l2_bytes = 64 * 1024;         // T1
     std::uint64_t dram_bytes = 8 * 1024 * 1024; // T2
     std::uint64_t far_elems = 4096;             // H
     std::uint64_t conflict_stride = 256;        // S_conf
     std::uint64_t page_stride = 2048;           // S_page
+    friend bool operator==(const feature_params &, const feature_params &) = default;
 };
 
 // An op as the features see it: the canonical op with every buffer and table id and every offset
@@ -89,6 +92,10 @@ op_shape shape_of(const format::plan &p, std::size_t i);
 
 // Every op of p, in order.
 std::vector<op_shape> shapes_of(const format::plan &p);
+
+// The bytes one op touches, as the memory features compare them with T1 and T2: 16 per position
+// of the spans of DST, SRC and AUX, and 20 per position of an indexed DST or SRC (4 of index).
+std::uint64_t footprint_of(const op_shape &s);
 
 // The features of one op.
 fvec features_of(const op_shape &s, const feature_params &params);

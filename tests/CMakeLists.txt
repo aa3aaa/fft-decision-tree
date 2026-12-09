@@ -301,6 +301,12 @@ if(APPLE)
   target_link_libraries(fcp_prior_tests PRIVATE fcp_prior_lib GTest::gtest_main)
   target_compile_options(fcp_prior_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_prior_tests DISCOVERY_MODE PRE_TEST)
+  # The bend-point rule on made-up cases.tsv files: it plans Stage A's bw.copy cases, and times
+  # none.
+  add_executable(fcp_bends_tests bends_test.cpp)
+  target_link_libraries(fcp_bends_tests PRIVATE fcp_prior_lib GTest::gtest_main)
+  target_compile_options(fcp_bends_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_bends_tests DISCOVERY_MODE PRE_TEST)
   # fcp_stageb's plan list, rows and driver, with fakes only: it lowers train plans, and times and
   # runs none.
   add_executable(fcp_stageb_tests stageb_test.cpp)

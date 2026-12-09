@@ -4,9 +4,16 @@
 //
 //   fcp_prior --cases results/dev/stage-a-1/cases.tsv --out FILE
 //
+// It first applies the bend-point rule (bench/bends.hpp) to the run's bw.copy cases, and fits θ0
+// with the constants it gives. Every other tool takes the constants from feature_params' defaults
+// (planner/features.hpp), so θ0 is written only when those defaults are the rule's constants.
+//
 // Exit codes: 0 written; 2 a usage error, an unreadable or malformed cases.tsv, or an incomplete
-// run (more than 25% of its cases missing: docs/stage-a.md, "The run of record"); 8 FILE exists
-// already or could not be written. The report goes to standard output.
+// run (more than 25% of its cases missing: docs/stage-a.md, "The run of record"); 3 the rule's
+// constants are not feature_params' defaults: set the defaults to them, rebuild and run again;
+// 8 FILE exists already or could not be written. Nothing is written unless the code is 0. The
+// report goes to standard output.
+#include "bends.hpp"
 #include "explain.hpp"
 #include "lengths.hpp"
 #include "prior.hpp"
@@ -17,6 +24,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -48,6 +56,7 @@ int main(int argc, char **argv)
         std::cerr << "fcp_prior: " << out << " exists already; nothing written\n";
         return 8;
     }
+    bench::bends::bend_result bends;
     bench::prior::prior_result r;
     try {
         std::ifstream in(cases);
@@ -55,21 +64,37 @@ int main(int argc, char **argv)
             std::cerr << "fcp_prior: cannot read " << cases << "\n";
             return 2;
         }
-        r = bench::prior::stage_a_prior(bench::length_table::builtin(),
-                                        bench::prior::parse_cases(in));
+        const std::vector<bench::prior::case_line> rows = bench::prior::parse_cases(in);
+        const bench::length_table &table = bench::length_table::builtin();
+        bends = bench::bends::bend_points(table, rows);
+        r = bench::prior::stage_a_prior(table, rows, bends.params);
     } catch (const std::exception &e) {
         std::cerr << "fcp_prior: " << e.what() << "\n";
         return 2;
     }
-    std::cout << bench::prior::report(r);
+    std::cout << bench::bends::report(bends) << bench::prior::report(r);
     if (r.incomplete) {
         std::cerr << "fcp_prior: the run is incomplete (more than 25% of its cases missing); "
                      "nothing written\n";
         return 2;
     }
+    const planner::model::feature_params built{};
+    if (bends.params != built) {
+        std::cerr << "fcp_prior: the bend-point rule gives T1 = " << bends.params.l2_bytes
+                  << " and T2 = " << bends.params.dram_bytes
+                  << " bytes, but feature_params' defaults (planner/features.hpp) are "
+                  << built.l2_bytes << " and " << built.dram_bytes
+                  << ": set them to the rule's, rebuild and run again; nothing written\n";
+        return 3;
+    }
     std::ofstream o(out);
     o << "# The Stage A prior (docs/fit.md section 2), ns per unit of each feature\n"
       << "# from " << cases << ": " << r.used << " of " << r.plan_cases << " plan cases\n"
+      << "# feature constants: T1 = " << built.l2_bytes << " bytes ("
+      << (bends.t1_from_rule ? "bend point" : "b2.md") << "), T2 = " << built.dram_bytes
+      << " bytes (" << (bends.t2_from_rule ? "bend point" : "b2.md") << "), H = " << built.far_elems
+      << ", S_conf = " << built.conflict_stride << ", S_page = " << built.page_stride
+      << " elements\n"
       << planner::model::theta_text(r.theta);
     o.close();
     if (!o) {
