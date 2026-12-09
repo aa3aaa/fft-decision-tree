@@ -119,14 +119,18 @@ Its tests:
 - the optimality conditions on 100 problems of up to 40 columns;
 - exact recovery.
 
-## 4. The training sample (top 16 built; neighbours and uniform plans not yet)
+## 4. The training sample (top 16 and random plans built; neighbours not yet)
 
 The design agreed on 7 Dec: 32 plans per train N per seed, 11 rounds.
 - **16 top plans**, the same for every seed. `docs/plan.md` §3 has "B1′/B2-prior top-16". The M4
   design has "top-16 by the B1′ and the Stage A prior".
 - **10 one-edit neighbours** of those, seeded.
-- **6 uniform random plans**, seeded: `plan_space::at(n, false, uniform_below(count, next))`
-  (`docs/planners/plan-space.md` §4).
+- **6 random plans**, seeded. `docs/plan.md` §3 has "20% uniformly random plans", and the 7 Dec
+  design drew a tree of the whole space with the plan space's own draw
+  (`docs/planners/plan-space.md` §4). The draw built on 9 Dec takes the root's kind first, then a
+  tree of that kind, as plan.md §4 words the audit sample, because by tree 27 train lengths gave
+  no plan; this and its other rules wait for the author's yes
+  ([planners/random-plans.md](planners/random-plans.md)).
 
 **The top 16** (the author's decision of 8 Dec, before Stage A's run of record). For each train N,
 out of place:

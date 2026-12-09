@@ -136,8 +136,8 @@ lowering records it. `plan_space::rank(t, in_place)` is the inverse, and ignores
 
 With k = 1 this is exactly `ref::SplitMix64::below`: a test checks the same rank and the same
 number of words drawn. So a uniformly random plan of n is `at(n, in_place, uniform_below(count(n,
-in_place), next))`. Stage B's random plans (seeds FCPFIT01..03) and the audit sample (PR D) draw
-this way.
+in_place), next))`. The audit sample (PR D) draws this way within a stratum, and
+Stage B's random plans (seeds FCPFIT01..03) within a root kind ([random-plans.md](random-plans.md)).
 
 ## 5. Sizes
 

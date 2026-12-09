@@ -3,7 +3,7 @@
 Status: **PR C of M4, third part.** This is the tool that times Stage B's training plans
 (`docs/plan.md` §3, Calibration), and `fcp_fit` (§5), which turns its timings into the six fits.
 It times a list of plans it is given. Which plans go on that list (the top 16, the neighbours and
-the uniform plans of [fit.md](fit.md) §4) is decided separately.
+the random plans of [fit.md](fit.md) §4) is decided separately.
 
 - Code: `bench/stageb.*` (the list, the rows and the driver) and `bench/stageb_main.cpp`; the fits
   in `bench/fits.*` and `fcp_fit` (`bench/fits_main.cpp`, §5).
@@ -49,7 +49,7 @@ Before the preflight, the tool refuses the list (exit 2) if any of these holds:
 - a `vdsp:` tree names neither entry point, or one that vDSP does not take at its length;
 - two plans of one length have the same bytes, or one entry point appears twice at a length;
 - a length has more than 64 plans. 64 is the most the sample can hold: 16 top plans shared by
-  the three seeds, plus 10 neighbours and 6 uniform plans for each seed.
+  the three seeds, plus 10 neighbours and 6 random plans for each seed.
 
 ## 3. The session
 
@@ -132,7 +132,13 @@ both fits must return it.
 ## 6. Not here
 
 - **The sample.** `fcp_top16` writes the top 16 of fit.md §4 as a plan list in the format above
-  ([planners/top-plans.md](planners/top-plans.md)); the neighbours and the uniform plans are still
-  to come. Whether Stage A may move the feature constants is still open. Neither changes these
-  tools. A seed's plan list and the union that `fcp_stageb` times are both plan lists in the format
-  above.
+  ([planners/top-plans.md](planners/top-plans.md)), and `planner/random_plans.hpp` draws the
+  random plans ([planners/random-plans.md](planners/random-plans.md)); the neighbours and the tool
+  that writes the seeds' lists are still to come. A seed's plan list and the union that
+  `fcp_stageb` times are both plan lists in the format above.
+- **Large plans.** Random plans can be large (up to 450 MB near 2^20, mostly tables), and the
+  duplicate check of §2 holds every plan's bytes of a length at once. Before Stage B times such a
+  list, `fcp_stageb` has to compare hashes, as the draw does; that is a change to this tool, still
+  to make.
+- **The feature constants.** Whether Stage A may move them is still open; that does not change
+  these tools.

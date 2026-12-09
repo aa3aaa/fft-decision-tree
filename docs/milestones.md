@@ -124,8 +124,11 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the fitting procedure and the Stage A prior's rule, before Stage A runs ([fit.md](fit.md)):
   weighted NNLS with a ridge toward the prior, λ by cross-validation over folds of lengths, the
   VIF > 10 merges, and `fcp_prior`, which fits θ0 to Stage A's own 723 plan cases. Stage B's
-  training sample is still to come, but for its top 16: `fcp_top16` finds them by an exact search
-  over the plan space ([planners/top-plans.md](planners/top-plans.md)) once θ0 exists.
+  training sample's neighbours, and the tool that writes the seeds' lists, are still to come.
+  `fcp_top16` finds its top 16 by an exact search over the plan space
+  ([planners/top-plans.md](planners/top-plans.md)) once θ0 exists, and
+  `planner/random_plans.hpp` draws its random plans
+  ([planners/random-plans.md](planners/random-plans.md)), by rules that wait for the author's yes.
 - the gate's analysis, ahead of the rest of PR E ([gate.md](gate.md)): the gate set, r, a, Δ and
   the class-stratified bootstrap of `docs/prereg.md` §5 in `fcp_gate`, a separate stdlib Python
   bootstrap that matches it bit for bit, and the three fixtures of §5 in CI (shared plans fail, a
