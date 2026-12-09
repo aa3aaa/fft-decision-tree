@@ -29,6 +29,8 @@ add_library(fcp_planner STATIC
   explain.cpp
   natural.cpp
   plan_space.cpp
+  top_plans.cpp
+  b2_top.cpp
   audit.cpp
 )
 add_library(fcp::planner ALIAS fcp_planner)

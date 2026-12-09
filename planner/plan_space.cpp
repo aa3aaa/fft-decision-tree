@@ -774,6 +774,76 @@ natural plan_space::rank(const tree &t, const slot &s)
     return m_->rank(t, s);
 }
 
+natural plan_space::own_count(std::uint64_t n, position pos, candidate k, bool src, bool dst)
+{
+    if (n == 0) {
+        throw std::invalid_argument("fcp::planner::space: own_count of n = 0");
+    }
+    if (k == candidate::adapter) {
+        throw std::invalid_argument("fcp::planner::space: own_count of the adapter");
+    }
+    return m_->own(n, pos, k, src, dst);
+}
+
+tree plan_space::own_at(candidate k, std::uint64_t n, bool src, bool dst, const natural &r)
+{
+    // own_tree takes no position: a split is never asked for at a pass, nor Good-Thomas at a
+    // factor, since their counts there are 0.
+    if (!(r < own_count(n, position::any, k, src, dst))) {
+        throw std::out_of_range("fcp::planner::space: own_at beyond the trees of that kind");
+    }
+    return m_->own_tree(k, n, src, dst, r);
+}
+
+natural plan_space::rest_count(std::uint64_t b, bool dst)
+{
+    if (b == 0) {
+        throw std::invalid_argument("fcp::planner::space: a product of 0");
+    }
+    return m_->rest(b, dst).sum;
+}
+
+void plan_space::rest_at(std::uint64_t b, bool dst, const natural &r,
+                         std::vector<unsigned> &radices, std::vector<tree> &passes)
+{
+    if (!(r < rest_count(b, dst))) {
+        throw std::out_of_range("fcp::planner::space: rest_at beyond the passes of b");
+    }
+    m_->rest_trees(b, dst, r, radices, passes);
+}
+
+natural plan_space::gt_rest_count(std::uint64_t b)
+{
+    if (b == 0) {
+        throw std::invalid_argument("fcp::planner::space: a product of 0");
+    }
+    return m_->gt_rest(b).sum;
+}
+
+void plan_space::gt_rest_at(std::uint64_t b, const natural &r, std::vector<tree> &factors)
+{
+    if (!(r < gt_rest_count(b))) {
+        throw std::out_of_range("fcp::planner::space: gt_rest_at beyond the factors of b");
+    }
+    m_->gt_rest_trees(b, r, factors);
+}
+
+natural plan_space::fused_count(std::uint64_t M)
+{
+    if (M == 0) {
+        throw std::invalid_argument("fcp::planner::space: a product of 0");
+    }
+    return m_->fused(M).sum;
+}
+
+tree plan_space::fused_at(std::uint64_t M, const natural &r)
+{
+    if (!(r < fused_count(M))) {
+        throw std::out_of_range("fcp::planner::space: fused_at beyond the fused transforms of M");
+    }
+    return m_->fused_tree(M, r);
+}
+
 natural uniform_below(const natural &c, const std::function<std::uint64_t()> &next)
 {
     if (c.is_zero()) {

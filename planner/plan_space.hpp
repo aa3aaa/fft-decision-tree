@@ -63,6 +63,26 @@ class plan_space {
     tree at(const slot &s, const natural &r);
     natural rank(const tree &t, const slot &s);
 
+    // The parts of a place below its kind, for the search of planner/top_plans.cpp, which opens a
+    // tree one choice at a time in rank order (docs/planners/top-plans.md section 2).
+    //
+    // The trees of kind k, not adapters, at length n in position pos with these maps (k a
+    // candidate 1 to 7), and the one of rank r among them.
+    natural own_count(std::uint64_t n, position pos, candidate k, bool src, bool dst);
+    tree own_at(candidate k, std::uint64_t n, bool src, bool dst, const natural &r);
+    // A split's passes after its first, b their product, the last writing through the
+    // destination's map when dst; the passes of rank r among them, appended to radices and passes.
+    natural rest_count(std::uint64_t b, bool dst);
+    void rest_at(std::uint64_t b, bool dst, const natural &r, std::vector<unsigned> &radices,
+                 std::vector<tree> &passes);
+    // A Good-Thomas node's factors after its first, b their product, and those of rank r,
+    // appended.
+    natural gt_rest_count(std::uint64_t b);
+    void gt_rest_at(std::uint64_t b, const natural &r, std::vector<tree> &factors);
+    // A Rader node's fused second transforms of length M, and the one of rank r.
+    natural fused_count(std::uint64_t M);
+    tree fused_at(std::uint64_t M, const natural &r);
+
   private:
     struct impl;
     std::unique_ptr<impl> m_;

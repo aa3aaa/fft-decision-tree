@@ -131,6 +131,8 @@ both fits must return it.
 
 ## 6. Not here
 
-- **The sample.** fit.md §4 still has two open questions: the ranking of the top 16, and whether
-  Stage A may move the feature constants. Neither changes these tools. A seed's plan list and the
-  union that `fcp_stageb` times are both plan lists in the format above.
+- **The sample.** `fcp_top16` writes the top 16 of fit.md §4 as a plan list in the format above
+  ([planners/top-plans.md](planners/top-plans.md)); the neighbours and the uniform plans are still
+  to come. Whether Stage A may move the feature constants is still open. Neither changes these
+  tools. A seed's plan list and the union that `fcp_stageb` times are both plan lists in the format
+  above.

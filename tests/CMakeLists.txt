@@ -166,6 +166,15 @@ target_compile_options(fcp_space_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_space_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_space_tests DISCOVERY_MODE PRE_TEST)
 
+# The search behind Stage B's top 16 (docs/planners/top-plans.md): (cost, rank) order, exactly,
+# against a brute force over the plan space.
+add_executable(fcp_top_plans_tests top_plans_test.cpp)
+target_link_libraries(fcp_top_plans_tests PRIVATE fcp_planner GTest::gtest_main)
+target_include_directories(fcp_top_plans_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+target_compile_options(fcp_top_plans_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_top_plans_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_top_plans_tests DISCOVERY_MODE PRE_TEST)
+
 # The fits' numerics on synthetic data (docs/fit.md): NNLS, ridge, folds, VIF merges.
 add_executable(fcp_fit_tests fit_test.cpp)
 target_link_libraries(fcp_fit_tests PRIVATE fcp_model GTest::gtest_main)
