@@ -119,7 +119,7 @@ Its tests:
 - the optimality conditions on 100 problems of up to 40 columns;
 - exact recovery.
 
-## 4. The training sample (not built yet)
+## 4. The training sample (top 16 built; neighbours and uniform plans not yet)
 
 The design agreed on 7 Dec: 32 plans per train N per seed, 11 rounds.
 - **16 top plans**, the same for every seed. `docs/plan.md` §3 has "B1′/B2-prior top-16". The M4
@@ -134,6 +134,11 @@ out of place:
 2. **8 by B2 under the prior:** the 8 plans with the least B2 prediction under θ0, the θ file
    `fcp_prior` writes from Stage A's run of record, among the plans not taken in step 1.
 3. **Ties** in either ranking go to the plan of lower rank in `plan_space` (`plan_space::rank`).
+
+`fcp_top16 --theta FILE --out FILE` writes them for every train N, as a plan list for `fcp_stageb`:
+an exact best-first search over the plan space, once by B1′'s count and once by B2's prediction
+([planners/top-plans.md](planners/top-plans.md)). Two trees with the same plan bytes are one plan,
+and step 2 passes over the plans step 1 took by their bytes. It waits for θ0.
 
 This keeps plan §3's wording, "B1′/B2-prior top-16". The fit has to be accurate where B2 will
 choose, because a planner that takes the least prediction is drawn to the plans whose time the

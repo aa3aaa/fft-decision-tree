@@ -120,6 +120,13 @@ if(TARGET fcp_planner)
   target_link_libraries(fcp_prior PRIVATE fcp_prior_lib)
   target_compile_options(fcp_prior PRIVATE ${FCP_WARNINGS})
 
+  # Stage B's top 16 plans of each train length (docs/fit.md section 4) from a θ file. It times
+  # nothing: two searches over the plan space, by B1''s op count and by B2's prediction.
+  add_executable(fcp_top16 top16_main.cpp)
+  target_link_libraries(fcp_top16 PRIVATE fcp_bench fcp_model fcp_planner)
+  target_include_directories(fcp_top16 PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_top16 PRIVATE ${FCP_WARNINGS})
+
   # The fits of B2 and B1'-fit (docs/stage-b.md section 5) from Stage B's cells.tsv, a seed's
   # plans and the Stage A prior. It times nothing: the features come from the plans.
   add_library(fcp_fits_lib STATIC fits.cpp)
