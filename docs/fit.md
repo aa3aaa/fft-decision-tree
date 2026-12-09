@@ -129,7 +129,7 @@ The design agreed on 7 Dec: 32 plans per train N per seed, 11 rounds.
   design drew a tree of the whole space with the plan space's own draw
   (`docs/planners/plan-space.md` §4). The draw built on 9 Dec takes the root's kind first, then a
   tree of that kind, as plan.md §4 words the audit sample, because by tree 27 train lengths gave
-  no plan; this and its other rules wait for the author's yes
+  no plan. The author confirmed this and the draw's other rules on 9 Dec
   ([planners/random-plans.md](planners/random-plans.md)).
 
 **The top 16** (the author's decision of 8 Dec, before Stage A's run of record). For each train N,
