@@ -17,7 +17,8 @@ the uniform plans of [fit.md](fit.md) §4) is decided separately.
 - **Plans are timed whole.** Each plan is lowered forward and out of place, as in Stage A and
   `fcp_aa`. No node of a plan is timed on its own (`docs/prereg.md` §2, the node rule).
 - **The harness of `docs/prereg.md` §3**, as `fcp_aa` and `fcp_micro` use it:
-  - the preflight and the bench lock;
+  - the preflight and the bench lock, run with `--max-load15 1.5` as Stage A is
+    ([stage-a.md](stage-a.md), Running it);
   - the sentinel's preflight and deviation 4's guard on the reference frequency;
   - batches, their flags and re-runs;
   - every blob written to a file and read back before each batch.

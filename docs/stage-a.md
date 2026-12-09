@@ -29,8 +29,9 @@ Nothing in a grid is drawn from a measurement, from a test length or from a plan
 ## The procedure
 
 `fcp_aa`'s procedure with its values in force, as `fcp_context` uses it: the shared preflight
-(the bench lock, deviation 5's battery gate), QoS, the 1024 sentinel and its reference guard
-(4.415 GHz ± 1%), a 100 ms spin before each timed batch (deviation 4), the flags and the re-runs.
+(the bench lock, deviation 5's battery gate, a 15-minute load average below 1.5), QoS, the 1024
+sentinel and its reference guard (4.415 GHz ± 1%), a 100 ms spin before each timed batch
+(deviation 4), the flags and the re-runs.
 Every blob is written once to a scratch file and read back before each of its batches, and every
 probe is in the ledger (`docs/prereg.md` §3, Memory and Unit, as M4 fixed the harness).
 
@@ -216,7 +217,11 @@ power:
     cmake --preset release
     cmake --build build/release --target fcp_micro -j2
     mkdir results/dev/stage-a-1
-    build/release/bench/fcp_micro --out results/dev/stage-a-1
+    build/release/bench/fcp_micro --out results/dev/stage-a-1 --max-load15 1.5
+
+`--max-load15 1.5` is the limit every `fcp_aa`, `fcp_clockdiag` and `fcp_context` run used. This
+Mac idles above the tool's default of 1.00, which never passed in 2 hours (`results/dev/m1-aa-1`).
+The limit for the eval sessions is the one `model-v1` fixes (`docs/prereg.md`, Attempts).
 
 `fcp_micro --list` prints the 759 cases and times nothing. The unit tests check that list against
 a SHA-256 fixed when this code was committed, and check the plans of every case with n ≤ 4096
