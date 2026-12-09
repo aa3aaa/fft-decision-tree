@@ -414,6 +414,33 @@ TEST(BendPoints, TheRiseIsJudgedOnRescaledTimes)
     EXPECT_NEAR(r.upper.rise, 0.15, 0.005);
 }
 
+TEST(BendPoints, AStepBetweenGroupsIsNoLevel)
+{
+    // A lone step between two timing groups, of +15% to +200%, or the last group alone 50% or
+    // 100% slower: the scales take it up, and where a scale stops at its bound the rest is never
+    // read as a rise across the two groups. No level.
+    const std::vector<std::uint64_t> F = copy_footprints();
+    const std::vector<int> g = copy_groups();
+    for (std::size_t a = 0; a + 1 < F.size(); ++a) {
+        if (g[a] == g[a + 1]) {
+            continue;
+        }
+        for (const double up : {0.15, 0.5, 1.0, 2.0}) {
+            EXPECT_EQ(bends_of(cases_text(levels(F[a], up, 0, 0))).params, b2())
+                << F[a] << " +" << up;
+        }
+    }
+    for (const double x : {1.5, 2.0}) {
+        const bend_result r = bends_of(cases_text([&](std::uint64_t n, std::uint64_t f) {
+            const auto i = std::lower_bound(F.begin(), F.end(), f) - F.begin();
+            return levels(0, 0, 0, 0)(n, f) *
+                   (g[static_cast<std::size_t>(i)] == g.back() ? x : 1.0);
+        }));
+        EXPECT_TRUE(r.scale_at_bound) << x;
+        EXPECT_EQ(r.params, b2()) << x;
+    }
+}
+
 TEST(BendPoints, AScaleDoesNotTakeUpABigStepOutsideTheWindows)
 {
     // +150% at 512 KiB, an octave above T1's window, with ±3% noise for 10 SplitMix64 streams:

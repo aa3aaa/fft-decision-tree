@@ -57,8 +57,10 @@ result was read. `fcp_prior` applies it before the fit (`bench/bends.hpp`):
 3. **Windows.** T₁'s break must have a value from 96 KiB to 256 KiB, and T₂'s from 2 MiB to
    32 MiB. That is within two octaves of b2.md's 64 KiB and 8 MiB, except that T₁ does not go below
    96 KiB. Below it a copy's time is mostly its call, so a change in the call's cost reads as a
-   rise per element, and an L1 edge there keeps b2.md's 64 KiB. So T₁'s break is an L1 edge and
-   T₂'s an L2 one, as plan.md's "β_level − β_L1" has them.
+   rise per element. An L1 edge below 76 KiB keeps b2.md's 64 KiB. One from 76 KiB to 90 KiB, of
+   +30% or more, is caught at the window's first break (99 KiB), a grid step high: the median of
+   3 lets one stepped case lie below a break. So T₁'s break is an L1 edge and T₂'s an L2 one, as
+   plan.md's "β_level − β_L1" has them.
 4. **Fits.** For each choice of a break in T₁'s window or none, and a break in T₂'s window or
    none, that leaves at least 4 cases on each side of each break: the cases' own features with the
    two values as T₁ and T₂ (for a COPY these are `op`, `move`, `bytes.l2` and `bytes.dram`; a level
@@ -83,7 +85,9 @@ result was read. `fcp_prior` applies it before the fit (`bench/bends.hpp`):
    - the cases' rise: the 3 cases just below the break and the 3 just above it all lie within two
      octaves of it, and the median of (time × h − `op`'s θ) / elements over those above is at
      least 10% more than over those below. A median of 3 is one case's own value, so a step must
-     hold for 2 of the 3.
+     hold for 2 of the 3. When those cases are of two groups and either group's scale is at a
+     bound, the rise is 0: that group may be further apart than the bound, and the rest would
+     read as a rise.
 6. **Levels.** A level whose break is clear takes its value; any other keeps b2.md's value,
    64 KiB or 8 MiB. So T₁ < T₂ always.
 
@@ -143,6 +147,12 @@ judged on rescaled cases of any group, and removed all three. That made the brea
 96 KiB. And the scales are bounded: unbounded, they took up a +150% step at 512 KiB and left a
 level at 235 KiB.
 
+A fifth round checked the fit against a brute-force search over the box of scales (it agrees to 4
+digits, with scales free, at a bound, or one of each), and found one wrong level: a group more
+than 30% apart from its neighbour, from a step of +50% or more at 2.2 MiB or the last group timed
+50% slow, put T₂ at 2.6 MiB. Its scale stopped at the bound, and the rest read as a rise across
+the two groups. A rise across two groups now counts only when neither scale is at a bound.
+
 On made-up curves the rule now gives (the copy's call 40 ns, its elements 0.05 ns each below the L1
 edge):
 - **Noise.** Flat curves with ±2%, ±3%, ±5%, ±8% or ±10% noise give no level in any of 60
@@ -174,10 +184,15 @@ edge):
   3 cases 40% slow just above the edge (152 KiB to 215 KiB) give 140 KiB. Clusters from 2.4 MiB
   and from 4 MiB keep T₂ exact; 40% slow, they make T₁ fall back.
 - **Steps outside the windows.** A step between the windows, below T₁'s or above T₂'s gives no
-  level, except one just above T₁'s top (300 KiB), which is caught at the top. Steps of +50%,
-  +150% and +300% from 384 KiB to 609 KiB, with and without ±3% noise, give none in 99 of 99.
-- **A softened L1 edge.** Softened over 1 to 4 octaves, it gives a T₁ near the ramp's middle or at
-  the top of its window, with T₂ exact.
+  level, except one just above T₁'s top (300 KiB), caught at the top, and one of +30% or more
+  from 76 KiB to 90 KiB, caught at the bottom (99 KiB). Steps of +50%, +150% and +300% from
+  384 KiB to 609 KiB, with and without ±3% noise, give none in 99 of 99.
+- **Steps between groups.** A lone step of +15% to +200% at 70 KiB or 2.2 MiB, or one group 50%
+  to 100% slower than the others, gives no level. With a real +15% L2 edge, the last group 50%
+  slow leaves T₂ exact; 70% slow, T₂ keeps 8 MiB.
+- **A softened L1 edge.** A +60% edge softened over 1 to 4 octaves gives a T₁ near the ramp's
+  middle or at the top of its window, with T₂ exact. A +30% or +40% edge does too over 1 or 2
+  octaves; over 3 or 4 its rise across any 3 cases is under 10%, and T₁ keeps 64 KiB.
 
 **Why a fit, and not one case per coefficient.** Every Stage A case mixes several features. A
 codelet case pays its invocations, its calls and, at L2 and DRAM, its excess bytes. A strided
@@ -326,7 +341,7 @@ real grid, with made-up times:
 - a file of another grid, a repeated or unknown case, and a timed case without a positive T are
   refused.
 
-`tests/bends_test.cpp` (23 tests) checks the bend-point rule the same way, on Stage A's real grid
+`tests/bends_test.cpp` (24 tests) checks the bend-point rule the same way, on Stage A's real grid
 with made-up `bw.copy` times. It is macOS only too:
 - the footprints of the 154 bandwidth cases, and that `bytes.l2` is charged exactly above them;
 - a three-level curve gives both levels exactly, with the steps and θ planted;
@@ -338,6 +353,7 @@ with made-up `bw.copy` times. It is macOS only too:
   scale: no level on a flat curve, and both levels exact;
 - a group 40% slower or faster has its scale stop at a bound, which the report names, and a +150%
   step at 512 KiB under noise is not taken up by the scales;
+- a step between two groups, or the last group 50% or 100% slow, gives no level;
 - any one of the 4 cases on either side of either edge missing keeps the level;
 - the rise is a median of 3 near cases: one fast or slow case among them does not change it, and
   cases beyond two octaves cannot judge; it is judged on times put back on one scale;
@@ -358,8 +374,9 @@ Each of these changes to the rule makes some of them fail:
   as a mean, without taking `op`'s θ off, or on the times as timed;
 - T₂ made to have a break;
 - no scales for the groups, or scales without bounds;
+- a rise across two groups counted with a scale at its bound;
 - breaks between two groups.
 
 The order that breaks a tie is not tested: it never changes the constants. With
 `feature_params`' defaults set to a rule's values, as the commit after Stage A will set them, all
-23 still pass.
+24 still pass.

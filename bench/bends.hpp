@@ -14,7 +14,8 @@
 //   value is their geometric mean rounded down, ⌊√(F · F')⌋, so every case stays on its side.
 //   Each level's break has a value in its window: within two octaves of b2.md's value, but for T1
 //   not below 96 KiB. Below that a copy's time is mostly its call, so a change in the call's cost
-//   reads as a rise per element, and an L1 edge there keeps b2.md's 64 KiB. T1's window is
+//   reads as a rise per element. An L1 edge below 76 KiB keeps b2.md's 64 KiB; one from 76 KiB
+//   to 90 KiB can be caught at the window's first break, a grid step high. T1's window is
 //   [96 KiB, 256 KiB] and T2's [2 MiB, 32 MiB], so T1's break is an L1 edge and T2's an L2 one,
 //   as docs/plan.md's "β_level − β_L1" has them, and T1 < T2.
 // - Fits. For each choice of T1's break or none, and T2's break or none, that leaves at least
@@ -41,7 +42,9 @@
 //   - the cases' rise: the kRiseSide (3) cases just below the break and the kRiseSide just above
 //     it all lie within kNear (two octaves) of its value, and the median of (time · h − op's θ) /
 //     elements over those above is at least 10% more than over those below. A median of 3 is
-//     one case's own value, so a step must hold for 2 of the 3.
+//     one case's own value, so a step must hold for 2 of the 3. When those cases are of two
+//     groups and either group's scale is at a bound, the rise is 0: that group may be further
+//     apart than the bound, and the rest would read as a rise.
 //   The second keeps a level where the cases show one: a gap in the cases (a missing group, say)
 //   does not place a level beside it, and one step between the two windows, which the fit can
 //   share between them, makes no level at all.

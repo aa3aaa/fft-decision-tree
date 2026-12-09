@@ -267,12 +267,13 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     out.theta_l2 = best_theta[2];
     out.theta_dram = best_theta[3];
     out.group_scale = best_scale;
-    out.scale_at_bound = std::any_of(best_scale.begin() + 1, best_scale.end(), [](double h) {
-        return h == kScaleMost || h == 1 / kScaleMost;
-    });
+    const auto at_bound = [](double h) { return h == kScaleMost || h == 1 / kScaleMost; };
+    out.scale_at_bound = std::any_of(best_scale.begin() + 1, best_scale.end(), at_bound);
     // The cases' own rise across a break: the median time per element (each time on the first
     // group's scale), less the fitted op, of the kRiseSide cases just above it over that of the
-    // kRiseSide just below, less 1; 0 unless they all lie within kNear of the break.
+    // kRiseSide just below, less 1; 0 unless they all lie within kNear of the break, and 0 when
+    // they are of two groups and either group's scale is at a bound: that group may be further
+    // apart than the bound, and the rest would read as a rise.
     const auto rise = [&](std::size_t a) {
         const std::size_t lo = upto[a];
         if (lo < kRiseSide || n - lo < kRiseSide) {
@@ -282,6 +283,11 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
         if (static_cast<double>(used[lo - kRiseSide].footprint) * kNear < v ||
             static_cast<double>(used[lo + kRiseSide - 1].footprint) > v * kNear) {
             return 0.0;
+        }
+        for (std::size_t i = lo - kRiseSide; i < lo + kRiseSide; ++i) {
+            if (gi[i] != gi[lo] && (at_bound(best_scale[gi[i]]) || at_bound(best_scale[gi[lo]]))) {
+                return 0.0;
+            }
         }
         std::vector<double> below, above;
         for (std::size_t i = 0; i < kRiseSide; ++i) {
