@@ -2,8 +2,8 @@
 
 Each seed of Stage B's sample takes 6 random plans at every train length, out of place
 ([../fit.md](../fit.md) §4). `planner/random_plans.hpp` draws them. It times nothing and reads no
-model, and the tests check it against a simulation over every tree of small lengths. The rules
-below are proposals of 9 Dec for the author to confirm; each is a line of code.
+model, and the tests check it against a simulation over every tree of small lengths. The author
+confirmed the four rules below on 9 Dec.
 
 ## 1. The rule
 
@@ -57,8 +57,8 @@ This reads `docs/plan.md` §3, "20% uniformly random plans", the way the plan wo
 in §4: "uniformly random valid plans …, stratified by top-level algorithm". Each plan is uniform
 within its root's kind, and the kinds come up alike; it is not uniform over all plans, which at 27
 lengths would give none. The audit deals its kinds in turn and draws without replacement
-([audit.md](audit.md)); the random plans draw a kind at random each time. The author decides
-whether this reading stands.
+([audit.md](audit.md)); the random plans draw a kind at random each time. The author accepted
+this reading with U2 on 9 Dec.
 
 ## 3. Sizes
 

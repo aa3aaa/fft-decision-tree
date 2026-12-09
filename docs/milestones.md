@@ -128,7 +128,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   `fcp_top16` finds its top 16 by an exact search over the plan space
   ([planners/top-plans.md](planners/top-plans.md)) once θ0 exists, and
   `planner/random_plans.hpp` draws its random plans
-  ([planners/random-plans.md](planners/random-plans.md)), by rules that wait for the author's yes.
+  ([planners/random-plans.md](planners/random-plans.md)), by rules the author confirmed on 9 Dec.
 - the gate's analysis, ahead of the rest of PR E ([gate.md](gate.md)): the gate set, r, a, Δ and
   the class-stratified bootstrap of `docs/prereg.md` §5 in `fcp_gate`, a separate stdlib Python
   bootstrap that matches it bit for bit, and the three fixtures of §5 in CI (shared plans fail, a

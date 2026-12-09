@@ -1,15 +1,15 @@
 // Stage B's random plans (docs/fit.md section 4, docs/planners/random-plans.md): for each fit seed
 // and train length, 6 plans drawn at random from the plan space, out of place, with the plan
-// space's own draw (docs/planners/plan-space.md section 4). The rules, proposed 9 Dec for the
-// author to confirm:
+// space's own draw (docs/planners/plan-space.md section 4). The rules, confirmed by the author on
+// 9 Dec:
 //   - U1, the generator: for seed f and length n, SplitMix64 starts at kFitSeeds[f - 1] XOR
 //     (n << 8). The seeds differ only in their last two bits, so XOR n alone would start two seeds
 //     alike at lengths that differ there (16 and 19). The start is never a seed itself, where the
 //     folds' generator starts;
-//   - U2, the draw (draw_rule): by_kind draws the root's kind first, by_tree a tree of the whole
-//     space. A tree with no plan in format v1 is drawn again. By tree, 27 of the 160 train lengths
-//     (prime_rough and large_pf) gave no plan in 2 000 draws: nested Rader trees fill almost all of
-//     their space and exceed format v1's caps;
+//   - U2, the draw (draw_rule): by_kind, Stage B's rule, draws the root's kind first; by_tree, kept
+//     for the tests, a tree of the whole space. A tree with no plan in format v1 is drawn again. By
+//     tree, 27 of the 160 train lengths (prime_rough and large_pf) gave no plan in 2 000 draws:
+//     nested Rader trees fill almost all of their space and exceed format v1's caps;
 //   - U3, repeats: a tree whose plan bytes are already in the seed's sample (`taken`, and the
 //     earlier places) is drawn again. A place with max_tries draws and no usable plan stays empty,
 //     and so do the places after it;
