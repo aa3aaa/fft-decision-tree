@@ -98,6 +98,10 @@ never clear, so the order only decides which break the report names, never the c
 H, S_conf and S_page are not set from Stage A. plan.md ties H to "½ L1", a size of the chip, and
 S_page is the page size: neither is a bend of the bandwidth sweep. They keep b2.md's values.
 
+The author confirmed the rule's choices that need no data on 10 Dec, before Stage A's run of
+record: the two windows, the 10% threshold, the scales' bound of 1.3, and H, S_conf and S_page
+kept at b2.md's values.
+
 **One set of constants for every tool.** The constants are `feature_params`' defaults
 (`planner/features.hpp`), which every tool uses and `model-v1` freezes. `fcp_prior` prints the
 rule's T₁ and T₂, and writes θ0 only when they equal those defaults. Otherwise it exits with code 3
