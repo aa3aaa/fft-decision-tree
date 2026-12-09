@@ -75,7 +75,8 @@ format::plan plan_of(const plan_spec &p);
 // non-empty; every n a train length of t; every (n, id) once; every tree one of n, lowerable
 // forward and out of place, or a vDSP entry point that vDSP takes at n; no two plans of one n with
 // the same bytes, and no entry point twice at one n; at most kGroupMax lines of one n. It lowers
-// every plan, one length at a time.
+// every plan, one length at a time, and compares plans by a hash of their bytes (in full when two
+// hashes match), so it holds at most two plans' bytes at once.
 std::string check_plans(const length_table &t, const std::vector<plan_spec> &plans);
 
 // --smoke's plans: the first plan of each length, in list order.

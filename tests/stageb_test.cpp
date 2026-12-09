@@ -5,6 +5,7 @@
 
 #include "audit.hpp"
 #include "plan_space.hpp"
+#include "random_plans.hpp"
 #include "rng.hpp"
 
 #include "fcp/planner/b1prime.hpp"
@@ -174,6 +175,39 @@ TEST(StageBList, ChecksEveryPlanBeforeAnything)
     ASSERT_EQ(many.size(), kGroupMax + 1);
     EXPECT_NE(check_plans(table(), parse(many)).find("more than 64"), std::string::npos);
     EXPECT_EQ(check_plans(table(), parse({many.begin(), many.end() - 1})), "");
+}
+
+// Plans are compared by hash, and in full on a match (planner::sample::plan_set): a copy among the
+// most plans a length holds is found and named with the first, and large plans are compared too.
+TEST(StageBList, FindsAPlanTwiceAmongManyAndNamesTheFirst)
+{
+    const std::uint64_t n = train_from(200, 1)[0];
+    std::vector<std::string> lines = lines_of(n, kGroupMax);
+    ASSERT_EQ(lines.size(), kGroupMax);
+    EXPECT_EQ(check_plans(table(), parse(lines)), "");
+    const std::string id39 = parse({lines[39]})[0].id;
+    const std::string tree39 = lines[39].substr(lines[39].rfind('\t') + 1);
+    lines.back() = std::to_string(n) + "\tcopy\t" + tree39;
+    EXPECT_EQ(check_plans(table(), parse(lines)),
+              "n = " + std::to_string(n) + ": copy has the same plan bytes as " + id39);
+
+    // Two of seed 1's random plans at 101833, tens of MB each, then a copy of the first.
+    const std::uint64_t big = 101833;
+    ASSERT_EQ(table().of(big), split::train);
+    planner::space::plan_space s;
+    ref::SplitMix64 g(planner::sample::generator_start(1, big));
+    const std::vector<planner::sample::random_plan> drawn = planner::sample::random_plans(
+        s, big, 1, {}, [&g] { return g.next(); }, planner::sample::draw_rule::by_kind, nullptr, 2);
+    ASSERT_EQ(drawn.size(), 2u);
+    EXPECT_GT(drawn[0].size, std::size_t{1} << 20);
+    std::vector<std::string> two;
+    for (const planner::sample::random_plan &p : drawn) {
+        two.push_back(std::to_string(big) + "\t" + p.id + "\t" + planner::to_text(p.t));
+    }
+    EXPECT_EQ(check_plans(table(), parse(two)), "");
+    two.push_back(std::to_string(big) + "\tcopy\t" + planner::to_text(drawn[0].t));
+    EXPECT_EQ(check_plans(table(), parse(two)),
+              "n = 101833: copy has the same plan bytes as " + drawn[0].id);
 }
 
 TEST(StageBList, ATreeWithoutAPlanIsRefused)

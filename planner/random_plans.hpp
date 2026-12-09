@@ -21,8 +21,8 @@
 // has to run over the random plans and the neighbours together.
 //
 // Model-free and untimed. Like the audit sample, it may run on any length; Stage B's caller keeps
-// to train lengths. Planner-internal: the tests use it, and so will the sample's tool, still to
-// come.
+// to train lengths. Planner-internal: the tests and fcp_stageb's duplicate check (plan_set) use it,
+// and so will the sample's tool, still to come.
 #pragma once
 
 #include "natural.hpp"
