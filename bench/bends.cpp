@@ -126,15 +126,23 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     std::size_t best_a = 0, best_b = 0;
     std::vector<double> best_theta;
     const std::size_t n = used.size();
-    for (std::size_t a = 0; a < F.size(); ++a) {
-        if (upto[a] < kMinSide) {
+    // The value of the break after F[a], and whether it is in T1's or T2's window.
+    const auto value = [&](std::size_t a) { return isqrt(F[a] * F[a + 1]); };
+    const auto t1_window = [&](std::size_t a) {
+        return value(a) >= kT1Least && value(a) <= kT1Most;
+    };
+    const auto t2_window = [&](std::size_t b) {
+        return value(b) >= kT2Least && value(b) <= kT2Most;
+    };
+    for (std::size_t a = 0; a + 1 < F.size(); ++a) {
+        if (upto[a] < kMinSide || !t1_window(a)) {
             continue;
         }
-        for (std::size_t b = a + 1; b < F.size(); ++b) {
-            if (upto[b] - upto[a] < kMinSide || n - upto[b] < kMinSide) {
+        for (std::size_t b = a + 1; b + 1 < F.size(); ++b) {
+            if (upto[b] - upto[a] < kMinSide || n - upto[b] < kMinSide || !t2_window(b)) {
                 continue;
             }
-            const pm::feature_params params{F[a], F[b]};
+            const pm::feature_params params{value(a), value(b)};
             in.phi = model::matrix(n, 4);
             for (std::size_t i = 0; i < n; ++i) {
                 const pm::fvec phi = pm::features_of(used[i].shapes, params);
@@ -153,8 +161,8 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
             }
         }
     }
-    const pm::feature_params b2{};
-    out.params = b2;
+    out.params.l2_bytes = kB2T1;
+    out.params.dram_bytes = kB2T2;
     if (out.pairs == 0) {
         return out;
     }
@@ -168,7 +176,7 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
         fitted_break k;
         k.below = F[a];
         k.above = F[a + 1];
-        k.value = isqrt(F[a] * F[a + 1]);
+        k.value = value(a);
         k.step = step;
         k.clear = out.theta_move > 0 && step >= kMinStep;
         return k;
@@ -178,21 +186,13 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     const double below_dram = out.theta_move + out.theta_l2 * bpe;
     out.lower = make(best_a, below_l2 > 0 ? out.theta_l2 * bpe / below_l2 : 0.0);
     out.upper = make(best_b, below_dram > 0 ? out.theta_dram * bpe / below_dram : 0.0);
-    // √(64 KiB · 8 MiB) = 2^19.5 bytes: a lone clear break below it is T1, at or above it T2.
-    const auto nearer_t1 = [](std::uint64_t v) { return v * v < (std::uint64_t{1} << 39); };
-    if (out.lower.clear && out.upper.clear) {
+    if (out.lower.clear) {
         out.params.l2_bytes = out.lower.value;
+        out.t1_from_rule = true;
+    }
+    if (out.upper.clear) {
         out.params.dram_bytes = out.upper.value;
-        out.t1_from_rule = out.t2_from_rule = true;
-    } else if (out.lower.clear || out.upper.clear) {
-        const std::uint64_t v = out.lower.clear ? out.lower.value : out.upper.value;
-        if (nearer_t1(v)) {
-            out.params.l2_bytes = v;
-            out.t1_from_rule = true;
-        } else {
-            out.params.dram_bytes = v;
-            out.t2_from_rule = true;
-        }
+        out.t2_from_rule = true;
     }
     return out;
 }

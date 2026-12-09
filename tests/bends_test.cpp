@@ -63,6 +63,16 @@ std::uint64_t isqrt(std::uint64_t x)
     return r;
 }
 
+// docs/planners/b2.md's constants, which the rule falls back to whatever feature_params' defaults
+// are.
+pm::feature_params b2()
+{
+    pm::feature_params p;
+    p.l2_bytes = kB2T1;
+    p.dram_bytes = kB2T2;
+    return p;
+}
+
 // The value the rule gives a step between the footprints at or below x and those above it.
 std::uint64_t value_at(std::uint64_t x)
 {
@@ -183,7 +193,7 @@ TEST(BendPoints, AFlatCurveKeepsB2sValues)
     EXPECT_FALSE(r.upper.clear);
     EXPECT_FALSE(r.t1_from_rule);
     EXPECT_FALSE(r.t2_from_rule);
-    EXPECT_EQ(r.params, pm::feature_params{});
+    EXPECT_EQ(r.params, b2());
 }
 
 TEST(BendPoints, StepsBelowTenPercentAreNotBends)
@@ -191,35 +201,67 @@ TEST(BendPoints, StepsBelowTenPercentAreNotBends)
     const bend_result r = bends_of(cases_text(levels(128 * KiB, 0.08, 16 * MiB, 0.08)));
     EXPECT_FALSE(r.lower.clear);
     EXPECT_FALSE(r.upper.clear);
-    EXPECT_EQ(r.params, pm::feature_params{});
+    EXPECT_EQ(r.params, b2());
     const bend_result s = bends_of(cases_text(levels(128 * KiB, 0.12, 16 * MiB, 0.12)));
     EXPECT_EQ(s.params.l2_bytes, value_at(128 * KiB));
     EXPECT_EQ(s.params.dram_bytes, value_at(16 * MiB));
 }
 
-TEST(BendPoints, ALoneStepIsT1OrT2ByWhereItIs)
+TEST(BendPoints, EachLevelIsFoundOnlyInItsWindow)
 {
-    // Below 2^19.5 bytes it is T1, and T2 keeps 8 MiB.
+    // A lone step at an L1 edge is T1, and T2 keeps 8 MiB.
     const bend_result low = bends_of(cases_text(levels(128 * KiB, 0.8, 0, 0)));
     EXPECT_TRUE(low.t1_from_rule);
     EXPECT_FALSE(low.t2_from_rule);
     EXPECT_EQ(low.params.l2_bytes, value_at(128 * KiB));
-    EXPECT_EQ(low.params.dram_bytes, 8 * MiB);
-    // Above it, it is T2, and T1 keeps 64 KiB.
+    EXPECT_EQ(low.params.dram_bytes, kB2T2);
+    // A lone step at an L2 edge is T2, and T1 keeps 64 KiB.
     const bend_result high = bends_of(cases_text(levels(16 * MiB, 1.5, 0, 0)));
     EXPECT_FALSE(high.t1_from_rule);
     EXPECT_TRUE(high.t2_from_rule);
-    EXPECT_EQ(high.params.l2_bytes, 64 * KiB);
+    EXPECT_EQ(high.params.l2_bytes, kB2T1);
     EXPECT_EQ(high.params.dram_bytes, value_at(16 * MiB));
-    // The same holds for a lone step on either side of 2^19.5 bytes, wherever the fit put the
-    // other break: T1 < T2 always.
-    for (const std::uint64_t at : {16 * KiB, 512 * KiB, 1 * MiB, 32 * MiB}) {
-        const bend_result r = bends_of(cases_text(levels(at, 0.5, 0, 0)));
-        EXPECT_EQ(r.t1_from_rule ? r.params.l2_bytes : r.params.dram_bytes, value_at(at)) << at;
-        EXPECT_NE(r.t1_from_rule, r.t2_from_rule) << at;
-        EXPECT_EQ(r.t1_from_rule, value_at(at) * value_at(at) < (std::uint64_t{1} << 39)) << at;
-        EXPECT_LT(r.params.l2_bytes, r.params.dram_bytes) << at;
+    // A step in a window is found exactly where it is. One outside both is not a level of the
+    // model: the fit may put the nearest break of a window at it, but a level is always in its
+    // window.
+    const std::vector<std::uint64_t> F = copy_footprints();
+    std::size_t inside = 0;
+    for (std::size_t a = 0; a + 1 < F.size(); ++a) {
+        const std::uint64_t v = isqrt(F[a] * F[a + 1]);
+        const bool t1 = v >= kT1Least && v <= kT1Most;
+        const bool t2 = v >= kT2Least && v <= kT2Most;
+        const bend_result r = bends_of(cases_text(levels(F[a], 0.8, 0, 0)));
+        if (t1 || t2) {
+            ++inside;
+            EXPECT_EQ(t1 ? r.params.l2_bytes : r.params.dram_bytes, v) << F[a];
+            EXPECT_EQ(t1 ? r.params.dram_bytes : r.params.l2_bytes, t1 ? kB2T2 : kB2T1) << F[a];
+        }
+        EXPECT_TRUE(r.params.l2_bytes == kB2T1 ||
+                    (r.params.l2_bytes >= kT1Least && r.params.l2_bytes <= kT1Most))
+            << F[a];
+        EXPECT_TRUE(r.params.dram_bytes == kB2T2 ||
+                    (r.params.dram_bytes >= kT2Least && r.params.dram_bytes <= kT2Most))
+            << F[a];
     }
+    EXPECT_EQ(inside, 12u + 16u); // 12 breaks in T1's window, 16 in T2's
+}
+
+TEST(BendPoints, AThirdLevelDoesNotMoveT1)
+{
+    // An L1 edge, an L2 edge and a third level above it: T1 stays at the L1 edge.
+    const curve three = [](std::uint64_t n, std::uint64_t F) {
+        return levels(128 * KiB, 0.25, 16 * MiB, 0.4)(n, F) * (F > 32 * MiB ? 1.4 : 1);
+    };
+    const bend_result r = bends_of(cases_text(three));
+    EXPECT_EQ(r.params.l2_bytes, value_at(128 * KiB));
+    EXPECT_EQ(r.params.dram_bytes, value_at(16 * MiB));
+    // and a third level just above 10% does not move it either.
+    const curve small = [](std::uint64_t n, std::uint64_t F) {
+        return levels(128 * KiB, 0.05, 16 * MiB, 0.4)(n, F) * (F > 32 * MiB ? 1.11 : 1);
+    };
+    const bend_result s = bends_of(cases_text(small));
+    EXPECT_EQ(s.params.l2_bytes, kB2T1);
+    EXPECT_EQ(s.params.dram_bytes, value_at(16 * MiB));
 }
 
 TEST(BendPoints, AStepDownIsNotABend)
@@ -229,7 +271,7 @@ TEST(BendPoints, AStepDownIsNotABend)
     }));
     EXPECT_FALSE(r.t1_from_rule);
     EXPECT_FALSE(r.t2_from_rule);
-    EXPECT_EQ(r.params, pm::feature_params{});
+    EXPECT_EQ(r.params, b2());
 }
 
 TEST(BendPoints, NoiseAndAnOutlierDoNotMoveTheLevels)
@@ -257,6 +299,29 @@ TEST(BendPoints, NoiseAndAnOutlierDoNotMoveTheLevels)
     EXPECT_EQ(r.params.dram_bytes, value_at(16 * MiB));
 }
 
+TEST(BendPoints, NoiseAndUnevenSmallCopiesAreNoLevel)
+{
+    // A flat curve with ±3% of noise, for 10 SplitMix64 streams: no level.
+    for (std::uint64_t seed = 1; seed <= 10; ++seed) {
+        std::uint64_t state = seed;
+        const auto noise = [&] {
+            std::uint64_t z = (state += 0x9E3779B97F4A7C15);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EB;
+            z ^= z >> 31;
+            return 0.97 + 0.06 * static_cast<double>(z >> 11) / 9007199254740992.0;
+        };
+        const bend_result r = bends_of(cases_text(
+            [&](std::uint64_t n, std::uint64_t F) { return levels(0, 0, 0, 0)(n, F) * noise(); }));
+        EXPECT_EQ(r.params, b2()) << seed;
+    }
+    // A cost of 0.5 ns per element left over from a multiple of 8: no level.
+    const bend_result r = bends_of(cases_text([](std::uint64_t n, std::uint64_t F) {
+        return levels(0, 0, 0, 0)(n, F) + 0.5 * static_cast<double>(n % 8);
+    }));
+    EXPECT_EQ(r.params, b2());
+}
+
 TEST(BendPoints, ASmoothRampGivesTwoLevelsInOrder)
 {
     // The cost per element doubles each octave of footprint from 64 KiB to 64 MiB: no step.
@@ -266,9 +331,10 @@ TEST(BendPoints, ASmoothRampGivesTwoLevelsInOrder)
     }));
     EXPECT_TRUE(r.t1_from_rule);
     EXPECT_TRUE(r.t2_from_rule);
-    EXPECT_LT(r.params.l2_bytes, r.params.dram_bytes);
-    EXPECT_GT(r.params.l2_bytes, 64 * KiB);
-    EXPECT_LT(r.params.dram_bytes, 64 * MiB);
+    EXPECT_GE(r.params.l2_bytes, kT1Least);
+    EXPECT_LE(r.params.l2_bytes, kT1Most);
+    EXPECT_GE(r.params.dram_bytes, kT2Least);
+    EXPECT_LE(r.params.dram_bytes, kT2Most);
 }
 
 TEST(BendPoints, MissingCasesAreSkipped)
@@ -290,7 +356,7 @@ TEST(BendPoints, MissingCasesAreSkipped)
 
 TEST(BendPoints, TooFewCasesKeepB2sValues)
 {
-    // 11 cases left: no pair has 4 on each side.
+    // The 11 smallest cases left: no break in T1's window.
     const std::vector<std::uint64_t> F = copy_footprints();
     const bend_result r =
         bends_of(cases_text(levels(128 * KiB, 0.8, 16 * MiB, 1.5),
@@ -298,30 +364,30 @@ TEST(BendPoints, TooFewCasesKeepB2sValues)
     EXPECT_EQ(r.used, 11u);
     EXPECT_EQ(r.pairs, 0u);
     EXPECT_FALSE(r.fitted);
-    EXPECT_EQ(r.params, pm::feature_params{});
-    // 12 cases: one pair, 4 on each side.
-    const bend_result s =
-        bends_of(cases_text(levels(128 * KiB, 0.8, 16 * MiB, 1.5),
-                            copy_ids([&](std::uint64_t f) { return f > F[11]; })));
-    EXPECT_EQ(s.used, 12u);
-    EXPECT_EQ(s.pairs, 1u);
-    EXPECT_EQ(s.lower.below, F[3]);
-    EXPECT_EQ(s.upper.below, F[7]);
+    EXPECT_EQ(r.params, b2());
 }
 
 TEST(BendPoints, EachSideHoldsAtLeastFourCases)
 {
+    // With every case of the grid, each break of T1's window and of T2's makes a pair.
     const std::vector<std::uint64_t> F = copy_footprints();
-    // A step after the 4th case is found where it is.
-    const bend_result r = bends_of(cases_text(levels(F[3], 0.8, 16 * MiB, 1.5)));
-    EXPECT_EQ(r.lower.below, F[3]);
-    EXPECT_EQ(r.params.l2_bytes, isqrt(F[3] * F[4]));
-    // One after the 3rd cannot be: the fit puts it elsewhere.
-    const bend_result s = bends_of(cases_text(levels(F[2], 0.8, 16 * MiB, 1.5)));
-    EXPECT_NE(s.lower.below, F[2]);
-    EXPECT_GE(s.lower.below, F[3]);
-    // The pairs fitted: every (a, b) with 4 cases on each side.
-    EXPECT_EQ(r.pairs, (61u - 11u) * (61u - 11u + 1u) / 2u);
+    std::size_t in1 = 0, in2 = 0;
+    for (std::size_t a = 0; a + 1 < F.size(); ++a) {
+        const std::uint64_t v = isqrt(F[a] * F[a + 1]);
+        in1 += v >= kT1Least && v <= kT1Most ? 1 : 0;
+        in2 += v >= kT2Least && v <= kT2Most ? 1 : 0;
+    }
+    const curve c = levels(128 * KiB, 0.8, 16 * MiB, 1.5);
+    EXPECT_EQ(bends_of(cases_text(c)).pairs, in1 * in2);
+    // With 4 cases above the L2 step, T2 is found there; with 3, it cannot be.
+    const auto above = std::upper_bound(F.begin(), F.end(), 16 * MiB) - F.begin();
+    for (const std::size_t left : {4u, 3u}) {
+        const std::uint64_t last = F[static_cast<std::size_t>(above) + left - 1];
+        const bend_result r =
+            bends_of(cases_text(c, copy_ids([&](std::uint64_t f) { return f > last; })));
+        EXPECT_EQ(r.used, static_cast<std::size_t>(above) + left);
+        EXPECT_EQ(r.params.dram_bytes == value_at(16 * MiB), left == 4) << left;
+    }
 }
 
 TEST(BendPoints, ReportNamesWhereEachConstantComesFrom)

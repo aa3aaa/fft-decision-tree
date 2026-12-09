@@ -144,4 +144,5 @@ both fits must return it.
   18 random plans of about 400 MB each would be about 7 GB) and reads each back before every
   batch. The files go when the length ends.
 - **The feature constants.** Stage A's bend points set T₁ and T₂ (`docs/fit.md` §2). These tools
-  use `feature_params`' defaults, which `fcp_prior` makes the rule's values before θ0 exists.
+  use `feature_params`' defaults, and `fcp_prior` writes θ0 only once a commit has made them the
+  rule's values.

@@ -8,8 +8,9 @@
 // then for each length its B1′ plans t01 to t08 and B2's plans t09 to t16. --n, repeated, takes
 // those train lengths alone instead of all of them. A line per length goes to standard output.
 //
-// B2's features use the constants of docs/planners/b2.md (feature_params' defaults), as fcp_prior
-// and fcp_fit do; the θ file holds coefficients only.
+// B2's features use feature_params' defaults, as fcp_fit does: the constants fcp_prior accepted
+// when it wrote θ0 (b2.md's, or the bend-point rule's once a commit set them: docs/fit.md section
+// 2). The θ file names them in a comment only.
 //
 // Exit codes: 0 written; 2 a usage error, an unreadable θ file, a length that is not a train
 // length, or a search that failed (its step cap, or a cost that differs from its plan's); 8 FILE
