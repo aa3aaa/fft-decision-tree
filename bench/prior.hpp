@@ -4,15 +4,16 @@
 //
 // The rule, fixed before any fit and before Stage A ran: each plan case of the grid that the run
 // timed (not missing) is a row; its features are those of its plan (plan_of, then features_of
-// with the feature constants in force) and its time is its T, ns per call; the fit is model::fit
-// with no prior, λ = 0 and no merge, each case weighing the same (relative error). Machine loops
-// have no plan and no features, and take no part. Nothing here times anything: the times come
-// from the file.
+// with the constants of the bend-point rule, bench/bends.hpp) and its time is its T, ns per call;
+// the fit is model::fit with no prior, λ = 0 and no merge, each case weighing the same (relative
+// error). Machine loops have no plan and no features, and take no part. Nothing here times
+// anything: the times come from the file.
 #pragma once
 
 #include "features.hpp"
 #include "fit.hpp"
 #include "lengths.hpp"
+#include "micro.hpp"
 
 #include <array>
 #include <cstddef>
@@ -33,6 +34,13 @@ struct case_line {
 // The rows of a cases.tsv text. Throws std::invalid_argument unless its first line is
 // micro::case_row::header() and every other line has that many columns.
 std::vector<case_line> parse_cases(std::istream &in);
+
+// The T of each case of grid, in grid order, from rows: NaN for a case with no row or a row not
+// timed (missing or not_run). Throws std::invalid_argument when a row's id is not the grid's or
+// repeats, its columns differ from the grid's case of that id, or a timed row's T is not a number
+// above 0.
+std::vector<double> case_times(const std::vector<micro::case_spec> &grid,
+                               const std::vector<case_line> &rows);
 
 struct prior_result {
     planner::model::theta theta{};

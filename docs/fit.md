@@ -33,12 +33,55 @@ Each fit's ridge pulls its coefficients toward their Stage A values (`docs/prere
    one row: 723 plan cases in a complete run. The 36 machine loops have no plan, so they have no
    features and take no part.
 2. **Features.** A row's features are those of the case's own plan: `plan_of`, then `features_of`
-   with the feature constants in force. **Time:** the case's T from `cases.tsv`, in ns per call.
+   with the constants the bend-point rule gives (below). **Time:** the case's T from `cases.tsv`,
+   in ns per call.
 3. **The fit.** θ0 is §3's fit with no prior, λ = 0 and no merge. That is the weighted NNLS of the
    rows, each case its own group, so every case weighs the same in relative error.
 4. **Refusal.** `fcp_prior` refuses an incomplete run, one with more than 25% of its 759 cases
    missing (`docs/stage-a.md`, "The run of record"). It writes θ0 as a θ file, the format
    `fcp_explain` reads.
+
+**The memory levels: the bend-point rule.** `docs/plan.md` §3 (Memory) has the two levels of the
+memory features, T₁ and T₂, "fixed from bend points in the bandwidth sweep". The author chose to
+follow it on 9 Dec, before Stage A's run of record, and this rule was committed before any Stage A
+result was read. `fcp_prior` applies it before the fit (`bench/bends.hpp`):
+1. **Cases.** The `bw.copy` cases that the run timed and did not mark missing: 61 in a complete
+   run, with footprints from 2 KiB to 64 MiB. A case's footprint is the one the features compare
+   with T₁ and T₂ (`footprint_of`): 32 bytes per element, for IN and OUT.
+2. **Fits.** For every pair of footprints F₁ < F₂ of those cases that leaves at least 4 cases at
+   or below F₁, 4 between them and 4 above F₂: the cases' own features with T₁ = F₁ and T₂ = F₂
+   (for a COPY these are `op`, `move`, `bytes.l2` and `bytes.dram`), fitted as θ0 is. The pair
+   with the least rms relative error wins, and a tie goes to the smaller F₁, then the smaller F₂.
+   A complete run has 1 275 such pairs.
+3. **Clear steps.** A break counts when the fitted cost per element rises across it by at least
+   10%. If `move`'s θ is 0, neither counts.
+4. **Values.** A break's value is the geometric mean of the footprints on its two sides, rounded
+   down, so every case stays on its side.
+5. **Levels.**
+   - Both breaks clear: T₁ is the lower one's value, and T₂ the upper one's.
+   - One clear: its value is T₁ if it is below 2^19.5 bytes (the geometric mean of 64 KiB and
+     8 MiB), and T₂ otherwise. The other level keeps b2.md's value.
+   - Neither clear, or too few cases for a pair: both keep b2.md's values, 64 KiB and 8 MiB.
+
+   So T₁ < T₂ always.
+
+H, S_conf and S_page are not set from Stage A. plan.md ties H to "½ L1", a size of the chip, and
+S_page is the page size: neither is a bend of the bandwidth sweep. They keep b2.md's values.
+
+**One set of constants for every tool.** The constants are `feature_params`' defaults
+(`planner/features.hpp`), which every tool uses and `model-v1` freezes. `fcp_prior` prints the
+rule's T₁ and T₂, and writes θ0 only when they equal those defaults. Otherwise it exits with code 3
+and writes nothing: the defaults are then set to the rule's values in a commit, and `fcp_prior` is
+run again. θ0's file names the constants in a comment.
+
+**Why this rule.** The memory features charge an op's moved bytes at a step in its footprint, so
+the rule fits that step to the plainest case of it: a copy, whose time is its dispatch, its
+elements and its excess bytes. Fitting `op` together with the levels keeps the per-call cost of
+the small copies from passing for a step. The tests' made-up curves show what the rule does:
+- exact levels are found where they are;
+- ±3% noise with two cases at 1.6 times their time does not move them;
+- steps under 10%, and steps down, keep b2.md's values;
+- a smooth ramp gives two levels, in order.
 
 **Why a fit, and not one case per coefficient.** Every Stage A case mixes several features. A
 codelet case pays its invocations, its calls and, at L2 and DRAM, its excess bytes. A strided
@@ -62,7 +105,8 @@ prototype with merges, on exact times from a planted θ, did two:
 It missed the planted θ by 2.7% rms. Without merges the design determines every coefficient, as
 above.
 
-**Where the prior is used.** No Stage A value chooses a feature or a grid point (`docs/stage-a.md`).
+**Where the prior is used.** Apart from T₁ and T₂ (above), no Stage A value chooses a feature or a
+grid point (`docs/stage-a.md`).
 The prior enters the fits only as the ridge's target and the merges' ratios. Outside the fits it has
 one use: it ranks half of Stage B's top 16 plans (§4).
 
@@ -154,10 +198,9 @@ the nearest to B2's choices. Two other rankings were set aside:
 The rank depends only on a plan's features, not on its Stage B time, so ranking by θ0 does not bias
 the fit. `docs/stage-a.md` was changed in the same commit to allow this use of the prior.
 
-**Also open: the feature constants.** b2.md calls the constants T₁, T₂, H, S_conf and S_page
-provisional until Stage A's bend points. `docs/stage-a.md` says that no Stage A value chooses a
-feature. The prior and the fits here use the constants as b2.md gives them. Whether Stage A may
-move them is the author's decision, to be taken before the prior is computed.
+**The feature constants.** The author decided on 9 Dec that Stage A sets T₁ and T₂ by the
+bend-point rule of §2, and that H, S_conf and S_page keep b2.md's values. The top 16, the random
+plans and the neighbours are made after θ0, so they use the constants `fcp_prior` accepted.
 
 ## 5. Tests
 
@@ -186,3 +229,12 @@ real grid, with made-up times:
 - the 25% rule;
 - a file of another grid, a repeated or unknown case, and a timed case without a positive T are
   refused.
+
+`tests/bends_test.cpp` (13 tests) checks the bend-point rule the same way, on Stage A's real grid
+with made-up `bw.copy` times. It is macOS only too:
+- the footprints of the 154 bandwidth cases, and that `bytes.l2` is charged exactly above them;
+- a three-level curve gives both levels exactly, with the steps and θ planted;
+- a flat curve, steps under 10% and a step down keep b2.md's values;
+- a lone step is T₁ or T₂ by where it is, and T₁ < T₂;
+- noise and outliers, a smooth ramp, missing cases, too few cases, at least 4 cases a side;
+- the report, and rows refused as the prior refuses them.
