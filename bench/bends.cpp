@@ -58,6 +58,7 @@ struct copy_case {
     std::vector<pm::op_shape> shapes;
     double time = 0;
     double moved = 0; // the case's move feature: elements moved
+    int group = -1;   // its timing group (docs/stage-a.md: cases timed together)
 };
 
 // The median of a few values.
@@ -107,8 +108,8 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
         }
         out.bytes_per_element = phi[f_l2] / phi[f_move];
         if (!std::isnan(T[k])) {
-            used.push_back(
-                {pm::footprint_of(shapes[0]), shapes, T[k], static_cast<double>(phi[f_move])});
+            used.push_back({pm::footprint_of(shapes[0]), shapes, T[k],
+                            static_cast<double>(phi[f_move]), grid[k].group});
         }
     }
     out.used = used.size();
@@ -196,20 +197,25 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     out.theta_l2 = best_theta[2];
     out.theta_dram = best_theta[3];
     // The cases' own rise across a break: the median time per element, less the fitted op, of the
-    // kMinSide cases just above it over that of the kMinSide just below, less 1; 0 unless they all
-    // lie within kNear of the break.
+    // kRiseSide cases just above it over that of the kRiseSide just below, less 1; 0 unless they
+    // are all of one timing group and all lie within kNear of the break.
     const auto rise = [&](std::size_t a) {
         const std::size_t lo = upto[a];
-        if (lo < kMinSide || n - lo < kMinSide) {
+        if (lo < kRiseSide || n - lo < kRiseSide) {
             return 0.0;
         }
         const double v = static_cast<double>(value(a));
-        if (static_cast<double>(used[lo - kMinSide].footprint) * kNear < v ||
-            static_cast<double>(used[lo + kMinSide - 1].footprint) > v * kNear) {
+        if (static_cast<double>(used[lo - kRiseSide].footprint) * kNear < v ||
+            static_cast<double>(used[lo + kRiseSide - 1].footprint) > v * kNear) {
             return 0.0;
         }
+        for (std::size_t i = lo - kRiseSide; i < lo + kRiseSide; ++i) {
+            if (used[i].group != used[lo].group) {
+                return 0.0; // cases timed apart: a difference between groups is no edge
+            }
+        }
         std::vector<double> below, above;
-        for (std::size_t i = 0; i < kMinSide; ++i) {
+        for (std::size_t i = 0; i < kRiseSide; ++i) {
             below.push_back((used[lo - 1 - i].time - out.theta_op) / used[lo - 1 - i].moved);
             above.push_back((used[lo + i].time - out.theta_op) / used[lo + i].moved);
         }

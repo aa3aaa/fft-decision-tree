@@ -97,6 +97,39 @@ curve levels(std::uint64_t t1, double rise1, std::uint64_t t2, double rise2)
 
 // A cases.tsv text for the grid: each bw.copy case timed with T from c, every other case 100 ns,
 // except those in `missing` (missing).
+// The bw.copy cases' timing groups, in the order of copy_footprints.
+std::vector<int> copy_groups()
+{
+    std::vector<std::pair<std::uint64_t, int>> fg;
+    for (const micro::case_spec &c : micro::grid(table())) {
+        if (c.suite == "bw.copy") {
+            fg.emplace_back(footprint(c), c.group);
+        }
+    }
+    std::sort(fg.begin(), fg.end());
+    std::vector<int> g;
+    for (const auto &[f, group] : fg) {
+        g.push_back(group);
+    }
+    return g;
+}
+
+// Whether the rise can judge the break after the a-th footprint of a complete run: kRiseSide cases
+// on each side, all of one group.
+bool judged(std::size_t a)
+{
+    const std::vector<int> g = copy_groups();
+    if (a + 1 < kRiseSide || a + kRiseSide >= g.size()) {
+        return false;
+    }
+    for (std::size_t i = a + 1 - kRiseSide; i <= a + kRiseSide; ++i) {
+        if (g[i] != g[a + 1]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::string cases_text(const curve &c, const std::set<std::string> &missing = {})
 {
     std::string s = micro::case_row::header() + "\n";
@@ -221,18 +254,18 @@ TEST(BendPoints, EachLevelIsFoundOnlyInItsWindow)
     EXPECT_TRUE(high.t2_from_rule);
     EXPECT_EQ(high.params.l2_bytes, kB2T1);
     EXPECT_EQ(high.params.dram_bytes, value_at(16 * MiB));
-    // A step in a window is found exactly where it is. One outside both is not a level of the
-    // model: the fit may put the nearest break of a window at it, but a level is always in its
-    // window.
+    // A step at a break of a window that the cases' rise can judge is found exactly where it is.
+    // One at a break it cannot judge, or outside both windows, is not a level of the model: the
+    // fit may put a break of a window at it, but a level is always in its window.
     const std::vector<std::uint64_t> F = copy_footprints();
-    std::size_t inside = 0;
+    std::size_t exact = 0;
     for (std::size_t a = 0; a + 1 < F.size(); ++a) {
         const std::uint64_t v = isqrt(F[a] * F[a + 1]);
         const bool t1 = v >= kT1Least && v <= kT1Most;
         const bool t2 = v >= kT2Least && v <= kT2Most;
         const bend_result r = bends_of(cases_text(levels(F[a], 0.8, 0, 0)));
-        if (t1 || t2) {
-            ++inside;
+        if ((t1 || t2) && judged(a)) {
+            ++exact;
             EXPECT_EQ(t1 ? r.params.l2_bytes : r.params.dram_bytes, v) << F[a];
             EXPECT_EQ(t1 ? r.params.dram_bytes : r.params.l2_bytes, t1 ? kB2T2 : kB2T1) << F[a];
         }
@@ -243,7 +276,57 @@ TEST(BendPoints, EachLevelIsFoundOnlyInItsWindow)
                     (r.params.dram_bytes >= kT2Least && r.params.dram_bytes <= kT2Most))
             << F[a];
     }
-    EXPECT_EQ(inside, 12u + 16u); // 12 breaks in T1's window, 16 in T2's
+    // T1's from 117 KiB to 235 KiB, and T2's from 3.7 MiB to 29 MiB: 5 and 13.
+    EXPECT_EQ(exact, 5u + 13u);
+}
+
+TEST(BendPoints, AGroupTimedApartIsNoLevel)
+{
+    // A whole timing group 10% or 20% slower or faster than the others: a step at the group's
+    // edge, which no rise judges. No level is placed there; a real level is kept or falls back.
+    const std::vector<int> g = copy_groups();
+    const std::vector<std::uint64_t> F = copy_footprints();
+    const auto group_of = [&](std::uint64_t f) {
+        return g[static_cast<std::size_t>(std::lower_bound(F.begin(), F.end(), f) - F.begin())];
+    };
+    const int last = g.back(), middle = g[F.size() / 2];
+    ASSERT_NE(last, middle);
+    for (const int which : {middle, last}) {
+        for (const double x : {0.8, 0.9, 1.1, 1.2}) {
+            const auto apart = [&](const curve &c) {
+                return [&, c](std::uint64_t n, std::uint64_t f) {
+                    return c(n, f) * (group_of(f) == which ? x : 1.0);
+                };
+            };
+            const bend_result flat = bends_of(cases_text(apart(levels(0, 0, 0, 0))));
+            EXPECT_EQ(flat.params, b2()) << which << " x" << x;
+            const bend_result r =
+                bends_of(cases_text(apart(levels(128 * KiB, 0.15, 16 * MiB, 0.4))));
+            EXPECT_TRUE(r.params.l2_bytes == value_at(128 * KiB) || r.params.l2_bytes == kB2T1)
+                << which << " x" << x << " " << r.params.l2_bytes;
+            EXPECT_TRUE(r.params.dram_bytes == value_at(16 * MiB) || r.params.dram_bytes == kB2T2)
+                << which << " x" << x << " " << r.params.dram_bytes;
+        }
+    }
+}
+
+TEST(BendPoints, TheRiseIsAMedianOfNearCases)
+{
+    const curve c = levels(128 * KiB, 0.15, 16 * MiB, 0.4);
+    // The third case above the L1 edge 10% faster: the median of the 3 above is still the planted
+    // rise, 15%, where their mean would be 11%.
+    const bend_result one = bends_of(cases_text(
+        [&](std::uint64_t n, std::uint64_t F) { return c(n, F) * (F == 185376 ? 0.9 : 1.0); }));
+    EXPECT_EQ(one.params.l2_bytes, value_at(128 * KiB));
+    EXPECT_NEAR(one.lower.rise, 0.15, 0.005);
+    // The cases from 150 KiB to 440 KiB missing: the third case above the L1 edge is beyond two
+    // octaves of it, so the cases cannot judge it and T1 keeps 64 KiB.
+    const bend_result far = bends_of(
+        cases_text(c, copy_ids([](std::uint64_t f) { return f > 150 * KiB && f < 450 * KiB; })));
+    EXPECT_TRUE(far.lower.present);
+    EXPECT_EQ(far.lower.value, value_at(128 * KiB));
+    EXPECT_EQ(far.lower.rise, 0.0);
+    EXPECT_EQ(far.params.l2_bytes, kB2T1);
 }
 
 TEST(BendPoints, AStepAnOctaveOutsideBothWindowsIsNoLevel)
@@ -263,7 +346,7 @@ TEST(BendPoints, AStepAnOctaveOutsideBothWindowsIsNoLevel)
             EXPECT_EQ(r.params, b2()) << F[a] << " +" << up;
         }
     }
-    EXPECT_EQ(outside, 16u);
+    EXPECT_EQ(outside, 14u + 4u); // below 24 KiB, and from 512 KiB to 1 MiB
 }
 
 TEST(BendPoints, AThirdLevelDoesNotMoveT1)
