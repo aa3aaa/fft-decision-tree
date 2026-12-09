@@ -1,6 +1,6 @@
 #include "bends.hpp"
 
-#include "fit.hpp"
+#include "linalg.hpp"
 #include "micro.hpp"
 
 #include <algorithm>
@@ -126,22 +126,16 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
         upto.back() = i + 1;
     }
 
-    model::fit_input in;
-    for (const std::size_t f : columns) {
-        in.names.emplace_back(pm::features()[f].name);
-    }
-    in.prior.assign(4, 0.0);
-    in.free.assign(4, true);
-    for (std::size_t i = 0; i < used.size(); ++i) {
-        in.length.push_back(i); // each case its own group: every case weighs the same
-        in.time.push_back(used[i].time);
-    }
-    const std::vector<double> zero{0.0};
     const std::size_t n = used.size();
     // The value of the break after F[a], and whether it is in T1's or T2's window.
     const auto value = [&](std::size_t a) { return isqrt(F[a] * F[a + 1]); };
     std::vector<std::size_t> t1, t2; // the breaks of each window, ascending, then kNone
     for (std::size_t a = 0; a + 1 < F.size(); ++a) {
+        // A break between two timing groups is none: there a step and the groups' scales are one
+        // model, and the fit could take either.
+        if (used[upto[a] - 1].group != used[upto[a]].group) {
+            continue;
+        }
         if (value(a) >= kT1Least && value(a) <= kT1Most) {
             t1.push_back(a);
         }
@@ -154,9 +148,30 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     // Cases at or below a break, with kNone below every case or above them all.
     const auto below = [&](std::size_t a, std::size_t none) { return a == kNone ? none : upto[a]; };
 
+    // Each case's timing group as an index: 0 for the group of the smallest footprint, whose scale
+    // is 1.
+    std::vector<int> ids;
+    std::vector<std::size_t> gi(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        auto it = std::find(ids.begin(), ids.end(), used[i].group);
+        if (it == ids.end()) {
+            ids.push_back(used[i].group);
+            it = ids.end() - 1;
+        }
+        gi[i] = static_cast<std::size_t>(it - ids.begin());
+    }
+    // Row i of the fit: the case's 4 features over its time, and −1 in its group's scale column
+    // against a target of 0 (the first group: no column, a target of 1; a scale at a bound: no
+    // column, the bound as target). So a row's error is model / time − its group's scale h, which
+    // for h = 1 is the relative error.
+    std::vector<double> target(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        target[i] = gi[i] == 0 ? 1.0 : 0.0;
+    }
+
     double best = std::numeric_limits<double>::infinity();
     std::size_t best_a = kNone, best_b = kNone;
-    std::vector<double> best_theta;
+    std::vector<double> best_theta, best_scale;
     for (const std::size_t a : t1) {
         for (const std::size_t b : t2) {
             const std::size_t lo = below(a, 0); // cases below T1's break
@@ -167,21 +182,76 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
             }
             const pm::feature_params params{a == kNone ? kAbove : value(a),
                                             b == kNone ? kAbove : value(b)};
-            in.phi = model::matrix(n, 4);
+            std::vector<pm::fvec> phi(n);
             for (std::size_t i = 0; i < n; ++i) {
-                const pm::fvec phi = pm::features_of(used[i].shapes, params);
-                for (std::size_t c = 0; c < 4; ++c) {
-                    in.phi(i, c) = static_cast<double>(phi[columns[c]]);
+                phi[i] = pm::features_of(used[i].shapes, params);
+            }
+            // Each scale but the first is free, at 1 / kScaleMost or at kScaleMost: 3^(groups − 1)
+            // faces of the box. The least squares over the box is the best face whose free scales
+            // lie in it.
+            const std::size_t ng = ids.size() - 1;
+            std::size_t faces = 1;
+            for (std::size_t k = 0; k < ng; ++k) {
+                faces *= 3;
+            }
+            double rms = std::numeric_limits<double>::infinity();
+            std::vector<double> theta, scale;
+            for (std::size_t f = 0; f < faces; ++f) {
+                std::vector<int> at(ng);
+                std::vector<std::size_t> col(ng);
+                std::size_t free = 0;
+                for (std::size_t k = 0, r = f; k < ng; ++k, r /= 3) {
+                    at[k] = static_cast<int>(r % 3);
+                    col[k] = at[k] == 0 ? 4 + free++ : 0;
+                }
+                model::matrix A(n, 4 + free);
+                std::vector<double> tf = target;
+                for (std::size_t i = 0; i < n; ++i) {
+                    for (std::size_t c = 0; c < 4; ++c) {
+                        A(i, c) = static_cast<double>(phi[i][columns[c]]) / used[i].time;
+                    }
+                    if (gi[i] > 0) {
+                        const std::size_t k = gi[i] - 1;
+                        if (at[k] == 0) {
+                            A(i, col[k]) = -1.0;
+                        } else {
+                            tf[i] = at[k] == 1 ? 1 / kScaleMost : kScaleMost;
+                        }
+                    }
+                }
+                const std::vector<double> x = model::nnls(A, tf).x;
+                std::vector<double> h(1, 1.0);
+                bool inside = true;
+                for (std::size_t k = 0; k < ng; ++k) {
+                    if (at[k] == 0) {
+                        h.push_back(x[col[k]]);
+                        inside = inside && x[col[k]] * kScaleMost >= 1 && x[col[k]] <= kScaleMost;
+                    } else {
+                        h.push_back(at[k] == 1 ? 1 / kScaleMost : kScaleMost);
+                    }
+                }
+                if (!inside) {
+                    continue;
+                }
+                const std::vector<double> ax = model::times(A, x);
+                double sum = 0;
+                for (std::size_t i = 0; i < n; ++i) {
+                    sum += (ax[i] - tf[i]) * (ax[i] - tf[i]);
+                }
+                const double r = std::sqrt(sum / static_cast<double>(n));
+                if (r < rms) {
+                    rms = r;
+                    theta.assign(x.begin(), x.begin() + 4);
+                    scale = h;
                 }
             }
-            const model::fit_result r =
-                model::fit(in, {}, zero, std::numeric_limits<double>::infinity());
             ++out.fits;
-            if (r.rms_relative < best) { // strictly: a tie keeps the earlier choice
-                best = r.rms_relative;
+            if (rms < best) { // strictly: a tie keeps the earlier choice
+                best = rms;
                 best_a = a;
                 best_b = b;
-                best_theta = r.theta;
+                best_theta = theta;
+                best_scale = scale;
             }
         }
     }
@@ -196,9 +266,13 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
     out.theta_move = best_theta[1];
     out.theta_l2 = best_theta[2];
     out.theta_dram = best_theta[3];
-    // The cases' own rise across a break: the median time per element, less the fitted op, of the
-    // kRiseSide cases just above it over that of the kRiseSide just below, less 1; 0 unless they
-    // are all of one timing group and all lie within kNear of the break.
+    out.group_scale = best_scale;
+    out.scale_at_bound = std::any_of(best_scale.begin() + 1, best_scale.end(), [](double h) {
+        return h == kScaleMost || h == 1 / kScaleMost;
+    });
+    // The cases' own rise across a break: the median time per element (each time on the first
+    // group's scale), less the fitted op, of the kRiseSide cases just above it over that of the
+    // kRiseSide just below, less 1; 0 unless they all lie within kNear of the break.
     const auto rise = [&](std::size_t a) {
         const std::size_t lo = upto[a];
         if (lo < kRiseSide || n - lo < kRiseSide) {
@@ -209,15 +283,12 @@ bend_result bend_points(const length_table &t, const std::vector<prior::case_lin
             static_cast<double>(used[lo + kRiseSide - 1].footprint) > v * kNear) {
             return 0.0;
         }
-        for (std::size_t i = lo - kRiseSide; i < lo + kRiseSide; ++i) {
-            if (used[i].group != used[lo].group) {
-                return 0.0; // cases timed apart: a difference between groups is no edge
-            }
-        }
         std::vector<double> below, above;
         for (std::size_t i = 0; i < kRiseSide; ++i) {
-            below.push_back((used[lo - 1 - i].time - out.theta_op) / used[lo - 1 - i].moved);
-            above.push_back((used[lo + i].time - out.theta_op) / used[lo + i].moved);
+            below.push_back((used[lo - 1 - i].time * best_scale[gi[lo - 1 - i]] - out.theta_op) /
+                            used[lo - 1 - i].moved);
+            above.push_back((used[lo + i].time * best_scale[gi[lo + i]] - out.theta_op) /
+                            used[lo + i].moved);
         }
         const double b = median(below);
         return b > 0 ? median(above) / b - 1 : 0.0;
@@ -263,6 +334,11 @@ std::string report(const bend_result &r)
              fmt("%.6g", r.theta_move) + "\tbytes.l2 " + fmt("%.6g", r.theta_l2) + "\tbytes.dram " +
              fmt("%.6g", r.theta_dram) + "\n";
         s += "bend.rms_relative\t" + fmt("%.4g", r.rms_relative) + "\n";
+        s += "bend.group_scale";
+        for (const double h : r.group_scale) {
+            s += "\t" + fmt("%.6g", h);
+        }
+        s += r.scale_at_bound ? "\tat a bound\n" : "\n";
         s += "bend.break\tbelow_bytes\tabove_bytes\tvalue_bytes\tstep\trise\tclear\n";
         for (const auto &[name, k] : {std::pair{"lower", &r.lower}, std::pair{"upper", &r.upper}}) {
             s += std::string("bend.") + name + "\t";
