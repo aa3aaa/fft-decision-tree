@@ -35,7 +35,7 @@ inline constexpr int kMaxRunNumber = 9; // --run 1 to 9; run K's seed is kDefaul
 inline constexpr int kRounds = 11;      // the M4 design, agreed 7 Dec
 inline constexpr int kSmokeRounds = 3;
 // The most plans of one length: 16 top plans shared by the three seeds, and 10 neighbours and 6
-// uniform plans for each seed (docs/fit.md §4).
+// random plans for each seed (docs/fit.md §4).
 inline constexpr std::size_t kGroupMax = 64;
 inline constexpr double kIncompleteShare = 0.25;
 

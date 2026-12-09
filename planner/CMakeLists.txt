@@ -30,6 +30,7 @@ add_library(fcp_planner STATIC
   natural.cpp
   plan_space.cpp
   top_plans.cpp
+  random_plans.cpp
   b2_top.cpp
   audit.cpp
 )

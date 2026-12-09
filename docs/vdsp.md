@@ -82,7 +82,8 @@ point's direction fails the test at every length and direction it runs that entr
 
   ```
   mkdir results/dev/vdsp-rule-1
-  build/release/bench/fcp_stageb --plans bench/vdsp_rule_plans.tsv --out results/dev/vdsp-rule-1
+  build/release/bench/fcp_stageb --plans bench/vdsp_rule_plans.tsv --out results/dev/vdsp-rule-1 \
+      --max-load15 1.5
   ```
 - **Plan §3's list of lengths** (24, 48, 80, 240, 3072, 5120, 15360 accepted; 1000, 17, 112
   rejected) is not the pre-registered split: in `results/prereg/lengths.tsv`, 240 is a train length
