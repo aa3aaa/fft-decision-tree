@@ -47,7 +47,9 @@ Before the preflight, the tool refuses the list (exit 2) if any of these holds:
 - an id appears twice at one length;
 - a tree is not one of its length, or has no plan in format v1;
 - a `vdsp:` tree names neither entry point, or one that vDSP does not take at its length;
-- two plans of one length have the same bytes, or one entry point appears twice at a length;
+- two plans of one length have the same bytes, or one entry point appears twice at a length.
+  Plans are compared by a 64-bit FNV-1a hash of their bytes, and in full when two hashes match,
+  so the check holds at most two plans' bytes at once (random plans reach 450 MB);
 - a length has more than 64 plans. 64 is the most the sample can hold: 16 top plans shared by
   the three seeds, plus 10 neighbours and 6 random plans for each seed.
 
@@ -136,9 +138,10 @@ both fits must return it.
   random plans ([planners/random-plans.md](planners/random-plans.md)); the neighbours and the tool
   that writes the seeds' lists are still to come. A seed's plan list and the union that
   `fcp_stageb` times are both plan lists in the format above.
-- **Large plans.** Random plans can be large (up to 450 MB near 2^20, mostly tables), and the
-  duplicate check of §2 holds every plan's bytes of a length at once. Before Stage B times such a
-  list, `fcp_stageb` has to compare hashes, as the draw does; that is a change to this tool, still
-  to make.
+- **Large plans.** Random plans can be large (up to 450 MB near 2^20, mostly tables). The
+  duplicate check of §2 compares them by hash. While a length runs, each of its plans is a blob
+  file that the batches read back, so a length with many such plans writes several GB (at 966056,
+  18 random plans of about 400 MB each would be about 7 GB) and reads each back before every
+  batch. The files go when the length ends.
 - **The feature constants.** Whether Stage A may move them is still open; that does not change
   these tools.

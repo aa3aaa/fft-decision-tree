@@ -2,6 +2,7 @@
 #include "stageb.hpp"
 
 #include "clockdiag.hpp"
+#include "random_plans.hpp"
 #include "rng.hpp"
 
 #include "fcp/planner/compose.hpp"
@@ -196,7 +197,9 @@ std::string check_plans(const length_table &t, const std::vector<plan_spec> &pla
                    " plans, more than " + std::to_string(kGroupMax);
         }
         std::set<std::string> ids;
-        std::map<std::vector<std::uint8_t>, std::string> bytes;
+        // By a hash of their bytes, and in full when two hashes match, so that at most two plans'
+        // bytes are held at once: a random plan's can be 450 MB (docs/planners/random-plans.md).
+        planner::sample::plan_set blobs;
         std::map<std::string, std::string> entries;
         for (const std::size_t i : g) {
             const plan_spec &p = plans[i];
@@ -224,17 +227,20 @@ std::string check_plans(const length_table &t, const std::vector<plan_spec> &pla
                 }
                 continue;
             }
-            std::vector<std::uint8_t> blob;
+            planner::tree tree;
+            std::uint64_t hash = 0;
             try {
-                blob = format::serialize(plan_of(p));
+                // plan_of checks the tree's length; the plan and its bytes go at the semicolon.
+                hash = planner::sample::fnv1a(format::serialize(plan_of(p)));
+                tree = planner::from_text(p.tree);
             } catch (const std::exception &e) {
                 return "n = " + std::to_string(n) + ", " + p.id + ": " + e.what();
             }
-            const auto [it, fresh] = bytes.emplace(std::move(blob), p.id);
-            if (!fresh) {
+            if (const std::string *earlier = blobs.find(tree, hash); earlier != nullptr) {
                 return "n = " + std::to_string(n) + ": " + p.id + " has the same plan bytes as " +
-                       it->second;
+                       *earlier;
             }
+            blobs.add(tree, hash, p.id);
         }
     }
     if (grouped != plans.size()) {

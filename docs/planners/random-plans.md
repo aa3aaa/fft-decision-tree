@@ -67,9 +67,9 @@ at 101833 and 360 to 450 MB near 2^20, mostly Bluestein roots there. So the draw
 size per plan, never the bytes. A full compare, on a hash match, lowers one plan and then the
 other, so it holds two plans' bytes at once.
 
-`fcp_stageb`'s duplicate check ([../stage-b.md](../stage-b.md) §2) keeps every plan's bytes of a
-length at once. With such plans in a list it would need several GB at the largest lengths, so it
-has to compare hashes in the same way before Stage B times the sample.
+`fcp_stageb`'s duplicate check ([../stage-b.md](../stage-b.md) §2) compares plans the same way,
+by hash and in full on a match. While a length runs, its plans are blob files, several GB at the
+largest lengths ([../stage-b.md](../stage-b.md) §6).
 
 ## 4. A run with a stand-in top 16
 
