@@ -584,3 +584,238 @@ committed before B0's code (`3e2ab26`). No rule of B0 looks at a cost or a time.
 in principle have steered the three choices. Nothing shows that it did: the third follows the report's text,
 the first comes from the largest prime with a module, 7, and the second is a fixed convention.
 `docs/planners/b0.md` gives the reasons. Every outcome is reported as written, as §0 requires.
+
+## 9. B3m times the pieces of a candidate, with no spin
+
+**What changed.** §6 says that B3m is "a DP over B2's states and candidates in which each candidate
+of each state is timed in its context through the harness's in-context timer: the median of 3
+batches by §3's batch rule, each after one untimed call". Entry 4 puts a 100 ms spin before each of
+those 3 batches and one in the probe that sets m. From this entry, for B3m, and for B4 where the
+last bullet says:
+- **Pieces, not whole candidates.** B3m is B2's DP over contexts (`docs/planners/b2.md` §4 and §5)
+  with every cost that B2 predicts measured instead. What B2 costs as one list of ops, except the
+  bounds it puts on `rader()`'s trees, B3m times in its context. These are the **pieces** of
+  `planner/node_ops.hpp`:
+  - a leaf;
+  - a codelet pass with its twiddles;
+  - the CMUL before or after a pass that is not a codelet, whose tree is a child;
+  - a Rader or Bluestein node's pre, mid and post ops together;
+  - the fused kernel pass;
+  - an adapter's COPY;
+  - at the root, a pass of an M1 tree.
+
+  At the root B3m also times whole, with no bound, each tree that `good_thomas()` or
+  `good_thomas_ct()` writes, and each tree that `rader()` writes, its padded M as §6 chooses them,
+  with and without fuse. These are timed as pieces are.
+- **A candidate's time** is the sum of its own pieces' times and its children's times, each child's
+  being B3m's best in the child's context.
+- **A piece's plan.** It holds the piece's ops, with the region they read first as IN and the
+  region they write last as OUT (IN_PLACE when the two are one), and its header n is the larger of
+  their extents. Where the piece's ops alone break a load rule (`docs/format.md` I1 or F1), the ops
+  added to meet it are fixed in `docs/planners/b3m.md` before E0's rehearsal, and are timed with
+  the piece. A piece with no such plan has no time. §3's Memory rule applies to a piece's plan as to
+  a candidate's.
+- **Shared within a part.** A piece is timed once in each E0 or T0 part, and once per length in a
+  rehearsal, for each distinct list of op shapes. B2's cost of a piece depends on that list alone,
+  and the time stands wherever the same list occurs. Nothing is shared between parts or lengths.
+  The piece runs in one instance of its context, which b3m.md fixes (for a mapped side, which map);
+  its buffers are placed for each batch as §3's Memory rule says.
+- **Timing.** B3m times each piece through the harness's in-context timer. Its probe and its 3
+  batches each follow one untimed call, with no spin.
+- **Flags.** A piece's batches take flags 1, 3 and 5. A flagged batch is re-run at once, after a
+  fresh untimed call, up to 3 times, as §3 re-runs a batch. Flag 2 is not applied to them: its
+  reference is the top clock, which a batch with no spin before it may not hold.
+- **A piece's time** is taken over its batches that are not still flagged: of 3, the middle one; of
+  2, their mean; of 1, that one. A piece with none has no time. A piece with no time, for want of a
+  plan or of a batch, leaves out every candidate whose pieces include the same list, and each is
+  listed. If no candidate is left at N's root, B3m has no plan at N.
+- **Ties.** Below the root, ties go to B2's fixed order (b2.md §4), which departs from §6. At the
+  root they go to the smaller plan bytes, as §6 says.
+- **Format caps.** B3m never lowers a tree below the root, so it cannot leave out a candidate whose
+  tree has no plan in its context, as entry 6 says. It follows entry 6's rule for B2 instead: it
+  asks `lowerable` about the tree it chose, and if that is refused, B3m has no plan at N.
+- **Rehearsal mode.** A piece runs untimed, the B1′ count of its own ops standing in (scaled as §2
+  says), when any of these is a test length:
+  - the length of its node;
+  - the radix of any DFT op that it runs;
+  - its header n.
+
+  For pieces this extends entry 10's rule. In E0 and T0, as entry 10 says, a piece's plan times N
+  alone, whatever the radix of its DFT ops.
+- **Ledger.** B3m writes one line per timed piece, not per candidate: its node, context, piece, plan
+  hash, m and the three batch times, with each try's flags and frequency. Entry 4's second report of
+  planning time counts no spin for a piece.
+- **Reported.** The share of piece batches more than 2% from their part's preflight reference
+  frequency, with first tries and re-runs counted apart. It is given for E0 and for T0, after the
+  last part has ended and every part is pushed.
+- **B4** keeps its earlier meaning. Where §6 says "timed as B3m times a candidate", each plan is
+  timed whole through the in-context timer, with entry 4's spins. Its batches take flags 1, 2, 3
+  and 5, and are re-run, combined and left out as a piece's are.
+
+This departs from entry 4 for B3m: it no longer measures in the state that T is measured in.
+
+**Why.**
+- **Whole candidates cannot be timed.** B2's candidates include every ordered factorisation of a
+  split (b2.md §4). Its DP stays small because a split's cost adds up over its rests. Timed whole,
+  each factorisation is a candidate of its own. At 604801, a length of E0's rehearsal, the
+  convolution's context with M = 604800 alone has 61 555 638 DIT and DIF factorisations (counted in
+  the plan space).
+- **Pieces with entry 4's spins cannot be timed either.** Over the 160 train lengths, B2's DP with
+  §6's M costs 9 915 351 distinct op-shape lists, counted per length (8 Dec, and again 10 Dec;
+  nothing timed). The count leaves out the root trees costed whole and includes the bounds of
+  `rader()`'s, so it is near, not exact. At 0.4 s of spin each that is 1 102 hours. For the nine
+  lengths of E0's rehearsal, which sets the time limit of one E0 or T0 part, it is 423 hours.
+  Test-A's lengths sit beside the train lengths in every block of five (§1), so E0 would be about
+  as long.
+- **No grouping keeps the top clock for less.** The P-core clock drops to its low level a few ms
+  into FFT work after a spin (entry 4). Holding it high costs a 100 ms spin every few ms of FFT
+  work, tens of times the work, however the pieces are grouped.
+- **Without the spin**, E0's B3m costs its probes, its calls and the building of its piece plans.
+  At an assumed 2 ns per element per call, the probes and calls come to about 23 hours over the
+  train lengths and 18 for the rehearsal. The rehearsal measures it on train lengths before E0.
+- B3m's own times are not outcomes. Every plan B3m chooses is timed again in E1 to E3 (T1 to T3)
+  under the full procedure, entry 4's spins included. A measuring planner run on this Mac meets the
+  clock as B3m now does.
+
+**What it costs.** B3m's choices are less exact than §6 meant.
+- A candidate's time leaves out how its pieces interact, such as the cache state one pass leaves
+  for the next.
+- Each piece's time carries its own call overhead and starts from its own warm cache. This
+  penalises candidates made of more pieces. At the root, the trees timed whole are compared against
+  sums of pieces.
+- Pieces run at either of the clock's two levels, 4.415 and 4.043 GHz (entry 4), so two pieces can
+  differ by up to about 9% for the clock alone. With no pause, entry 4 found flag 2 on 264 of 978
+  first tries of whole plans. For pieces it is not measured. The rehearsal's ledger shows it for
+  train lengths, and the reported share shows it for E0 and T0.
+- B3m never times a whole tree below the root, so it can choose a tree whose pieces are fast alone
+  and slow together. B4 times its top-level choices whole.
+
+**Results it can affect.**
+- **B3m's choices** at every test length, and B4's through B3m's children (entry 11). Through them:
+  best_N^(−s), G with its guard and interval, regret, the per-length table of B3m against B2_1, and
+  their test-B counterparts.
+- **The candidates B3m leaves out** at each N, and the N where B3m has no plan (entry 6).
+- **Planning time and break-even calls.** B3m's planning time has no spins, so the second report
+  subtracts nothing for its pieces. Against entry 4's procedure this favours B3m.
+- **The rehearsal's duration**, and through it the time limit of one E0 or T0 part.
+- B3m as §6 writes it, each candidate timed whole, cannot be run, with or without entry 4's spins.
+  No E0 or T0 runs under it, so outcomes under it cannot be computed, and the report says so next
+  to each.
+
+None of this has been computed: B3m does not exist yet, and no test length has been timed.
+
+## 10. What B3m and B4 time while planning N times N alone
+
+**What changed.** §2 says that a length N is timed when a program measures the run time "of a plan
+whose top-level transform has length N, or of a node of such a plan in its context". B3m and B4
+time candidates of N in their context (§6), and B3m times each piece of a node (entry 9). Two
+lengths besides N can be read into such a run:
+- **The node's own length.** The prereg reads a node timed in its context as timing the node's
+  length too: §2's Kernels bullet needs an exception for the radix-8 codelet "at in-parent
+  strides, in train-length parents", and `bench/context.hpp` counts a pass timed in its context as
+  "timing its radix". The nodes of N's search can have a test length of the other set as their
+  own.
+- **The plan's header n.** Format v1 has no root batch count (`docs/format.md` §2): a plan's IN
+  and OUT are exactly its header n long. So a candidate in its context runs as a plan whose header
+  n is the context's whole extent, as `fcp_context` does. Through splits and Good-Thomas nodes that
+  is the root's N. Under a Rader or Bluestein node of length n and extent E, a transform of length
+  M has extent (E/n)·M (`planner/node_ops.cpp`), which can be a test length of the other set
+  although neither N nor M is.
+
+Read either way, E0 would time test-B lengths, which §2 allows only in T0 to T3, and T0 would time
+test-A lengths, which §2 allows only in S1 to S3 and E0 to E3.
+
+**The rule.** In E0 and T0, every plan that the in-context timer runs while B3m or B4 plans N, with
+its probe and its batches, times N alone, whatever its header n and whatever the length of the
+node it holds. Its ledger line names the node and the context, from which both follow.
+
+In rehearsal mode a plan in context runs untimed, its B1′ count standing in, when its candidate's
+length or its header n is a test length. The header n is new: rehearsal mode as written covers
+only "a node whose length is a test length". It is the more cautious reading of §2's first clause
+outside eval mode.
+
+**How often.** Counted from the plan space's rules (`docs/planners/plan-space.md`) and §6's choice
+of M, from the lengths alone. No planner was run and nothing was timed.
+- **E0.** B3m's search holds a node of a test-B length at 139 of the 158 test-A lengths, a pass of
+  8 at 123 of them. It holds a context with a test-B extent at 70.
+- **The root's own convolution.** At 34 test-A lengths (21 primes, and 13 composites through
+  Bluestein) a root candidate has a convolution length M that is a test-B length: 29's Rader
+  transform has M = 28. That transform runs in context (M, 1, 1), unmapped, out of place
+  (`transform_context`), which is the root context of M's own plan. So E0 times root candidates of
+  18 test-B lengths as T0's B3m will time them: 28, 50, 52, 84, 112, 120, 320, 504, 875, 1152,
+  3375, 4096, 9450, 32768, 122472, 122880, 229376 and 262144.
+- **T0.** B3m's search holds a node of a test-A length at 74 of the 80 test-B lengths, and a context
+  with a test-A extent at 38.
+- **Rehearsal.** The header n adds untimed plans at 2 of the 9 lengths of E0's rehearsal, 216091 and
+  465761.
+
+A piece's plan can have yet another header n, such as one of Rader's or Bluestein's copies, so
+these counts are the least.
+
+**Why.** Under either reading B3m and B4 could time no candidate that holds such a node or context,
+at no fewer than 142 of the 158 test-A lengths, 123 of them for a pass of 8 alone. They would not be
+the measured planners of §6. Each such run measures part of a candidate of N, to plan N, in N's
+slot. The loader never checks that a plan's ops compute a transform of its header n, and these do
+not.
+
+**Test-B without the 18.** Test-B results are also reported without the 18 test-B lengths whose
+root candidates E0 times, as they are without N = 8 (§2).
+
+**Results it can affect.**
+- **B3m's and B4's choices** in E0 and T0, and through them best_N^(−s), G with its guard and
+  interval, regret, the per-length tables that include B3m, and their test-B counterparts. Under
+  either reading those candidates could not be timed at all. No E0 or T0 runs under it, so outcomes
+  under it cannot be computed, and the report says so next to each.
+- **Planning time and break-even calls** include these runs.
+- **Rehearsal.** B3m's and B4's choices at 216091 and 465761, the rehearsal's duration, and through
+  it the time limit of one E0 or T0 part.
+- **What a reader can see.** E0's ledgers are pushed, and may be read, after E0, before
+  `analysis-frozen` and T0. They hold times of test-B nodes in test-A contexts, and the root
+  candidates of the 18 lengths above. Every planner is frozen at `model-v1`, before E0, and T0's
+  B3m and B4 measure afresh, so no plan of a test-B length depends on them. A reader could in
+  principle form a prior about test-B from them, as entry 1 says of its durations. No decision
+  depends on test-B (§2).
+
+None of this has been computed: B3m and B4 do not exist yet, and no test length has been timed.
+
+## 11. One top-level choice of a split, for B4
+
+**What changed.** §6 says that above 5,000 plans "B4 is restricted-exhaustive: every top-level
+choice (algorithm, split, and M as for B3m) is timed, with each child planned by B3m". It does not
+say what one choice of a Cooley-Tukey split is. Read as every ordered radix list at the root, DIT
+and DIF (`docs/plan.md` §3, candidate 3), B4 cannot be run at the larger lengths (below). From this
+entry:
+- **Cooley-Tukey.** One top-level choice is the order, DIT or DIF, and the first radix r₁. The rest
+  of the split, its later radices and the tree of every pass, the first included, is what B3m
+  chose for that order and r₁. Each choice is timed whole, once.
+- **Good-Thomas.** One top-level choice stays a whole ordered list of pairwise coprime factors
+  (candidate 4), each factor planned by B3m.
+- B4 still times every plan of an N with at most 5,000 plans. Where §6 is silent on another choice,
+  for example whether a fused Rader is a choice apart from an unfused one, the code frozen by
+  `model-v1` is the definition, as the prereg's opening notes say.
+
+**Why.** Counted from the plan space (`docs/planners/plan-space.md`), from the lengths alone, at
+entry 4's 0.4 s of spin per timed candidate:
+- **Every ordered radix list.** The root of 663552 (train) has 42 902 334 DIT and DIF splits and 2
+  Good-Thomas lists: about 199 days of spin. The largest test-A count is 20 293 760 (94 days) and
+  the largest test-B one 57 026 274 (264 days). Splits and Good-Thomas lists together pass 5,000 at
+  32 train, 28 test-A and 16 test-B lengths, and their spin passes a day at 8 test-A and 8 test-B
+  lengths.
+- **(order, r₁).** A split has at most 354 top-level choices at any listed length. Good-Thomas has
+  at most 74 ordered factor lists at a test-A length, and 540 at the one train length and the one
+  test-B length with five distinct prime factors.
+
+(order, r₁) is the binary choice of a measuring planner such as FFTW's, whose rest is a problem of
+its own.
+
+**Results it can affect.**
+- **B4's choice** where the two readings differ: where the root has a split and some first radix
+  leaves more than one rest. That is 87 of the 158 test-A lengths and 44 of the 80 test-B ones. At a
+  prime the root has no split, and elsewhere every first radix leaves one rest. Through B4's
+  choice: best_N^(−s), G with its guard and interval, regret, planning time and break-even calls,
+  and their test-B counterparts. No E0 or T0 runs under the other reading, so outcomes under it
+  cannot be computed, and the report says so next to each.
+- **Rehearsal.** At 516698 B4's split choices fall from 1 080 to 60, and at 966056 from 2 150 to 60.
+  That changes the rehearsal's duration, and through it the time limit of one E0 or T0 part.
+
+None of this has been computed: B4 does not exist yet, and no test length has been timed.
