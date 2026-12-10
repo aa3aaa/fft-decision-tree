@@ -777,3 +777,45 @@ root candidates E0 times, as they are without N = 8 (§2).
   depends on test-B (§2).
 
 None of this has been computed: B3m and B4 do not exist yet, and no test length has been timed.
+
+## 11. One top-level choice of a split, for B4
+
+**What changed.** §6 says that above 5,000 plans "B4 is restricted-exhaustive: every top-level
+choice (algorithm, split, and M as for B3m) is timed, with each child planned by B3m". It does not
+say what one choice of a Cooley-Tukey split is. Read as every ordered radix list at the root, DIT
+and DIF (`docs/plan.md` §3, candidate 3), B4 cannot be run at the larger lengths (below). From this
+entry:
+- **Cooley-Tukey.** One top-level choice is the order, DIT or DIF, and the first radix r₁. The rest
+  of the split, its later radices and the tree of every pass, the first included, is what B3m
+  chose for that order and r₁. Each choice is timed whole, once.
+- **Good-Thomas.** One top-level choice stays a whole ordered list of pairwise coprime factors
+  (candidate 4), each factor planned by B3m.
+- B4 still times every plan of an N with at most 5,000 plans. Where §6 is silent on another choice,
+  for example whether a fused Rader is a choice apart from an unfused one, the code frozen by
+  `model-v1` is the definition, as the prereg's opening notes say.
+
+**Why.** Counted from the plan space (`docs/planners/plan-space.md`), from the lengths alone, at
+entry 4's 0.4 s of spin per timed candidate:
+- **Every ordered radix list.** The root of 663552 (train) has 42 902 334 DIT and DIF splits and 2
+  Good-Thomas lists: about 199 days of spin. The largest test-A count is 20 293 760 (94 days) and
+  the largest test-B one 57 026 274 (264 days). Splits and Good-Thomas lists together pass 5,000 at
+  32 train, 28 test-A and 16 test-B lengths, and their spin passes a day at 8 test-A and 8 test-B
+  lengths.
+- **(order, r₁).** A split has at most 354 top-level choices at any listed length. Good-Thomas has
+  at most 74 ordered factor lists at a test-A length, and 540 at the one train length and the one
+  test-B length with five distinct prime factors.
+
+(order, r₁) is the binary choice of a measuring planner such as FFTW's, whose rest is a problem of
+its own.
+
+**Results it can affect.**
+- **B4's choice** where the two readings differ: where the root has a split and some first radix
+  leaves more than one rest. That is 87 of the 158 test-A lengths and 44 of the 80 test-B ones. At a
+  prime the root has no split, and elsewhere every first radix leaves one rest. Through B4's
+  choice: best_N^(−s), G with its guard and interval, regret, planning time and break-even calls,
+  and their test-B counterparts. No E0 or T0 runs under the other reading, so outcomes under it
+  cannot be computed, and the report says so next to each.
+- **Rehearsal.** At 516698 B4's split choices fall from 1 080 to 60, and at 966056 from 2 150 to 60.
+  That changes the rehearsal's duration, and through it the time limit of one E0 or T0 part.
+
+None of this has been computed: B4 does not exist yet, and no test length has been timed.
