@@ -703,3 +703,77 @@ This departs from entry 4 for B3m: it no longer measures in the state that T is 
   to each.
 
 None of this has been computed: B3m does not exist yet, and no test length has been timed.
+
+## 10. What B3m and B4 time while planning N times N alone
+
+**What changed.** §2 says that a length N is timed when a program measures the run time "of a plan
+whose top-level transform has length N, or of a node of such a plan in its context". B3m and B4
+time candidates of N in their context (§6), and B3m times each piece of a node (entry 9). Two
+lengths besides N can be read into such a run:
+- **The node's own length.** The prereg reads a node timed in its context as timing the node's
+  length too: §2's Kernels bullet needs an exception for the radix-8 codelet "at in-parent
+  strides, in train-length parents", and `bench/context.hpp` counts a pass timed in its context as
+  "timing its radix". The nodes of N's search can have a test length of the other set as their
+  own.
+- **The plan's header n.** Format v1 has no root batch count (`docs/format.md` §2): a plan's IN
+  and OUT are exactly its header n long. So a candidate in its context runs as a plan whose header
+  n is the context's whole extent, as `fcp_context` does. Through splits and Good-Thomas nodes that
+  is the root's N. Under a Rader or Bluestein node of length n and extent E, a transform of length
+  M has extent (E/n)·M (`planner/node_ops.cpp`), which can be a test length of the other set
+  although neither N nor M is.
+
+Read either way, E0 would time test-B lengths, which §2 allows only in T0 to T3, and T0 would time
+test-A lengths, which §2 allows only in S1 to S3 and E0 to E3.
+
+**The rule.** In E0 and T0, every plan that the in-context timer runs while B3m or B4 plans N, with
+its probe and its batches, times N alone, whatever its header n and whatever the length of the
+node it holds. Its ledger line names the node and the context, from which both follow.
+
+In rehearsal mode a plan in context runs untimed, its B1′ count standing in, when its candidate's
+length or its header n is a test length. The header n is new: rehearsal mode as written covers
+only "a node whose length is a test length". It is the more cautious reading of §2's first clause
+outside eval mode.
+
+**How often.** Counted from the plan space's rules (`docs/planners/plan-space.md`) and §6's choice
+of M, from the lengths alone. No planner was run and nothing was timed.
+- **E0.** B3m's search holds a node of a test-B length at 139 of the 158 test-A lengths, a pass of
+  8 at 123 of them. It holds a context with a test-B extent at 70.
+- **The root's own convolution.** At 34 test-A lengths (21 primes, and 13 composites through
+  Bluestein) a root candidate has a convolution length M that is a test-B length: 29's Rader
+  transform has M = 28. That transform runs in context (M, 1, 1), unmapped, out of place
+  (`transform_context`), which is the root context of M's own plan. So E0 times root candidates of
+  18 test-B lengths as T0's B3m will time them: 28, 50, 52, 84, 112, 120, 320, 504, 875, 1152,
+  3375, 4096, 9450, 32768, 122472, 122880, 229376 and 262144.
+- **T0.** B3m's search holds a node of a test-A length at 74 of the 80 test-B lengths, and a context
+  with a test-A extent at 38.
+- **Rehearsal.** The header n adds untimed plans at 2 of the 9 lengths of E0's rehearsal, 216091 and
+  465761.
+
+A piece's plan can have yet another header n, such as one of Rader's or Bluestein's copies, so
+these counts are the least.
+
+**Why.** Under either reading B3m and B4 could time no candidate that holds such a node or context,
+at no fewer than 142 of the 158 test-A lengths, 123 of them for a pass of 8 alone. They would not be
+the measured planners of §6. Each such run measures part of a candidate of N, to plan N, in N's
+slot. The loader never checks that a plan's ops compute a transform of its header n, and these do
+not.
+
+**Test-B without the 18.** Test-B results are also reported without the 18 test-B lengths whose
+root candidates E0 times, as they are without N = 8 (§2).
+
+**Results it can affect.**
+- **B3m's and B4's choices** in E0 and T0, and through them best_N^(−s), G with its guard and
+  interval, regret, the per-length tables that include B3m, and their test-B counterparts. Under
+  either reading those candidates could not be timed at all. No E0 or T0 runs under it, so outcomes
+  under it cannot be computed, and the report says so next to each.
+- **Planning time and break-even calls** include these runs.
+- **Rehearsal.** B3m's and B4's choices at 216091 and 465761, the rehearsal's duration, and through
+  it the time limit of one E0 or T0 part.
+- **What a reader can see.** E0's ledgers are pushed, and may be read, after E0, before
+  `analysis-frozen` and T0. They hold times of test-B nodes in test-A contexts, and the root
+  candidates of the 18 lengths above. Every planner is frozen at `model-v1`, before E0, and T0's
+  B3m and B4 measure afresh, so no plan of a test-B length depends on them. A reader could in
+  principle form a prior about test-B from them, as entry 1 says of its durations. No decision
+  depends on test-B (§2).
+
+None of this has been computed: B3m and B4 do not exist yet, and no test length has been timed.
