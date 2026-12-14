@@ -225,6 +225,25 @@ grid point (`docs/stage-a.md`).
 The prior enters the fits only as the ridge's target and the merges' ratios. Outside the fits it has
 one use: it ranks half of Stage B's top 16 plans (§4).
 
+**On run 1.** `fcp_prior` was built from `main` at `5535a06` and read Stage A's run of record
+(`docs/stage-a.md`, Run 1). Its output is `results/dev/stage-a-prior/`: `theta0.txt` and
+`report.txt`, its standard output. It exited 0.
+
+The bend-point rule used 59 of the 61 `bw.copy` cases. The two missing ones, at 54 and 64 MiB
+footprints, lie above T₂'s window. The groups' scales were 1, 0.980 and 0.917, none at a bound.
+- **T₁:** the best break was at 166 KiB, between footprints of 152 and 181 KiB. There was no step:
+  the fitted step was 0 and the cases' rise −0.1%.
+- **T₂:** the best break was at 7.3 MiB, between 6.7 and 8.0 MiB. The cases rose 11.0%, but the
+  fitted step was 4.4%, under 10%, so the break is not clear.
+
+Both levels keep b2.md's 64 KiB and 8 MiB. Those are `feature_params`' defaults already, so no
+commit changed them and `fcp_prior` wrote θ0 on its first run. θ0 rests on 685 of the 723 plan
+cases, with a condition number of 51.4 and an rms relative error of 24.7%.
+
+Group 42's radix-16 codelets are all missing, so `k.r16.notw` rests on 2 cases and `k.r16.twin` on
+3. Four coefficients are 0: `scalar`, `index.far`, `tlb` and `twiddle` (VIF 350, beside the
+twiddled codelets).
+
 ## 3. The fit
 
 The input is the timed plans: one row per plan, with its length N, its features φ and its time t

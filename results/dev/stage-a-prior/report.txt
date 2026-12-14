@@ -1,0 +1,98 @@
+bend.cases	61
+bend.used	59
+bend.fits	105
+bend.theta_ns	op 14.6857	move 0.987882	bytes.l2 0	bytes.dram 0.00135259
+bend.rms_relative	0.0412
+bend.group_scale	1	0.98035	0.916982
+bend.break	below_bytes	above_bytes	value_bytes	step	rise	clear
+bend.lower	155872	185376	169985	0	-0.001256	no
+bend.upper	7053952	8388640	7692402	0.04381	0.1103	no
+T1_bytes	65536	b2.md
+T2_bytes	8388608	b2.md
+cases	759
+present	721
+incomplete	no
+plan_cases	723
+used	685
+condition	51.37
+rms_relative	0.2468
+coefficient	group	theta0_ns	vif	cases
+k.r2.notw	codelet	0.326076	1.272	10
+k.r2.twin	codelet	0.41597	20.49	8
+k.r2.twout	codelet	0.417945	20.57	8
+k.r3.notw	codelet	0.601741	1.18	10
+k.r3.twin	codelet	0.802475	28.14	8
+k.r3.twout	codelet	0.802134	28.07	8
+k.r4.notw	codelet	0.72857	1.118	10
+k.r4.twin	codelet	1.07644	37.29	8
+k.r4.twout	codelet	1.09828	36.47	8
+k.r5.notw	codelet	1.00994	1.163	10
+k.r5.twin	codelet	1.69161	29.33	8
+k.r5.twout	codelet	1.69912	28.85	8
+k.r7.notw	codelet	2.03709	1.093	10
+k.r7.twin	codelet	3.01357	25.1	8
+k.r7.twout	codelet	3.03033	24.72	8
+k.r8.notw	codelet	1.75538	1.086	10
+k.r8.twin	codelet	2.71119	38.11	8
+k.r8.twout	codelet	2.76793	36.76	8
+k.r16.notw	codelet	2.17971	1.181	2
+k.r16.twin	codelet	15.653	2.556	3
+k.r16.twout	codelet	18.4993	6.362	8
+generic.terms	generic	0.611792	1.716	45
+generic.elems	generic	0.57434	1.853	45
+cmul	glue	1.24201	1.641	30
+cadd	glue	1.31397	1.033	28
+op	dispatch	4.32244	1.075	471
+move	memory	0.86198	2.878	413
+calls	dispatch	4.61792	2.355	155
+scalar	loop	0	10.54	60
+staged	loop	1.73144	1.38	14
+index	re-indexing	0.157848	3.197	135
+index.far	re-indexing	0	2.312	73
+stride.2	stride	0.149513	4.598	26
+stride.4	stride	0.1928	5.885	87
+stride.16	stride	0.377793	2.154	179
+conflict	stride	0.203204	1.786	56
+tlb	stride	0	1.726	44
+bytes.l2	memory	0.00348416	2.521	405
+bytes.dram	memory	0.00816166	1.409	149
+table.bytes	memory	0.00554847	4.28	317
+twiddle	twiddle	0	350.1	107
+left_out	bw.copy.n1763488
+left_out	bw.copy.n2097152
+left_out	bw.cmul.n2097152
+left_out	bw.addb.n1048576
+left_out	bw.addb.n1482910
+left_out	bw.addb.n2097152
+left_out	stride.read.DRAM.s1
+left_out	stride.read.DRAM.s2
+left_out	stride.read.DRAM.s3
+left_out	stride.read.DRAM.s4
+left_out	stride.read.DRAM.s2049
+left_out	stride.read.DRAM.s8193
+left_out	stride.read.DRAM.s16385
+left_out	stride.read.DRAM.s24576
+left_out	stride.write.DRAM.s2
+left_out	stride.write.DRAM.s3
+left_out	stride.write.DRAM.s4
+left_out	stride.write.DRAM.s6
+left_out	stride.write.DRAM.s65
+left_out	stride.write.DRAM.s129
+left_out	stride.write.DRAM.s257
+left_out	stride.write.DRAM.s513
+left_out	gather.ident.n2097152
+left_out	scatter.ident.n1482910
+left_out	scatter.ident.n2097152
+left_out	codelet.r16.notw.vec.L1.B4
+left_out	codelet.r16.notw.vec.L1.B16
+left_out	codelet.r16.notw.vec.L1.B64
+left_out	codelet.r16.notw.vec.L2.B64
+left_out	codelet.r16.notw.vec.DRAM.B64
+left_out	codelet.r16.notw.gen.L1
+left_out	codelet.r16.notw.gen.L2
+left_out	codelet.r16.notw.gen.DRAM
+left_out	codelet.r16.twin.vec.L1.B4
+left_out	codelet.r16.twin.vec.L1.B16
+left_out	codelet.r16.twin.vec.L1.B64
+left_out	codelet.r16.twin.vec.L2.B64
+left_out	codelet.r16.twin.vec.DRAM.B64
