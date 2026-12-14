@@ -1,0 +1,27 @@
+suite	cases	missing
+clock	1	0
+fp	3	0
+ls	3	0
+chase	29	0
+bw.copy	61	2
+bw.zero	31	0
+bw.cmul	31	1
+bw.addb	31	3
+stride.read	97	8
+stride.write	94	8
+gather.ident	31	1
+gather.rand	31	0
+scatter.ident	31	2
+scatter.rand	31	0
+codelet.r2	26	0
+codelet.r3	26	0
+codelet.r4	26	0
+codelet.r5	26	0
+codelet.r7	26	0
+codelet.r8	26	0
+codelet.r16	26	13
+codelet.generic	45	0
+chain	27	0
+# still_flagged_after_reruns	148	logical_batches	9347	share	0.015834
+# incomplete	0
+# Stage A has no pass or fail

@@ -1,0 +1,93 @@
+12 Dec 14:48  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+12 Dec 14:48  load15 2.20 (limit 1.5)  battery 99% -351 mA  full No  charging No  passing 0/3
+12 Dec 14:58  load15 2.60 (limit 1.5)  battery 97% -276 mA  full No  charging No  passing 0/3
+12 Dec 15:08  load15 1.97 (limit 1.5)  battery 97% -29 mA  full No  charging No  passing 0/3
+12 Dec 15:25  load15 1.98 (limit 1.5)  battery 96% -259 mA  full No  charging No  passing 0/3
+12 Dec 15:35  load15 2.30 (limit 1.5)  battery 93% -995 mA  full No  charging No  passing 0/3
+12 Dec 15:45  load15 2.31 (limit 1.5)  battery 91% -1318 mA  full No  charging Yes  passing 0/3
+12 Dec 16:10  load15 2.24 (limit 1.5)  battery 89% 491 mA  full No  charging Yes  passing 0/3
+12 Dec 17:53  load15 2.66 (limit 1.5)  battery 100% 108 mA  full No  charging Yes  passing 0/3
+12 Dec 18:45  load15 2.04 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+12 Dec 20:54  load15 3.04 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 06:22  load15 3.83 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 12:39  load15 5.36 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 12:49  load15 4.16 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 12:59  load15 3.60 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 13:09  load15 3.03 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 13:19  load15 2.92 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 13:29  load15 2.35 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 13:39  load15 2.26 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 13:49  load15 2.09 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 13:59  load15 2.15 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 14:09  load15 6.28 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 14:20  load15 11.73 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 14:30  load15 11.19 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 14:40  load15 10.50 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 14:50  load15 8.68 (limit 1.5)  battery 100% -10 mA  full Yes  charging No  passing 0/3
+13 Dec 15:00  load15 5.44 (limit 1.5)  battery 100% -12 mA  full Yes  charging No  passing 0/3
+13 Dec 15:10  load15 3.68 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 15:20  load15 4.97 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 15:30  load15 4.32 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 15:40  load15 2.93 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 15:50  load15 2.30 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 16:00  load15 2.13 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 17:15  load15 2.17 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 18:30  load15 2.02 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 19:15  load15 3.05 (limit 1.5)  battery 100% -72 mA  full Yes  charging No  passing 0/3
+13 Dec 20:17  load15 2.14 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+13 Dec 22:02  load15 2.05 (limit 1.5)  battery 100% -57 mA  full Yes  charging No  passing 0/3
+13 Dec 23:08  load15 3.21 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 01:03  load15 7.69 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 01:58  load15 8.98 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 04:19  load15 9.79 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 06:38  load15 13.11 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 07:52  load15 20.67 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 09:28  load15 11.53 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 09:38  load15 6.70 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 09:48  load15 4.34 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 09:58  load15 2.87 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 10:08  load15 2.16 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 10:18  load15 2.22 (limit 1.5)  battery 100% -442 mA  full Yes  charging No  passing 0/3
+14 Dec 10:28  load15 2.17 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+14 Dec 10:38  load15 4.47 (limit 1.5)  battery 100% -179 mA  full Yes  charging No  passing 0/3
+14 Dec 10:48  load15 6.68 (limit 1.5)  battery 100% -1407 mA  full No  charging No  passing 0/3
+14 Dec 10:58  load15 5.99 (limit 1.5)  battery 95% -1556 mA  full No  charging No  passing 0/3
+14 Dec 11:08  load15 5.19 (limit 1.5)  battery 91% -1191 mA  full No  charging No  passing 0/3
+14 Dec 11:18  load15 5.30 (limit 1.5)  battery 87% -1410 mA  full No  charging No  passing 0/3
+14 Dec 11:28  load15 8.76 (limit 1.5)  battery 82% -1271 mA  full No  charging No  passing 0/3
+14 Dec 11:38  load15 8.97 (limit 1.5)  battery 79% -440 mA  full No  charging No  passing 0/3
+14 Dec 11:48  load15 5.07 (limit 1.5)  battery 78% -353 mA  full No  charging No  passing 0/3
+14 Dec 11:58  load15 3.19 (limit 1.5)  battery 78% -24 mA  full No  charging No  passing 0/3
+14 Dec 12:08  load15 2.19 (limit 1.5)  battery 77% -29 mA  full No  charging No  passing 0/3
+14 Dec 12:18  load15 1.74 (limit 1.5)  battery 77% -17 mA  full No  charging No  passing 0/3
+14 Dec 12:28  load15 1.75 (limit 1.5)  battery 76% -311 mA  full No  charging No  passing 0/3
+14 Dec 12:38  load15 1.58 (limit 1.5)  battery 75% -327 mA  full No  charging No  passing 0/3
+14 Dec 12:48  load15 1.47 (limit 1.5)  battery 74% -27 mA  full No  charging No  passing 0/3
+14 Dec 12:58  load15 1.62 (limit 1.5)  battery 74% -320 mA  full No  charging No  passing 0/3
+14 Dec 13:08  load15 1.54 (limit 1.5)  battery 73% -21 mA  full No  charging No  passing 0/3
+14 Dec 13:18  load15 1.40 (limit 1.5)  battery 73% -29 mA  full No  charging No  passing 0/3
+14 Dec 13:28  load15 1.30 (limit 1.5)  battery 73% -26 mA  full No  charging No  passing 0/3
+14 Dec 13:44  load15 3.21 (limit 1.5)  battery 70% -2277 mA  full No  charging No  passing 0/3
+15 Dec 01:47  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+15 Dec 01:47  load15 12.73 (limit 1.5)  battery 89% -2099 mA  full No  charging No  passing 0/3
+15 Dec 01:49  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+15 Dec 01:49  load15 12.08 (limit 1.5)  battery 88% -959 mA  full No  charging No  passing 0/3
+15 Dec 01:52  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+15 Dec 01:52  load15 10.08 (limit 1.5)  battery 88% -979 mA  full No  charging No  passing 0/3
+15 Dec 01:53  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+15 Dec 01:53  load15 9.61 (limit 1.5)  battery 88% -322 mA  full No  charging No  passing 0/3
+15 Dec 02:03  load15 5.73 (limit 1.5)  battery 88% 1106 mA  full No  charging Yes  passing 0/3
+15 Dec 02:13  load15 3.66 (limit 1.5)  battery 91% 1094 mA  full No  charging Yes  passing 0/3
+15 Dec 02:23  load15 2.46 (limit 1.5)  battery 95% 1097 mA  full No  charging Yes  passing 0/3
+15 Dec 02:33  load15 2.03 (limit 1.5)  battery 97% 666 mA  full No  charging Yes  passing 0/3
+15 Dec 02:43  load15 1.69 (limit 1.5)  battery 99% 418 mA  full No  charging Yes  passing 0/3
+15 Dec 02:53  load15 1.48 (limit 1.5)  battery 100% 266 mA  full No  charging Yes  passing 0/3
+15 Dec 03:03  load15 1.37 (limit 1.5)  battery 100% 213 mA  full No  charging Yes  passing 0/3
+15 Dec 03:13  load15 1.36 (limit 1.5)  battery 100% 149 mA  full No  charging Yes  passing 0/3
+15 Dec 03:20  load15 1.37 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+15 Dec 03:21  load15 1.37 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+15 Dec 03:22  load15 1.35 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+15 Dec 03:23  not quiet: busy cores per 30 s window: 0.59 0.09 (limit 0.50)
+15 Dec 03:24  load15 1.37 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 4/3
+15 Dec 03:25  quiet (busy cores 0.14 0.06); starting fcp_micro --out results/dev/stage-a-1 --max-load15 1.5
+15 Dec 03:45  fcp_micro ended with exit 0
