@@ -227,6 +227,36 @@ The limit for the eval sessions is the one `model-v1` fixes (`docs/prereg.md`, A
 a SHA-256 fixed when this code was committed, and check the plans of every case with n ≤ 4096
 against what the grids above say they compute.
 
+## Run 1
+
+Run 1 is the run of record, `results/dev/stage-a-1`. The files are as `fcp_micro` wrote them, with
+the log of the script that waited for a quiet Mac (`wait-log.txt`). The binary was the Release
+build of `05b896a` from 8 Dec. Since the commit that adds `fcp_micro` (`2bc0e13`), its sources had
+only gained a function that returns the lengths table's text.
+
+The waiter first started on 12 Dec and waited almost all of the time on the load. It launched
+`fcp_micro` on 14 Dec 2026 at 16:25:46 UTC. By then the 15-minute load had been under 1.5 at 3
+checks a minute apart and the battery was full at 0 mA. Before launching, it also waited for two
+30 s windows with at most 0.5 of a core busy. The run took 1201 s and exited 0, with `incomplete 0`.
+
+The preflight read a 15-minute load of 1.34 and the battery at 0 mA, 100% and full, on a 17 W
+adapter. All 50 battery readings were 0 mA with the adapter connected. The reference guard read
+4.4146 GHz.
+
+**721 of the 759 cases were timed and 38 are missing** (5%, under the limit of 25%):
+- **13 are group 42, the radix-16 codelets.** Round 9's four tries were all flagged for host load
+  (flag 4), so every case of the group is missing, as the rule says.
+- **25 are the largest working sets, about 1 to 2.1 million elements:**
+  - `stride.read` 8 and `stride.write` 8;
+  - `bw.addb` 3, `bw.copy` 2 (the two largest, `n1763488` and `n2097152`) and `bw.cmul` 1;
+  - `scatter.ident` 2 and `gather.ident` 1.
+
+  Each of these had a batch still flagged after its re-runs for the clock (flag 2). The clock
+  those batches measured was 2.0% to 6.2% under the reference.
+
+148 of the 9347 logical batches (1.6%) were still flagged after their re-runs. Stage A has no pass
+or fail.
+
 ## What comes after
 
 The prior of each coefficient is read from `cases.tsv` by a rule fixed in PR C, before any fit:
