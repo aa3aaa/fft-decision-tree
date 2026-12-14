@@ -123,7 +123,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   placements, for six random θ.
 - the fitting procedure and the Stage A prior's rule, before Stage A runs ([fit.md](fit.md)):
   weighted NNLS with a ridge toward the prior, λ by cross-validation over folds of lengths, the
-  VIF > 10 merges, and `fcp_prior`, which fits θ0 to Stage A's own 723 plan cases. Stage B's
+  VIF > 10 merges, and `fcp_prior`, which fits θ0 to Stage A's own 723 plan cases. On run 1 the
+  bend-point rule kept b2.md's T₁ and T₂, and θ0 is in `results/dev/stage-a-prior` (fit.md §2,
+  "On run 1"). Stage B's
   training sample's neighbours, and the tool that writes the seeds' lists, are still to come.
   `fcp_top16` finds its top 16 by an exact search over the plan space
   ([planners/top-plans.md](planners/top-plans.md)) once θ0 exists, and
