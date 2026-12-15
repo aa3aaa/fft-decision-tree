@@ -320,7 +320,8 @@ out of place:
 `fcp_top16 --theta FILE --out FILE` writes them for every train N, as a plan list for `fcp_stageb`:
 an exact best-first search over the plan space, once by B1′'s count and once by B2's prediction
 ([planners/top-plans.md](planners/top-plans.md)). Two trees with the same plan bytes are one plan,
-and step 2 passes over the plans step 1 took by their bytes. It waits for θ0.
+and step 2 passes over the plans step 1 took by their bytes. It ran on θ0 on 15 Dec, and the list
+is in `results/dev/stage-b-top16` ([planners/top-plans.md](planners/top-plans.md) §5).
 
 This keeps plan §3's wording, "B1′/B2-prior top-16". The fit has to be accurate where B2 will
 choose, because a planner that takes the least prediction is drawn to the plans whose time the
