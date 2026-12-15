@@ -141,5 +141,18 @@ most 302 steps for B2 (at 1 237) and 144 for B1′, and no tree was passed over 
 or a plan found before. The lengths with a large prime factor take the longest: 73 s at 604 801,
 49 s at 785 033, 13 s at 172 439; 2^20 takes 0.9 s.
 
-The θ that counts is θ0, which `fcp_prior` writes from Stage A's run of record. Stage A has not run
-yet, so the list has not been made.
+**The run on θ0** (15 Dec). θ0 is the θ file `fcp_prior` wrote from Stage A's run of record
+(`results/dev/stage-a-prior/theta0.txt`, [fit.md](../fit.md) §2, "On run 1"). The release build of
+main at 90ba70a wrote Stage B's top 16 in `results/dev/stage-b-top16`:
+- `top16.tsv` is the plan list as `fcp_top16` wrote it, θ0 in its comments, and `run.tsv` its
+  standard output, a line per length;
+- every one of the 160 train lengths has its 16 plans, in 381 s;
+- the searches took at most 144 steps for B1′ and 309 for B2 (at 1 237); no tree was passed
+  over for having no plan, and 65 were passed over for the bytes of a plan found before, 6 of
+  them at 555 179;
+- the slowest lengths were again those with a large prime factor: 75 s at 604 801, 50 s at
+  785 033, 37 s at 285 979.
+
+θ0 prices a twiddled radix-16 pass at about six times a radix-8 one, and its 2-case and 3-case
+radix-16 coefficients rest on little data (`docs/stage-a.md`, Run 1). Under θ0, B2's eight plans
+put radix 16 in 654 twiddle-free passes and in 9 twiddled ones.

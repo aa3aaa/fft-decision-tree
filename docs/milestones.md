@@ -128,7 +128,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   "On run 1"). Stage B's
   training sample's neighbours, and the tool that writes the seeds' lists, are still to come.
   `fcp_top16` finds its top 16 by an exact search over the plan space
-  ([planners/top-plans.md](planners/top-plans.md)) once θ0 exists, and
+  ([planners/top-plans.md](planners/top-plans.md)); it ran on θ0 on 15 Dec
+  (`results/dev/stage-b-top16`), and
   `planner/random_plans.hpp` draws its random plans
   ([planners/random-plans.md](planners/random-plans.md)), by rules the author confirmed on 9 Dec.
 - the gate's analysis, ahead of the rest of PR E ([gate.md](gate.md)): the gate set, r, a, Δ and
