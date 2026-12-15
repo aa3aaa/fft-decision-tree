@@ -29,10 +29,10 @@ confirmed the four rules below on 9 Dec.
    the list `fcp_stageb` times holds it once and `fcp_fit` finds it under one id in both seeds'
    lists. Ids are `f1u01` to `f3u06`.
 
-U3 and U4 cover the top 16 and the random plans. The neighbours, still to come, are drawn after
-the random plans and will need both: a neighbour must differ from the seed's random plans too, and
-U4 must then run over the random plans and the neighbours together, or the union list could hold
-one plan's bytes under two ids, which `fcp_stageb` refuses.
+U3 and U4 cover the neighbours too ([neighbours.md](neighbours.md)). The neighbours are drawn after
+the random plans, and a neighbour must differ from the seed's random plans as well as its top 16.
+U4 runs over each seed's random plans and neighbours together, or the union list could hold one
+plan's bytes under two ids, which `fcp_stageb` refuses.
 
 The draw needs the seed's top 16 for U3, so its real run waits for θ0, as `fcp_top16` does.
 

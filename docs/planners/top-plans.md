@@ -2,8 +2,8 @@
 
 Status: **PR C of M4, the sample's first part.** This is the search that picks Stage B's top 16
 plans of each train length ([fit.md](../fit.md) §4): the 8 with the least B1′ op count, then the 8
-with the least B2 prediction under the Stage A prior θ0. The neighbours and the random plans of
-the sample come next.
+with the least B2 prediction under the Stage A prior θ0. The sample's random plans
+([random-plans.md](random-plans.md)) and neighbours ([neighbours.md](neighbours.md)) build on it.
 
 - Code: `planner/top_plans.*` (the search, and B1′'s order), B2's order in `planner/b2.cpp`
   (`b2_ranking`, declared in `planner/b2_top.hpp`, beside the DP whose pieces it costs),

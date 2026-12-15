@@ -135,8 +135,10 @@ both fits must return it.
 
 - **The sample.** `fcp_top16` writes the top 16 of fit.md §4 as a plan list in the format above
   ([planners/top-plans.md](planners/top-plans.md)), and `planner/random_plans.hpp` draws the
-  random plans ([planners/random-plans.md](planners/random-plans.md)); the neighbours and the tool
-  that writes the seeds' lists are still to come. A seed's plan list and the union that
+  random plans ([planners/random-plans.md](planners/random-plans.md)) and
+  `planner/neighbours.hpp` the neighbours ([planners/neighbours.md](planners/neighbours.md)).
+  `fcp_sample` writes each seed's list and their union ([planners/sample.md](planners/sample.md)).
+  A seed's plan list and the union that
   `fcp_stageb` times are both plan lists in the format above.
 - **Large plans.** Random plans can be large (up to 450 MB near 2^20, mostly tables). The
   duplicate check of §2 compares them by hash. While a length runs, each of its plans is a blob

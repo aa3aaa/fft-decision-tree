@@ -297,18 +297,24 @@ Its tests:
 - the optimality conditions on 100 problems of up to 40 columns;
 - exact recovery.
 
-## 4. The training sample (top 16 and random plans built; neighbours not yet)
+## 4. The training sample
 
 The design agreed on 7 Dec: 32 plans per train N per seed, 11 rounds.
 - **16 top plans**, the same for every seed. `docs/plan.md` §3 has "B1′/B2-prior top-16". The M4
   design has "top-16 by the B1′ and the Stage A prior".
-- **10 one-edit neighbours** of those, seeded.
+- **10 one-edit neighbours** of those, seeded. The author chose on 9 Dec what an edit is
+  (decision 2): one subtree of a top plan redrawn uniformly from the trees its place takes, with
+  three rules ([planners/neighbours.md](planners/neighbours.md)).
 - **6 random plans**, seeded. `docs/plan.md` §3 has "20% uniformly random plans", and the 7 Dec
   design drew a tree of the whole space with the plan space's own draw
   (`docs/planners/plan-space.md` §4). The draw built on 9 Dec takes the root's kind first, then a
   tree of that kind, as plan.md §4 words the audit sample, because by tree 27 train lengths gave
   no plan. The author confirmed this and the draw's other rules on 9 Dec
   ([planners/random-plans.md](planners/random-plans.md)).
+
+`fcp_sample` writes each seed's 32 plans of every train N as the plan list `fcp_fit` reads, and
+the three seeds' plans, each once, as the list `fcp_stageb` times
+([planners/sample.md](planners/sample.md)).
 
 **The top 16** (the author's decision of 8 Dec, before Stage A's run of record). For each train N,
 out of place:
