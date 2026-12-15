@@ -17,12 +17,12 @@
 // Plans are compared by a hash of their bytes (plan_set), and in full when two hashes match: a
 // random plan's bytes hold its tables, about 40 MB at 101833 and up to 450 MB near 2^20.
 //
-// When the neighbours come, they are drawn after the random plans with those in `taken`, and U4
-// has to run over the random plans and the neighbours together.
+// The neighbours (neighbours.hpp) are drawn after the random plans, with those in `taken`, and U4
+// runs over each seed's random plans and neighbours together.
 //
 // Model-free and untimed. Like the audit sample, it may run on any length; Stage B's caller keeps
-// to train lengths. Planner-internal: the tests and fcp_stageb's duplicate check (plan_set) use it,
-// and so will the sample's tool, still to come.
+// to train lengths. Planner-internal: the tests, the neighbours, fcp_sample (sample.hpp) and
+// fcp_stageb's duplicate check (plan_set) use it.
 #pragma once
 
 #include "natural.hpp"

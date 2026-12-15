@@ -184,6 +184,23 @@ target_compile_options(fcp_random_plans_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_random_plans_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_random_plans_tests DISCOVERY_MODE PRE_TEST)
 
+# Stage B's neighbours (planner/neighbours.hpp, docs/planners/neighbours.md): each place against
+# every tree of small lengths, uniformity, and the rule against a simulation at train lengths.
+add_executable(fcp_neighbours_tests neighbours_test.cpp)
+target_link_libraries(fcp_neighbours_tests PRIVATE fcp_planner fcp_ref GTest::gtest_main)
+target_include_directories(fcp_neighbours_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+target_compile_options(fcp_neighbours_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_neighbours_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_neighbours_tests DISCOVERY_MODE PRE_TEST)
+
+# Stage B's sample (planner/sample.hpp, docs/planners/sample.md): each seed's list and the union.
+add_executable(fcp_sample_tests sample_test.cpp)
+target_link_libraries(fcp_sample_tests PRIVATE fcp_planner fcp_ref GTest::gtest_main)
+target_include_directories(fcp_sample_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+target_compile_options(fcp_sample_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_sample_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_sample_tests DISCOVERY_MODE PRE_TEST)
+
 # The fits' numerics on synthetic data (docs/fit.md): NNLS, ridge, folds, VIF merges.
 add_executable(fcp_fit_tests fit_test.cpp)
 target_link_libraries(fcp_fit_tests PRIVATE fcp_model GTest::gtest_main)

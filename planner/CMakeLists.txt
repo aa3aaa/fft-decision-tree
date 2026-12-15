@@ -31,6 +31,8 @@ add_library(fcp_planner STATIC
   plan_space.cpp
   top_plans.cpp
   random_plans.cpp
+  neighbours.cpp
+  sample.cpp
   b2_top.cpp
   audit.cpp
 )
@@ -56,3 +58,12 @@ target_include_directories(fcp_audit PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJE
 target_compile_definitions(fcp_audit
   PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
 target_compile_options(fcp_audit PRIVATE ${FCP_WARNINGS})
+
+# fcp_sample (planner/sample.hpp, docs/planners/sample.md): Stage B's sample from fcp_top16's list,
+# each seed's plan list and their union. Untimed and model-free; train lengths only.
+add_executable(fcp_sample sample_main.cpp)
+target_link_libraries(fcp_sample PRIVATE fcp_planner fcp_ref)
+target_include_directories(fcp_sample PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/tests)
+target_compile_definitions(fcp_sample
+  PRIVATE FCP_LENGTHS_TSV="${PROJECT_SOURCE_DIR}/results/prereg/lengths.tsv")
+target_compile_options(fcp_sample PRIVATE ${FCP_WARNINGS})
