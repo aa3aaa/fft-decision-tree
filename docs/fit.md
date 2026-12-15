@@ -314,7 +314,8 @@ The design agreed on 7 Dec: 32 plans per train N per seed, 11 rounds.
 
 `fcp_sample` writes each seed's 32 plans of every train N as the plan list `fcp_fit` reads, and
 the three seeds' plans, each once, as the list `fcp_stageb` times
-([planners/sample.md](planners/sample.md)).
+([planners/sample.md](planners/sample.md)). The lists of record, drawn from θ0's top 16 on 15 Dec,
+are in `results/dev/stage-b-sample`.
 
 **The top 16** (the author's decision of 8 Dec, before Stage A's run of record). For each train N,
 out of place:

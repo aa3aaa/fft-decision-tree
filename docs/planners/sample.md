@@ -36,7 +36,25 @@ plan of seed 2 takes the id of a neighbour of seed 1. A seed's own plans all dif
 so the union never holds two plans with the same bytes, which `fcp_stageb` refuses. With no plan
 shared the union has 64 plans at a length, `fcp_stageb`'s cap.
 
-## 3. Tests
+## 3. The lists of record
+
+On 15 Dec the release build of this change ran `fcp_sample --top16
+results/dev/stage-b-top16/top16.tsv` on θ0's top 16 ([top-plans.md](top-plans.md) §5). The
+four lists and the tool's standard output (`run.tsv`) are in `results/dev/stage-b-sample`, as
+written:
+- **every place filled** at all 160 train lengths, for all three seeds: 2 880 random plans from
+  3 557 draws (586 with no plan, 91 repeats) and 4 800 neighbours from 5 969 draws (23 with no
+  plan, 1 146 repeats);
+- **110 plans shared** between seeds at 44 lengths, so the union holds 10 130 plans: 64 at 116
+  lengths and fewer, down to 49, at the other 44;
+- **542 s** in all, the slowest length 785 033 at about a minute, with a peak of 2.0 GB;
+- each seed's random plans and neighbours are those of the scratch run in
+  [neighbours.md](neighbours.md) §3, line for line.
+
+These lists are the sample `fcp_stageb` times and `fcp_fit` fits. They were committed before any
+of Stage B was timed.
+
+## 4. Tests
 
 `tests/sample_test.cpp` (`fcp_sample_tests`), with B1′'s 16 best plans standing in for the top
 16, at the train lengths 16, 1024 and 1237:
