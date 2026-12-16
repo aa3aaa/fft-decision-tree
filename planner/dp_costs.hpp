@@ -16,6 +16,22 @@ namespace fcp::planner::model {
 // A cost that is not there: a piece with none leaves out every candidate it is a piece of.
 inline constexpr cost_t kNoCost = ~cost_t{0};
 
+// A node's own map on a place it hands a child (compose.cpp), which composes on the map the place
+// had: Good-Thomas's input map (on its first factor's src) or output map (on its last factor's
+// dst), or Rader's input map (on its first transform's src, unpadded).
+struct map_step {
+    enum class kind : std::uint8_t { gt_in, gt_out, rader_in };
+    kind k = kind::gt_in;
+    std::uint64_t n = 0;                // the node's length
+    std::uint64_t v = 1;                // gt_in, rader_in: the node's V = B*m; gt_out: its B
+    std::vector<std::uint64_t> factors; // gt_in, gt_out: the node's factors, in order
+    friend bool operator==(const map_step &, const map_step &) = default;
+};
+
+// The maps on a place, the root's side first: position i of the place is position
+// f_1(f_2(...f_k(i))) of the buffer the first step's node had there. Empty: no map.
+using map_path = std::vector<map_step>;
+
 // One piece of the DP: the node_ops.hpp call that writes its ops (docs/prereg-deviations.md
 // entry 9 lists them for B3m).
 enum class piece_kind : std::uint8_t {
@@ -49,6 +65,11 @@ struct piece_ref {
     split_order order = split_order::dit;            // m1_pass
     m1_kind m1 = m1_kind::plain;                     // m1_pass
     bool on_out = false;                             // m1_pass
+    // With dp_rules::map_paths (B3m and B4; docs/planners/b3m.md section 6), set by the DP when it
+    // asks for the piece's cost: the maps of its node's src and dst, as the DP first reached the
+    // node's context; and for kernel_pass, q: the length of the Rader node whose second transform
+    // the DP is costing.
+    map_path src_map, dst_map;
 };
 
 class dp_costs {
@@ -84,6 +105,8 @@ struct dp_rules {
     // lower(t, inverse, in_place) (with_kernel_depths), not to B2's order.
     bool root_ties_by_bytes = false;
     bool inverse = false; // the direction whose bytes break those ties
+    // Each piece_ref the costs see carries its node's maps (piece_ref::src_map, dst_map).
+    bool map_paths = false;
 };
 
 // The convolution lengths M B3m and B4 consider (docs/prereg.md section 6): for padded Rader and

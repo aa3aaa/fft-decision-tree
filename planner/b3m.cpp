@@ -94,6 +94,7 @@ dp_rules b3m_rules(bool inverse)
     r.bound_rader_trees = false;
     r.root_ties_by_bytes = true;
     r.inverse = inverse;
+    r.map_paths = true;
     return r;
 }
 

@@ -83,7 +83,8 @@ class measured_costs final : public dp_costs {
 };
 
 // The DP's rules for B3m (dp_costs.hpp): B3m's convolution lengths, rader()'s trees timed without
-// a bound, and ties at the root to the smaller plan bytes of this direction.
+// a bound, ties at the root to the smaller plan bytes of this direction, and each piece with its
+// node's maps (piece_plans.hpp).
 dp_rules b3m_rules(bool inverse);
 
 // B3m for n. Its choice is the tree of least summed time; lowerable() is asked about it, and when

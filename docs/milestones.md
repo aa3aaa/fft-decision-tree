@@ -180,8 +180,10 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - B3m's DP ([planners/b3m.md](planners/b3m.md)): B2's DP with its costs behind an interface, run on
   measured times, with B3m's convolution lengths, `rader()`'s trees timed whole and ties at the
   root to the smaller plan bytes. Under a stand-in timer whose times are B2's predictions, its
-  minimum is the least over every plan with its lengths. A piece's plan, the in-context timer and
-  rehearsal mode are still to come.
+  minimum is the least over every plan with its lengths. Each piece the DP asks about has a plan
+  (b3m.md §6): the emitter's own ops for it, from IN to OUT through the maps its context had when
+  the DP first reached it, with ZEROs where rules I1 and F1 need them. The core loads and runs every
+  one at the train lengths 10 to 256. The in-context timer and rehearsal mode are still to come.
 - B4 ([planners/b4.md](planners/b4.md)): every plan timed whole at 5,000 plans or fewer, else every
   top-level choice (a split's order and first radix, a Good-Thomas factor list, a convolution's
   kind and M), each tree's rest B3m's. Its plans come out in time order. Under the stand-in timer

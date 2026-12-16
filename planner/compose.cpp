@@ -77,6 +77,131 @@ std::uint32_t u32(std::uint64_t v)
     return static_cast<std::uint32_t>(v);
 }
 
+// ---- Pieces' fix-ups (emit_piece) ---------------------------------------------------------------
+
+// Rule I1's hull of a slot (core/load.c): [0, bound) for INDEXED, else from off to the slot's
+// largest corner, e elements per invocation.
+struct hull {
+    std::uint64_t lo = 0, hi = 0; // [lo, hi)
+};
+
+hull hull_of(const format::plan &p, const op &o, const format::slot &s, std::uint32_t e)
+{
+    if (s.kind == kSlotIndexed) {
+        return {0, p.tables.at(s.index).bound};
+    }
+    std::uint64_t hi = std::uint64_t{s.off} + std::uint64_t{e - 1} * s.inner;
+    for (unsigned d = 0; d < kMaxDims; ++d) {
+        hi += std::uint64_t{o.counts[d] - 1} * s.strides[d];
+    }
+    return {s.off, hi + 1};
+}
+
+// The written set of one buffer, as rule I1 keeps it: disjoint intervals, [lo, hi) by lo.
+using written = std::map<std::uint64_t, std::uint64_t>;
+
+void add(written &w, std::uint64_t lo, std::uint64_t hi)
+{
+    auto it = w.upper_bound(lo);
+    if (it != w.begin() && std::prev(it)->second >= lo) {
+        --it;
+    }
+    while (it != w.end() && it->first <= hi) {
+        lo = std::min(lo, it->first);
+        hi = std::max(hi, it->second);
+        it = w.erase(it);
+    }
+    w.emplace(lo, hi);
+}
+
+// The parts of [lo, hi) that w does not hold.
+std::vector<hull> missing(const written &w, std::uint64_t lo, std::uint64_t hi)
+{
+    std::vector<hull> out;
+    auto it = w.upper_bound(lo);
+    if (it != w.begin()) {
+        --it;
+    }
+    for (; it != w.end() && lo < hi; ++it) {
+        if (it->second <= lo) {
+            continue;
+        }
+        if (it->first >= hi) {
+            break;
+        }
+        if (it->first > lo) {
+            out.push_back({lo, it->first});
+        }
+        lo = std::max(lo, it->second);
+    }
+    if (lo < hi) {
+        out.push_back({lo, hi});
+    }
+    return out;
+}
+
+// Puts before p's ops a ZERO of each interval of a buffer that an op reads before the ops have
+// written it (rule I1), then of each interval of OUT the ops leave unwritten (rule F1); returns how
+// many. Element counts per invocation as the verifier's schema has them (core/load.c): a DFT's
+// radix for DST and SRC (every codelet's footprint), 1 for the others; ADDB's AUX is a buffer.
+std::size_t add_fixups(format::plan &p)
+{
+    const bool in_place = (p.flags & kFlagInPlace) != 0;
+    std::vector<written> w(p.buffers.size());
+    std::vector<written> need(p.buffers.size());
+    written out_by_ops;
+    w[in_place ? kOutId : kInId].emplace(0, p.n);
+    for (const op &o : p.ops) {
+        const std::uint32_t e = o.opcode == kOpDft ? o.radix : 1;
+        std::vector<std::pair<const format::slot *, std::uint32_t>> reads;
+        if (o.src.kind != kSlotNone) {
+            reads.emplace_back(&o.src, e);
+        }
+        if (o.opcode == kOpAddb) {
+            reads.emplace_back(&o.aux, 1);
+        }
+        for (const auto &[s, es] : reads) {
+            const hull h = hull_of(p, o, *s, es);
+            for (const hull &gap : missing(w.at(s->target), h.lo, h.hi)) {
+                add(need[s->target], gap.lo, gap.hi);
+                add(w[s->target], gap.lo, gap.hi);
+            }
+        }
+        const hull d = hull_of(p, o, o.dst, e);
+        add(w.at(o.dst.target), d.lo, d.hi);
+        if (o.dst.target == kOutId) {
+            add(out_by_ops, d.lo, d.hi);
+        }
+    }
+    for (const hull &gap : missing(out_by_ops, 0, p.n)) {
+        add(need[kOutId], gap.lo, gap.hi);
+    }
+    std::vector<op> zeros;
+    for (std::size_t b = 0; b < need.size(); ++b) {
+        for (const auto &[lo, hi] : need[b]) {
+            // As the builder writes a ZERO: no loop of count 1.
+            op z;
+            z.opcode = kOpZero;
+            z.radix = 1;
+            z.dst.kind = kSlotAffine;
+            z.dst.target = static_cast<std::uint8_t>(b);
+            z.dst.off = static_cast<std::uint32_t>(lo);
+            if (hi - lo > 1) {
+                z.ndims = 1;
+                z.counts[0] = static_cast<std::uint32_t>(hi - lo);
+                z.dst.strides[0] = 1;
+            }
+            zeros.push_back(z);
+        }
+    }
+    if (p.ops.size() + zeros.size() > plan_caps{}.max.ops) {
+        throw unlowerable(v1_limit::ops, "fcp::planner::emit_piece: more than " +
+                                             std::to_string(plan_caps{}.max.ops) + " ops");
+    }
+    p.ops.insert(p.ops.begin(), zeros.begin(), zeros.end());
+    return zeros.size();
+}
+
 struct place {
     std::uint8_t buf = 0;
     key name; // of the map; empty without one
@@ -104,9 +229,31 @@ class emitter {
         finish();
     }
 
+    // One piece (emit_piece) in a plan of length n: from IN, through src_map when there is one,
+    // to OUT, through dst_map when there is one; in_place: from OUT to OUT. The caller has checked
+    // the sizes and the maps.
+    emitter(const piece_spec &p, std::uint32_t n, bool in_place,
+            const std::vector<std::uint32_t> *src_map, const std::vector<std::uint32_t> *dst_map,
+            bool inverse)
+        : b_(n, inverse, in_place, {}), piece_(true)
+    {
+        piece(p, in_place ? real(kOutId) : given(kInId, src_map, kGivenIn),
+              given(kOutId, dst_map, kGivenOut));
+        finish();
+    }
+
     format::plan take()
     {
         return b_.take();
+    }
+
+    // The plan with the ZEROs emit_piece puts first.
+    piece_plan take_piece()
+    {
+        piece_plan out;
+        out.plan = b_.take();
+        out.zeros = add_fixups(out.plan);
+        return out;
     }
 
   private:
@@ -119,6 +266,7 @@ class emitter {
     }
 
     builder b_;
+    bool piece_ = false; // a piece: a Rader or Bluestein node emits no transform
     std::array<std::optional<std::uint8_t>, 3> temps_;
     std::optional<std::uint8_t> cells_; // x_0 and A_0 of the open Rader blocks, stacked
     std::uint32_t cells_top_ = 0;
@@ -250,6 +398,117 @@ class emitter {
             return real(dst.buf);
         }
         return real(temp(elems, cur.buf, dst.buf));
+    }
+
+    // ---- Pieces ---------------------------------------------------------------------------------
+
+    // The ops of one piece, as the node's emitter below writes them at that place.
+    void piece(const piece_spec &p, const place &src, const place &dst)
+    {
+        const std::uint32_t B = u32(p.B);
+        const std::uint32_t m = u32(p.m);
+        const unsigned r = p.r;
+        const std::uint32_t l = u32(p.l);
+        const std::uint32_t after = u32(p.after);
+        const std::uint32_t e = u32(p.l * p.B);
+        const std::uint32_t M = u32(p.after * p.m);
+        switch (p.op) {
+        case piece_op::leaf:
+            leaf(p.leaf == candidate::codelet ? codelet_node(p.n) : direct_node(p.n), p.B, p.m, src,
+                 dst);
+            return;
+        case piece_op::codelet_dit: // split(): a DIT codelet pass
+            codelet_pass(b_, {r, l, M, B}, source(src), destination(dst),
+                         twiddle_aux(twiddles(l, r), r));
+            return;
+        case piece_op::cmul_dit:
+            pass_twiddle_cmul(b_, {r, l, M, B}, real_region(dst.buf), twiddles(l, r));
+            return;
+        case piece_op::codelet_dif: {
+            const region s = source(src);
+            const region d = destination(dst);
+            b_.dft_tw(r, kDftTwOut, slot(d, {1, r * e, r * e * m}, e),
+                      slot(s, {1, e, e * m}, e * M), {e, m, after},
+                      aff(twiddles(after, r), 0, 1, {0, 0, r}));
+            return;
+        }
+        case piece_op::cmul_dif: {
+            const slot_spec x = aff(dst.buf, 0, 0, {1, e, r * e, r * e * m});
+            b_.cmul(x, x, aff(twiddles(after, r), 0, 0, {0, 1, 0, r}), {e, r, m, after});
+            return;
+        }
+        case piece_op::kernel_pass: { // split() with `folded`: pass 1, l = 1, m = 1
+            tree node;
+            node.kind = p.padded ? candidate::rader_padded : candidate::rader_unpadded;
+            node.n = p.q;
+            node.m = p.M;
+            codelet_pass(b_, {r, 1, after, B}, source(src), destination(dst),
+                         kernel_aux(kernel(node), after));
+            return;
+        }
+        case piece_op::rader: {
+            tree node;
+            node.kind = p.padded ? candidate::rader_padded : candidate::rader_unpadded;
+            node.n = p.n;
+            node.m = p.M;
+            node.fuse = p.fused;
+            rader_block(node, p.B, p.m, src, dst);
+            return;
+        }
+        case piece_op::bluestein: {
+            tree node;
+            node.kind = candidate::bluestein;
+            node.n = p.n;
+            node.m = p.M;
+            bluestein_block(node, p.B, p.m, src, dst);
+            return;
+        }
+        case piece_op::adapter_copy: // emit()'s adapter: its COPY alone
+            copy(dst, src, u32(p.n * p.B * p.m));
+            return;
+        case piece_op::m1_pass:
+            m1_pass(p, src, dst);
+            return;
+        }
+        throw std::logic_error("fcp::planner::emit_piece: unknown piece");
+    }
+
+    // A pass of stockham() (planner/stockham.cpp), its twiddles a table of their own: element j
+    // of invocation (b, a) is src[b + l*a + (l*m)*j], output k goes to dst[b + (l*r)*a + l*k].
+    void m1_pass(const piece_spec &p, const place &src, const place &dst)
+    {
+        const unsigned r = p.r;
+        const std::uint32_t l = u32(p.l);
+        const std::uint32_t m = u32(p.after);
+        const slot_spec s = aff(src.buf, 0, u32(p.l * p.after), {1, l});
+        const slot_spec d = aff(dst.buf, 0, l, {1, u32(p.l * r)});
+        const std::vector<std::uint32_t> counts{l, m};
+        if (p.m1 == m1_op::plain) {
+            b_.dft(r, d, s, counts);
+            return;
+        }
+        if (p.m1 == m1_op::generic) {
+            b_.generic_dft(r, d, s, b_.roots(r), counts);
+            return;
+        }
+        std::vector<std::complex<double>> values;
+        const bool dit = p.order == split_order::dit;
+        if (dit) { // T[j*l + b] = w_{l*r}^(j*b)
+            for (std::uint64_t j = 0; j < r; ++j) {
+                for (std::uint64_t b = 0; b < l; ++b) {
+                    values.push_back(omega(std::uint64_t{l} * r, j * b, b_.inverse()));
+                }
+            }
+        } else { // T[k*m + a] = w_{r*m}^(a*k)
+            for (std::uint64_t k = 0; k < r; ++k) {
+                for (std::uint64_t a = 0; a < m; ++a) {
+                    values.push_back(omega(std::uint64_t{r} * m, a * k, b_.inverse()));
+                }
+            }
+        }
+        const std::uint8_t table = b_.complex_table(values);
+        b_.dft_tw(r, dit ? kDftTwIn : kDftTwOut, d, s, counts,
+                  dit ? aff(table, 0, l, {1, 0}) : aff(table, 0, m, {0, 1}));
     }
 
     // ---- Nodes ----------------------------------------------------------------------------------
@@ -393,37 +652,9 @@ class emitter {
         key out{kGtOut, B, m};
         out.insert(out.end(), factors.begin(), factors.end());
 
-        // Position J*V + beta, J = (j_1, ..., j_k) with j_1 most significant, is input
-        // sum_i (n/n_i) j_i mod n.
-        const place gather = through(src, in, elems, [&](std::uint64_t pos) {
-            std::uint64_t J = pos / V;
-            std::uint64_t j = 0;
-            for (std::size_t i = k; i-- > 0;) {
-                const std::uint64_t ni = t.children[i].n;
-                j = (j + n / ni * (J % ni)) % n;
-                J /= ni;
-            }
-            return j * V + pos % V;
-        });
-        // Position (K + n*a)*B + c, K = k_1 + n_1 k_2 + n_1 n_2 k_3 + ..., is output k = the
-        // residue mod n with k = k_i mod n_i: the sum of k_i e_i, e_i = 1 mod n_i and 0 mod the
-        // others.
-        std::vector<std::uint64_t> e;
-        for (const tree &c : t.children) {
-            const std::uint64_t rest = n / c.n;
-            e.push_back(rest * mod_inverse(rest % c.n, c.n) % n);
-        }
-        const place scatter = through(dst, out, elems, [&](std::uint64_t pos) {
-            const std::uint64_t cell = pos / B;
-            std::uint64_t K = cell % n;
-            std::uint64_t out_k = 0;
-            for (std::size_t i = 0; i < k; ++i) {
-                const std::uint64_t ni = t.children[i].n;
-                out_k = (out_k + K % ni * e[i]) % n;
-                K /= ni;
-            }
-            return (out_k + cell / n * n) * B + pos % B;
-        });
+        const std::vector<std::uint64_t> lengths(factors.begin() + 1, factors.end());
+        const place gather = through(src, in, elems, gt_gather(n, lengths, V));
+        const place scatter = through(dst, out, elems, gt_scatter(n, lengths, B));
 
         std::uint64_t before = 1;
         place cur = gather;
@@ -447,10 +678,7 @@ class emitter {
         const std::vector<std::uint32_t> power = rader_input_map(q); // g^mu
 
         // The correlation's input a_mu = x[g^mu], and x_0 after it.
-        const place gather = through(src, {kRaderIn, q, V}, q * V, [&](std::uint64_t pos) {
-            const std::uint64_t mu = pos / V;
-            return (mu < q - 1 ? power[mu] : 0) * std::uint64_t{V} + pos % V;
-        });
+        const place gather = through(src, {kRaderIn, q, V}, q * V, rader_gather(q, V));
         const std::uint32_t x0 = cells_top_;
         const std::uint32_t a0 = x0 + V;
         cells_top_ = u32(std::uint64_t{a0} + V);
@@ -474,16 +702,22 @@ class emitter {
             b_.zero(aff(first.buf, u32((q - 1) * V), 0, {1}), {u32((N - (q - 1)) * V)});
         }
         const place a = real(temp(N * V, first.buf, dst.buf));
-        emit(t.children[0], V, 1, first, a);
+        if (!piece_) {
+            emit(t.children[0], V, 1, first, a);
+        }
         b_.copy(aff(*cells_, a0, 0, {1}), aff(a.buf, 0, 0, {1}), {V}); // A_0, before the kernel
 
         const place d = real(temp(std::max(N, q) * V, a.buf, dst.buf));
         if (t.fuse) {
-            split(t.children[1], V, 1, a, d, &t);
+            if (!piece_) {
+                split(t.children[1], V, 1, a, d, &t);
+            }
         } else {
             const slot_spec x = aff(a.buf, 0, 0, {1, V});
             b_.cmul(x, x, aff(kernel(t), 0, 0, {0, 1}), {V, u32(N)});
-            emit(t.children[1], V, 1, a, d);
+            if (!piece_) {
+                emit(t.children[1], V, 1, a, d);
+            }
         }
 
         // D_mu, mu < q - 1, is output g^mu less x_0; A_0 takes the next position, as output 0's.
@@ -521,14 +755,18 @@ class emitter {
             b_.zero(aff(r.buf, n * V, 0, {1}), {elems - n * V});
         }
         const place a = real(temp(elems, r.buf, dst.buf));
-        emit(t.children[0], V, 1, r, a);
+        if (!piece_) {
+            emit(t.children[0], V, 1, r, a);
+        }
         const std::uint8_t kernel = values({kBluesteinKernel, n, M}, [&] {
             return bluestein_kernel(bluestein_chirp(n, b_.inverse()), M, b_.inverse());
         });
         const slot_spec x = aff(a.buf, 0, 0, {1, V});
         b_.cmul(x, x, aff(kernel, 0, 0, {0, 1}), {V, u32(M)});
         const place d = real(temp(elems, a.buf, dst.buf));
-        emit(t.children[1], V, 1, a, d);
+        if (!piece_) {
+            emit(t.children[1], V, 1, a, d);
+        }
 
         const place reversed =
             through(d, {kReversal, n, M, V}, std::uint64_t{n} * V,
@@ -619,6 +857,172 @@ format::plan emit_in_context(const tree &t, std::uint64_t B, std::uint64_t m,
         }
     }
     return emitter(t, B, m, src_map, dst_map, inverse, limits).take();
+}
+
+std::function<std::uint64_t(std::uint64_t)>
+gt_gather(std::uint64_t n, std::vector<std::uint64_t> factors, std::uint64_t V)
+{
+    // Position J*V + beta, J = (j_1, ..., j_k) with j_1 most significant, is input
+    // sum_i (n/n_i) j_i mod n.
+    return [n, factors = std::move(factors), V](std::uint64_t pos) {
+        std::uint64_t J = pos / V;
+        std::uint64_t j = 0;
+        for (std::size_t i = factors.size(); i-- > 0;) {
+            const std::uint64_t ni = factors[i];
+            j = (j + n / ni * (J % ni)) % n;
+            J /= ni;
+        }
+        return j * V + pos % V;
+    };
+}
+
+std::function<std::uint64_t(std::uint64_t)>
+gt_scatter(std::uint64_t n, std::vector<std::uint64_t> factors, std::uint64_t B)
+{
+    // Position (K + n*a)*B + c, K = k_1 + n_1 k_2 + n_1 n_2 k_3 + ..., is output k = the residue
+    // mod n with k = k_i mod n_i: the sum of k_i e_i, e_i = 1 mod n_i and 0 mod the others.
+    std::vector<std::uint64_t> e;
+    for (const std::uint64_t ni : factors) {
+        const std::uint64_t rest = n / ni;
+        e.push_back(rest * mod_inverse(rest % ni, ni) % n);
+    }
+    return [n, factors = std::move(factors), e = std::move(e), B](std::uint64_t pos) {
+        const std::uint64_t cell = pos / B;
+        std::uint64_t K = cell % n;
+        std::uint64_t out_k = 0;
+        for (std::size_t i = 0; i < factors.size(); ++i) {
+            const std::uint64_t ni = factors[i];
+            out_k = (out_k + K % ni * e[i]) % n;
+            K /= ni;
+        }
+        return (out_k + cell / n * n) * B + pos % B;
+    };
+}
+
+std::function<std::uint64_t(std::uint64_t)> rader_gather(std::uint64_t q, std::uint64_t V)
+{
+    auto power = std::make_shared<const std::vector<std::uint32_t>>(rader_input_map(q)); // g^mu
+    return [q, V, power](std::uint64_t pos) {
+        const std::uint64_t mu = pos / V;
+        return (mu < q - 1 ? (*power)[mu] : 0) * V + pos % V;
+    };
+}
+
+bool piece_reads_src(const piece_spec &p)
+{
+    const piece_op o = p.op;
+    return o == piece_op::leaf || o == piece_op::rader || o == piece_op::bluestein ||
+           (o == piece_op::codelet_dif && p.edge) ||
+           (o == piece_op::adapter_copy && p.adapter == adapter_kind::to_scratch);
+}
+
+bool piece_writes_dst(const piece_spec &p)
+{
+    const piece_op o = p.op;
+    return o == piece_op::leaf || o == piece_op::rader || o == piece_op::bluestein ||
+           (o == piece_op::codelet_dit && p.edge) ||
+           (o == piece_op::adapter_copy && p.adapter != adapter_kind::to_scratch);
+}
+
+piece_plan emit_piece(const piece_spec &p, const std::vector<std::uint32_t> *src_map,
+                      const std::vector<std::uint32_t> *dst_map, bool inverse)
+{
+    const auto bad = [](const std::string &why) {
+        return std::invalid_argument("fcp::planner::emit_piece: " + why);
+    };
+    if (p.n < 1 || p.B < 1 || p.m < 1) {
+        throw bad("n, B and m must be at least 1");
+    }
+    constexpr std::uint64_t cap = std::uint64_t{1} << 28;
+    if (p.n > cap || p.B > cap / p.n || p.m > cap / (p.n * p.B)) {
+        throw unlowerable(v1_limit::work_elems,
+                          "fcp::planner::emit_piece: a context of more than 2^28 elements, and "
+                          "plan format v1 takes at most 2^28");
+    }
+    const std::uint64_t extent = p.n * p.B * p.m;
+    switch (p.op) {
+    case piece_op::codelet_dit:
+    case piece_op::cmul_dit:
+    case piece_op::codelet_dif:
+    case piece_op::cmul_dif:
+    case piece_op::m1_pass:
+        if (p.r < 2 || p.l < 1 || p.after < 1 || p.l * p.r * p.after != p.n) {
+            throw bad("a pass's l * r * after must be its node's n");
+        }
+        if (p.op == piece_op::m1_pass && (p.B != 1 || p.m != 1)) {
+            throw bad("an M1 pass is at the root: B = m = 1");
+        }
+        break;
+    case piece_op::kernel_pass:
+        if (p.r < 2 || p.l != 1 || p.m != 1 || p.M != p.n || p.r * p.after != p.n || p.q < 3 ||
+            p.q - 1 > p.M) {
+            throw bad("a kernel pass is pass 1 (l = 1) of a Rader node's second transform, "
+                      "context (M, V, 1)");
+        }
+        break;
+    case piece_op::rader:
+        if (p.n < 3 || p.M < p.n - 1 || (!p.padded && p.M != p.n - 1)) {
+            throw bad("a Rader node of length q needs M = q - 1, or M >= q - 1 padded");
+        }
+        break;
+    case piece_op::bluestein:
+        if (p.M < 2 * p.n - 1) {
+            throw bad("a Bluestein node of length n needs M >= 2n - 1");
+        }
+        break;
+    case piece_op::leaf:
+    case piece_op::adapter_copy:
+        break;
+    }
+    if (src_map != nullptr && !piece_reads_src(p)) {
+        throw bad("a map for a src the piece does not read through one");
+    }
+    if (dst_map != nullptr && !piece_writes_dst(p)) {
+        throw bad("a map for a dst the piece does not write through one");
+    }
+    // One place: the piece reads and writes the same buffer.
+    const bool one = p.op == piece_op::cmul_dit || p.op == piece_op::cmul_dif ||
+                     (p.op == piece_op::m1_pass && p.on_out) ||
+                     (p.in_place && (p.op == piece_op::leaf || p.op == piece_op::rader ||
+                                     p.op == piece_op::bluestein));
+    if (one && (src_map != nullptr || dst_map != nullptr)) {
+        throw bad("a piece on one place takes no map");
+    }
+    std::uint64_t n = extent;
+    std::vector<std::uint32_t> src;
+    if (src_map != nullptr) {
+        if (src_map->size() != extent) {
+            throw bad("src_map needs " + std::to_string(extent) + " entries");
+        }
+        const auto [lo, hi] = std::minmax_element(src_map->begin(), src_map->end());
+        const std::uint32_t least = *lo;
+        n = std::max<std::uint64_t>(n, std::uint64_t{*hi} - least + 1);
+        if (n > cap) {
+            throw unlowerable(v1_limit::work_elems,
+                              "fcp::planner::emit_piece: a map over more than 2^28 elements");
+        }
+        src.reserve(src_map->size());
+        for (const std::uint32_t i : *src_map) {
+            src.push_back(i - least);
+        }
+    }
+    if (dst_map != nullptr) {
+        std::vector<bool> hit(extent, false);
+        bool is_perm = dst_map->size() == extent;
+        for (std::size_t i = 0; is_perm && i < dst_map->size(); ++i) {
+            const std::uint32_t at = (*dst_map)[i];
+            is_perm = at < extent && !hit[at];
+            if (is_perm) {
+                hit[at] = true;
+            }
+        }
+        if (!is_perm) {
+            throw bad("dst_map is not a permutation of [0, " + std::to_string(extent) + ")");
+        }
+    }
+    return emitter(p, static_cast<std::uint32_t>(n), one, src_map != nullptr ? &src : nullptr,
+                   dst_map, inverse)
+        .take_piece();
 }
 
 format::plan lower(const tree &t, bool inverse, bool in_place)
