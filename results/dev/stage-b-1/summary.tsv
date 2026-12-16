@@ -1,0 +1,8 @@
+band	lengths	plans	missing
+[8,2^8)	39	2436	1239
+[2^8,2^12)	42	2666	1687
+[2^12,2^16)	40	2547	1961
+[2^16,2^20]	39	2481	2459
+# logical batches still flagged after their re-runs	28906	of	78060
+# incomplete	1
+# Stage B has no pass or fail
