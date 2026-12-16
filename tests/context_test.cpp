@@ -1174,7 +1174,7 @@ bench_env fake_env(machine &m)
         b.m = mm;
         b.ticks = c->call_ticks * mm;
         b.frequency_hz = c->who == "sentinel"       ? m.f_sentinel
-                         : m.low.count(c->who) != 0 ? 4.1e9
+                         : m.low.count(c->who) != 0 ? 3.9e9 // 11.7% under: flag 2 at 10%
                                                     : 4.415e9;
         b.cycles = b.pcycles = c->call_cycles * mm;
         b.instructions = c->call_instructions * mm;
@@ -1440,8 +1440,8 @@ TEST(ContextSession, TheProcedureIsFcpAas)
         const session_config c = session_of(is_smoke ? smoke : full_run());
         EXPECT_EQ(c.rounds, is_smoke ? 3 : 31);
         EXPECT_EQ(c.max_reruns, 3);
-        EXPECT_DOUBLE_EQ(c.th.frequency_tol, 0.02); // flag 2
-        EXPECT_DOUBLE_EQ(c.th.sentinel_tol, 0.06);  // flag 6, as deviation 4 set it
+        EXPECT_DOUBLE_EQ(c.th.frequency_tol, 0.10); // flag 2, as set after Stage B's run 1
+        EXPECT_DOUBLE_EQ(c.th.sentinel_tol, 0.10);  // flag 6, likewise (deviation 4 had 6%)
         EXPECT_EQ(c.th.max_csw, 0u);                // flag 3
         EXPECT_DOUBLE_EQ(c.th.max_host_load, 0.5);  // flag 4
         EXPECT_DOUBLE_EQ(c.round_pause_s, 1);
@@ -1751,8 +1751,8 @@ TEST(ContextSession, Radix8IsTimedOnlyWithTheFlag)
 
 TEST(ContextSession, RatiosFromAKnownMachine)
 {
-    // Every ctx takes twice its unit; 2016's third pass has a unit side that is always at the low
-    // clock, and 4320's fifth a twin that is.
+    // Every ctx takes twice its unit; 2016's third pass has a unit side that is always at a clock
+    // more than flag 2's 10% under the reference, and 4320's fifth a twin that is.
     machine m;
     m.low = {"2016:unit3", "4320:twin5"};
     // One opening sentinel stays flagged through its four tries, so its round is run again.

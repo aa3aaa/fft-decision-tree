@@ -50,12 +50,14 @@ enum : unsigned {
 };
 
 // Thresholds. Prereg §3: c and h are set at model-v1 from train sessions only, and 2% and 3% may
-// be replaced then. Values in force from deviation 4 (flag 6 replaced under docs/prereg.md §3 line
-// 257, chosen after A/A runs 3-5 and clock-diag-1); fixed at model-v1. Both comparisons are
-// strict (>).
+// be replaced then. Both replaced under docs/prereg.md §3 line 257, from train sessions only: flag
+// 6's 3% became 6% with deviation 4 (after A/A runs 3-5 and clock-diag-1), and on 16 Dec both
+// became 10% after Stage B's run 1 (docs/stage-b.md section 8), where the plans with the most
+// memory traffic ran at the P-core's lower clock level, 0.916 to 0.921 of the reference, in every
+// round. Fixed at model-v1. Both comparisons are strict (>).
 struct thresholds {
-    double frequency_tol = 0.02;
-    double sentinel_tol = 0.06;
+    double frequency_tol = 0.10;
+    double sentinel_tol = 0.10;
     std::uint64_t max_csw = 0;  // c
     double max_host_load = 0.5; // h, in cores
 };

@@ -130,11 +130,18 @@ TEST(Harness, BatchFlags)
     off.pcycles = 999;
     EXPECT_EQ(batch_flags(off, ref, th), unsigned{kFlagOffPCore});
     batch slow = b;
-    slow.frequency_hz = 4.4e9 * 0.979;
+    slow.frequency_hz = 4.4e9 * 0.899;
     EXPECT_EQ(batch_flags(slow, ref, th), unsigned{kFlagFrequency});
+    batch fast = b;
+    fast.frequency_hz = 4.4e9 * 1.101;
+    EXPECT_EQ(batch_flags(fast, ref, th), unsigned{kFlagFrequency});
     batch near = b;
-    near.frequency_hz = 4.4e9 * 0.981;
+    near.frequency_hz = 4.4e9 * 0.901;
     EXPECT_EQ(batch_flags(near, ref, th), 0u);
+    // The P-core's lower clock level, 0.916 to 0.921 of the reference in Stage B's run 1, is kept.
+    batch low = b;
+    low.frequency_hz = 4.4e9 * 0.916;
+    EXPECT_EQ(batch_flags(low, ref, th), 0u);
     batch csw = b;
     csw.csw = 1;
     EXPECT_EQ(batch_flags(csw, ref, th), unsigned{kFlagContext});
@@ -536,7 +543,7 @@ TEST(Harness, RoundRerunSpinsThenPausesEachBatch)
     x.cfg.load_window_s = 1.5; // so that spin 1.5 opens the length and spin 1 is the round pause
     x.r.script = [](const std::string &id, int k, batch &b) {
         if (id == "sentinel" && k == 0) {
-            set_ns_per_call(b, 1070); // clean, 7% off: flag 6
+            set_ns_per_call(b, 1110); // clean, 11% off: flag 6
         }
     };
     const length_result res = x.run();
@@ -690,8 +697,8 @@ TEST(Harness, ZeroPausesKeepTheOldOrder)
 TEST(Harness, ThresholdsAndPausesInForce)
 {
     const thresholds th{};
-    EXPECT_EQ(th.frequency_tol, 0.02);
-    EXPECT_EQ(th.sentinel_tol, 0.06);
+    EXPECT_EQ(th.frequency_tol, 0.10);
+    EXPECT_EQ(th.sentinel_tol, 0.10);
     EXPECT_EQ(th.max_csw, 0u);
     EXPECT_EQ(th.max_host_load, 0.5);
     const session_config s{};
@@ -711,9 +718,9 @@ TEST(Harness, Flag6BoundaryIsStrict)
     EXPECT_FALSE(sentinel_off(940, 1000, 0.06));
     EXPECT_TRUE(sentinel_off(std::nextafter(1060.0, 2000.0), 1000, 0.06));
     EXPECT_TRUE(sentinel_off(std::nextafter(940.0, 0.0), 1000, 0.06));
-    // Through run_length with the default thresholds: a clean sentinel 5% off keeps its round,
-    // one 7% off re-runs it.
-    for (const double off : {1.05, 0.95, 1.07, 0.93}) {
+    // Through run_length with the default thresholds: a clean sentinel 9% off keeps its round,
+    // one 11% off re-runs it.
+    for (const double off : {1.09, 0.91, 1.11, 0.89}) {
         length_fixture x;
         x.r.script = [off](const std::string &id, int k, batch &b) {
             if (id == "sentinel" && k == 0) {
@@ -721,7 +728,7 @@ TEST(Harness, Flag6BoundaryIsStrict)
             }
         };
         const length_result res = x.run();
-        const bool far = std::fabs(off - 1) > 0.06;
+        const bool far = std::fabs(off - 1) > 0.10;
         EXPECT_EQ(res.round_reruns, far ? 1 : 0) << off;
         ASSERT_FALSE(x.rows.empty());
         EXPECT_EQ(x.rows.front().id, "sentinel");
@@ -771,12 +778,12 @@ TEST(Harness, SentinelStillFlaggedRaisesRoundFlag6)
 TEST(Harness, VoidBCountsLogicalBatchesWithTheSentinel)
 {
     {
-        // One round re-run on flag 6 (the sentinel clean but 7% off, so not flagged) and the plan
+        // One round re-run on flag 6 (the sentinel clean but 11% off, so not flagged) and the plan
         // still flagged after its re-runs in the first try: 2 round tries x 3 logical batches.
         length_fixture x;
         x.r.script = [](const std::string &id, int k, batch &b) {
             if (id == "sentinel" && k == 0) {
-                set_ns_per_call(b, 1070);
+                set_ns_per_call(b, 1110);
             }
             if (id == "plan" && k < 4) {
                 b.csw = 1;
@@ -809,8 +816,8 @@ TEST(Aa, ValuesInForce)
     run.lengths = 69;
     run.lengths_sha256 = std::string(builtin_lengths_sha256());
     const aa::key_values want{
-        {"frequency_tol", "0.02"},
-        {"sentinel_tol", "0.06"},
+        {"frequency_tol", "0.1"},
+        {"sentinel_tol", "0.1"},
         {"max_csw", "0"},
         {"max_host_load", "0.5"},
         {"rounds", "31"},
@@ -852,8 +859,7 @@ TEST(Aa, ValuesInForce)
     EXPECT_EQ(aa::values_in_force(session_config{}, run), want);
     // The stdout line: "values ", then "key value" pairs separated by "; ", on one line.
     const std::string line = aa::values_line(want);
-    EXPECT_EQ(line.rfind("values frequency_tol 0.02; sentinel_tol 0.06; max_csw 0; ", 0), 0u)
-        << line;
+    EXPECT_EQ(line.rfind("values frequency_tol 0.1; sentinel_tol 0.1; max_csw 0; ", 0), 0u) << line;
     EXPECT_NE(line.find("; round_pause_s 1 (spin); load_window_s 1 (spin opens each length); "),
               std::string::npos)
         << line;
@@ -925,7 +931,7 @@ TEST(Harness, PauseUsIsTheMeasuredSpin)
     slow_spin(x.r, x.e);
     x.r.script = [](const std::string &id, int k, batch &b) {
         if (id == "sentinel" && k == 0) {
-            set_ns_per_call(b, 1070);
+            set_ns_per_call(b, 1110);
         }
     };
     x.run();
@@ -951,7 +957,7 @@ TEST(Harness, BatchCarriesItsLayout)
     x.r.layout = "fake@0x40";
     x.r.script = [](const std::string &id, int k, batch &b) {
         if (id == "sentinel" && k == 0) {
-            set_ns_per_call(b, 1070);
+            set_ns_per_call(b, 1110);
         }
     };
     x.run();
