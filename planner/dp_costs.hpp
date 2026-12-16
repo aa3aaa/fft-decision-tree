@@ -96,4 +96,36 @@ std::vector<std::uint64_t> b3m_lengths(candidate kind, std::uint64_t n);
 // std::invalid_argument for n outside [1, 2^20].
 dp_tree dp_minimum(std::uint64_t n, bool in_place, dp_costs &costs, const dp_rules &rules);
 
+// One top-level choice at the root, for B4 (docs/prereg-deviations.md entry 11,
+// docs/planners/b4.md section 2): the root's kind and, by kind, a split's order and first radix
+// (M1's trees included), a Good-Thomas node's ordered factors, a convolution's M, or an adapter's
+// kind. The rest of the tree is the DP's.
+struct root_key {
+    candidate kind = candidate::direct;
+    split_order order = split_order::dit; // cooley_tukey
+    std::uint64_t first = 0;              // cooley_tukey: the first radix; a convolution: M
+    std::vector<std::uint64_t> factors;   // good_thomas: the factors' lengths in order
+    adapter_kind adapter = adapter_kind::to_scratch; // adapter
+
+    friend bool operator==(const root_key &, const root_key &) = default;
+    friend auto operator<=>(const root_key &, const root_key &) = default;
+};
+
+// The top-level choice of a tree at the root.
+root_key key_of(const tree &t);
+
+// The DP's best tree (K not recorded) with one top-level choice, and its cost.
+struct root_choice {
+    root_key key;
+    tree chosen;
+    cost_t cost = kNoCost;
+};
+
+// For each top-level choice at n that has a cost, the best tree with it: the root's candidates of
+// dp_minimum, each kept under its key instead of against all others, ties within a key as the
+// root's. Ordered by key. A choice's cost is its pieces' as the DP adds them up, or the whole
+// tree's for a tree an entry point names. Throws std::invalid_argument for n outside [1, 2^20].
+std::vector<root_choice> dp_root_choices(std::uint64_t n, bool in_place, dp_costs &costs,
+                                         const dp_rules &rules);
+
 } // namespace fcp::planner::model

@@ -15,8 +15,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace fcp::planner::model {
@@ -50,6 +52,34 @@ struct b3m_result {
     std::size_t pieces = 0;       // distinct lists of op shapes the timer was asked about
     std::size_t wholes = 0;       // root trees the timer was asked about
     std::vector<no_time> untimed; // in the order the DP met them
+};
+
+// The DP's costs for B3m and B4: each piece's time asked of the timer once per distinct list of op
+// shapes (shapes_key), each root tree's once (by to_text), and each that has none listed once.
+class measured_costs final : public dp_costs {
+  public:
+    explicit measured_costs(piece_timer &t) : timer_(t) {}
+    cost_t piece(const piece_ref &p, const shape_list &s) override;
+    cost_t whole(const tree &t, bool inverse, bool in_place) override;
+
+    std::size_t pieces() const
+    {
+        return pieces_.size();
+    }
+    std::size_t wholes() const
+    {
+        return wholes_.size();
+    }
+    std::vector<no_time> &left_out()
+    {
+        return out_;
+    }
+
+  private:
+    piece_timer &timer_;
+    std::unordered_map<std::string, cost_t> pieces_;
+    std::map<std::string, cost_t> wholes_;
+    std::vector<no_time> out_;
 };
 
 // The DP's rules for B3m (dp_costs.hpp): B3m's convolution lengths, rader()'s trees timed without

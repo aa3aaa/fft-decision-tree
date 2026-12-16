@@ -182,3 +182,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   root to the smaller plan bytes. Under a stand-in timer whose times are B2's predictions, its
   minimum is the least over every plan with its lengths. A piece's plan, the in-context timer and
   rehearsal mode are still to come.
+- B4 ([planners/b4.md](planners/b4.md)): every plan timed whole at 5,000 plans or fewer, else every
+  top-level choice (a split's order and first radix, a Good-Thomas factor list, a convolution's
+  kind and M), each tree's rest B3m's. Its plans come out in time order. Under the stand-in timer
+  its best is B3m's where times add.

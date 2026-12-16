@@ -4,9 +4,7 @@
 #include "fcp/planner/compose.hpp"
 #include "fcp/planner/errors.hpp"
 
-#include <map>
 #include <stdexcept>
-#include <unordered_map>
 #include <utility>
 
 namespace fcp::planner::model {
@@ -32,66 +30,40 @@ void put_slot(std::string &k, const format::slot &s)
     }
 }
 
-// The DP's costs: each piece's time asked of the timer once per distinct list of op shapes, each
-// root tree's once.
-class b3m_costs final : public dp_costs {
-  public:
-    explicit b3m_costs(piece_timer &t) : timer_(t) {}
-
-    cost_t piece(const piece_ref &p, const shape_list &s) override
-    {
-        if (p.kind == piece_kind::other) {
-            throw std::logic_error("fcp::planner::model::b3m: asked to time what only B2 costs");
-        }
-        std::string k = shapes_key(s);
-        if (const auto it = pieces_.find(k); it != pieces_.end()) {
-            return it->second;
-        }
-        const std::optional<cost_t> t = timer_.piece(p, s);
-        const cost_t v = t ? *t : kNoCost;
-        if (v == kNoCost) {
-            out_.push_back({p, {}, s.size()});
-        }
-        pieces_.emplace(std::move(k), v);
-        return v;
-    }
-
-    cost_t whole(const tree &t, bool inverse, bool in_place) override
-    {
-        std::string k = to_text(t);
-        if (const auto it = wholes_.find(k); it != wholes_.end()) {
-            return it->second;
-        }
-        const std::optional<cost_t> got = timer_.whole(t, inverse, in_place);
-        const cost_t v = got ? *got : kNoCost;
-        if (v == kNoCost) {
-            out_.push_back({piece_ref{}, k, 0});
-        }
-        wholes_.emplace(std::move(k), v);
-        return v;
-    }
-
-    std::size_t pieces() const
-    {
-        return pieces_.size();
-    }
-    std::size_t wholes() const
-    {
-        return wholes_.size();
-    }
-    std::vector<no_time> &left_out()
-    {
-        return out_;
-    }
-
-  private:
-    piece_timer &timer_;
-    std::unordered_map<std::string, cost_t> pieces_;
-    std::map<std::string, cost_t> wholes_;
-    std::vector<no_time> out_;
-};
-
 } // namespace
+
+cost_t measured_costs::piece(const piece_ref &p, const shape_list &s)
+{
+    if (p.kind == piece_kind::other) {
+        throw std::logic_error("fcp::planner::model::b3m: asked to time what only B2 costs");
+    }
+    std::string k = shapes_key(s);
+    if (const auto it = pieces_.find(k); it != pieces_.end()) {
+        return it->second;
+    }
+    const std::optional<cost_t> t = timer_.piece(p, s);
+    const cost_t v = t ? *t : kNoCost;
+    if (v == kNoCost) {
+        out_.push_back({p, {}, s.size()});
+    }
+    pieces_.emplace(std::move(k), v);
+    return v;
+}
+
+cost_t measured_costs::whole(const tree &t, bool inverse, bool in_place)
+{
+    std::string k = to_text(t);
+    if (const auto it = wholes_.find(k); it != wholes_.end()) {
+        return it->second;
+    }
+    const std::optional<cost_t> got = timer_.whole(t, inverse, in_place);
+    const cost_t v = got ? *got : kNoCost;
+    if (v == kNoCost) {
+        out_.push_back({piece_ref{}, k, 0});
+    }
+    wholes_.emplace(std::move(k), v);
+    return v;
+}
 
 std::string shapes_key(const shape_list &s)
 {
@@ -127,7 +99,7 @@ dp_rules b3m_rules(bool inverse)
 
 b3m_result b3m(std::uint64_t n, bool inverse, bool in_place, piece_timer &timer)
 {
-    b3m_costs costs(timer);
+    measured_costs costs(timer);
     dp_tree found = dp_minimum(n, in_place, costs, b3m_rules(inverse));
     b3m_result out;
     out.time = found.cost;

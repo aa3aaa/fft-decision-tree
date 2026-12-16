@@ -27,6 +27,7 @@ add_library(fcp_planner STATIC
   node_ops.cpp
   b2.cpp
   b3m.cpp
+  b4.cpp
   explain.cpp
   natural.cpp
   plan_space.cpp

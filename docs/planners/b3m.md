@@ -112,8 +112,9 @@ In the order of work of pr-d-e-design.md (steps 1b to 5):
    3, the mean of 2, or the one). Times in ps.
 3. **Rehearsal mode**: a piece whose node length, any DFT radix or header n is a test length runs
    untimed, its B1′ count times the constant of D4 standing in.
-4. **The ledger**, one line per timed piece, and the tool that runs B3m on the harness.
-5. **B4** (entries 9 and 11), on the same DP.
+4. **The ledger**, one line per timed piece, and the tool that runs B3m and B4 on the harness.
+
+B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
 
 ## 7. Readings for the author
 

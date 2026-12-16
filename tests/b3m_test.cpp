@@ -1,12 +1,14 @@
-// B3m's DP (docs/planners/b3m.md): B2's DP with its costs measured, here by a stand-in timer whose
-// "times" are B2's predictions under a θ. Under that timer B3m's minimum is an exact oracle: the
-// least prediction over every plan of the plan space whose convolutions take B3m's lengths. Nothing
-// is timed.
+// B3m's DP (docs/planners/b3m.md) and B4 (docs/planners/b4.md), with their costs measured, here by
+// a stand-in timer whose "times" are B2's predictions under a θ. Under that timer B3m's minimum is
+// an exact oracle: the least prediction over every plan of the plan space whose convolutions take
+// B3m's lengths. B4's is the least over every plan where it times them all, and the least over its
+// top-level choices where it does not. Nothing is timed.
 //
 // docs/prereg.md section 2: no planner of M4 runs on a test length before step 1. Every length
 // here is a train length or unlisted, and each passes require_non_test before anything plans it.
 #include "b2.hpp"
 #include "b3m.hpp"
+#include "b4.hpp"
 #include "candidates.hpp"
 #include "dp_costs.hpp"
 #include "features.hpp"
@@ -110,10 +112,12 @@ class theta_timer final : public piece_timer {
             ++refused;
             return std::nullopt;
         }
-        return cost(q_, features_of(s, feature_params{}));
+        return cost(q_, features_of(s, feature_params{})) + (extra ? extra(t) : 0);
     }
 
     std::function<bool(const shape_list &)> refuse;
+    // What a whole tree's time adds to its prediction: times that are not a sum of pieces.
+    std::function<cost_t(const tree &)> extra;
     std::size_t piece_calls = 0;
     std::size_t whole_calls = 0;
     std::size_t refused = 0;
@@ -515,6 +519,267 @@ TEST(B3mDp, RefusesLengthsOutsideItsDomain)
     EXPECT_THROW((void)b3m(0, false, false, timer), std::invalid_argument);
     EXPECT_THROW((void)b3m((std::uint64_t{1} << 20) + 1, false, false, timer),
                  std::invalid_argument);
+}
+
+// ---- B4 -------------------------------------------------------------------------------------
+
+// A time a whole tree adds, the same for the same tree, K recorded or not, and spread over
+// [0, 2^20).
+cost_t scatter(const tree &t)
+{
+    return std::hash<std::string>{}(to_text(without_depths(t))) & 0xFFFFF;
+}
+
+// The non-test lengths up to 64 with at most 5,000 plans in a placement.
+std::vector<std::pair<std::uint64_t, bool>> few_plans()
+{
+    space::plan_space ps;
+    std::vector<std::pair<std::uint64_t, bool>> out;
+    for (std::uint64_t n = 1; n <= 64; ++n) {
+        if (prereg::is_test_length(n)) {
+            continue;
+        }
+        for (const bool in_place : {false, true}) {
+            if (ps.count(n, in_place) <= space::natural(kB4EveryPlan)) {
+                out.emplace_back(n, in_place);
+            }
+        }
+    }
+    return out;
+}
+
+// With at most 5,000 plans, B4 times every plan whole, and its order is theirs by time and bytes.
+TEST(B4, TimesEveryPlanWhereThereAreFew)
+{
+    space::plan_space ps;
+    const auto few = few_plans();
+    ASSERT_GE(few.size(), 10u);
+    for (const auto &[n, in_place] : few) {
+        prereg::require_non_test(n);
+        theta_timer timer(to_fixed(random_theta(n + 17)));
+        timer.extra = scatter;
+        const b4_result got = b4(n, false, in_place, timer);
+        EXPECT_TRUE(got.every_plan) << n;
+        const std::uint64_t count = ps.count(n, in_place).to_u64();
+        EXPECT_EQ(got.plans, std::to_string(count));
+        EXPECT_EQ(got.ranked.size() + got.no_plan, count) << n;
+        EXPECT_EQ(got.pieces, 0u) << n;
+        EXPECT_EQ(got.wholes, got.ranked.size()) << n;
+        EXPECT_EQ(timer.whole_calls, got.wholes) << n;
+        ASSERT_FALSE(got.ranked.empty()) << n;
+        std::optional<cost_t> least;
+        for (std::uint64_t r = 0; r < count; ++r) {
+            const tree t = ps.at(n, in_place, space::natural(r));
+            try {
+                const cost_t v =
+                    cost(to_fixed(random_theta(n + 17)),
+                         features_of(shapes_of(lower(t, false, in_place)), feature_params{})) +
+                    scatter(t);
+                least = least ? std::min(*least, v) : v;
+            } catch (const unlowerable &) {
+            }
+        }
+        EXPECT_TRUE(got.ranked.front().time == *least) << n;
+        for (std::size_t i = 1; i < got.ranked.size(); ++i) {
+            const b4_plan &a = got.ranked[i - 1];
+            const b4_plan &b = got.ranked[i];
+            EXPECT_TRUE(a.time < b.time ||
+                        (a.time == b.time && format::serialize(a.plan) < format::serialize(b.plan)))
+                << n << ": " << to_text(a.chosen) << " then " << to_text(b.chosen);
+        }
+    }
+}
+
+// The lengths up to 20 000 where B4 times top-level choices.
+std::vector<std::uint64_t> many_plans(std::size_t every)
+{
+    space::plan_space ps;
+    std::vector<std::uint64_t> out;
+    for (const std::uint64_t n : train(2, 20000, every)) {
+        if (ps.count(n, false) > space::natural(kB4EveryPlan)) {
+            out.push_back(n);
+        }
+    }
+    return out;
+}
+
+// Where a whole tree's time is the sum of its pieces', B4's best is B3m's: B3m's tree is the best
+// of its own top-level choice, and every other choice costs no less.
+TEST(B4, IsB3mWhereTimesAdd)
+{
+    std::size_t lengths = 0;
+    for (const std::uint64_t n : many_plans(3)) {
+        for (const bool in_place : {false, true}) {
+            const fixed_theta q = to_fixed(random_theta(n + 23));
+            theta_timer t3(q);
+            const b3m_result want = b3m(n, false, in_place, t3);
+            theta_timer t4(q);
+            const b4_result got = b4(n, false, in_place, t4);
+            EXPECT_FALSE(got.every_plan) << n;
+            ASSERT_TRUE(want.planned) << n;
+            ASSERT_FALSE(got.ranked.empty()) << n;
+            EXPECT_TRUE(got.ranked.front().time == want.time) << n;
+            EXPECT_TRUE(std::any_of(got.ranked.begin(), got.ranked.end(), [&](const b4_plan &p) {
+                return p.key == key_of(want.chosen);
+            })) << n;
+            // B4 times B3m's pieces and no more, each once.
+            EXPECT_EQ(got.pieces, want.pieces) << n;
+            EXPECT_EQ(t4.piece_calls, got.pieces) << n;
+            EXPECT_EQ(t4.whole_calls, got.wholes) << n;
+            ++lengths;
+        }
+    }
+    EXPECT_GT(lengths, 40u);
+}
+
+std::size_t ordered_set_partitions(std::size_t k)
+{
+    // Fubini numbers: a(k) = sum over j of C(k, j) a(k - j).
+    std::vector<std::size_t> a(k + 1, 0);
+    a[0] = 1;
+    for (std::size_t m = 1; m <= k; ++m) {
+        std::size_t c = 1; // C(m, j)
+        for (std::size_t j = 1; j <= m; ++j) {
+            c = c * (m - j + 1) / j;
+            a[m] += c * a[m - j];
+        }
+    }
+    return a[k];
+}
+
+std::size_t distinct_primes(std::uint64_t n)
+{
+    std::size_t k = 0;
+    for (std::uint64_t p = 2; p * p <= n; ++p) {
+        if (n % p == 0) {
+            ++k;
+            while (n % p == 0) {
+                n /= p;
+            }
+        }
+    }
+    return k + (n > 1 ? 1 : 0);
+}
+
+// B4's top-level choices are one per key: a split per order and first radix, M1's trees with it; a
+// Good-Thomas node per ordered list of coprime factors; a convolution per kind and M of B3m's.
+TEST(B4, ChoicesAreOnePerKey)
+{
+    for (const std::uint64_t n : many_plans(2)) {
+        theta_costs costs(to_fixed(random_theta(n + 29)), feature_params{});
+        const std::vector<root_choice> got = dp_root_choices(n, false, costs, b3m_rules(false));
+        std::set<root_key> keys;
+        std::size_t splits = 0;
+        std::size_t gts = 0;
+        std::size_t convs = 0;
+        for (const root_choice &c : got) {
+            EXPECT_TRUE(keys.insert(c.key).second) << n;
+            EXPECT_TRUE(key_of(c.chosen) == c.key) << n << ": " << to_text(c.chosen);
+            EXPECT_NE(c.cost, kNoCost) << n;
+            splits += c.key.kind == candidate::cooley_tukey ? 1 : 0;
+            gts += c.key.kind == candidate::good_thomas ? 1 : 0;
+            convs += c.key.kind == candidate::rader_unpadded ||
+                             c.key.kind == candidate::rader_padded ||
+                             c.key.kind == candidate::bluestein
+                         ? 1
+                         : 0;
+        }
+        EXPECT_LE(splits, 2 * (proper_divisors(n).size()));
+        EXPECT_EQ(splits > 0, proper_divisors(n).size() > 0) << n; // none at a prime
+        EXPECT_EQ(gts, ordered_set_partitions(distinct_primes(n)) - 1) << n;
+        std::size_t lengths = 0;
+        for (const candidate k :
+             {candidate::rader_unpadded, candidate::rader_padded, candidate::bluestein}) {
+            lengths += b3m_lengths(k, n).size();
+        }
+        EXPECT_LE(convs, lengths) << n;
+    }
+}
+
+// No plan drawn from the plan space with B3m's lengths beats B4's choice of the same key, where
+// times add; and every drawn plan's key is one of B4's.
+TEST(B4, NoDrawnPlanBeatsItsChoice)
+{
+    space::plan_space ps;
+    ref::SplitMix64 g(0x4234445241574E31ULL);
+    std::size_t drawn = 0;
+    std::size_t lengths = 0;
+    for (const std::uint64_t n : many_plans(4)) {
+        const bool in_place = lengths++ % 2 == 1;
+        const fixed_theta q = to_fixed(random_theta(n + 31));
+        theta_timer timer(q);
+        const b4_result got = b4(n, false, in_place, timer);
+        std::map<root_key, cost_t> best;
+        for (const b4_plan &p : got.ranked) {
+            best.emplace(p.key, p.time);
+        }
+        const space::natural c = ps.count(n, in_place);
+        for (int j = 0; j < 40; ++j) {
+            const tree u = ps.at(n, in_place, space::uniform_below(c, [&] { return g.next(); }));
+            if (!b3m_lengths_only(u)) {
+                continue;
+            }
+            cost_t v = 0;
+            try {
+                v = cost(q, features_of(shapes_of(lower(u, false, in_place)), feature_params{}));
+            } catch (const unlowerable &) {
+                continue;
+            }
+            const auto it = best.find(key_of(u));
+            if (it == best.end()) {
+                EXPECT_GT(got.no_plan, 0u) << n << ": no choice for " << to_text(u);
+                continue;
+            }
+            EXPECT_TRUE(it->second <= v) << n << ": " << to_text(u);
+            ++drawn;
+        }
+    }
+    EXPECT_GT(lengths, 20u);
+    EXPECT_GT(drawn, 300u);
+}
+
+// A choice's time is its tree's whole: where wholes are not sums, B4 ranks them by the whole.
+TEST(B4, RanksChoicesByTheirWholeTimes)
+{
+    for (const std::uint64_t n : many_plans(6)) {
+        const fixed_theta q = to_fixed(random_theta(n + 37));
+        theta_timer timer(q);
+        timer.extra = scatter;
+        const b4_result got = b4(n, true, false, timer);
+        ASSERT_FALSE(got.ranked.empty()) << n;
+        for (std::size_t i = 0; i < got.ranked.size(); ++i) {
+            const b4_plan &p = got.ranked[i];
+            EXPECT_TRUE(p.time == cost(q, features_of(shapes_of(p.plan), feature_params{})) +
+                                      scatter(p.chosen))
+                << n << ": " << to_text(p.chosen);
+            if (i > 0) {
+                EXPECT_TRUE(got.ranked[i - 1].time <= p.time) << n;
+            }
+        }
+    }
+}
+
+// A whole plan or piece with no time is left out and listed once.
+TEST(B4, APlanWithNoTimeIsLeftOut)
+{
+    for (const auto &[n, in_place] : few_plans()) {
+        theta_timer timer(to_fixed(random_theta(n + 41)));
+        timer.refuse = has_cmul;
+        const b4_result got = b4(n, false, in_place, timer);
+        EXPECT_EQ(got.untimed.size(), timer.refused) << n;
+        for (const b4_plan &p : got.ranked) {
+            EXPECT_FALSE(has_cmul(shapes_of(p.plan))) << to_text(p.chosen);
+        }
+    }
+    for (const std::uint64_t n : many_plans(8)) {
+        theta_timer timer(to_fixed(random_theta(n + 43)));
+        timer.refuse = [](const shape_list &) { return true; };
+        const b4_result got = b4(n, false, false, timer);
+        EXPECT_TRUE(got.ranked.empty()) << n;
+        EXPECT_FALSE(got.untimed.empty()) << n;
+    }
+    theta_timer timer(fixed_theta{});
+    EXPECT_THROW((void)b4(0, false, false, timer), std::invalid_argument);
 }
 
 } // namespace
