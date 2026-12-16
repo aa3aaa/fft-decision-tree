@@ -338,12 +338,38 @@ struct choice {
     step next; // the rest's first step, for without_default_pass
 };
 
+// Indices into dp::paths_, for dp_rules::map_paths.
+constexpr std::int32_t kNoMap = -1;     // an unmapped side
+constexpr std::int32_t kUnreached = -2; // a context child() has not reached yet
+
 // The best of each category at one context. Choices are not kept: build() makes the category's
 // choice again from the costs below it, and checks that it gives this cost.
 struct node {
     std::array<cost_t, kCats> cost{};
     std::uint16_t done = 0; // bit k: cost[k] is known
+    // With map_paths: the maps of the context's src and dst as the DP first reached it.
+    std::int32_t src_path = kUnreached, dst_path = kUnreached;
 };
+
+// The map a child call composes on its parent's place, on either side (compose.cpp); none where
+// the child has its parent's place as it is, or a transient.
+struct map_link {
+    const map_step *src = nullptr;
+    const map_step *dst = nullptr;
+};
+
+// A Good-Thomas node's map at context c, factors `before` and then f.
+map_step gt_step(map_step::kind k, const context &c, const std::vector<std::uint64_t> &before,
+                 std::uint64_t f)
+{
+    map_step s;
+    s.k = k;
+    s.n = c.n;
+    s.v = k == map_step::kind::gt_out ? c.B : c.B * c.m;
+    s.factors = before;
+    s.factors.push_back(f);
+    return s;
+}
 
 // The passes of a split after its first (DIT) or from a pass on (DIF): the best, and the best that
 // an M1 entry point does not name (twiddled passes all codelets, the free pass a leaf).
@@ -418,7 +444,10 @@ class dp {
         } catch (const unlowerable &) {
             return kInf;
         }
-        return costs_->piece(p, s);
+        if (!rules_.map_paths || p.kind == piece_kind::other) {
+            return costs_->piece(p, s);
+        }
+        return costs_->piece(with_maps(p), s);
     }
     // The same for what only B2 costs (piece_kind::other).
     template <class Emit> cost_t own(Emit &&emit) const
@@ -464,7 +493,37 @@ class dp {
     cost_t cat_cost(const context &c, cat k);
     cost_t fill(node &e, const context &c, cat k);
     cost_t category(const context &c, cat k, choice &how);
-    cost_t child(const context &c, catmask mask, ref &out);
+
+    // With map_paths: while it lives, the pieces the DP costs are c's, with c's maps.
+    class map_scope {
+      public:
+        map_scope(dp &d, const context &c) : d_(d), src_(d.cur_src_), dst_(d.cur_dst_)
+        {
+            if (d.rules_.map_paths) {
+                const node &e = d.at(c);
+                d.cur_src_ = std::max(e.src_path, kNoMap);
+                d.cur_dst_ = std::max(e.dst_path, kNoMap);
+            }
+        }
+        ~map_scope()
+        {
+            d_.cur_src_ = src_;
+            d_.cur_dst_ = dst_;
+        }
+        map_scope(const map_scope &) = delete;
+        map_scope &operator=(const map_scope &) = delete;
+
+      private:
+        dp &d_;
+        std::int32_t src_;
+        std::int32_t dst_;
+    };
+    cost_t child(const context &c, catmask mask, ref &out, const map_link &link = {});
+    // With map_paths: the path of a side of a context child() first reaches, from its parent's.
+    std::int32_t reach(std::int32_t parent, const map_step *s, bool mapped);
+    map_path path_of(std::int32_t i) const;
+    // p with the maps of the context being costed, and for kernel_pass its Rader node's q.
+    piece_ref with_maps(const piece_ref &p) const;
     cost_t eval(const ref &r, const context &c);
 
     cost_t leaf(const context &c, bool dflt);
@@ -482,7 +541,9 @@ class dp {
     cost_t fused_best(const context &c, split_tables &T, choice &how);
     const rest_entry &dit_rest(split_tables &T, std::uint64_t b, const context &c);
     const rest_entry &dif_rest(split_tables &T, std::uint64_t b, const context &c);
-    const gt_entry &gt_rest(gt_tables &G, std::uint64_t b, const context &c);
+    // chain: the factors before b, on the DP's call stack (map_paths: the last factor's map).
+    const gt_entry &gt_rest(gt_tables &G, std::uint64_t b, const context &c,
+                            std::vector<std::uint64_t> &chain);
     // The DIT rest b without the one default pass b (the pair a named Good-Thomas tree takes).
     cost_t dit_rest_without_default(split_tables &T, std::uint64_t b, const context &c, step &s);
 
@@ -530,6 +591,17 @@ class dp {
     memo<cost_t> evals_; // B2⁻: a canonical choice costed in another context
     memo<tree> trees_;   // B2⁻: the trees of canonical choices
     std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> divisors_;
+
+    // map_paths (docs/planners/b3m.md section 6). A path is an index into paths_, whose entries
+    // each compose one step on their parent's; kNoMap is no map.
+    struct path_node {
+        map_step step;
+        std::int32_t parent = kNoMap;
+    };
+    std::vector<path_node> paths_;
+    std::int32_t cur_src_ = kNoMap; // the maps of the context being costed
+    std::int32_t cur_dst_ = kNoMap;
+    std::uint64_t folded_q_ = 0; // the Rader node whose fused second transform is being costed
 };
 
 const std::vector<std::uint64_t> &dp::divisors(std::uint64_t v)
@@ -545,9 +617,58 @@ const std::vector<std::uint64_t> &dp::divisors(std::uint64_t v)
     return divisors_.emplace(v, std::move(d)).first->second;
 }
 
+std::int32_t dp::reach(std::int32_t parent, const map_step *s, bool mapped)
+{
+    if (!mapped) {
+        if (s != nullptr) {
+            throw std::logic_error("fcp::planner::model::b2: a map on a child's unmapped side");
+        }
+        return kNoMap;
+    }
+    if (s == nullptr) {
+        if (parent < 0) {
+            throw std::logic_error("fcp::planner::model::b2: a mapped child of an unmapped place");
+        }
+        return parent;
+    }
+    paths_.push_back({*s, parent});
+    return static_cast<std::int32_t>(paths_.size() - 1);
+}
+
+map_path dp::path_of(std::int32_t i) const
+{
+    map_path out;
+    for (; i >= 0; i = paths_[static_cast<std::size_t>(i)].parent) {
+        out.push_back(paths_[static_cast<std::size_t>(i)].step);
+    }
+    std::reverse(out.begin(), out.end());
+    return out;
+}
+
+piece_ref dp::with_maps(const piece_ref &p) const
+{
+    piece_ref q = p;
+    q.src_map = path_of(cur_src_);
+    q.dst_map = path_of(cur_dst_);
+    if (q.src_map.empty() == p.c.src_mapped || q.dst_map.empty() == p.c.dst_mapped) {
+        throw std::logic_error(
+            "fcp::planner::model::b2: the maps of a piece of kind " +
+            std::to_string(static_cast<int>(p.kind)) + " are not those of its " + "context (n " +
+            std::to_string(p.c.n) + ", B " + std::to_string(p.c.B) + ", m " +
+            std::to_string(p.c.m) + ", mapped " + std::to_string(int{p.c.src_mapped}) +
+            std::to_string(int{p.c.dst_mapped}) + "; paths " + std::to_string(q.src_map.size()) +
+            " " + std::to_string(q.dst_map.size()) + ")");
+    }
+    if (p.kind == piece_kind::kernel_pass) {
+        q.q = folded_q_;
+    }
+    return q;
+}
+
 // The best of category k at c, and its choice (how): the same each time it is asked.
 cost_t dp::category(const context &c, cat k, choice &how)
 {
+    const map_scope maps(*this, c);
     switch (k) {
     case leaf_default:
         return leaf(c, true);
@@ -593,11 +714,15 @@ cost_t dp::cat_cost(const context &c, cat k)
     return (e.done & bit(k)) != 0 ? e.cost[k] : fill(e, c, k);
 }
 
-cost_t dp::child(const context &c, catmask mask, ref &out)
+cost_t dp::child(const context &c, catmask mask, ref &out, const map_link &link)
 {
     const bool reduced = o_.state == dp_state::length;
     const context where = reduced ? canonical(c.n) : c;
     node &e = at(where);
+    if (rules_.map_paths && e.src_path == kUnreached) {
+        e.src_path = reach(cur_src_, link.src, where.src_mapped);
+        e.dst_path = reach(cur_dst_, link.dst, where.dst_mapped);
+    }
     cost_t best = kInf;
     std::optional<cat> pick;
     for (std::uint8_t i = 0; i < kCats; ++i) {
@@ -974,7 +1099,8 @@ cost_t dp::fused_best(const context &c, split_tables &T, choice &how)
 // ---- Good-Thomas ----------------------------------------------------------------------------
 
 // Factors b of a Good-Thomas node in context c, after those multiplying to before = n / b (> 1).
-const gt_entry &dp::gt_rest(gt_tables &G, std::uint64_t b, const context &c)
+const gt_entry &dp::gt_rest(gt_tables &G, std::uint64_t b, const context &c,
+                            std::vector<std::uint64_t> &chain)
 {
     const std::size_t i = index_of(G.divs, b);
     if (G.done[i] != 0) {
@@ -985,15 +1111,24 @@ const gt_entry &dp::gt_rest(gt_tables &G, std::uint64_t b, const context &c)
     for (const std::uint64_t a : divisors(b)) {
         ref t;
         if (a == b) { // the last factor
-            const cost_t v = child(factor_context(c, b, before, 1, false, true), kFactor, t);
+            map_step out;
+            map_link link;
+            if (rules_.map_paths) {
+                out = gt_step(map_step::kind::gt_out, c, chain, b);
+                link.dst = &out;
+            }
+            const cost_t v = child(factor_context(c, b, before, 1, false, true), kFactor, t, link);
             offer(e.any, e.any_step, v, step{b, false, t, false});
             continue;
         }
         if (std::gcd(a, b / a) != 1) {
             continue;
         }
-        const cost_t v = plus(child(factor_context(c, a, before, b / a, false, false), kFactor, t),
-                              gt_rest(G, b / a, c).any);
+        const cost_t first = child(factor_context(c, a, before, b / a, false, false), kFactor, t);
+        chain.push_back(a);
+        const cost_t rest = gt_rest(G, b / a, c, chain).any;
+        chain.pop_back();
+        const cost_t v = plus(first, rest);
         offer(e.any, e.any_step, v, step{a, false, t, false});
         offer(e.multi, e.multi_step, v, step{a, false, t, false});
     }
@@ -1018,13 +1153,25 @@ cost_t dp::gt_best(const context &c, gt_tables &G, bool excl_named, choice &how)
             continue;
         }
         const context f1 = factor_context(c, a, 1, b, true, false);
-        const gt_entry &rest = gt_rest(G, b, c);
+        std::vector<std::uint64_t> chain{a};
+        const gt_entry &rest = gt_rest(G, b, c, chain);
+        // The factors after a are not on the stack here: as one, b (docs/planners/b3m.md).
+        map_step in;
+        map_step out;
+        map_link to_f1;
+        map_link to_f2;
+        if (rules_.map_paths) {
+            in = gt_step(map_step::kind::gt_in, c, {a}, b);
+            out = gt_step(map_step::kind::gt_out, c, {a}, b);
+            to_f1.src = &in;
+            to_f2.dst = &out;
+        }
         choice h;
         h.kind = candidate::good_thomas;
         h.first = a;
         if (!excl_named) {
             ref t;
-            const cost_t v = plus(child(f1, kFactor, t), rest.any);
+            const cost_t v = plus(child(f1, kFactor, t, to_f1), rest.any);
             if (v < best) {
                 best = v;
                 h.a = t;
@@ -1036,7 +1183,7 @@ cost_t dp::gt_best(const context &c, gt_tables &G, bool excl_named, choice &how)
         // Three factors or more: any first factor.
         {
             ref t;
-            const cost_t v = plus(child(f1, kFactor, t), rest.multi);
+            const cost_t v = plus(child(f1, kFactor, t, to_f1), rest.multi);
             if (v < best) {
                 best = v;
                 h.a = t;
@@ -1050,8 +1197,8 @@ cost_t dp::gt_best(const context &c, gt_tables &G, bool excl_named, choice &how)
         {
             ref t;
             ref u;
-            const cost_t v =
-                plus(child(f1, without(kFactor, bit(leaf_default)), t), child(f2, kFactor, u));
+            const cost_t v = plus(child(f1, without(kFactor, bit(leaf_default)), t, to_f1),
+                                  child(f2, kFactor, u, to_f2));
             if (v < best) {
                 best = v;
                 h.a = t;
@@ -1065,7 +1212,8 @@ cost_t dp::gt_best(const context &c, gt_tables &G, bool excl_named, choice &how)
                                   (b > kRadixMax ? bit(split_np) : bit(split));
             ref t;
             ref u;
-            const cost_t v = plus(child(f1, bit(leaf_default), t), child(f2, other, u));
+            const cost_t v =
+                plus(child(f1, bit(leaf_default), t, to_f1), child(f2, other, u, to_f2));
             if (v < best) {
                 best = v;
                 h.a = t;
@@ -1108,8 +1256,16 @@ cost_t dp::conv_best(const context &c, choice &how, std::vector<std::pair<cost_t
             const bool padded = kind == candidate::rader_padded;
             ref t1;
             ref t2;
-            const cost_t first =
-                child(transform_context(c, M, kind == candidate::rader_unpadded), kAnyTree, t1);
+            map_step in;
+            map_link link;
+            if (rules_.map_paths && kind == candidate::rader_unpadded) {
+                in.k = map_step::kind::rader_in;
+                in.n = n;
+                in.v = c.B * c.m;
+                link.src = &in;
+            }
+            const cost_t first = child(transform_context(c, M, kind == candidate::rader_unpadded),
+                                       kAnyTree, t1, link);
             if (first == kInf) {
                 continue;
             }
@@ -1131,8 +1287,11 @@ cost_t dp::conv_best(const context &c, choice &how, std::vector<std::pair<cost_t
                 continue;
             }
             for (const bool fuse : {false, true}) {
+                const std::uint64_t q0 = folded_q_;
+                folded_q_ = n;
                 const cost_t second =
                     fuse ? child(second_ctx, bit(fused), t2) : child(second_ctx, kAnyTree, t2);
+                folded_q_ = q0;
                 const cost_t mine =
                     own(conv_ref(piece_kind::rader, c, M, padded, fuse), [&](shape_list &s) {
                         rader_pre(n, M, padded, c, s);
@@ -1496,8 +1655,14 @@ void dp::gt_lists(const context &c, std::vector<root_choice> &out)
                 continue;
             }
             ref t;
-            const cost_t v =
-                plus(sum, child(factor_context(c, a, before, b / a, false, last), kFactor, t));
+            map_step out_map;
+            map_link link;
+            if (last && rules_.map_paths) {
+                out_map = gt_step(map_step::kind::gt_out, c, list, a);
+                link.dst = &out_map;
+            }
+            const cost_t v = plus(
+                sum, child(factor_context(c, a, before, b / a, false, last), kFactor, t, link));
             if (v == kInf) {
                 continue;
             }
@@ -1530,10 +1695,21 @@ void dp::gt_lists(const context &c, std::vector<root_choice> &out)
             continue;
         }
         const context f1 = factor_context(c, a, 1, b, true, false);
+        // As gt_best: the factors after a as one, b.
+        map_step in;
+        map_step out_map;
+        map_link to_f1;
+        map_link to_f2;
+        if (rules_.map_paths) {
+            in = gt_step(map_step::kind::gt_in, c, {a}, b);
+            out_map = gt_step(map_step::kind::gt_out, c, {a}, b);
+            to_f1.src = &in;
+            to_f2.dst = &out_map;
+        }
         // Three factors or more: any first factor.
         {
             ref t;
-            const cost_t v = child(f1, kFactor, t);
+            const cost_t v = child(f1, kFactor, t, to_f1);
             if (v != kInf) {
                 list.push_back(a);
                 refs.push_back(t);
@@ -1571,9 +1747,10 @@ void dp::gt_lists(const context &c, std::vector<root_choice> &out)
         for (const bool dflt : {false, true}) {
             ref t;
             ref u;
-            const cost_t v = dflt ? plus(child(f1, bit(leaf_default), t), child(f2, other, u))
-                                  : plus(child(f1, without(kFactor, bit(leaf_default)), t),
-                                         child(f2, kFactor, u));
+            const cost_t v =
+                dflt ? plus(child(f1, bit(leaf_default), t, to_f1), child(f2, other, u, to_f2))
+                     : plus(child(f1, without(kFactor, bit(leaf_default)), t, to_f1),
+                            child(f2, kFactor, u, to_f2));
             if (v < best) {
                 best = v;
                 std::vector<tree> factors;
@@ -1702,7 +1879,8 @@ tree dp::build(const ref &r)
     if (want == kInf) {
         throw std::logic_error("fcp::planner::model::b2: a tree from a choice not made");
     }
-    // The choice again, from the same costs below it.
+    // The choice again, from the same costs below it, with r.c's maps.
+    const map_scope maps(*this, r.c);
     choice how;
     cost_t got = want;
     tree t;
@@ -1795,10 +1973,12 @@ tree dp::build_gt(const context &c, const choice &how, gt_tables &G)
     }
     std::uint64_t b = c.n / how.first;
     bool multi = how.rest == rest_variant::multi;
+    std::vector<std::uint64_t> chain{how.first}; // gt_best filled G: the chain is not used
     while (b > 1) {
-        const gt_entry &e = gt_rest(G, b, c);
+        const gt_entry &e = gt_rest(G, b, c, chain);
         const step &s = multi ? e.multi_step : e.any_step;
         factors.push_back(build(s.child));
+        chain.push_back(s.r);
         b /= s.r;
         multi = false;
     }
@@ -2192,15 +2372,17 @@ cost_t bounds::general_gt(const partial &p, const context &c)
     const std::uint64_t n = c.n;
     cost_t v = 0;
     std::uint64_t before = 1;
+    std::vector<std::uint64_t> chain;
     for (std::size_t i = 0; i < p.kids.size(); ++i) {
         const partial &q = p.kids[i];
         if (q.what == open::gt_rest) {
-            return plus(v, d_.gt_rest(gts(c), q.b, c).any);
+            return plus(v, d_.gt_rest(gts(c), q.b, c, chain).any);
         }
         const std::uint64_t ni = top::length_of(q);
         const std::uint64_t after = n / (before * ni);
         v = plus(v, general(q, factor_context(c, ni, before, after, i == 0, after == 1)));
         before *= ni;
+        chain.push_back(ni);
     }
     return v;
 }

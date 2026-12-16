@@ -28,6 +28,7 @@ add_library(fcp_planner STATIC
   b2.cpp
   b3m.cpp
   b4.cpp
+  piece_plans.cpp
   explain.cpp
   natural.cpp
   plan_space.cpp
