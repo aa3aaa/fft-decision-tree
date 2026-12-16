@@ -330,10 +330,9 @@ cell_row cell_of(std::uint64_t n, const std::string &key, std::vector<std::strin
                  bool missing, double T = 1000.0)
 {
     cell_row c;
-    c.spec = {n, key, std::move(roles), ""};
+    c.spec = {n, key, std::move(roles), "", key};
     c.m = 64;
     c.missing = missing;
-    c.timed = true;
     if (!missing) {
         c.T = T;
         c.ns.assign(kRounds, T);
@@ -536,6 +535,8 @@ struct machine {
     bool files_exist = false, qos_ok = true, power_ok = true;
     bool preflight_out_ok = true, start_out_ok = true, push_ok = true;
     std::string throw_for; // make_factory throws for this key
+    std::string zero_for;  // this key's calls take no time, so its probe finds no m
+    bool sentinel_throws = false, begin_throws = false;
     std::vector<check> checks{{"ac_power", true, "AC"},
                               {"bench_lock", true, "/Users/someone/.fcp-bench.lock held"},
                               {"no_fuzz_processes", true, "none"}};
@@ -629,6 +630,7 @@ hooks fake_hooks(machine &m)
     h.host = [] {
         return micro::host_facts{"Mac16,12", "Apple M4", "26.5", "25F71", "Release", true, "s"};
     };
+    h.utc = [] { return std::string("2026-12-16T10:00:00Z"); };
     h.binary = [] { return binary_facts{"/Users/someone/b/fcp_slot", std::string(64, 'b')}; };
     h.file_sha256 = [](const std::string &, std::string &hex, std::string &) {
         hex = std::string(64, 'c');
@@ -649,7 +651,12 @@ hooks fake_hooks(machine &m)
         why = "the push failed";
         return m.push_ok;
     };
-    h.length_begin = [&m](std::uint64_t n) { m.log.push_back("begin " + std::to_string(n)); };
+    h.length_begin = [&m](std::uint64_t n) {
+        m.log.push_back("begin " + std::to_string(n));
+        if (m.begin_throws) {
+            throw std::runtime_error("cannot make the blob directory");
+        }
+    };
     h.length_end = [&m](std::uint64_t n) { m.log.push_back("end " + std::to_string(n)); };
     h.ledger = [&m](const micro::ledger_rec &r) {
         if (r.r.round >= 0 && r.r.id != "sentinel" && r.r.id != micro::kRoundId &&
@@ -688,14 +695,21 @@ hooks fake_hooks(machine &m)
         return c;
     };
     h.to_ns = [](std::uint64_t x) { return ticks_to_ns(x); };
-    h.sentinel = [&m] { return fake_factory(m, "sentinel", 1744e-9); };
+    h.sentinel = [&m] {
+        if (m.sentinel_throws) {
+            throw std::runtime_error("cannot write sentinel.blob");
+        }
+        return fake_factory(m, "sentinel", 1744e-9);
+    };
     h.make_factory = [&m](const candidate_spec &c) {
         if (c.key == m.throw_for) {
             throw std::runtime_error("cannot write " + c.key + ".blob");
         }
         // Each candidate its own speed: the twin's equals b2_1's plan.
-        const double call_s =
-            2e-6 + 1e-9 * static_cast<double>(c.n) + 1e-8 * static_cast<double>(c.tree.size() % 7);
+        const double call_s = c.key == m.zero_for
+                                  ? 0.0
+                                  : 2e-6 + 1e-9 * static_cast<double>(c.n) +
+                                        1e-8 * static_cast<double>(c.tree.size() % 7);
         return fake_factory(m, c.key, call_s);
     };
     return h;
@@ -856,7 +870,7 @@ TEST(SlotSession, TimesEveryCandidateOfAnEvalSlot)
     // Every candidate, 31 accepted rounds; the twin with b2_1's m.
     ASSERT_EQ(d.cells.size(), 10u);
     for (const cell_row &c : d.cells) {
-        EXPECT_TRUE(c.timed && !c.missing) << c.spec.key;
+        EXPECT_FALSE(c.missing) << c.spec.key;
         EXPECT_EQ(c.ns.size(), static_cast<std::size_t>(kRounds));
         EXPECT_GT(c.m, 0u);
     }
@@ -883,7 +897,7 @@ TEST(SlotSession, TimesEveryCandidateOfAnEvalSlot)
     for (const micro::ledger_rec &r : m.ledger) {
         const std::string who = r.r.id + "@" + std::to_string(r.r.n);
         if (r.r.round == kProbeRound) {
-            probes[who] += 1;
+            probes[who] += r.r.batch_try == 0 ? 1 : 0; // a probe's first doubling
         } else if (r.r.id == "sentinel") {
             ++sentinels;
             EXPECT_EQ(r.r.n, aa::kSentinelN);
@@ -895,7 +909,7 @@ TEST(SlotSession, TimesEveryCandidateOfAnEvalSlot)
     for (const cell_row &c : d.cells) {
         const std::string who = c.spec.key + "@" + std::to_string(c.spec.n);
         EXPECT_EQ(accepted[who], kRounds) << who;
-        EXPECT_EQ(probes.count(who), c.spec.key == kTwinKey ? 0u : 1u) << who;
+        EXPECT_EQ(probes[who], c.spec.key == kTwinKey ? 0 : 1) << who;
     }
     // The times table: one line per candidate, no gate table outside S slots.
     EXPECT_EQ(d.times.size(), d.cells.size());
@@ -912,12 +926,16 @@ TEST(SlotSession, TimesEveryCandidateOfAnEvalSlot)
     EXPECT_TRUE(d.verdict.judged);
     EXPECT_FALSE(d.verdict.b || d.verdict.c);
     EXPECT_EQ(d.verdict.still_flagged, 0);
-    // Blind: no time from the attempt is said.
+    // Blind: no time from the attempt is said, at any of the precisions the tools print.
+    EXPECT_EQ(machine::value(m.preflight, "preflight_utc"), "2026-12-16T10:00:00Z");
+    EXPECT_EQ(m.said.front(), "preflight at 2026-12-16T10:00:00Z");
     for (const std::string &s : m.said) {
         EXPECT_EQ(s.find(" ns"), std::string::npos) << s;
         EXPECT_EQ(s.find("battery"), std::string::npos) << s;
         for (const cell_row &c : d.cells) {
-            EXPECT_EQ(s.find(clockdiag::fmt(c.T, 1)), std::string::npos) << s;
+            for (int decimals = 1; decimals <= 3; ++decimals) {
+                EXPECT_EQ(s.find(clockdiag::fmt(c.T, decimals)), std::string::npos) << s;
+            }
         }
     }
     // The same attempt, the same order and ledger; another attempt, another seed.
@@ -993,6 +1011,55 @@ TEST(SlotSession, ABlobThatCannotBeWrittenStopsTheAttempt)
     EXPECT_FALSE(d.verdict.judged);
     EXPECT_EQ(m.events("end " + std::to_string(d.order[0])), 1);
     EXPECT_EQ(d.power.back().kind, "final");
+    EXPECT_EQ(d.order.size(), 1u);
+    EXPECT_EQ(d.lengths_done, 0);
+    const aa::key_values end = end_record(d, "e", 1.0, 3);
+    EXPECT_EQ(machine::value(end, "lengths_begun"), "1");
+    EXPECT_EQ(machine::value(end, "lengths_done"), "0");
+}
+
+TEST(SlotSession, ALengthThatCannotBeginStopsTheAttemptWithItsRecords)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.begin_throws = true;
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    EXPECT_EQ(m.events("end " + std::to_string(d.order[0])), 1);
+    EXPECT_TRUE(d.cells.empty());
+    ASSERT_EQ(d.power.size(), 3u); // the gate's, before the first length, and the final one
+    EXPECT_EQ(d.power.back().kind, "final");
+    EXPECT_FALSE(d.battery.empty());
+    EXPECT_FALSE(d.verdict.judged);
+}
+
+TEST(SlotSession, ASentinelThatCannotBeWrittenStartsNoAttempt)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.sentinel_throws = true;
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    EXPECT_EQ(machine::value(m.preflight, "sentinel_preflight"), "FAIL cannot write sentinel.blob");
+    EXPECT_EQ(m.events("start_out"), 0);
+    EXPECT_TRUE(m.ledger.empty());
+}
+
+TEST(SlotSession, AB2WithNoMStopsTheAttempt)
+{
+    // b2_1's calls take no time, so its probe doubles 64 times and finds no m: the twin has none
+    // to take, and the attempt stops on its own error.
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.zero_for = rows[3].sha256; // b2_1 of the first length
+    ASSERT_EQ(rows[3].role, "b2_1");
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    EXPECT_LE(d.lengths_done, 1);
+    EXPECT_FALSE(d.verdict.judged);
+    for (const micro::ledger_rec &r : m.ledger) {
+        EXPECT_FALSE(r.r.id == kTwinKey && r.r.round >= 0) << "the twin was timed";
+    }
 }
 
 } // namespace

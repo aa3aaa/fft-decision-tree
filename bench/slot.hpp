@@ -115,6 +115,7 @@ struct candidate_spec {
     std::string key;
     std::vector<std::string> roles; // the lines it stands for, in list order; empty for the twin
     std::string tree;               // its lines' tree; the twin's is b2_1's
+    std::string sha256;             // its blob's: the key, or b2_1's for the twin; "-" for vDSP
 };
 inline constexpr const char *kTwinKey = "twin";
 inline constexpr const char *kVdspKey = "vdsp";
@@ -132,7 +133,6 @@ struct cell_row {
     double T = micro::kNaN; // ns per call, §3's median over the rounds
     std::vector<double> ns; // the accepted rounds' times, in round order
     bool missing = false;
-    bool timed = false; // its length ran
     static std::string header();
     std::string format() const;
 };
@@ -234,7 +234,8 @@ std::string out_dir_refusal(const options &o, const std::string &path);
 
 struct run_data {
     sentinel_preflight sp;
-    std::vector<std::uint64_t> order; // the lengths as timed
+    std::vector<std::uint64_t> order; // the lengths begun, in the seed's order
+    int lengths_done = 0;             // of them, the ones whose rows were made
     std::vector<cell_row> cells;
     std::vector<micro::text_row> times, gate_times;
     std::vector<power_row> power;
@@ -249,8 +250,10 @@ struct binary_facts {
     std::string path, sha256;
 };
 
+// The preflight's record. error, when not empty, is why the sentinel's preflight could not run.
 aa::key_values preflight_record(const options &o, const std::vector<check> &checks,
-                                const run_data &d, bool reference_ok, const std::string &home);
+                                const run_data &d, bool reference_ok, const std::string &home,
+                                const std::string &utc, const std::string &error = "");
 aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
                             const std::string &list_sha256, const binary_facts &bin,
                             const micro::host_facts &host, const run_data &d,
@@ -269,6 +272,7 @@ struct hooks {
     std::function<int()> threads;
     std::function<bool(std::string &why)> create_files; // after the system checks
     std::function<micro::host_facts()> host;
+    std::function<std::string()> utc; // the time now, for the preflight's log
     std::function<binary_facts()> binary;
     std::function<bool(const std::string &path, std::string &hex, std::string &why)> file_sha256;
     // preflight.tsv and start.tsv: each written once, whole, and closed; false when not.

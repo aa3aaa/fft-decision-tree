@@ -66,7 +66,8 @@ probed by `run_length`, before round 1.
 
 ## 4. An attempt, step by step
 
-1. **Refusals of exit 2**, before any hook:
+1. **Refusals of exit 2**, before anything is created and before any system check (only
+   `--out`'s resolved path is read):
    - rehearsal mode;
    - the list;
    - the sentinel is a train length;
@@ -75,17 +76,21 @@ probed by `run_length`, before round 1.
    - a Release build with `FCP_NATIVE`;
    - `--out` and the path it resolves to.
 2. **Then:**
-   - the empty output directory (exit 8);
-   - the system preflight: `docs/plan.md` §4's checks, the battery's idle gate, the 15-minute
-     load average below `--max-load15`, and the bench lock;
+   - the empty output directory (exit 8 if it is missing or not empty);
+   - the system preflight, printed with its UTC time: `docs/plan.md` §4's checks, the battery's
+     idle gate, the 15-minute load average below `--max-load15`, and the bench lock;
    - `QOS_CLASS_USER_INTERACTIVE`;
    - the power assertion (`IOPMAssertionCreateWithName`, held until the process exits; §3, Void).
 
-   Any of these failing gives exit 6, and nothing is created.
-3. **The sentinel's reference:** a 0.3 s spin, then the sentinel's 31 preflight batches, then
-   deviation 4's guard (the reference frequency within 1% of 4.415 GHz). These are part of the
-   preflight. Its output goes to `preflight.tsv` whether it passes or not. A failed preflight
-   starts no attempt: there is no start record, and nothing is timed (exit 1 or 5).
+   If the preflight, the QoS class or the assertion fails, the exit is 6 and nothing is created.
+   That failed preflight's log is the tool's output, with its time, which the launcher will keep
+   (§3, Attempts: "logged with its time and output").
+3. **The sentinel's reference:** the sentinel's blob written, a 0.3 s spin, the sentinel's 31
+   preflight batches, then deviation 4's guard (the reference frequency within 1% of 4.415 GHz),
+   in `fcp_aa`'s order. These are part of the preflight. Its output and time go to
+   `preflight.tsv` whether it passes or not. A failed preflight starts no attempt: there is no
+   start record, and nothing is timed (exit 1 or 5; exit 3 if the sentinel's blob cannot be
+   written).
 4. **The start record**, `start.tsv`, is written whole and closed (exit 3 if it cannot be). It
    holds:
    - the attempt, slot, build and mode;
@@ -107,7 +112,8 @@ probed by `run_length`, before round 1.
      re-runs and the flags as Stage B and the A/A runs do;
    - the length's rows.
 
-   A blob that cannot be written stops the attempt there (exit 3).
+   A blob that cannot be written, or a B2_1 whose probe finds no m (§7, reading 7), stops the
+   attempt there (exit 3).
 7. **At the end:**
    - the final battery read;
    - deviation 5's battery report, which goes into `end.tsv`, never to stdout;
@@ -121,15 +127,15 @@ sentinel's reference frequency is preflight output, which the start record holds
 
 | File | What |
 |---|---|
-| `preflight.tsv` | the preflight's checks, the sentinel's m, ns and reference frequency, and the guard |
+| `preflight.tsv` | the preflight's time and checks, the sentinel's m, ns and reference frequency, and the guard |
 | `start.tsv` | the start record (§4 step 4) |
 | `ledger-<n>-<part>.tsv` | every batch of length n, probes and sentinels included, in `fcp_stageb`'s columns. A new part starts before a file would reach 50 000 000 bytes, so each is below 50 MB (§3, Ledger) |
 | `power.tsv` | the preflight's battery read, one before each length, and the final one (deviation 5) |
-| `cells.tsv` | one row per candidate: n, key, the roles it stands for, m, T, rounds kept, missing |
-| `times.tsv` | `docs/outcomes.md` §1's times table: n, session (the slot), key, t01 to t31 |
+| `cells.tsv` | one row per candidate of each length that ran: n, key, the roles it stands for, m, T, rounds kept, missing |
+| `times.tsv` | `docs/outcomes.md` §1's times table: n, session (the slot), key, t01 to t31. `fcp_outcomes` reads E and T sessions only; an S slot's is for the ledger reader |
 | `gate-times.tsv` | S slots: `docs/gate.md` §1's table, T of the six gate roles and the twin, `NA` where missing or not listed |
 | `void.tsv` | (b) and (c), with their counts, per band |
-| `end.tsv` | the order of the lengths, the re-runs, the end time, the wall time, the exit, and the battery report |
+| `end.tsv` | the order of the lengths, how many were begun and how many done, the re-runs, the end time, the wall time, the exit, and the battery report |
 
 **Void rules (§3).**
 - (b) is the share of logical batches still flagged after their re-runs: one per round try and
@@ -175,3 +181,11 @@ sentinel's reference frequency is preflight output, which the start record holds
    with the lengths they came before, and the blind rule holds until the ledger is pushed.
 6. **A rehearsal's attempt number** seeds as a slot attempt's does. Its numbering is the
    launcher's.
+7. **A B2_1 whose probe finds no m** stops the attempt, on the tool's own error (rule (d)),
+   since the twin must take B2_1's m. Only a plan that never reaches 100 µs in 64 doublings does
+   this.
+
+**To check in the first rehearsal.** The power assertion is new to the timing path: `fcp_aa` and
+`fcp_stageb` never held one. If it leaves a thread in the process, that thread's wakes inside a
+batch would show as flags 1 and 3. `power.tsv`'s `threads` column shows the count: two, as in
+every session since deviation 5, means it adds none.

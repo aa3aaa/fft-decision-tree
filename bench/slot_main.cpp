@@ -120,7 +120,10 @@ class length_ledger {
     bool close()
     {
         if (f_ != nullptr) {
-            ok_ = std::fclose(f_) == 0 && ok_;
+            if (std::fclose(f_) != 0 && ok_) {
+                ok_ = false;
+                error_ = "closing " + slot::ledger_name(n_, part_) + " failed";
+            }
             f_ = nullptr;
         }
         return ok_;
@@ -260,6 +263,7 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         files["end.tsv"].line("key\tvalue");
         return true;
     };
+    h.utc = utc_now;
     h.host = [] {
         const clockdiag::sys::sys_info si = clockdiag::sys::sysinfo();
         return micro::host_facts{si.hw_model,    si.cpu_brand,        si.macos_version,
@@ -347,8 +351,9 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         // The plan is lowered again and checked against its key; its bytes go once written, and
         // the batches read the file (§3, Memory).
         const std::vector<std::uint8_t> blob = slot::blob_of({c.n, c.key, c.tree, ""});
-        if (c.key != slot::kTwinKey && sha256_hex(blob) != c.key) {
-            throw std::runtime_error("the plan of key " + c.key + " lowered to other bytes");
+        if (sha256_hex(blob) != c.sha256) {
+            throw std::runtime_error("the plan of " + c.key + " lowered to other bytes than " +
+                                     c.sha256);
         }
         return plan_file_factory(length_blobs->write(c.key + ".blob", blob), blob.size());
     };
@@ -358,8 +363,11 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
     try {
         session = slot::run_slot(length_table::builtin(), o, list, home, t_start, h, d);
     } catch (const std::exception &ex) {
+        // run_slot catches what a length or the sentinel throws; this is a last resort, so that
+        // the rows made so far still reach their files.
         std::fprintf(stderr, "fcp_slot: %s\n", ex.what());
         session = 3;
+        h.flush(d);
     }
     if (files.empty()) {
         return session; // refused before the files were created: nothing to close
@@ -372,14 +380,16 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         }
         write_failed = !check_file(kv.second) || write_failed;
     }
-    const int exit = clockdiag::final_exit(session, write_failed);
+    int exit = clockdiag::final_exit(session, write_failed);
     aa::key_values end =
         slot::end_record(d, utc_now(), ticks_to_ns(now_ticks() - t_start) / 1e9, exit);
     for (const std::string &line : d.battery) {
         end.emplace_back("battery", line);
     }
-    write_kv(files["end.tsv"], end);
-    files["end.tsv"].close();
+    // end.tsv records the exit as it then stands. Only its own write or close can fail after that
+    // line, and the process's exit is then the record, as in fcp_stageb.
+    const bool end_ok = write_kv(files["end.tsv"], end);
+    exit = clockdiag::final_exit(exit, !(files["end.tsv"].close() && end_ok));
     if (assertion != kIOPMNullAssertionID) {
         IOPMAssertionRelease(assertion);
     }

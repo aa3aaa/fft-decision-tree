@@ -249,6 +249,7 @@ std::vector<candidate_spec> candidates_of(const std::vector<list_row> &rows_of_n
             c.n = r.n;
             c.key = key;
             c.tree = r.tree;
+            c.sha256 = r.sha256;
         }
         c.roles.push_back(r.role);
         if (r.role == "b2_1") {
@@ -261,7 +262,7 @@ std::vector<candidate_spec> candidates_of(const std::vector<list_row> &rows_of_n
         out.push_back(std::move(kv.second));
     }
     if (b2_1 != nullptr) {
-        out.push_back({b2_1->n, kTwinKey, {}, b2_1->tree});
+        out.push_back({b2_1->n, kTwinKey, {}, b2_1->tree, b2_1->sha256});
     }
     return out;
 }
@@ -270,7 +271,7 @@ std::vector<candidate_spec> candidates_of(const std::vector<list_row> &rows_of_n
 
 std::string cell_row::header()
 {
-    return "n\tkey\troles\tm\tT_ns\trounds\tmissing\ttimed";
+    return "n\tkey\troles\tm\tT_ns\trounds\tmissing";
 }
 
 std::string cell_row::format() const
@@ -281,7 +282,7 @@ std::string cell_row::format() const
     }
     return std::to_string(spec.n) + "\t" + spec.key + "\t" + (roles.empty() ? "-" : roles) + "\t" +
            (m == 0 ? kNA : std::to_string(m)) + "\t" + (std::isnan(T) ? kNA : fmt(T, 3)) + "\t" +
-           std::to_string(ns.size()) + "\t" + (missing ? "1" : "0") + "\t" + (timed ? "1" : "0");
+           std::to_string(ns.size()) + "\t" + (missing ? "1" : "0");
 }
 
 cell_row measured_row(const candidate_spec &s, const cell &c)
@@ -291,7 +292,6 @@ cell_row measured_row(const candidate_spec &s, const cell &c)
     r.m = c.m;
     r.ns = c.ns;
     r.missing = c.missing;
-    r.timed = true;
     if (!c.missing) {
         r.T = c.T;
     }
@@ -621,17 +621,21 @@ std::string out_dir_refusal(const options &o, const std::string &path)
 }
 
 aa::key_values preflight_record(const options &o, const std::vector<check> &checks,
-                                const run_data &d, bool reference_ok, const std::string &home)
+                                const run_data &d, bool reference_ok, const std::string &home,
+                                const std::string &utc, const std::string &error)
 {
     aa::key_values kv{{"tool", "fcp_slot"},
                       {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
                       {"slot", name_of(o.slot)},
-                      {"attempt", std::to_string(o.attempt)}};
+                      {"attempt", std::to_string(o.attempt)},
+                      {"preflight_utc", utc}};
     for (const check &c : checks) {
         kv.emplace_back("preflight." + c.name,
                         clockdiag::redact_home((c.ok ? "ok " : "FAIL ") + c.detail, home));
     }
-    kv.emplace_back("sentinel_preflight", d.sp.ok ? "ok" : "FAIL a batch stayed flagged");
+    kv.emplace_back("sentinel_preflight", !error.empty() ? "FAIL " + error
+                                          : d.sp.ok      ? "ok"
+                                                         : "FAIL a batch stayed flagged");
     kv.emplace_back("sentinel_m", std::to_string(d.sp.ref.sentinel_m));
     kv.emplace_back("sentinel_ns", fmt(d.sp.ref.sentinel_ns, 3));
     kv.emplace_back("reference_frequency_hz", fmt(d.sp.ref.frequency_hz, 0));
@@ -705,7 +709,8 @@ aa::key_values end_record(const run_data &d, const std::string &ended_utc, doubl
         order += (order.empty() ? "" : ",") + std::to_string(n);
     }
     aa::key_values kv{{"length_order", order.empty() ? kNA : order},
-                      {"lengths_timed", std::to_string(d.order.size())},
+                      {"lengths_begun", std::to_string(d.order.size())},
+                      {"lengths_done", std::to_string(d.lengths_done)},
                       {"batch_reruns", std::to_string(d.batch_reruns)},
                       {"round_reruns", std::to_string(d.round_reruns)},
                       {"ended_utc", ended_utc},
@@ -781,6 +786,10 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
     }
 
     // The preflight: the system's checks, then the sentinel's reference (§3, Attempts).
+    // The system preflight, with its time. A failed one leaves no file (exit 6): its log is this
+    // output, which the launcher keeps.
+    const std::string preflight_utc = h.utc ? h.utc() : kNA;
+    say("preflight at " + preflight_utc);
     power_sample gate;
     const std::vector<check> checks = h.preflight(&gate);
     for (const check &c : checks) {
@@ -812,11 +821,22 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
 
     const session_config cfg = session_of(o);
     ref::SplitMix64 rng(seed_of(o));
-    h.env.spin(aa::kRefWarmS);
-    candidate sentinel{"sentinel", h.sentinel(), 0};
-    d.sp = run_sentinel_preflight(sentinel, rng, cfg, h.env, aa::kRefBatches);
+    // The sentinel's blob is written before the spin, as fcp_aa writes it, so that only the spin
+    // comes between it and the sentinel's batches.
+    candidate sentinel{"sentinel", {}, 0};
+    try {
+        sentinel.make = h.sentinel();
+        h.env.spin(aa::kRefWarmS);
+        d.sp = run_sentinel_preflight(sentinel, rng, cfg, h.env, aa::kRefBatches);
+    } catch (const std::exception &ex) {
+        h.preflight_out(preflight_record(o, checks, d, false, home, preflight_utc, ex.what()));
+        h.flush(d);
+        return stop(3, std::string("the sentinel's preflight could not run: ") + ex.what() +
+                           "; no attempt started");
+    }
     const bool guard_ok = d.sp.ok && aa::ref_frequency_ok(d.sp.ref.frequency_hz);
-    const bool preflight_written = h.preflight_out(preflight_record(o, checks, d, guard_ok, home));
+    const bool preflight_written =
+        h.preflight_out(preflight_record(o, checks, d, guard_ok, home, preflight_utc));
     if (!d.sp.ok) {
         h.flush(d);
         return stop(1, "a sentinel batch stayed flagged in the preflight; no attempt started");
@@ -865,7 +885,6 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
     for (const std::uint64_t n : order) {
         const std::vector<candidate_spec> specs = candidates_of(lengths.at(n));
         read_battery("length_start", ++pos, n);
-        h.length_begin(n);
         d.order.push_back(n);
         const int group = static_cast<int>(std::distance(lengths.begin(), lengths.find(n)));
         auto row = [&](const ledger_row &r) {
@@ -875,6 +894,7 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
         };
         length_result res;
         try {
+            h.length_begin(n);
             std::vector<candidate> cands;
             cands.reserve(specs.size());
             for (const candidate_spec &s : specs) {
@@ -893,11 +913,17 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
                 c.m = probe_after_pause(c, rng, cfg, h.env, [&](int doubling, const batch &b) {
                     row(probe_row(n, c.id, doubling, b));
                 });
+                if (c.m == 0) {
+                    // Only a plan that never reaches probe_min_ns in 64 doublings: there is no m
+                    // for the twin to take, so the attempt stops on its own error (rule (d)).
+                    throw std::runtime_error("b2_1's probe found no m, so the twin has none");
+                }
                 cands.back().m = c.m;
             }
             res = run_length(n, cands, sentinel, d.sp.ref, cfg, rng, row, h.env);
         } catch (const std::exception &ex) {
-            // A blob that could not be written or read back: the run stops here.
+            // A blob that could not be written or read back, or b2_1 with no m: the run stops
+            // here.
             h.length_end(n);
             say("fcp_slot: n = " + std::to_string(n) + ": " + ex.what());
             exit = 3;
@@ -923,6 +949,7 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
         if (is_gate(o.slot) && !o.smoke) {
             d.gate_times.push_back({gate_times_line(o.slot, n, of_n)});
         }
+        ++d.lengths_done;
         // Progress and flag counts only (§3, Blind).
         say(std::to_string(pos) + "/" + std::to_string(order.size()) + " n " + std::to_string(n) +
             "  candidates " + std::to_string(specs.size()) + "  missing " +
@@ -936,8 +963,9 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
     // runs, nor before its ledger is pushed.
     const std::vector<power_row> reads(d.power.begin() + 1, d.power.end());
     d.battery = battery_report_lines(summarise_battery(gate, reads));
-    d.verdict = judge(o.slot, d.cells, lengths.size(), d.logical_batches, d.still_flagged,
-                      exit == 0 && d.order.size() == lengths.size(), o.smoke);
+    d.verdict =
+        judge(o.slot, d.cells, lengths.size(), d.logical_batches, d.still_flagged,
+              exit == 0 && static_cast<std::size_t>(d.lengths_done) == lengths.size(), o.smoke);
     h.flush(d);
     say(std::string("fcp_slot: ") + (exit == 0 ? "every length ran" : "stopped early") +
         "; logical batches " + std::to_string(d.logical_batches) + ", still flagged " +
