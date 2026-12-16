@@ -343,6 +343,13 @@ if(APPLE)
     PRIVATE FCP_VDSP_RULE_PLANS="${PROJECT_SOURCE_DIR}/bench/vdsp_rule_plans.tsv")
   target_compile_options(fcp_stageb_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_stageb_tests DISCOVERY_MODE PRE_TEST)
+  # fcp_slot's list, candidates, void rules and driver on a fake clock: it lowers train plans, and
+  # times nothing.
+  add_executable(fcp_slot_tests slot_test.cpp)
+  target_link_libraries(fcp_slot_tests PRIVATE fcp_slot_lib GTest::gtest_main)
+  target_include_directories(fcp_slot_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_slot_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_slot_tests DISCOVERY_MODE PRE_TEST)
   # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.
   # B3m's and B4's in-context timer with a fake clock: it runs piece plans, and times nothing.
   add_executable(fcp_in_context_tests in_context_test.cpp)

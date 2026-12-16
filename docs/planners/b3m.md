@@ -243,11 +243,18 @@ serves a measurement; no flag, so no re-run. Its time is its **B1′ count** (`o
 
 ## 9. Still to come
 
-The tool that runs B3m and B4 on the harness in rehearsal: the session's preflight (for flag 2's
-reference), each plan's blob read from its file before each batch (`docs/prereg.md` §3's Memory
-rule, `plan_file_factory`), θ0's prediction for a rehearsed plan's m, and the ledger written as it
-goes.
-E0's rehearsal itself is the launcher's (`docs/prereg.md` §2, "Rehearsals").
+The launcher runs B3m and B4, in its E0 and T0 step (PR E; the author's call on 16 Dec), rather
+than a tool of their own. PR E's first piece, `fcp_slot` ([../slot.md](../slot.md)), times the S,
+E and T slots. The E0 step is the next piece. It gives each length's timer:
+- the session's preflight reference, for flag 2 on B4's plans;
+- `plan_file_factory` over a `blob_dir`, so each plan's blob is read from its file before each
+  batch (`docs/prereg.md` §3's Memory rule);
+- θ0's prediction as `estimate_ns`, for a rehearsed plan's m;
+- the ledger, written as it goes, split below 50 MB a file as `fcp_slot` splits its own.
+
+There is one timer per length and direction: `set_wholes(procedure::piece)` for `b3m()`, then
+`set_wholes(procedure::whole)` for `b4()`, so the two share their pieces. E0's rehearsal itself is
+the launcher's (`docs/prereg.md` §2, "Rehearsals").
 
 B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
 
