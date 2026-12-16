@@ -344,6 +344,13 @@ if(APPLE)
   target_compile_options(fcp_stageb_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_stageb_tests DISCOVERY_MODE PRE_TEST)
   # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.
+  # B3m's and B4's in-context timer with a fake clock: it runs piece plans, and times nothing.
+  add_executable(fcp_in_context_tests in_context_test.cpp)
+  target_link_libraries(fcp_in_context_tests PRIVATE fcp_in_context_lib GTest::gtest_main)
+  target_compile_definitions(fcp_in_context_tests PRIVATE
+    FCP_THETA0="${PROJECT_SOURCE_DIR}/results/dev/stage-a-prior/theta0.txt")
+  target_compile_options(fcp_in_context_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_in_context_tests DISCOVERY_MODE PRE_TEST)
   add_executable(fcp_fits_tests fits_test.cpp)
   target_link_libraries(fcp_fits_tests PRIVATE fcp_fits_lib GTest::gtest_main)
   target_compile_options(fcp_fits_tests PRIVATE ${FCP_WARNINGS})

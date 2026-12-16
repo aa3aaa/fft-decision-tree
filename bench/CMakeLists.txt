@@ -137,4 +137,11 @@ if(TARGET fcp_planner)
   add_executable(fcp_fit fits_main.cpp)
   target_link_libraries(fcp_fit PRIVATE fcp_fits_lib)
   target_compile_options(fcp_fit PRIVATE ${FCP_WARNINGS})
+
+  # B3m's and B4's in-context timer (docs/planners/b3m.md section 7), behind injected hooks so its
+  # tests time nothing.
+  add_library(fcp_in_context_lib STATIC in_context.cpp)
+  target_link_libraries(fcp_in_context_lib PUBLIC fcp_bench fcp_planner)
+  target_include_directories(fcp_in_context_lib PUBLIC ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_in_context_lib PRIVATE ${FCP_WARNINGS})
 endif()
