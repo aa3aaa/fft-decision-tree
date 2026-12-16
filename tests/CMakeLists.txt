@@ -166,6 +166,16 @@ target_compile_options(fcp_space_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_space_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_space_tests DISCOVERY_MODE PRE_TEST)
 
+# B3m's DP (docs/planners/b3m.md) under a stand-in timer whose times are B2's predictions: the
+# minimum over every plan with B3m's convolution lengths, pieces timed once, ties at the root.
+# Nothing is timed; train and unlisted lengths only.
+add_executable(fcp_b3m_tests b3m_test.cpp)
+target_link_libraries(fcp_b3m_tests PRIVATE fcp_planner fcp_ref GTest::gtest_main)
+target_include_directories(fcp_b3m_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+target_compile_options(fcp_b3m_tests PRIVATE ${FCP_WARNINGS})
+target_compile_definitions(fcp_b3m_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
+gtest_discover_tests(fcp_b3m_tests DISCOVERY_MODE PRE_TEST)
+
 # The search behind Stage B's top 16 (docs/planners/top-plans.md): (cost, rank) order, exactly,
 # against a brute force over the plan space.
 add_executable(fcp_top_plans_tests top_plans_test.cpp)

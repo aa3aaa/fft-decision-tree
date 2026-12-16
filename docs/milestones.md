@@ -177,3 +177,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   subtree as its parent's context places it, with the context's extent as the plan's n, since
   format v1 has no root batch count. Its ops are the shapes B2 costs there, the core loads it, and
   its outputs match the reference; the maps a context's instance uses are B3m's to choose.
+- B3m's DP ([planners/b3m.md](planners/b3m.md)): B2's DP with its costs behind an interface, run on
+  measured times, with B3m's convolution lengths, `rader()`'s trees timed whole and ties at the
+  root to the smaller plan bytes. Under a stand-in timer whose times are B2's predictions, its
+  minimum is the least over every plan with its lengths. A piece's plan, the in-context timer and
+  rehearsal mode are still to come.

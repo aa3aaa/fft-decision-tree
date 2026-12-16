@@ -26,6 +26,7 @@ add_library(fcp_planner STATIC
   features.cpp
   node_ops.cpp
   b2.cpp
+  b3m.cpp
   explain.cpp
   natural.cpp
   plan_space.cpp
