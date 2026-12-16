@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -404,6 +405,8 @@ class dp {
 
     // The best tree at the root and its cost; kInf (tree empty) when no candidate has a cost.
     dp_tree root(std::uint64_t n, bool in_place);
+    // The best tree with each top-level choice at the root (dp_root_choices).
+    std::vector<root_choice> root_choices(std::uint64_t n, bool in_place);
 
   private:
     // The cost of piece p, whose ops `emit` appends, or kInf when they do not fit format v1.
@@ -465,11 +468,17 @@ class dp {
     cost_t eval(const ref &r, const context &c);
 
     cost_t leaf(const context &c, bool dflt);
+    // each, when given, gets the best of each top-level choice (root_choices): a split's
+    // non-named best for each order and first radix, a convolution's for each kind and M, an
+    // adapter's for each kind.
     cost_t split_best(const context &c, split_tables &T, bool excl_named, bool excl_pair,
-                      choice &how, cost_t *nonnamed = nullptr, choice *nonnamed_how = nullptr);
+                      choice &how, cost_t *nonnamed = nullptr, choice *nonnamed_how = nullptr,
+                      std::vector<std::pair<cost_t, choice>> *each = nullptr);
     cost_t gt_best(const context &c, gt_tables &G, bool excl_named, choice &how);
-    cost_t conv_best(const context &c, choice &how);
-    cost_t adapter_best(const context &c, cat k, choice &how);
+    cost_t conv_best(const context &c, choice &how,
+                     std::vector<std::pair<cost_t, choice>> *each = nullptr);
+    cost_t adapter_best(const context &c, cat k, choice &how,
+                        std::vector<std::pair<cost_t, choice>> *each = nullptr);
     cost_t fused_best(const context &c, split_tables &T, choice &how);
     const rest_entry &dit_rest(split_tables &T, std::uint64_t b, const context &c);
     const rest_entry &dif_rest(split_tables &T, std::uint64_t b, const context &c);
@@ -488,8 +497,13 @@ class dp {
     cost_t twiddled_tree_dif(std::uint64_t r, std::uint64_t l, std::uint64_t after,
                              const context &c, bool first, ref &t);
 
-    // The root's named candidates (docs/planners/b2.md section 5).
-    cost_t m1_best(std::uint64_t n, bool in_place, tree &t);
+    // The root's named candidates (docs/planners/b2.md section 5). each, when given, gets M1's
+    // best tree for each order and first radix.
+    cost_t m1_best(std::uint64_t n, bool in_place, tree &t,
+                   std::vector<root_choice> *each = nullptr);
+    // Each ordered list of Good-Thomas factors at the root, the factors' trees the DP's best, as
+    // gt_best(c, G, true, how) takes them.
+    void gt_lists(const context &c, std::vector<root_choice> &out);
     std::vector<tree> named_gt_trees(std::uint64_t n);
     std::vector<tree> named_rader_trees(std::uint64_t n);
     // The general emitter's ops of a tree rader() writes, but its COPYs: a lower bound on the cost
@@ -504,6 +518,7 @@ class dp {
     }
 
     tree build(const ref &r);
+    tree build_conv(const context &c, const choice &how);
     tree build_split(const context &c, const choice &how, split_tables &T);
     tree build_gt(const context &c, const choice &how, gt_tables &G);
 
@@ -797,12 +812,32 @@ const rest_entry &dp::dif_rest(split_tables &T, std::uint64_t b, const context &
 // its best is also returned through nonnamed when asked. excl_pair: not the DIT split of two
 // default passes.
 cost_t dp::split_best(const context &c, split_tables &T, bool excl_named, bool excl_pair,
-                      choice &how, cost_t *nonnamed, choice *nonnamed_how)
+                      choice &how, cost_t *nonnamed, choice *nonnamed_how,
+                      std::vector<std::pair<cost_t, choice>> *each)
 {
     const std::uint64_t n = c.n;
     cost_t best = kInf;
     cost_t best_nn = kInf;
     choice nn_how;
+    // The non-named best of this order and first radix.
+    cost_t key_nn = kInf;
+    choice key_how;
+    const auto offer_nn = [&](cost_t v, const choice &h) {
+        if (v < best_nn) {
+            best_nn = v;
+            nn_how = h;
+        }
+        if (v < key_nn) {
+            key_nn = v;
+            key_how = h;
+        }
+    };
+    const auto end_key = [&] {
+        if (each != nullptr && key_nn != kInf) {
+            each->emplace_back(key_nn, key_how);
+        }
+        key_nn = kInf;
+    };
     for (const std::uint64_t a : divisors(n)) {
         if (a == n) {
             break;
@@ -851,20 +886,15 @@ cost_t dp::split_best(const context &c, split_tables &T, bool excl_named, bool e
             if (excl_named) {
                 ref t;
                 const cost_t v1 = plus(child(pc, without(kPass, kLeaves), t), rest.any);
-                if (v1 < best_nn) {
-                    best_nn = v1;
-                    h.a = t;
-                    h.rest = rest_variant::any;
-                    nn_how = h;
-                }
+                h.a = t;
+                h.rest = rest_variant::any;
+                offer_nn(v1, h);
                 ref u;
                 const cost_t v2 = plus(child(pc, kLeaves, u), rest.nonnamed);
-                if (v2 < best_nn) {
-                    best_nn = v2;
-                    h.a = u;
-                    h.rest = rest_variant::nonnamed;
-                    nn_how = h;
-                }
+                h.a = u;
+                h.rest = rest_variant::nonnamed;
+                offer_nn(v2, h);
+                end_key();
             }
         }
         // DIF: pass 1 (a) is twiddled and reads the node's src.
@@ -884,10 +914,7 @@ cost_t dp::split_best(const context &c, split_tables &T, bool excl_named, bool e
                 }
                 if (excl_named) {
                     h.rest = rest_variant::nonnamed;
-                    if (const cost_t v = plus(p, rest.nonnamed); v < best_nn) {
-                        best_nn = v;
-                        nn_how = h;
-                    }
+                    offer_nn(plus(p, rest.nonnamed), h);
                 }
             }
             ref t;
@@ -900,10 +927,8 @@ cost_t dp::split_best(const context &c, split_tables &T, bool excl_named, bool e
                 how = h;
             }
             if (excl_named) {
-                if (const cost_t v = plus(p, rest.any); v < best_nn) {
-                    best_nn = v;
-                    nn_how = h;
-                }
+                offer_nn(plus(p, rest.any), h);
+                end_key();
             }
         }
     }
@@ -1055,13 +1080,30 @@ cost_t dp::gt_best(const context &c, gt_tables &G, bool excl_named, choice &how)
 
 // ---- Convolutions and adapters --------------------------------------------------------------
 
-cost_t dp::conv_best(const context &c, choice &how)
+cost_t dp::conv_best(const context &c, choice &how, std::vector<std::pair<cost_t, choice>> *each)
 {
     const std::uint64_t n = c.n;
     cost_t best = kInf;
+    // The best of this kind and M.
+    cost_t key = kInf;
+    choice key_how;
+    const auto offer_conv = [&](cost_t v, const choice &h) {
+        if (v < best) {
+            best = v;
+            how = h;
+        }
+        if (v < key) {
+            key = v;
+            key_how = h;
+        }
+    };
     for (const candidate kind :
          {candidate::rader_unpadded, candidate::rader_padded, candidate::bluestein}) {
         for (const std::uint64_t M : conv_lengths(kind, n)) {
+            if (each != nullptr && key != kInf) {
+                each->emplace_back(key, key_how);
+            }
+            key = kInf;
             const bool rader = kind != candidate::bluestein;
             const bool padded = kind == candidate::rader_padded;
             ref t1;
@@ -1084,11 +1126,8 @@ cost_t dp::conv_best(const context &c, choice &how)
                         bluestein_mid(M, c, s);
                         bluestein_post(M, c, s);
                     });
-                if (const cost_t v = plus(plus(mine, first), second); v < best) {
-                    best = v;
-                    h.b = t2;
-                    how = h;
-                }
+                h.b = t2;
+                offer_conv(plus(plus(mine, first), second), h);
                 continue;
             }
             for (const bool fuse : {false, true}) {
@@ -1100,55 +1139,59 @@ cost_t dp::conv_best(const context &c, choice &how)
                         rader_mid(n, M, fuse, c, s);
                         rader_post(n, M, c, s);
                     });
-                if (const cost_t v = plus(plus(mine, first), second); v < best) {
-                    best = v;
-                    h.fuse = fuse;
-                    h.b = t2;
-                    how = h;
-                }
+                h.fuse = fuse;
+                h.b = t2;
+                offer_conv(plus(plus(mine, first), second), h);
             }
         }
+    }
+    if (each != nullptr && key != kInf) {
+        each->emplace_back(key, key_how);
     }
     return best;
 }
 
-cost_t dp::adapter_best(const context &c, cat k, choice &how)
+cost_t dp::adapter_best(const context &c, cat k, choice &how,
+                        std::vector<std::pair<cost_t, choice>> *each)
 {
     const catmask inside = adapter_child(k);
     cost_t best = kInf;
+    const auto offer_adapter = [&](cost_t v, adapter_kind a, const ref &t) {
+        choice h;
+        h.kind = candidate::adapter;
+        h.adapter = a;
+        h.a = t;
+        if (each != nullptr && v != kInf) {
+            each->emplace_back(v, h);
+        }
+        if (v < best) {
+            best = v;
+            how = h;
+        }
+    };
     if (c.src_mapped || c.in_place) {
         context inner = c;
         inner.src_mapped = false;
         inner.in_place = false;
         ref t;
-        const cost_t v =
+        offer_adapter(
             plus(own(adapter_ref(c, adapter_kind::to_scratch),
                      [&](shape_list &s) { adapter_copy(adapter_kind::to_scratch, c, s); }),
-                 child(inner, inside, t));
-        if (v < best) {
-            best = v;
-            how = {};
-            how.kind = candidate::adapter;
-            how.adapter = adapter_kind::to_scratch;
-            how.a = t;
-        }
+                 child(inner, inside, t)),
+            adapter_kind::to_scratch, t);
     }
     if (c.dst_mapped || c.in_place) {
         context inner = c;
         inner.dst_mapped = false;
         inner.in_place = false;
         ref t;
-        const cost_t v =
-            plus(child(inner, inside, t),
-                 own(adapter_ref(c, adapter_kind::in_place_by_copy),
-                     [&](shape_list &s) { adapter_copy(adapter_kind::in_place_by_copy, c, s); }));
-        if (v < best) {
-            best = v;
-            how = {};
-            how.kind = candidate::adapter;
-            how.adapter = adapter_kind::in_place_by_copy;
-            how.a = t;
-        }
+        // The child first, as before: its cost decides t.
+        const cost_t inner_cost = child(inner, inside, t);
+        offer_adapter(plus(inner_cost, own(adapter_ref(c, adapter_kind::in_place_by_copy),
+                                           [&](shape_list &s) {
+                                               adapter_copy(adapter_kind::in_place_by_copy, c, s);
+                                           })),
+                      adapter_kind::in_place_by_copy, t);
     }
     return best;
 }
@@ -1162,7 +1205,7 @@ cost_t dp::lowered_cost(const tree &t, bool in_place) const
 
 // The trees stockham() writes (k >= 2), costed by M1's plan: pass i is m1_pass, and under IN_PLACE
 // an odd k ends with its last pass in place on OUT.
-cost_t dp::m1_best(std::uint64_t n, bool in_place, tree &t)
+cost_t dp::m1_best(std::uint64_t n, bool in_place, tree &t, std::vector<root_choice> *each)
 {
     struct m1_step {
         cost_t cost = kInf;
@@ -1217,13 +1260,42 @@ cost_t dp::m1_best(std::uint64_t n, bool in_place, tree &t)
         }
         return memo_m1.emplace(k, best).first->second;
     };
+    // The tree of the best passes after pass 1 of radix a.
+    const auto make = [&](std::uint64_t a, split_order order, bool generic) {
+        std::vector<unsigned> radices{static_cast<unsigned>(a)};
+        for (std::uint64_t l = a; l < n;) {
+            const m1_step &s = rest(order, l, radices.size() % 2 == 0);
+            radices.push_back(static_cast<unsigned>(s.r));
+            if (order == split_order::dif) {
+                generic = s.generic;
+            }
+            l *= s.r;
+        }
+        return stockham_tree(n, radices, order, generic);
+    };
     cost_t best = kInf;
+    // The best of one order and first radix, kept as the best so far when it is below it.
+    const auto end_key = [&](std::uint64_t a, split_order order, cost_t v, bool generic) {
+        if (v == kInf) {
+            return;
+        }
+        if (each != nullptr) {
+            each->push_back({{}, make(a, order, generic), v});
+            each->back().key = key_of(each->back().chosen);
+        }
+        if (v < best) {
+            best = v;
+            t = make(a, order, generic);
+        }
+    };
     for (const std::uint64_t a : divisors(n)) {
         if (a == n) {
             break;
         }
         // DIT: pass 1 a free leaf (the codelet, or GENERIC), then twiddled codelets.
         if (a <= kRadixMax) {
+            cost_t key = kInf;
+            bool key_generic = false;
             for (const bool generic : {false, true}) {
                 if (generic && !fixed(a)) {
                     continue;
@@ -1231,34 +1303,19 @@ cost_t dp::m1_best(std::uint64_t n, bool in_place, tree &t)
                 const m1_kind kind = fixed(a) && !generic ? m1_kind::plain : m1_kind::generic;
                 const cost_t v = plus(pass_cost(a, 1, split_order::dit, kind, false),
                                       rest(split_order::dit, a, false).cost);
-                if (v < best) {
-                    best = v;
-                    std::vector<unsigned> radices{static_cast<unsigned>(a)};
-                    for (std::uint64_t l = a; l < n;) {
-                        const m1_step &s = rest(split_order::dit, l, radices.size() % 2 == 0);
-                        radices.push_back(static_cast<unsigned>(s.r));
-                        l *= s.r;
-                    }
-                    t = stockham_tree(n, radices, split_order::dit, generic);
+                if (v < key) {
+                    key = v;
+                    key_generic = generic;
                 }
             }
+            end_key(a, split_order::dit, key, key_generic);
         }
         // DIF: pass 1 a twiddled codelet.
         if (fixed(a)) {
-            const cost_t v = plus(pass_cost(a, 1, split_order::dif, m1_kind::twiddled, false),
-                                  rest(split_order::dif, a, false).cost);
-            if (v < best) {
-                best = v;
-                std::vector<unsigned> radices{static_cast<unsigned>(a)};
-                bool generic = false;
-                for (std::uint64_t l = a; l < n;) {
-                    const m1_step &s = rest(split_order::dif, l, radices.size() % 2 == 0);
-                    radices.push_back(static_cast<unsigned>(s.r));
-                    generic = s.generic;
-                    l *= s.r;
-                }
-                t = stockham_tree(n, radices, split_order::dif, generic);
-            }
+            end_key(a, split_order::dif,
+                    plus(pass_cost(a, 1, split_order::dif, m1_kind::twiddled, false),
+                         rest(split_order::dif, a, false).cost),
+                    false);
         }
     }
     return best;
@@ -1425,6 +1482,208 @@ dp_tree dp::root(std::uint64_t n, bool in_place)
     return {std::move(chosen), best};
 }
 
+void dp::gt_lists(const context &c, std::vector<root_choice> &out)
+{
+    const std::uint64_t n = c.n;
+    std::vector<std::uint64_t> list;
+    std::vector<ref> refs;
+    // The lists whose factors from list.size() on have product b, after before = n / b.
+    const std::function<void(std::uint64_t, cost_t)> extend = [&](std::uint64_t b, cost_t sum) {
+        const std::uint64_t before = n / b;
+        for (const std::uint64_t a : divisors(b)) {
+            const bool last = a == b;
+            if (!last && std::gcd(a, b / a) != 1) {
+                continue;
+            }
+            ref t;
+            const cost_t v =
+                plus(sum, child(factor_context(c, a, before, b / a, false, last), kFactor, t));
+            if (v == kInf) {
+                continue;
+            }
+            list.push_back(a);
+            refs.push_back(t);
+            if (last) {
+                std::vector<tree> factors;
+                for (const ref &f : refs) {
+                    factors.push_back(build(f));
+                }
+                root_choice rc;
+                rc.key.kind = candidate::good_thomas;
+                rc.key.factors = list;
+                rc.chosen = gt_node(gt_variant::scratch, std::move(factors));
+                rc.cost = v;
+                out.push_back(std::move(rc));
+            } else {
+                extend(b / a, v);
+            }
+            list.pop_back();
+            refs.pop_back();
+        }
+    };
+    for (const std::uint64_t a : divisors(n)) {
+        if (a == n) {
+            break;
+        }
+        const std::uint64_t b = n / a;
+        if (std::gcd(a, b) != 1) {
+            continue;
+        }
+        const context f1 = factor_context(c, a, 1, b, true, false);
+        // Three factors or more: any first factor.
+        {
+            ref t;
+            const cost_t v = child(f1, kFactor, t);
+            if (v != kInf) {
+                list.push_back(a);
+                refs.push_back(t);
+                const std::uint64_t before = a;
+                for (const std::uint64_t f : divisors(b)) {
+                    if (f == b || std::gcd(f, b / f) != 1) {
+                        continue;
+                    }
+                    ref u;
+                    const cost_t w = plus(
+                        v, child(factor_context(c, f, before, b / f, false, false), kFactor, u));
+                    if (w == kInf) {
+                        continue;
+                    }
+                    list.push_back(f);
+                    refs.push_back(u);
+                    extend(b / f, w);
+                    list.pop_back();
+                    refs.pop_back();
+                }
+                list.pop_back();
+                refs.pop_back();
+            }
+        }
+        // Two, as gt_best keeps them out of what good_thomas() and good_thomas_ct() name: factor 1
+        // not its default leaf, with any factor 2; or the default leaf, with a factor 2 that the
+        // entry points do not take.
+        const context f2 = factor_context(c, b, a, 1, false, true);
+        const catmask other = static_cast<catmask>(kFactor & ~bit(leaf_default) & ~bit(split)) |
+                              (b > kRadixMax ? bit(split_np) : bit(split));
+        root_choice rc;
+        rc.key.kind = candidate::good_thomas;
+        rc.key.factors = {a, b};
+        cost_t best = kInf;
+        for (const bool dflt : {false, true}) {
+            ref t;
+            ref u;
+            const cost_t v = dflt ? plus(child(f1, bit(leaf_default), t), child(f2, other, u))
+                                  : plus(child(f1, without(kFactor, bit(leaf_default)), t),
+                                         child(f2, kFactor, u));
+            if (v < best) {
+                best = v;
+                std::vector<tree> factors;
+                factors.push_back(build(t));
+                factors.push_back(build(u));
+                rc.chosen = gt_node(gt_variant::scratch, std::move(factors));
+            }
+        }
+        if (best != kInf) {
+            rc.cost = best;
+            out.push_back(std::move(rc));
+        }
+    }
+}
+
+std::vector<root_choice> dp::root_choices(std::uint64_t n, bool in_place)
+{
+    const context c = root_context(n, in_place);
+    std::vector<root_choice> all;
+    for (const cat k : {leaf_default, leaf_other}) {
+        if (const cost_t v = cat_cost(c, k); v != kInf) {
+            tree t = build({c, k});
+            all.push_back({key_of(t), std::move(t), v});
+        }
+    }
+    const auto take_choices = [&](const std::vector<std::pair<cost_t, choice>> &each,
+                                  const auto &make) {
+        for (const auto &[v, how] : each) {
+            tree t = make(how);
+            all.push_back({key_of(t), std::move(t), v});
+        }
+    };
+    if (n > 1) {
+        tree m1;
+        m1_best(n, in_place, m1, &all);
+        {
+            split_tables T(divisors(n));
+            choice split_how;
+            choice nn_how;
+            cost_t nn = kInf;
+            std::vector<std::pair<cost_t, choice>> each;
+            split_best(c, T, true, false, split_how, &nn, &nn_how, &each);
+            take_choices(each, [&](const choice &how) { return build_split(c, how, T); });
+        }
+        for (const tree &u : named_gt_trees(n)) {
+            if (const cost_t v = lowered_cost(u, in_place); v != kInf) {
+                all.push_back({key_of(u), u, v});
+            }
+        }
+        gt_lists(c, all);
+        {
+            choice how;
+            std::vector<std::pair<cost_t, choice>> each;
+            conv_best(c, how, &each);
+            take_choices(each, [&](const choice &h) { return build_conv(c, h); });
+        }
+        for (const tree &u : named_rader_trees(n)) {
+            if (const cost_t v = lowered_cost(u, in_place); v != kInf) {
+                all.push_back({key_of(u), u, v});
+            }
+        }
+    }
+    {
+        choice how;
+        std::vector<std::pair<cost_t, choice>> each;
+        adapter_best(c, adapter, how, &each);
+        take_choices(each, [&](const choice &h) { return adapter_node(h.adapter, build(h.a)); });
+    }
+    // The best of each key, ties as the root's: by plan bytes under root_ties_by_bytes, else the
+    // first in the root's order.
+    std::map<root_key, root_choice> best;
+    std::map<root_key, std::optional<std::vector<std::uint8_t>>> bytes;
+    const auto bytes_of = [&](const tree &t) -> std::optional<std::vector<std::uint8_t>> {
+        try {
+            return format::serialize(lower(with_kernel_depths(t), rules_.inverse, in_place));
+        } catch (const unlowerable &) {
+            return std::nullopt;
+        }
+    };
+    for (root_choice &rc : all) {
+        auto [it, fresh] = best.try_emplace(rc.key, rc);
+        if (fresh || rc.cost > it->second.cost) {
+            continue;
+        }
+        if (rc.cost < it->second.cost) {
+            it->second = std::move(rc);
+            bytes.erase(it->first);
+            continue;
+        }
+        if (!rules_.root_ties_by_bytes) {
+            continue;
+        }
+        auto [bt, bfresh] = bytes.try_emplace(it->first);
+        if (bfresh) {
+            bt->second = bytes_of(it->second.chosen);
+        }
+        std::optional<std::vector<std::uint8_t>> mine = bytes_of(rc.chosen);
+        if (mine && (!bt->second || *mine < *bt->second)) {
+            it->second = std::move(rc);
+            bt->second = std::move(mine);
+        }
+    }
+    std::vector<root_choice> out;
+    out.reserve(best.size());
+    for (auto &[k, rc] : best) {
+        out.push_back(std::move(rc));
+    }
+    return out;
+}
+
 // ---- Trees ----------------------------------------------------------------------------------
 
 tree dp::build(const ref &r)
@@ -1471,13 +1730,7 @@ tree dp::build(const ref &r)
     }
     case conv:
         got = conv_best(r.c, how);
-        if (how.kind == candidate::bluestein) {
-            t = bluestein_node(r.c.n, how.first, build(how.a), build(how.b));
-        } else if (how.kind == candidate::rader_unpadded) {
-            t = rader_a_node(r.c.n, build(how.a), build(how.b), std::nullopt, how.fuse);
-        } else {
-            t = rader_b_node(r.c.n, how.first, build(how.a), build(how.b), std::nullopt, how.fuse);
-        }
+        t = build_conv(r.c, how);
         break;
     case adapter:
     case adapter_pass:
@@ -1495,6 +1748,17 @@ tree dp::build(const ref &r)
         trees_.emplace(k, t);
     }
     return t;
+}
+
+tree dp::build_conv(const context &c, const choice &how)
+{
+    if (how.kind == candidate::bluestein) {
+        return bluestein_node(c.n, how.first, build(how.a), build(how.b));
+    }
+    if (how.kind == candidate::rader_unpadded) {
+        return rader_a_node(c.n, build(how.a), build(how.b), std::nullopt, how.fuse);
+    }
+    return rader_b_node(c.n, how.first, build(how.a), build(how.b), std::nullopt, how.fuse);
 }
 
 tree dp::build_split(const context &c, const choice &how, split_tables &T)
@@ -1569,6 +1833,43 @@ dp_tree dp_minimum(std::uint64_t n, bool in_place, dp_costs &costs, const dp_rul
     check_length(n);
     dp d(costs, rules);
     return d.root(n, in_place);
+}
+
+std::vector<root_choice> dp_root_choices(std::uint64_t n, bool in_place, dp_costs &costs,
+                                         const dp_rules &rules)
+{
+    check_length(n);
+    dp d(costs, rules);
+    return d.root_choices(n, in_place);
+}
+
+root_key key_of(const tree &t)
+{
+    root_key k;
+    k.kind = t.kind;
+    switch (t.kind) {
+    case candidate::cooley_tukey:
+        k.order = t.order;
+        k.first = t.radices.empty() ? 0 : t.radices.front();
+        break;
+    case candidate::good_thomas:
+        for (const tree &f : t.children) {
+            k.factors.push_back(f.n);
+        }
+        break;
+    case candidate::rader_unpadded:
+    case candidate::rader_padded:
+    case candidate::bluestein:
+        k.first = t.m;
+        break;
+    case candidate::adapter:
+        k.adapter = t.adapter;
+        break;
+    case candidate::codelet:
+    case candidate::direct:
+        break;
+    }
+    return k;
 }
 
 cost_t theta_costs::piece(const piece_ref &, const shape_list &s)
