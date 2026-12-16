@@ -148,3 +148,49 @@ both fits must return it.
 - **The feature constants.** Stage A's bend points set T₁ and T₂ (`docs/fit.md` §2). These tools
   use `feature_params`' defaults, and `fcp_prior` writes θ0 only once a commit has made them the
   rule's values.
+
+## 7. Run 1
+
+Run 1 is `results/dev/stage-b-1`. The files are as `fcp_stageb` wrote them, with the log of the
+script that waited for a quiet Mac (`wait-log.txt`). The binary was the Release build, with
+`FCP_NATIVE`, of `36059b4`, and the list was `results/dev/stage-b-sample/union.tsv`: 10 130 plans
+at the 160 train lengths.
+
+The waiter launched it once the battery was full at 0 mA, the 15-minute load had stayed under 1.5
+for 3 checks a minute apart, and two 30 s windows in a row had at most 0.5 of a core busy. It ran
+from 2026-12-15 16:29:58 UTC to 2026-12-16 00:47:29 UTC (30 093 s) and exited 0. All battery
+readings were 0 mA with the adapter connected, at about 30 °C and thermal level 0. The reference
+guard read 4.4145 GHz.
+
+**2 784 of the 10 130 plans were timed and 7 346 are missing (73%)**, so `summary.tsv` says
+`incomplete 1`. `fcp_fit` refuses every seed: 70.8% of each seed's 5 120 plans are missing, over
+its limit of 25%. 28 906 of the 78 060 logical batches were still flagged after their re-runs.
+The re-runs are why the run took 8.4 hours, not the 4 of §3. Two causes account for nearly all of
+it.
+
+**Host load (flag 4) lost 93 lengths whole.** At each of them, the four tries of one round were all
+flagged, so every plan of the length is missing. 87 were flagged for host load alone, and 86 of the
+93 failed in round 0. They came in two spells. Of the lengths that started 2.0 to 3.0 hours into
+the run, 40 of 43 were lost; of those that started 4.0 to 5.5 hours in, 43 of 44. Outside those
+spells, 10 of 73 were lost. The spells were about 05:30 to 06:30 and 07:30 to 09:00 local time,
+with the display off. Something else on the Mac used more than half a core then. The power log
+shows only routine background services, so what it was is not known.
+
+**The clock (flag 2) put most large plans out.** The clock that each batch measured was either at
+the reference or about 8% under it, at 0.916 to 0.921 of it, with little between. Which of the two
+depends on the plan:
+- 3 673 plans measured under it in every round, 5 918 in none and 540 in some;
+- the plans under it are mostly at large lengths and at lengths with large prime factors, the
+  plans with the most memory traffic;
+- flag 2's 2% therefore makes them missing, so only 22 plans above N = 65 536 were timed, and none
+  above N = 165 888.
+
+The temperature, the thermal level and the battery stayed where they were, so this is not
+throttling: the chip runs these plans at a lower clock, in every round. The opening sentinel
+measured under the reference in 17% of the rounds, probably after such a plan; flag 6 marked 62 of
+them. Stage A's 25 cases missing for the clock, its largest working sets at 2.0% to 6.2% under
+(`docs/stage-a.md`, Run 1), look like the same effect.
+
+Run 1 cannot be fitted, and a second run under the same rules would again lose every large plan.
+`docs/prereg.md` §3 lets the harness at `model-v1` replace flag 2's 2% and flag 6's 3% using
+train sessions only, and this is one. What the second run changes is the author's call.
