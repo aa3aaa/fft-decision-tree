@@ -192,3 +192,10 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   top-level choice (a split's order and first radix, a Good-Thomas factor list, a convolution's
   kind and M), each tree's rest B3m's. Its plans come out in time order. Under the stand-in timer
   its best is B3m's where times add.
+- the slot runner, the first piece of PR E ([slot.md](slot.md)): `fcp_slot` runs one attempt at
+  S1 to S3, E1 to E3 or T1 to T3 from a plan list of trees and blob hashes, in rehearsal mode on
+  train lengths. It times every candidate in 31 shuffled rounds, keyed by plan bytes with B2_1's
+  twin, and takes the sentinel's reference in the preflight, before the start record. It writes
+  the ledger per length below 50 MB a file, the outcomes and gate times tables, and void rules (b)
+  and (c). Eval mode, the pushes, build 2 and E0 are still to come. It is tested on a fake clock
+  and has not run.

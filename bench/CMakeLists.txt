@@ -15,7 +15,7 @@ file(READ ${FCP_LENGTHS_FILE} FCP_LENGTHS_TSV)
 configure_file(lengths.inc.in ${CMAKE_CURRENT_BINARY_DIR}/generated/lengths.inc @ONLY)
 
 add_library(fcp_bench STATIC sysprobe.cpp power.cpp lengths.cpp harness.cpp plan_instance.cpp
-                             aa_config.cpp)
+                             aa_config.cpp digest.cpp)
 target_include_directories(fcp_bench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
                                      PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_definitions(fcp_bench PRIVATE FCP_LENGTHS_SHA256="${FCP_LENGTHS_SHA256}")
@@ -137,6 +137,21 @@ if(TARGET fcp_planner)
   add_executable(fcp_fit fits_main.cpp)
   target_link_libraries(fcp_fit PRIVATE fcp_fits_lib)
   target_compile_options(fcp_fit PRIVATE ${FCP_WARNINGS})
+
+  # The slot runner (docs/slot.md): one attempt at S1-S3, E1-E3 or T1-T3 from a plan list, in
+  # rehearsal mode on train lengths so far. Its driver follows fcp_stageb's, behind injected hooks,
+  # so its tests time nothing. No test runs the executable.
+  add_library(fcp_slot_lib STATIC slot.cpp)
+  target_link_libraries(fcp_slot_lib PUBLIC fcp_micro_lib fcp_planner fcp_vdsp_lib)
+  target_include_directories(fcp_slot_lib PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_slot_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_slot slot_main.cpp clockdiag_sys.cpp)
+  target_link_libraries(fcp_slot PRIVATE fcp_slot_lib)
+  target_compile_options(fcp_slot PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_slot PRIVATE
+    FCP_SLOT_BUILD_TYPE="$<CONFIG>"
+    FCP_SLOT_NATIVE=$<BOOL:${FCP_NATIVE}>
+    FCP_SLOT_BUILD=1)
 
   # B3m's and B4's in-context timer (docs/planners/b3m.md section 7), behind injected hooks so its
   # tests time nothing.

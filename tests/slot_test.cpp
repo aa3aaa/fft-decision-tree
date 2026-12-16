@@ -1,0 +1,1065 @@
+// fcp_slot (bench/slot.hpp): the plan list and its checks, the candidates and the twin, the rows,
+// void rules (b) and (c), the ledger's parts, the arguments, and the driver on a fake clock.
+// Nothing here times anything: plans are lowered, never run. Every length is a train length of
+// the builtin table, or an unlisted one for a refusal.
+#include "slot.hpp"
+
+#include "digest.hpp"
+#include "plan_space.hpp"
+#include "sha256.hpp"
+
+#include "fcp/plan.hpp"
+#include "fcp/planner/b1prime.hpp"
+#include "fcp/planner/compose.hpp"
+#include "fcp/planner/tree.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+
+using namespace fcp;
+using namespace fcp::bench;
+using namespace fcp::bench::slot;
+
+const length_table &table()
+{
+    return length_table::builtin();
+}
+
+// The first `count` train lengths from lo up.
+std::vector<std::uint64_t> train_from(std::uint64_t lo, std::size_t count)
+{
+    std::vector<std::uint64_t> out;
+    for (std::uint64_t n = lo; out.size() < count && n <= (std::uint64_t{1} << 20); ++n) {
+        if (table().of(n) == split::train) {
+            out.push_back(n);
+        }
+    }
+    return out;
+}
+
+std::uint64_t first_unlisted(std::uint64_t lo)
+{
+    std::uint64_t n = lo;
+    while (table().of(n) != split::unlisted) {
+        ++n;
+    }
+    return n;
+}
+
+std::string sha_of(const planner::tree &t)
+{
+    return test::sha256_hex(format::serialize(planner::lower(t, false, false)));
+}
+
+// The k-th lowerable plan of n in the plan space's rank order, from 0.
+planner::tree plan_k(std::uint64_t n, std::size_t k)
+{
+    EXPECT_EQ(table().of(n), split::train) << n;
+    planner::space::plan_space s;
+    const planner::space::natural total = s.count(n, false);
+    std::size_t found = 0;
+    for (std::uint64_t r = 0; planner::space::natural(r) < total; ++r) {
+        const planner::tree t = s.at(n, false, planner::space::natural(r));
+        if (planner::lowerable(t, false)) {
+            if (found++ == k) {
+                return t;
+            }
+        }
+    }
+    throw std::logic_error("n = " + std::to_string(n) + " has too few plans");
+}
+
+list_row row_of(const std::string &role, const planner::tree &t)
+{
+    return {t.n, role, planner::to_text(t), sha_of(t)};
+}
+
+// An S slot's list for n: b1fit_f all one plan, b2_1 and b2_2 a second, b2_3 a third.
+std::vector<list_row> gate_rows(std::uint64_t n)
+{
+    const planner::tree a = plan_k(n, 0), b = plan_k(n, 1), c = plan_k(n, 2);
+    return {row_of("b1fit_1", a), row_of("b1fit_2", a), row_of("b1fit_3", a),
+            row_of("b2_1", b),    row_of("b2_2", b),    row_of("b2_3", c)};
+}
+
+// An E slot's list for n: the gate's rows, B1' (= a), two audit plans (one of them = c).
+std::vector<list_row> eval_rows(std::uint64_t n)
+{
+    std::vector<list_row> v = gate_rows(n);
+    v.push_back(row_of("b1prime", plan_k(n, 0)));
+    v.push_back(row_of("audit_00", plan_k(n, 3)));
+    v.push_back(row_of("audit_63", plan_k(n, 2)));
+    return v;
+}
+
+std::vector<list_row> two_lengths(bool gate)
+{
+    std::vector<list_row> v;
+    for (const std::uint64_t n : train_from(10, 2)) {
+        for (const list_row &r : gate ? gate_rows(n) : eval_rows(n)) {
+            v.push_back(r);
+        }
+    }
+    return v;
+}
+
+std::string text_of(const std::vector<list_row> &rows)
+{
+    std::string s = "# a slot list\nn\trole\ttree\tsha256\n";
+    for (const list_row &r : rows) {
+        s += std::to_string(r.n) + "\t" + r.role + "\t" + r.tree + "\t" + r.sha256 + "\n";
+    }
+    return s;
+}
+
+// ---- Slots and the digest -----------------------------------------------------------------------
+
+TEST(SlotNames, SlotsBuildsAndKinds)
+{
+    const std::vector<std::string> names{"S1", "S2", "S3", "E1", "E2", "E3", "T1", "T2", "T3"};
+    for (const std::string &s : names) {
+        slot_id id{};
+        ASSERT_TRUE(parse_slot(s, id)) << s;
+        EXPECT_EQ(name_of(id), s);
+        EXPECT_EQ(build_of(id), s[1] == '2' ? 2 : 1) << s;
+        EXPECT_EQ(is_gate(id), s[0] == 'S') << s;
+    }
+    slot_id id{};
+    for (const char *bad : {"E0", "T0", "S4", "s1", "", "S"}) {
+        EXPECT_FALSE(parse_slot(bad, id)) << bad;
+    }
+}
+
+TEST(SlotDigest, MatchesTheTestsOwnSha256)
+{
+    auto bytes = [](const std::string &s) { return std::vector<std::uint8_t>(s.begin(), s.end()); };
+    // FIPS 180-4's examples.
+    EXPECT_EQ(sha256_hex(bytes("abc")),
+              "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    EXPECT_EQ(sha256_hex(bytes("")),
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    const std::string two = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    EXPECT_EQ(sha256_hex(bytes(two)), test::sha256_hex(bytes(two)));
+    for (const std::uint64_t n : train_from(10, 3)) {
+        const std::vector<std::uint8_t> blob =
+            format::serialize(planner::lower(planner::b1prime_tree(n).chosen, false, false));
+        EXPECT_EQ(sha256_hex(blob), test::sha256_hex(blob)) << n;
+    }
+    // A file, read in chunks: larger than one chunk.
+    char name[] = "/tmp/fcp_slot_test_XXXXXX";
+    const int fd = mkstemp(name);
+    ASSERT_GE(fd, 0);
+    std::vector<std::uint8_t> big(200000);
+    for (std::size_t i = 0; i < big.size(); ++i) {
+        big[i] = static_cast<std::uint8_t>(i * 7 + 3);
+    }
+    ASSERT_EQ(write(fd, big.data(), big.size()), static_cast<ssize_t>(big.size()));
+    close(fd);
+    std::string hex, why;
+    EXPECT_TRUE(sha256_file(name, hex, why)) << why;
+    EXPECT_EQ(hex, test::sha256_hex(big));
+    std::remove(name);
+    EXPECT_FALSE(sha256_file(name, hex, why));
+    EXPECT_NE(why.find("cannot open"), std::string::npos);
+}
+
+// ---- The plan list ------------------------------------------------------------------------------
+
+TEST(SlotList, ReadsAndChecksAList)
+{
+    const std::vector<list_row> rows = two_lengths(false);
+    std::istringstream in(text_of(rows) + "\n# the end\n");
+    const std::vector<list_row> back = read_list(in);
+    ASSERT_EQ(back.size(), rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        EXPECT_EQ(back[i].n, rows[i].n);
+        EXPECT_EQ(back[i].role, rows[i].role);
+        EXPECT_EQ(back[i].tree, rows[i].tree);
+        EXPECT_EQ(back[i].sha256, rows[i].sha256);
+    }
+    EXPECT_EQ(check_list(table(), slot_id::e1, mode::rehearsal, back), "");
+    EXPECT_EQ(check_list(table(), slot_id::s1, mode::rehearsal, two_lengths(true)), "");
+    EXPECT_EQ(by_length(back).size(), 2u);
+}
+
+TEST(SlotList, RefusesMalformedLines)
+{
+    const std::string h = "n\trole\ttree\tsha256\n";
+    const std::string sha(64, 'a');
+    auto refused = [](const std::string &text) {
+        std::istringstream in(text);
+        EXPECT_THROW(read_list(in), std::invalid_argument) << text;
+    };
+    refused("");
+    refused("n\trole\ttree\n");
+    refused(h + "12\tb2_1\tdirect 12\n");
+    refused(h + "12\tb2_1\tdirect 12\t" + sha + "\textra\n");
+    refused(h + "1234567890\tb2_1\tdirect 2\t" + sha + "\n");
+    refused(h + "-12\tb2_1\tdirect 2\t" + sha + "\n");
+    refused(h + "12\tb2_4\tdirect 2\t" + sha + "\n");
+    refused(h + "12\tb2\tdirect 2\t" + sha + "\n");
+    refused(h + "12\taudit_64\tdirect 2\t" + sha + "\n");
+    refused(h + "12\taudit_7\tdirect 2\t" + sha + "\n");
+    refused(h + "12\ttwin\tdirect 2\t" + sha + "\n");
+    refused(h + "12\tb2_1\t\t" + sha + "\n");
+    refused(h + "12\tb2_1\tdirect 2\t" + std::string(64, 'A') + "\n");
+    refused(h + "12\tb2_1\tdirect 2\t" + std::string(63, 'a') + "\n");
+    for (const char *role : {"b0", "b1", "b1prime", "b1fit_3", "b2_2", "b2minus", "b3m", "b4",
+                             "audit_00", "audit_63", "vdsp"}) {
+        EXPECT_TRUE(role_ok(role)) << role;
+    }
+}
+
+TEST(SlotList, ChecksEveryLineBeforeAnything)
+{
+    const std::vector<list_row> good = two_lengths(false);
+    auto why = [](slot_id s, const std::vector<list_row> &v, mode m = mode::rehearsal) {
+        return check_list(table(), s, m, v);
+    };
+    EXPECT_NE(why(slot_id::e1, {}), "");
+    EXPECT_NE(why(slot_id::e1, good, mode::eval).find("launcher"), std::string::npos);
+
+    std::vector<list_row> v = good;
+    v[3].sha256 = std::string(64, '0');
+    EXPECT_NE(why(slot_id::e1, v).find("SHA-256"), std::string::npos);
+
+    v = good;
+    v.push_back(v[0]); // b1fit_1 of the first length again
+    EXPECT_NE(why(slot_id::e1, v).find("twice"), std::string::npos);
+
+    // An S slot times the six gate roles only.
+    v = two_lengths(true);
+    v.push_back(row_of("b0", plan_k(v[0].n, 4)));
+    EXPECT_NE(why(slot_id::s2, v).find("b1fit_1..3"), std::string::npos);
+
+    // A length that is not a train length, refused before it is lowered.
+    v = good;
+    const std::uint64_t u = first_unlisted(10);
+    v.push_back({u, "b2_1", "direct " + std::to_string(u), std::string(64, 'a')});
+    EXPECT_NE(why(slot_id::e1, v).find("not a train length"), std::string::npos);
+
+    // A tree of another length, a tree that does not parse, a plan without a SHA-256.
+    v = good;
+    v[0].tree = good.back().tree;
+    EXPECT_NE(why(slot_id::e1, v), "");
+    v = good;
+    v[0].tree = "not a tree";
+    EXPECT_NE(why(slot_id::e1, v), "");
+    v = good;
+    v[0].sha256 = "-";
+    EXPECT_NE(why(slot_id::e1, v).find("needs its blob"), std::string::npos);
+}
+
+TEST(SlotList, VdspLinesOutsideTheGateOnly)
+{
+    const std::uint64_t n = 1024; // a train power of two that vDSP takes
+    ASSERT_EQ(table().of(n), split::train);
+    std::vector<list_row> v = gate_rows(n);
+    v.push_back({n, "vdsp", "vdsp:fft", "-"});
+    EXPECT_EQ(check_list(table(), slot_id::e2, mode::rehearsal, v), "");
+    EXPECT_NE(check_list(table(), slot_id::s1, mode::rehearsal, v), "");
+    v.back().tree = "vdsp:dft";
+    EXPECT_EQ(check_list(table(), slot_id::t3, mode::rehearsal, v), "");
+    v.back().sha256 = std::string(64, 'a');
+    EXPECT_NE(check_list(table(), slot_id::e1, mode::rehearsal, v).find("no plan bytes"),
+              std::string::npos);
+    v.back() = {n, "vdsp", "vdsp:fast", "-"};
+    EXPECT_NE(check_list(table(), slot_id::e1, mode::rehearsal, v), "");
+    EXPECT_THROW(blob_of({n, "vdsp", "vdsp:fft", "-"}), std::invalid_argument);
+}
+
+// ---- Candidates ---------------------------------------------------------------------------------
+
+TEST(SlotCandidates, SharedBytesShareOneCandidateAndTheTwinComesLast)
+{
+    const std::uint64_t n = train_from(10, 1)[0];
+    std::vector<list_row> rows = eval_rows(n);
+    rows.push_back({n, "vdsp", "vdsp:dft", "-"});
+    const std::vector<candidate_spec> c = candidates_of(rows);
+    // a (b1fit_1..3, b1prime), b (b2_1, b2_2), c (b2_3, audit_63), d (audit_00), vdsp, twin.
+    ASSERT_EQ(c.size(), 6u);
+    for (std::size_t i = 0; i + 2 < c.size(); ++i) {
+        EXPECT_LT(c[i].key, c[i + 1].key);
+        EXPECT_EQ(c[i].key.size(), 64u);
+    }
+    EXPECT_EQ(c[4].key, kVdspKey);
+    EXPECT_EQ(c[5].key, kTwinKey);
+    EXPECT_TRUE(c[5].roles.empty());
+    EXPECT_EQ(c[5].tree, planner::to_text(plan_k(n, 1))); // b2_1's
+    std::map<std::string, std::vector<std::string>> roles;
+    for (const candidate_spec &s : c) {
+        roles[s.key] = s.roles;
+    }
+    EXPECT_EQ(roles[sha_of(plan_k(n, 0))],
+              (std::vector<std::string>{"b1fit_1", "b1fit_2", "b1fit_3", "b1prime"}));
+    EXPECT_EQ(roles[sha_of(plan_k(n, 1))], (std::vector<std::string>{"b2_1", "b2_2"}));
+    EXPECT_EQ(roles[sha_of(plan_k(n, 2))], (std::vector<std::string>{"b2_3", "audit_63"}));
+    // The order does not depend on the list's.
+    std::vector<list_row> reversed(rows.rbegin(), rows.rend());
+    const std::vector<candidate_spec> c2 = candidates_of(reversed);
+    ASSERT_EQ(c2.size(), c.size());
+    for (std::size_t i = 0; i < c.size(); ++i) {
+        EXPECT_EQ(c2[i].key, c[i].key);
+    }
+    // No b2_1, no twin.
+    std::vector<list_row> no_b2;
+    for (const list_row &r : rows) {
+        if (r.role != "b2_1") {
+            no_b2.push_back(r);
+        }
+    }
+    EXPECT_NE(candidates_of(no_b2).back().key, kTwinKey);
+}
+
+// ---- Rows and the void rules --------------------------------------------------------------------
+
+cell_row cell_of(std::uint64_t n, const std::string &key, std::vector<std::string> roles,
+                 bool missing, double T = 1000.0)
+{
+    cell_row c;
+    c.spec = {n, key, std::move(roles), "", key};
+    c.m = 64;
+    c.missing = missing;
+    if (!missing) {
+        c.T = T;
+        c.ns.assign(kRounds, T);
+        c.ns[0] = T + 0.25;
+    }
+    return c;
+}
+
+TEST(SlotRows, TimesAndGateTimes)
+{
+    const std::uint64_t n = train_from(10, 1)[0];
+    EXPECT_NE(class_of(n), "");
+    EXPECT_EQ(class_of(first_unlisted(10)), "");
+    EXPECT_EQ(class_of(1024), "pow2");
+    const std::string h = times_header();
+    EXPECT_EQ(h.substr(0, 20), "n\tsession\tkey\tt01\tt0");
+    EXPECT_EQ(h.substr(h.size() - 4), "\tt31");
+    const cell_row a = cell_of(n, std::string(64, 'a'), {"b1fit_1", "b2_1"}, false, 1500.5);
+    const std::string line = times_line(slot_id::e2, a);
+    EXPECT_EQ(line.substr(0, std::to_string(n).size() + 4), std::to_string(n) + "\tE2\t");
+    EXPECT_NE(line.find("\t1500.75\t1500.5\t"), std::string::npos);
+    EXPECT_EQ(std::count(line.begin(), line.end(), '\t'), 2 + kRounds);
+    const cell_row miss = cell_of(n, kTwinKey, {}, true);
+    const std::string ml = times_line(slot_id::t1, miss);
+    EXPECT_EQ(std::count(ml.begin(), ml.end(), 'N'), kRounds);
+
+    EXPECT_EQ(gate_times_header(),
+              "n\tclass\tsession\tb1fit_1\tb1fit_2\tb1fit_3\tb2_1\tb2_2\tb2_3\ttwin");
+    // b1fit_1 and b2_1 share a's T; b2_3 is missing; the rest are not listed.
+    const std::vector<cell_row> cells{a, cell_of(n, std::string(64, 'c'), {"b2_3"}, true),
+                                      cell_of(n, kTwinKey, {}, false, 1499.0)};
+    EXPECT_EQ(gate_times_line(slot_id::s3, n, cells),
+              std::to_string(n) + "\t" + class_of(n) +
+                  "\tS3\t1500.5\tNA\tNA\t1500.5\tNA\tNA\t1499");
+}
+
+TEST(SlotVoid, MissingForTheGateOrForG)
+{
+    const std::uint64_t n = 1024;
+    const std::string a(64, 'a'), b(64, 'b');
+    auto cells = [&](bool a_missing, bool b_missing, bool twin_missing) {
+        return std::vector<cell_row>{cell_of(n, a, {"b1fit_2", "b1prime"}, a_missing),
+                                     cell_of(n, b, {"b2_1", "b2_3"}, b_missing),
+                                     cell_of(n, kTwinKey, {}, twin_missing)};
+    };
+    EXPECT_FALSE(length_missing(slot_id::s1, cells(false, false, false)));
+    EXPECT_TRUE(length_missing(slot_id::s1, cells(true, false, false))); // b1fit_2
+    EXPECT_TRUE(length_missing(slot_id::s1, cells(false, false, true)));
+    // For G only b1fit_1, b2_1 and the twin count.
+    EXPECT_FALSE(length_missing(slot_id::e1, cells(true, false, false)));
+    EXPECT_TRUE(length_missing(slot_id::e1, cells(false, true, false)));
+    EXPECT_TRUE(length_missing(slot_id::t2, cells(false, false, true)));
+    // A missing audit plan is not.
+    EXPECT_FALSE(length_missing(slot_id::e3, {cell_of(n, a, {"audit_05"}, true)}));
+}
+
+TEST(SlotVoid, TheThresholdsAreStrict)
+{
+    // 20 lengths, 5 per band, each a train or unlisted length; void_c when more than 2 are
+    // missing, or more than 1 of a band of 5 (2 of 5 is 40%, more than 25%; 1 of 5 is 20%).
+    const std::array<std::uint64_t, 4> base{24, 512, 8192, 131072};
+    std::array<std::vector<std::uint64_t>, 4> ns;
+    for (std::size_t b = 0; b < 4; ++b) {
+        for (std::uint64_t n = base[b]; ns[b].size() < 5; ++n) {
+            const split sp = table().of(n);
+            if (sp == split::train || sp == split::unlisted) {
+                ns[b].push_back(n);
+            }
+        }
+        ASSERT_EQ(band_of(ns[b].back()), static_cast<int>(b));
+    }
+    auto attempt = [&](const std::vector<int> &missing_per_band) {
+        std::vector<cell_row> cells;
+        for (std::size_t b = 0; b < 4; ++b) {
+            for (int k = 0; k < 5; ++k) {
+                cells.push_back(cell_of(ns[b][static_cast<std::size_t>(k)], kTwinKey, {},
+                                        k < missing_per_band[b]));
+            }
+        }
+        return cells;
+    };
+    void_check v = judge(slot_id::e1, attempt({1, 1, 0, 0}), 20, 1000, 100, true, false);
+    ASSERT_TRUE(v.judged);
+    EXPECT_FALSE(v.b); // exactly 10%
+    EXPECT_FALSE(v.c); // 2 of 20 is 10%; 1 of 5 per band is 20%
+    EXPECT_EQ(v.missing, 2);
+    EXPECT_EQ(v.band_missing[0], 1);
+    v = judge(slot_id::e1, attempt({1, 1, 0, 0}), 20, 1000, 101, true, false);
+    EXPECT_TRUE(v.b);
+    v = judge(slot_id::e1, attempt({1, 1, 1, 0}), 20, 1000, 0, true, false);
+    EXPECT_TRUE(v.c); // 3 of 20
+    v = judge(slot_id::e1, attempt({0, 2, 0, 0}), 20, 1000, 0, true, false);
+    EXPECT_TRUE(v.c); // 2 of 20 overall, but 2 of 5 in one band
+    // Not judged: stopped early, smoke, or a length that never ran.
+    EXPECT_FALSE(judge(slot_id::e1, attempt({0, 0, 0, 0}), 20, 1000, 0, false, false).judged);
+    EXPECT_FALSE(judge(slot_id::e1, attempt({0, 0, 0, 0}), 20, 1000, 0, true, true).judged);
+    EXPECT_FALSE(judge(slot_id::e1, attempt({0, 0, 0, 0}), 21, 1000, 0, true, false).judged);
+    const aa::key_values lines = void_lines(v);
+    EXPECT_EQ(lines.back(), (std::pair<std::string, std::string>{"void_b_or_c", "1"}));
+    EXPECT_EQ(band_of(255), 0);
+    EXPECT_EQ(band_of(256), 1);
+    EXPECT_EQ(band_of(65535), 2);
+    EXPECT_EQ(band_of(1u << 20), 3);
+}
+
+TEST(SlotLedger, PartsStayBelowTheCap)
+{
+    EXPECT_EQ(ledger_name(1024, 2), "ledger-1024-2.tsv");
+    ledger_parts p(10, 100);   // a 10-byte header, files below 100 bytes
+    EXPECT_EQ(p.place(40), 1); // 50
+    EXPECT_EQ(p.place(49), 1); // 99, still below 100
+    EXPECT_EQ(p.bytes(), 99u);
+    EXPECT_EQ(p.place(1), 2); // 100 would not be below: a new part, 11
+    EXPECT_EQ(p.bytes(), 11u);
+    EXPECT_EQ(p.place(89), 3); // 100 again
+    EXPECT_THROW(p.place(90), std::length_error);
+    ledger_parts q(10);
+    EXPECT_EQ(q.place(1000), 1);
+}
+
+TEST(SlotArgs, ParsesAndRefuses)
+{
+    auto parse = [](std::vector<std::string> args, options &o, std::string &why) {
+        return parse_args(args, o, why);
+    };
+    options o;
+    std::string why;
+    ASSERT_EQ(parse({"--rehearsal", "--slot", "E2", "--attempt", "7", "--list", "l.tsv", "--out",
+                     "out", "--max-load15", "1.5"},
+                    o, why),
+              command::run)
+        << why;
+    EXPECT_EQ(o.slot, slot_id::e2);
+    EXPECT_EQ(o.attempt, 7);
+    EXPECT_DOUBLE_EQ(o.max_load15, 1.5);
+    EXPECT_EQ(seed_of(o), 0x4643505345535331ULL + 7);
+    EXPECT_EQ(session_of(o).rounds, kRounds);
+    auto refused = [&](std::vector<std::string> args, const std::string &part) {
+        options x;
+        std::string w;
+        EXPECT_EQ(parse(args, x, w), command::usage);
+        EXPECT_NE(w.find(part), std::string::npos) << w;
+    };
+    const std::vector<std::string> base{"--slot", "S1", "--attempt", "1",
+                                        "--list", "l",  "--out",     "o"};
+    refused(base, "--rehearsal");
+    auto with = [&](std::vector<std::string> extra) {
+        std::vector<std::string> v = base;
+        v.insert(v.end(), extra.begin(), extra.end());
+        return v;
+    };
+    refused(with({"--rehearsal", "--eval"}), "launcher");
+    refused({"--rehearsal", "--slot", "E0", "--attempt", "1", "--list", "l", "--out", "o"}, "E0");
+    refused({"--rehearsal", "--slot", "S1", "--attempt", "0", "--list", "l", "--out", "o"}, "1 to");
+    refused({"--rehearsal", "--slot", "S1", "--list", "l", "--out", "o"}, "required");
+    refused(with({"--rehearsal", "--max-load15", "-1"}), "above 0");
+    refused(with({"--rehearsal", "--frobnicate"}), "unknown");
+    refused(with({"--rehearsal", "--out"}), "needs a value");
+    options s;
+    ASSERT_EQ(parse(with({"--rehearsal", "--smoke"}), s, why), command::run);
+    EXPECT_EQ(session_of(s).rounds, kSmokeRounds);
+}
+
+TEST(SlotArgs, WhereOutputMayGo)
+{
+    options o;
+    EXPECT_EQ(out_dir_refusal(o, "results/prereg/rehearsal-s1"), "");
+    EXPECT_EQ(out_dir_refusal(o, "/tmp/x"), "");
+    EXPECT_NE(out_dir_refusal(o, "results/raw/S1-1"), "");
+    EXPECT_NE(out_dir_refusal(o, "./Results/RAW/S1-1"), "");
+    EXPECT_NE(out_dir_refusal(o, "results/prereg/../raw/x"), "");
+    EXPECT_NE(out_dir_refusal(o, ""), "");
+    o.smoke = true;
+    EXPECT_NE(out_dir_refusal(o, "results/dev/x"), "");
+    EXPECT_EQ(out_dir_refusal(o, "/tmp/x"), "");
+}
+
+// ---- The driver on a fake clock -----------------------------------------------------------------
+
+std::uint64_t ticks_for(double secs)
+{
+    return static_cast<std::uint64_t>(std::llround(secs * 1e9 / ticks_to_ns(1)));
+}
+
+struct machine;
+struct fake_ctx {
+    machine *m = nullptr;
+    std::string who;
+    std::uint64_t call_ticks = 0;
+};
+
+struct machine {
+    std::vector<std::string> log;
+    std::uint64_t t0 = ticks_for(1000.0);
+    std::uint64_t t = t0;
+    double thread_ns = 0;
+    double f_sentinel = 4.415e9;
+    double f_plans = 4.415e9;
+    bool sentinel_csw = false;
+    bool files_exist = false, qos_ok = true, power_ok = true;
+    bool preflight_out_ok = true, start_out_ok = true, push_ok = true;
+    std::string throw_for; // make_factory throws for this key
+    std::string zero_for;  // this key's calls take no time, so its probe finds no m
+    bool sentinel_throws = false, begin_throws = false;
+    std::vector<check> checks{{"ac_power", true, "AC"},
+                              {"bench_lock", true, "/Users/someone/.fcp-bench.lock held"},
+                              {"no_fuzz_processes", true, "none"}};
+    std::vector<std::unique_ptr<fake_ctx>> ctxs;
+    aa::key_values preflight, start;
+    std::vector<micro::ledger_rec> ledger;
+    std::vector<std::string> said;
+    std::map<std::string, std::uint64_t> first_m; // each key's first batch's m, probes aside
+    int flushes = 0;
+    void advance(std::uint64_t ticks)
+    {
+        t += ticks;
+        thread_ns += ticks_to_ns(ticks);
+    }
+    int events(const std::string &e) const
+    {
+        return static_cast<int>(std::count(log.begin(), log.end(), e));
+    }
+    static std::string value(const aa::key_values &kv, const std::string &key)
+    {
+        for (const auto &[k, v] : kv) {
+            if (k == key) {
+                return v;
+            }
+        }
+        return "";
+    }
+};
+
+void fake_run(void *ctx)
+{
+    auto *c = static_cast<fake_ctx *>(ctx);
+    c->m->advance(c->call_ticks);
+}
+
+factory fake_factory(machine &m, const std::string &who, double call_s)
+{
+    return [&m, who, call_s](ref::SplitMix64 &rng) {
+        rng.below(32);
+        m.log.push_back("make " + who);
+        m.ctxs.push_back(std::make_unique<fake_ctx>(fake_ctx{&m, who, ticks_for(call_s)}));
+        instance inst;
+        inst.run = fake_run;
+        inst.ctx = m.ctxs.back().get();
+        inst.layout = who;
+        inst.release = [&m, who] { m.log.push_back("release " + who); };
+        return inst;
+    };
+}
+
+hooks fake_hooks(machine &m)
+{
+    hooks h;
+    h.files_absent = [&m](std::string &why) {
+        m.log.push_back("absent");
+        why = m.files_exist ? "out is not empty" : "";
+        return !m.files_exist;
+    };
+    h.preflight = [&m](power_sample *gate) {
+        m.log.push_back("preflight");
+        if (gate != nullptr) {
+            gate->instant_amperage_ma = 0;
+            gate->external_connected = 1;
+            gate->fully_charged = 1;
+        }
+        return m.checks;
+    };
+    h.qos = [&m] {
+        m.log.push_back("qos");
+        return m.qos_ok;
+    };
+    h.hold_power = [&m](std::string &why) {
+        m.log.push_back("hold_power");
+        why = "refused";
+        return m.power_ok;
+    };
+    h.power = [&m] {
+        m.log.push_back("power");
+        power_sample p;
+        p.instant_amperage_ma = 0;
+        p.external_connected = 1;
+        p.fully_charged = 1;
+        return p;
+    };
+    h.thermal = [] { return 0.0; };
+    h.threads = [] { return 2; };
+    h.create_files = [&m](std::string &) {
+        m.log.push_back("create");
+        return true;
+    };
+    h.host = [] {
+        return micro::host_facts{"Mac16,12", "Apple M4", "26.5", "25F71", "Release", true, "s"};
+    };
+    h.utc = [] { return std::string("2026-12-16T10:00:00Z"); };
+    h.binary = [] { return binary_facts{"/Users/someone/b/fcp_slot", std::string(64, 'b')}; };
+    h.file_sha256 = [](const std::string &, std::string &hex, std::string &) {
+        hex = std::string(64, 'c');
+        return true;
+    };
+    h.preflight_out = [&m](const aa::key_values &kv) {
+        m.log.push_back("preflight_out");
+        m.preflight = kv;
+        return m.preflight_out_ok;
+    };
+    h.start_out = [&m](const aa::key_values &kv) {
+        m.log.push_back("start_out");
+        m.start = kv;
+        return m.start_out_ok;
+    };
+    h.before_timing = [&m](std::string &why) {
+        m.log.push_back("push");
+        why = "the push failed";
+        return m.push_ok;
+    };
+    h.length_begin = [&m](std::uint64_t n) {
+        m.log.push_back("begin " + std::to_string(n));
+        if (m.begin_throws) {
+            throw std::runtime_error("cannot make the blob directory");
+        }
+    };
+    h.length_end = [&m](std::uint64_t n) { m.log.push_back("end " + std::to_string(n)); };
+    h.ledger = [&m](const micro::ledger_rec &r) {
+        if (r.r.round >= 0 && r.r.id != "sentinel" && r.r.id != micro::kRoundId &&
+            m.first_m.count(r.r.id + std::to_string(r.r.n)) == 0) {
+            m.first_m[r.r.id + std::to_string(r.r.n)] = r.r.b.m;
+        }
+        m.ledger.push_back(r);
+    };
+    h.flush = [&m](const run_data &) {
+        m.log.push_back("flush");
+        ++m.flushes;
+    };
+    h.say = [&m](const std::string &s) { m.said.push_back(s); };
+    h.env.time = [&m](const instance &inst, std::uint64_t mm) {
+        const auto *c = static_cast<const fake_ctx *>(inst.ctx);
+        batch b;
+        b.m = mm;
+        b.ticks = c->call_ticks * mm;
+        b.frequency_hz = c->who == "sentinel" ? m.f_sentinel : m.f_plans;
+        b.cycles = b.pcycles = 1000 * mm;
+        b.instructions = 2000 * mm;
+        b.csw = c->who == "sentinel" && m.sentinel_csw ? 1 : 0;
+        m.advance(b.ticks);
+        return b;
+    };
+    h.env.spin = [&m](double secs) { m.advance(ticks_for(secs)); };
+    h.env.now = [&m] { return m.t; };
+    h.env.cpu = [&m] {
+        const double elapsed_ns = ticks_to_ns(m.t - m.t0);
+        cpu_ticks c;
+        c.ncpu = 10;
+        c.total = static_cast<std::uint64_t>(10 * elapsed_ns / 1e7);
+        c.busy = static_cast<std::uint64_t>((m.thread_ns + 0.1 * elapsed_ns) / 1e7);
+        c.thread_ns = static_cast<std::uint64_t>(m.thread_ns);
+        c.ok = true;
+        return c;
+    };
+    h.to_ns = [](std::uint64_t x) { return ticks_to_ns(x); };
+    h.sentinel = [&m] {
+        if (m.sentinel_throws) {
+            throw std::runtime_error("cannot write sentinel.blob");
+        }
+        return fake_factory(m, "sentinel", 1744e-9);
+    };
+    h.make_factory = [&m](const candidate_spec &c) {
+        if (c.key == m.throw_for) {
+            throw std::runtime_error("cannot write " + c.key + ".blob");
+        }
+        // Each candidate its own speed: the twin's equals b2_1's plan.
+        const double call_s = c.key == m.zero_for
+                                  ? 0.0
+                                  : 2e-6 + 1e-9 * static_cast<double>(c.n) +
+                                        1e-8 * static_cast<double>(c.tree.size() % 7);
+        return fake_factory(m, c.key, call_s);
+    };
+    return h;
+}
+
+options rehearsal(slot_id s)
+{
+    options o;
+    o.slot = s;
+    o.slot_set = true;
+    o.rehearsal = true;
+    o.attempt = 3;
+    o.list = "list.tsv";
+    o.out = "results/prereg/rehearsal-x";
+    o.build = build_of(s);
+    o.release_native = true;
+    return o;
+}
+
+int drive(machine &m, const options &o, run_data &d, const std::vector<list_row> &rows)
+{
+    return run_slot(table(), o, rows, "/Users/someone", m.t0, fake_hooks(m), d);
+}
+
+TEST(SlotSession, RefusesBeforeAnyHook)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    auto refused = [&](options o, const std::vector<list_row> &r) {
+        machine m;
+        run_data d;
+        const int exit = drive(m, o, d, r);
+        EXPECT_TRUE(m.log.empty());
+        return exit;
+    };
+    options o = rehearsal(slot_id::s1);
+    o.rehearsal = false;
+    EXPECT_EQ(refused(o, rows), 2);
+    o = rehearsal(slot_id::s2);
+    o.build = 1; // S2 runs build 2
+    EXPECT_EQ(refused(o, rows), 2);
+    o = rehearsal(slot_id::s1);
+    o.release_native = false;
+    EXPECT_EQ(refused(o, rows), 2);
+    o = rehearsal(slot_id::s1);
+    o.attempt = 0;
+    EXPECT_EQ(refused(o, rows), 2);
+    o = rehearsal(slot_id::s1);
+    o.out = "results/raw/S1-1";
+    EXPECT_EQ(refused(o, rows), 2);
+    o.smoke = true;
+    o.out = "results/dev/x";
+    EXPECT_EQ(refused(o, rows), 2);
+    EXPECT_EQ(refused(rehearsal(slot_id::s1), two_lengths(false)), 2); // b1prime in S1
+    EXPECT_EQ(refused(rehearsal(slot_id::e1), {}), 2);
+}
+
+TEST(SlotSession, StopsAtTheGatesWithNoAttempt)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    auto run = [&](machine &m) {
+        run_data d;
+        return drive(m, rehearsal(slot_id::s1), d, rows);
+    };
+    {
+        machine m;
+        m.files_exist = true;
+        EXPECT_EQ(run(m), 8);
+        EXPECT_EQ(m.events("preflight"), 0);
+    }
+    {
+        machine m;
+        m.checks[0].ok = false;
+        EXPECT_EQ(run(m), 6);
+        EXPECT_EQ(m.events("create"), 0);
+    }
+    {
+        machine m;
+        m.qos_ok = false;
+        EXPECT_EQ(run(m), 6);
+        EXPECT_EQ(m.events("create"), 0);
+    }
+    {
+        machine m;
+        m.power_ok = false;
+        EXPECT_EQ(run(m), 6);
+        EXPECT_EQ(m.events("create"), 0);
+    }
+    // A failed preflight is logged, and starts no attempt: no start record, nothing timed.
+    {
+        machine m;
+        m.sentinel_csw = true;
+        EXPECT_EQ(run(m), 1);
+        EXPECT_EQ(m.events("preflight_out"), 1);
+        EXPECT_EQ(machine::value(m.preflight, "sentinel_preflight"), "FAIL a batch stayed flagged");
+        EXPECT_EQ(m.events("start_out"), 0);
+        EXPECT_TRUE(m.ledger.empty());
+    }
+    {
+        machine m;
+        m.f_sentinel = 4.2e9;
+        EXPECT_EQ(run(m), 5);
+        EXPECT_EQ(machine::value(m.preflight, "reference_guard"), "FAIL");
+        EXPECT_EQ(m.events("start_out"), 0);
+    }
+    {
+        machine m;
+        m.preflight_out_ok = false;
+        EXPECT_EQ(run(m), 3);
+        EXPECT_EQ(m.events("start_out"), 0);
+    }
+    {
+        machine m;
+        m.start_out_ok = false;
+        EXPECT_EQ(run(m), 3);
+        EXPECT_EQ(m.events("push"), 0);
+        EXPECT_TRUE(m.ledger.empty());
+    }
+    // The launcher's push fails: the start record exists, and nothing is timed.
+    {
+        machine m;
+        m.push_ok = false;
+        EXPECT_EQ(run(m), 4);
+        EXPECT_EQ(m.events("start_out"), 1);
+        EXPECT_TRUE(m.ledger.empty());
+    }
+}
+
+TEST(SlotSession, TimesEveryCandidateOfAnEvalSlot)
+{
+    const std::vector<list_row> rows = two_lengths(false);
+    machine m;
+    run_data d;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::e1), d, rows), 0);
+    // The order of the steps: the preflight is logged, then the start record, then the push,
+    // then the first length.
+    const auto at = [&](const std::string &e) {
+        return std::find(m.log.begin(), m.log.end(), e) - m.log.begin();
+    };
+    EXPECT_LT(at("hold_power"), at("create"));
+    EXPECT_LT(at("preflight_out"), at("start_out"));
+    EXPECT_LT(at("start_out"), at("push"));
+    EXPECT_LT(at("push"), at("begin " + std::to_string(d.order[0])));
+    // The start record.
+    EXPECT_EQ(machine::value(m.start, "slot"), "E1");
+    EXPECT_EQ(machine::value(m.start, "attempt"), "3");
+    EXPECT_EQ(machine::value(m.start, "build"), "1");
+    EXPECT_EQ(machine::value(m.start, "seed"), "0x4643505345535334");
+    EXPECT_EQ(machine::value(m.start, "rounds"), "31");
+    EXPECT_EQ(machine::value(m.start, "plans"), std::to_string(rows.size()));
+    EXPECT_EQ(machine::value(m.start, "candidates"), "10"); // 4 keys and the twin, per length
+    EXPECT_EQ(machine::value(m.start, "binary"), "~/b/fcp_slot");
+    EXPECT_EQ(machine::value(m.start, "binary_sha256"), std::string(64, 'b'));
+    EXPECT_EQ(machine::value(m.start, "plan_list_sha256"), std::string(64, 'c'));
+    EXPECT_EQ(machine::value(m.start, "void_c_missing_for"), "G");
+    EXPECT_EQ(machine::value(m.start, "deviation"), "5");
+    EXPECT_EQ(machine::value(m.start, "bootstrap_seed"), "");
+    EXPECT_NE(machine::value(m.start, "reference_frequency_hz"), "");
+    // Every candidate, 31 accepted rounds; the twin with b2_1's m.
+    ASSERT_EQ(d.cells.size(), 10u);
+    for (const cell_row &c : d.cells) {
+        EXPECT_FALSE(c.missing) << c.spec.key;
+        EXPECT_EQ(c.ns.size(), static_cast<std::size_t>(kRounds));
+        EXPECT_GT(c.m, 0u);
+    }
+    for (const std::uint64_t n : d.order) {
+        std::uint64_t b2_m = 0, twin_m = 0;
+        for (const cell_row &c : d.cells) {
+            if (c.spec.n != n) {
+                continue;
+            }
+            if (std::find(c.spec.roles.begin(), c.spec.roles.end(), "b2_1") != c.spec.roles.end()) {
+                b2_m = c.m;
+            }
+            if (c.spec.key == kTwinKey) {
+                twin_m = c.m;
+            }
+        }
+        EXPECT_GT(b2_m, 0u);
+        EXPECT_EQ(twin_m, b2_m) << n;
+        EXPECT_EQ(m.first_m[std::string(kTwinKey) + std::to_string(n)], b2_m);
+    }
+    // The ledger: every candidate but the twin probed, the sentinel opening each round.
+    std::map<std::string, int> probes, accepted;
+    int sentinels = 0;
+    for (const micro::ledger_rec &r : m.ledger) {
+        const std::string who = r.r.id + "@" + std::to_string(r.r.n);
+        if (r.r.round == kProbeRound) {
+            probes[who] += r.r.batch_try == 0 ? 1 : 0; // a probe's first doubling
+        } else if (r.r.id == "sentinel") {
+            ++sentinels;
+            EXPECT_EQ(r.r.n, aa::kSentinelN);
+        } else if (r.r.accepted) {
+            ++accepted[who];
+        }
+    }
+    EXPECT_EQ(sentinels, 2 * kRounds);
+    for (const cell_row &c : d.cells) {
+        const std::string who = c.spec.key + "@" + std::to_string(c.spec.n);
+        EXPECT_EQ(accepted[who], kRounds) << who;
+        EXPECT_EQ(probes[who], c.spec.key == kTwinKey ? 0 : 1) << who;
+    }
+    // The times table: one line per candidate, no gate table outside S slots.
+    EXPECT_EQ(d.times.size(), d.cells.size());
+    EXPECT_TRUE(d.gate_times.empty());
+    // Deviation 5: one battery row before every length and one at the end, after the gate's.
+    ASSERT_EQ(d.power.size(), 4u);
+    EXPECT_EQ(d.power[0].kind, "gate");
+    EXPECT_EQ(d.power[1].kind, "length_start");
+    EXPECT_EQ(d.power[1].n, d.order[0]);
+    EXPECT_EQ(d.power[2].n, d.order[1]);
+    EXPECT_EQ(d.power[3].kind, "final");
+    EXPECT_FALSE(d.battery.empty());
+    // The verdict.
+    EXPECT_TRUE(d.verdict.judged);
+    EXPECT_FALSE(d.verdict.b || d.verdict.c);
+    EXPECT_EQ(d.verdict.still_flagged, 0);
+    // Blind: no time from the attempt is said, at any of the precisions the tools print.
+    EXPECT_EQ(machine::value(m.preflight, "preflight_utc"), "2026-12-16T10:00:00Z");
+    EXPECT_EQ(m.said.front(), "preflight at 2026-12-16T10:00:00Z");
+    for (const std::string &s : m.said) {
+        EXPECT_EQ(s.find(" ns"), std::string::npos) << s;
+        EXPECT_EQ(s.find("battery"), std::string::npos) << s;
+        for (const cell_row &c : d.cells) {
+            for (int decimals = 1; decimals <= 3; ++decimals) {
+                EXPECT_EQ(s.find(clockdiag::fmt(c.T, decimals)), std::string::npos) << s;
+            }
+        }
+    }
+    // The same attempt, the same order and ledger; another attempt, another seed.
+    machine m2;
+    run_data d2;
+    ASSERT_EQ(drive(m2, rehearsal(slot_id::e1), d2, rows), 0);
+    EXPECT_EQ(d2.order, d.order);
+    EXPECT_EQ(m2.ledger.size(), m.ledger.size());
+    options o3 = rehearsal(slot_id::e1);
+    o3.attempt = 4;
+    machine m3;
+    run_data d3;
+    ASSERT_EQ(drive(m3, o3, d3, rows), 0);
+    EXPECT_EQ(machine::value(m3.start, "seed"), "0x4643505345535335");
+}
+
+TEST(SlotSession, AnSSlotWritesTheGatesTable)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    run_data d;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::s3), d, rows), 0);
+    ASSERT_EQ(d.gate_times.size(), 2u);
+    for (const micro::text_row &r : d.gate_times) {
+        EXPECT_EQ(r.text.find("NA"), std::string::npos) << r.text; // every gate role is listed
+        EXPECT_NE(r.text.find("\tS3\t"), std::string::npos);
+    }
+    EXPECT_EQ(machine::value(m.start, "void_c_missing_for"), "the gate");
+    // Smoke: three rounds, no times, not judged.
+    options o = rehearsal(slot_id::s3);
+    o.smoke = true;
+    o.out = "/tmp/smoke";
+    o.release_native = false;
+    machine ms;
+    run_data ds;
+    ASSERT_EQ(drive(ms, o, ds, rows), 0);
+    EXPECT_TRUE(ds.times.empty());
+    EXPECT_TRUE(ds.gate_times.empty());
+    EXPECT_FALSE(ds.verdict.judged);
+    EXPECT_EQ(ds.cells.front().ns.size(), static_cast<std::size_t>(kSmokeRounds));
+}
+
+TEST(SlotSession, FlaggedBatchesVoidTheAttempt)
+{
+    // Every candidate batch more than 10% off the reference frequency (flag 2's tolerance since
+    // 16 Dec): flag 2 on every try, so every cell is missing, (b) holds, and every length is
+    // missing for the gate, so (c) holds.
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.f_plans = 3.5e9;
+    run_data d;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 0);
+    EXPECT_TRUE(d.verdict.judged);
+    EXPECT_TRUE(d.verdict.b);
+    EXPECT_TRUE(d.verdict.c);
+    EXPECT_EQ(d.verdict.missing, 2);
+    for (const cell_row &c : d.cells) {
+        EXPECT_TRUE(c.missing);
+    }
+    for (const micro::text_row &r : d.gate_times) {
+        EXPECT_EQ(std::count(r.text.begin(), r.text.end(), 'N'), 7) << r.text;
+    }
+}
+
+TEST(SlotSession, ABlobThatCannotBeWrittenStopsTheAttempt)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.throw_for = kTwinKey;
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    EXPECT_TRUE(d.cells.empty());
+    EXPECT_FALSE(d.verdict.judged);
+    EXPECT_EQ(m.events("end " + std::to_string(d.order[0])), 1);
+    EXPECT_EQ(d.power.back().kind, "final");
+    EXPECT_EQ(d.order.size(), 1u);
+    EXPECT_EQ(d.lengths_done, 0);
+    const aa::key_values end = end_record(d, "e", 1.0, 3);
+    EXPECT_EQ(machine::value(end, "lengths_begun"), "1");
+    EXPECT_EQ(machine::value(end, "lengths_done"), "0");
+}
+
+TEST(SlotSession, ALengthThatCannotBeginStopsTheAttemptWithItsRecords)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.begin_throws = true;
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    EXPECT_EQ(m.events("end " + std::to_string(d.order[0])), 1);
+    EXPECT_TRUE(d.cells.empty());
+    ASSERT_EQ(d.power.size(), 3u); // the gate's, before the first length, and the final one
+    EXPECT_EQ(d.power.back().kind, "final");
+    EXPECT_FALSE(d.battery.empty());
+    EXPECT_FALSE(d.verdict.judged);
+}
+
+TEST(SlotSession, ASentinelThatCannotBeWrittenStartsNoAttempt)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.sentinel_throws = true;
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    EXPECT_EQ(machine::value(m.preflight, "sentinel_preflight"), "FAIL cannot write sentinel.blob");
+    EXPECT_EQ(m.events("start_out"), 0);
+    EXPECT_TRUE(m.ledger.empty());
+}
+
+TEST(SlotSession, AB2WithNoMStopsTheAttempt)
+{
+    // b2_1's calls take no time, so its probe doubles 64 times and finds no m: the twin has none
+    // to take, and the attempt stops on its own error.
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.zero_for = rows[3].sha256; // b2_1 of the first length
+    ASSERT_EQ(rows[3].role, "b2_1");
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    EXPECT_LE(d.lengths_done, 1);
+    EXPECT_FALSE(d.verdict.judged);
+    for (const micro::ledger_rec &r : m.ledger) {
+        EXPECT_FALSE(r.r.id == kTwinKey && r.r.round >= 0) << "the twin was timed";
+    }
+}
+
+} // namespace

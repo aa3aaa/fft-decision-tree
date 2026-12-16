@@ -1,0 +1,318 @@
+// fcp_slot's logic (bench/slot_main.cpp): one attempt at a timing slot of docs/prereg.md §3, one
+// of S1-S3, E1-E3 and T1-T3, from a plan list. docs/slot.md gives the procedure and the output.
+// E0 and T0, which plan rather than time, are not here yet.
+//
+// This piece of PR E runs in rehearsal mode only (docs/prereg.md §2, Rehearsals): every length of
+// the list must be a train length. Eval mode starts only through the launcher, which reads the
+// tags and pushes the start record; until it exists the tool refuses eval mode before anything
+// runs.
+//
+// Every plan is a tree lowered forward and out of place, as Stage B times them, and timed whole.
+// Everything here but the plans' own work is pure logic or a driver behind injected hooks: no
+// clock, file or system call of its own, so the unit tests drive it with fakes and time nothing.
+// The driver follows fcp_stageb's (bench/stageb.hpp), with §3's Candidates, Seeds, Attempts and
+// Void rules on top.
+#pragma once
+
+#include "aa_config.hpp"
+#include "harness.hpp"
+#include "lengths.hpp"
+#include "micro.hpp"
+#include "power.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <istream>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace fcp::bench::slot {
+
+// ---- Values fixed before any run ----------------------------------------------------------------
+
+// §3, Seeds and builds: attempt k's seed is kSeedBase + k.
+inline constexpr std::uint64_t kSeedBase = 0x4643505345535331ULL; // 'FCPSESS1'
+inline constexpr int kMaxAttempt = 999;
+inline constexpr int kRounds = 31; // §3, Unit
+inline constexpr int kSmokeRounds = 3;
+// §3, Void: (b) more than 10% of the logical batches still flagged after their re-runs; (c) more
+// than 10% of the lengths missing, or more than 25% of those of one size band.
+inline constexpr double kVoidFlaggedShare = 0.10;
+inline constexpr double kVoidMissingShare = 0.10;
+inline constexpr double kVoidBandMissingShare = 0.25;
+// §3, Ledger: every file below 50 MB. 50 000 000 bytes, the smaller of the two readings of "MB".
+inline constexpr std::uint64_t kLedgerFileCap = 50000000;
+inline constexpr std::size_t kAuditPlans = 64;
+
+// ---- Slots --------------------------------------------------------------------------------------
+
+enum class slot_id : std::uint8_t { s1, s2, s3, e1, e2, e3, t1, t2, t3 };
+
+// "S1" to "T3"; false for anything else (E0 and T0 included).
+bool parse_slot(const std::string &s, slot_id &out);
+std::string name_of(slot_id s);
+// §3, Seeds and builds: build 2 for S2, E2 and T2, build 1 for the rest.
+int build_of(slot_id s);
+// S1 to S3, the gate's slots; E1 to E3 and T1 to T3 time more candidates and are judged for G.
+bool is_gate(slot_id s);
+
+enum class mode : std::uint8_t { rehearsal, eval };
+
+// ---- The plan list ------------------------------------------------------------------------------
+
+// The roles a list may name: the planners as analysis/outcomes.hpp names them (b0, b1, b1prime,
+// b1fit_1..3, b2_1..3, b2minus, b3m, b4), the audit plans audit_00 to audit_63, and vdsp.
+bool role_ok(const std::string &role);
+// b1fit_1..3 and b2_1..3: the six an S slot times, besides the twin.
+bool gate_role(const std::string &role);
+
+// A line of a slot's plan list: n, role, the tree in its canonical text (planner::to_text) and the
+// SHA-256 of its blob, lowered forward and out of place (§3, Ledger: "each plan's tree and the
+// SHA-256 of its blob, which the planner rebuilds and checks"). vDSP's line has the tree
+// "vdsp:dft" or "vdsp:fft", its entry point at n, and the SHA-256 "-".
+struct list_row {
+    std::uint64_t n = 0;
+    std::string role;
+    std::string tree;
+    std::string sha256;
+};
+
+// Reads a plan list: tab-separated, '#' lines and empty lines skipped, the header
+// "n role tree sha256" first. Throws std::invalid_argument, naming the line, for a malformed line,
+// an n of more than 9 digits, a role role_ok refuses, or a SHA-256 that is neither 64 lowercase hex
+// digits nor "-". It checks nothing that needs the planner or the length table: check_list does.
+std::vector<list_row> read_list(std::istream &in);
+
+// The blob of a plan's line: its tree lowered forward and out of place, serialised. Throws what
+// from_text and lower throw, and std::invalid_argument for a tree of another length or a vDSP
+// line.
+std::vector<std::uint8_t> blob_of(const list_row &r);
+
+// "" when slot s may time the list in mode m, else why not:
+// - the length table parses and the list is not empty;
+// - mode m is rehearsal, and every n is a train length of t;
+// - every (n, role) once;
+// - an S slot's roles are gate roles; other slots may name any role;
+// - vdsp only outside S slots, at most once per n, with "vdsp:dft" or "vdsp:fft", "-" for its
+//   SHA-256, and an entry point that vDSP takes at n (vdsp::accepts);
+// - every other line's tree is one of n, lowers forward and out of place, and its blob's SHA-256
+//   is the line's.
+// It lowers one plan at a time: an audit plan's blob can be hundreds of MB.
+std::string check_list(const length_table &t, slot_id s, mode m, const std::vector<list_row> &rows);
+
+// The list's rows by length, ascending.
+std::map<std::uint64_t, std::vector<list_row>> by_length(const std::vector<list_row> &rows);
+
+// ---- Candidates ---------------------------------------------------------------------------------
+
+// One timed candidate of a length (§3, Candidates): the plans of one n with the same bytes share
+// it, keyed by their SHA-256; vDSP's line is keyed "vdsp"; the A/A twin is keyed "twin".
+struct candidate_spec {
+    std::uint64_t n = 0;
+    std::string key;
+    std::vector<std::string> roles; // the lines it stands for, in list order; empty for the twin
+    std::string tree;               // its lines' tree; the twin's is b2_1's
+    std::string sha256;             // its blob's: the key, or b2_1's for the twin; "-" for vDSP
+};
+inline constexpr const char *kTwinKey = "twin";
+inline constexpr const char *kVdspKey = "vdsp";
+
+// The candidates of one length, from its rows: one per key, in ascending key order, then the twin,
+// a second copy of b2_1's plan, when b2_1 is listed.
+std::vector<candidate_spec> candidates_of(const std::vector<list_row> &rows_of_n);
+
+// ---- Rows ---------------------------------------------------------------------------------------
+
+// cells.tsv's row: one per candidate.
+struct cell_row {
+    candidate_spec spec;
+    std::uint64_t m = 0;    // 0 is written NA
+    double T = micro::kNaN; // ns per call, §3's median over the rounds
+    std::vector<double> ns; // the accepted rounds' times, in round order
+    bool missing = false;
+    static std::string header();
+    std::string format() const;
+};
+
+// The row of a candidate from its length's run_length cell.
+cell_row measured_row(const candidate_spec &s, const cell &c);
+
+// The class of n in results/prereg/lengths.tsv ("" for an unlisted n).
+std::string class_of(std::uint64_t n);
+
+// times.tsv (docs/outcomes.md §1): n, session, key, t01 to t31, a missing cell NA in all 31.
+std::string times_header();
+std::string times_line(slot_id s, const cell_row &c);
+// gate-times.tsv (docs/gate.md §1), S slots only: per length, n, its class, the session, then T in
+// ns of b1fit_1..3, b2_1..3 and the twin, NA where the cell is missing or the role is not listed.
+std::string gate_times_header();
+std::string gate_times_line(slot_id s, std::uint64_t n, const std::vector<cell_row> &cells_of_n);
+
+// Whether a length is missing for void rule (c): for an S slot, missing for the gate (a listed
+// b1fit_f or b2_f, or the twin, is missing); for the others, missing for G (a listed b1fit_1 or
+// b2_1, or the twin). A length with none of these listed is not missing.
+bool length_missing(slot_id s, const std::vector<cell_row> &cells_of_n);
+
+// ---- Void rules (b) and (c) ---------------------------------------------------------------------
+
+// The size band of docs/prereg.md §1, from 0: [8, 2^8), [2^8, 2^12), [2^12, 2^16), [2^16, 2^20].
+int band_of(std::uint64_t n);
+inline constexpr std::array<const char *, 4> kBandNames{"[8,2^8)", "[2^8,2^12)", "[2^12,2^16)",
+                                                        "[2^16,2^20]"};
+
+struct void_check {
+    // False when the attempt did not reach its end, or in smoke: then (b) and (c) are not judged.
+    bool judged = false;
+    int logical_batches = 0, still_flagged = 0;
+    double flagged_share = micro::kNaN;
+    bool b = false;
+    int lengths = 0, missing = 0;
+    double missing_share = micro::kNaN;
+    std::array<int, 4> band_lengths{}, band_missing{};
+    bool c = false;
+};
+
+// (b) and (c) of an attempt from its counts and cells. complete: every length of the list ran.
+void_check judge(slot_id s, const std::vector<cell_row> &cells, std::size_t lengths,
+                 int logical_batches, int still_flagged, bool complete, bool smoke);
+// void.tsv's lines after its header "key\tvalue".
+aa::key_values void_lines(const void_check &v);
+
+// ---- Ledger files -------------------------------------------------------------------------------
+
+// Where a length's ledger lines go: part 1, then a new part whenever the next line would bring the
+// part to kLedgerFileCap bytes or more. Each part opens with the header.
+class ledger_parts {
+  public:
+    explicit ledger_parts(std::size_t header_bytes, std::uint64_t cap = kLedgerFileCap);
+    // The part, from 1, that a line of `bytes` bytes (its newline included) goes in; a part it
+    // opens counts its header. Throws std::length_error for a line that no part can hold.
+    int place(std::size_t bytes);
+    std::uint64_t bytes() const
+    {
+        return bytes_;
+    }
+
+  private:
+    std::size_t header_;
+    std::uint64_t cap_;
+    int part_ = 0;
+    std::uint64_t bytes_ = 0; // of the current part
+};
+// "ledger-<n>-<part>.tsv".
+std::string ledger_name(std::uint64_t n, int part);
+
+// ---- The driver ---------------------------------------------------------------------------------
+
+struct options {
+    bool slot_set = false;
+    slot_id slot = slot_id::s1;
+    bool rehearsal = false; // --rehearsal, the only mode so far
+    int attempt = 0;
+    std::string list; // the plan list's path
+    std::string out;
+    bool smoke = false;
+    double max_load15 = 1.0;
+    int build = 1;               // the binary's build (FCP_SLOT_BUILD)
+    bool release_native = false; // a Release build with FCP_NATIVE on
+};
+
+enum class command : std::uint8_t { usage, run };
+// The command line without the program's name; o gets what it sets, why says what is wrong.
+command parse_args(const std::vector<std::string> &args, options &o, std::string &why);
+
+// fcp_aa's session (session_config{}) with kRounds rounds, or kSmokeRounds in smoke.
+session_config session_of(const options &o);
+// kSeedBase + attempt.
+std::uint64_t seed_of(const options &o);
+// Where output may go: smoke never under results/; a rehearsal never under results/raw/, which
+// holds slot attempts only. "" when allowed.
+std::string out_dir_refusal(const options &o, const std::string &path);
+
+struct run_data {
+    sentinel_preflight sp;
+    std::vector<std::uint64_t> order; // the lengths begun, in the seed's order
+    int lengths_done = 0;             // of them, the ones whose rows were made
+    std::vector<cell_row> cells;
+    std::vector<micro::text_row> times, gate_times;
+    std::vector<power_row> power;
+    std::vector<std::string> battery; // deviation 5's report, after the last length
+    int logical_batches = 0, still_flagged = 0;
+    int batch_reruns = 0, round_reruns = 0;
+    void_check verdict;
+};
+
+// Records the binary and the list by their SHA-256, as the start record names them.
+struct binary_facts {
+    std::string path, sha256;
+};
+
+// The preflight's record. error, when not empty, is why the sentinel's preflight could not run.
+aa::key_values preflight_record(const options &o, const std::vector<check> &checks,
+                                const run_data &d, bool reference_ok, const std::string &home,
+                                const std::string &utc, const std::string &error = "");
+aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
+                            const std::string &list_sha256, const binary_facts &bin,
+                            const micro::host_facts &host, const run_data &d,
+                            const std::vector<check> &checks, const std::string &home);
+aa::key_values end_record(const run_data &d, const std::string &ended_utc, double wall_s, int exit);
+
+struct hooks {
+    std::function<bool(std::string &why)> files_absent;
+    std::function<std::string(const std::string &)> resolve; // optional
+    std::function<std::vector<check>(power_sample *gate)> preflight;
+    std::function<bool()> qos;
+    // Holds the power assertion of §3 (Void) until the process exits.
+    std::function<bool(std::string &why)> hold_power;
+    std::function<power_sample()> power;
+    std::function<double()> thermal;
+    std::function<int()> threads;
+    std::function<bool(std::string &why)> create_files; // after the system checks
+    std::function<micro::host_facts()> host;
+    std::function<std::string()> utc; // the time now, for the preflight's log
+    std::function<binary_facts()> binary;
+    std::function<bool(const std::string &path, std::string &hex, std::string &why)> file_sha256;
+    // preflight.tsv and start.tsv: each written once, whole, and closed; false when not.
+    std::function<bool(const aa::key_values &)> preflight_out, start_out;
+    // Optional, after the start record and before the first timed batch: the launcher's push.
+    std::function<bool(std::string &why)> before_timing;
+    // Around one length: its blobs and its ledger files live between the two.
+    std::function<void(std::uint64_t n)> length_begin, length_end;
+    std::function<void(const micro::ledger_rec &)> ledger; // one row, into n's ledger files
+    std::function<void(const run_data &)> flush;           // between lengths and at the end
+    std::function<void(const std::string &)> say;          // one stdout line
+    bench_env env;
+    std::function<double(std::uint64_t)> to_ns;
+    std::function<factory()> sentinel;
+    // A candidate's factory: its blob written to a file of its length and read back before each
+    // batch, or vdsp::vdsp_factory. Throws when a blob cannot be written.
+    std::function<factory(const candidate_spec &)> make_factory;
+};
+
+// Runs one attempt and returns its exit code:
+// 0 every length ran (void or not: void.tsv says);
+// 1 a sentinel batch stayed flagged in the preflight, which then fails: no attempt starts;
+// 2 a refusal before anything ran: the table, the list, the mode, the slot's build, the attempt
+//   number, --out, or a full run from a build that is not Release with FCP_NATIVE;
+// 3 preflight.tsv or start.tsv could not be written, or a length's blob could not be written
+//   (the run stops there);
+// 4 before_timing failed: nothing was timed;
+// 5 the reference guard failed in a full run (smoke reports it and runs on): no attempt starts;
+// 6 the preflight, the QoS or the power assertion failed: no attempt starts;
+// 8 the output directory is missing or holds an output file, or one cannot be created.
+// 2, 6 and 8 time nothing and leave nothing behind.
+//
+// Order: the refusals of exit 2 (check_list among them), files_absent, the system preflight, qos,
+// hold_power, create_files, then rng(seed), a spin of kRefWarmS, the sentinel's preflight and the
+// reference guard, preflight_out (also when the preflight fails), start_out, before_timing, the
+// shuffle of the lengths, and per length: a battery read, length_begin, its factories, b2_1's probe
+// (the twin takes its m), run_length (which probes the rest), length_end, its rows and a flush.
+// Then the final battery read, the verdict and a flush. No time from the attempt is said: only
+// progress and flag counts (§3, Blind).
+int run_slot(const length_table &t, const options &o, const std::vector<list_row> &rows,
+             const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d);
+
+} // namespace fcp::bench::slot
