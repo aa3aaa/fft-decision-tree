@@ -183,7 +183,11 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   minimum is the least over every plan with its lengths. Each piece the DP asks about has a plan
   (b3m.md §6): the emitter's own ops for it, from IN to OUT through the maps its context had when
   the DP first reached it, with ZEROs where rules I1 and F1 need them. The core loads and runs every
-  one at the train lengths 10 to 256. The in-context timer and rehearsal mode are still to come.
+  one at the train lengths 10 to 256. The in-context timer (b3m.md §7) times them on the harness:
+  a probe and 3 batches, no spin, flags 1, 3 and 5, with B4's plans whole under entry 4's spins and
+  flag 2 as well. In rehearsal mode a plan that holds a test length runs untimed, its B1′ count
+  times D4's constant (θ0's, 0.0370 ns) standing in (§8). Both are tested on a fake clock; the tool
+  that runs them is still to come.
 - B4 ([planners/b4.md](planners/b4.md)): every plan timed whole at 5,000 plans or fewer, else every
   top-level choice (a split's order and first radix, a Good-Thomas factor list, a convolution's
   kind and M), each tree's rest B3m's. Its plans come out in time order. Under the stand-in timer

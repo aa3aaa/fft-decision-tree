@@ -1,12 +1,13 @@
 # B3m: the measured baseline
 
-Status: **the DP and a piece's plan, pieces of PR D of M4.** B3m's DP, run by a stand-in timer, and
-the plan the in-context timer will run for each piece (§6); the timer, rehearsal mode and the
-ledger come next (§7). Sources: `docs/prereg.md` §6 (B3m), `docs/prereg-deviations.md` entries 9 to
-11, and the choices D1 to D6 the author agreed on 9 Dec (pr-d-e-design.md, Part 1). Code:
-`planner/dp_costs.hpp`, `planner/b2.cpp` (the DP), `planner/b3m.*`, `planner/piece_plans.*` and
-`emit_piece` in `planner/compose.cpp`; tests in `tests/b3m_test.cpp` and
-`tests/piece_plans_test.cpp`.
+Status: **the DP, a piece's plan, the in-context timer and rehearsal mode, pieces of PR D of M4.**
+B3m's DP (§1 to §5), the plan of each piece (§6), the timer that runs them on the harness (§7) and
+rehearsal mode (§8), all tested on a fake clock; the tool that runs them comes next (§9). Sources:
+`docs/prereg.md` §6 (B3m), `docs/prereg-deviations.md` entries 9 to 11, and the choices D1 to D6
+the author agreed on 9 Dec (pr-d-e-design.md, Part 1). Code:
+`planner/dp_costs.hpp`, `planner/b2.cpp` (the DP), `planner/b3m.*`, `planner/piece_plans.*`,
+`emit_piece` in `planner/compose.cpp` and `bench/in_context.*`; tests in `tests/b3m_test.cpp`,
+`tests/piece_plans_test.cpp` and `tests/in_context_test.cpp`.
 
 B3m is **B2's DP over contexts** (`docs/planners/b2.md` §4 and §5) **with every cost that B2
 predicts measured instead** (entry 9). It times the pieces of B2's candidates in their contexts, and
@@ -61,7 +62,7 @@ node, the best convolution, each tree `rader()` writes, and the best adapter. A 
 to the plan whose bytes, `serialize(lower(t, inverse, in_place))` with K recorded, are
 lexicographically smaller: the order of §6's held-out best (`docs/outcomes.md`). A tree `lower()`
 refuses loses every tie. Inside a family that the DP builds from pieces, such as two splits at the
-root with one sum, the tie goes to B2's order. This is a reading (§8).
+root with one sum, the tie goes to B2's order. This is a reading (§10).
 
 ## 3. Timed once per list of op shapes
 
@@ -77,7 +78,7 @@ A timer may give a piece no time: it has no plan, or no batch of it stays unflag
 piece's cost is then none, so the DP leaves out every candidate whose pieces include the same list.
 A root tree with no time is left out the same way. Each such piece or tree is listed once in
 `b3m_result::untimed`, in the order the DP met it, with its `piece_ref`. The candidates it left out
-are those that hold it; they are not listed one by one, since there can be millions (§8).
+are those that hold it; they are not listed one by one, since there can be millions (§10).
 
 B3m has **no plan at N** when no candidate at the root has a time, or when `lowerable()` refuses the
 tree of least time. Like B2 (entry 6), it looks for no second best.
@@ -176,20 +177,81 @@ runs for piece p; it calls `emit_piece` in `planner/compose.cpp`.
 The test run (§5) checks every piece the DP asks about at the train lengths 10 to 256, in both
 placements: its plan loads in the core, runs, and has the DP's ops after its ZEROs.
 
-## 7. Still to come
+## 7. The in-context timer
 
-In the order of work of pr-d-e-design.md (steps 2 to 5):
-1. **The in-context timer**: a probe and 3 batches, each after one untimed call and no spin; flags
-   1, 3 and 5, a flagged batch re-run up to 3 times; the time over the batches left (the middle of
-   3, the mean of 2, or the one). Times in ps. Before it times a piece it checks that the piece's
-   ops are the DP's (`same_shapes`).
-2. **Rehearsal mode**: a piece whose node length, any DFT radix or header n is a test length runs
-   untimed, its B1′ count times the constant of D4 standing in.
-3. **The ledger**, one line per timed piece, and the tool that runs B3m and B4 on the harness.
+`bench/in_context.hpp`'s `timer` is the `piece_timer` B3m and B4 run with on the harness. It times
+a piece through its plan (§6), and a tree whole through `lower(t, inverse, in_place)`, as entry 9
+says:
+- **One plan, timed** (`time_plan`). The harness's probe (`probe_after_pause`) sets m, the smallest
+  power of two whose batch takes 100 µs; then 3 batches (`build_and_time`). Each of the four is
+  built afresh after one untimed call; `docs/prereg.md` §3's Memory rule places the buffers each
+  time.
+  - **A piece**, or a tree B3m times whole at the root: no spin; flags 1, 3 and 5.
+  - **A plan of B4's**, timed whole: entry 4's 100 ms spins, in the probe and before each batch;
+    flags 1, 2, 3 and 5 (D5).
+  - A flagged batch is re-run at once, after a fresh untimed call, up to 3 times.
+  - **The time** is per call, over the batches not still flagged: of 3 the middle one, of 2 their
+    mean, of 1 that one. The DP takes it in ps, rounded. With no batch left, or no m (no batch of
+    the probe reached 100 µs), the plan has no time (§4).
+- **Before a piece runs**, its plan's own ops must have the shapes the DP costs (`same_shapes`).
+  If not, the timer throws: the DP and the plan would disagree, which is a bug, not a piece with
+  no time. A piece with no plan (`unlowerable`) has no time.
+- **Once per length** (entry 9). A timer serves one length and direction. A piece is timed once
+  per list of op shapes, over every `b3m()` and `b4()` call it serves, so B4 does not time B3m's
+  pieces again. A tree whole is timed once per placement and procedure (`set_wholes`: B3m's root
+  trees as pieces are, B4's plans with spins).
+- **The ledger** (entry 9): one line per piece or tree the timer ran, timed or rehearsed, and one
+  per piece with no plan (`ledger_header`, `ledger_text`). Its columns: the length; what was timed
+  (`piece`, `root` for B3m's trees whole, `whole` for B4's plans); the piece and its arguments, or
+  the tree's text; the context and the maps; the plan's hash (FNV-1a of its bytes), header n, op
+  count and ZEROs; why it was rehearsed; m and the probe's doublings; the time per call and in ps;
+  every batch try with its time, flags and clock frequency; and why there is no time.
+
+The tests (`tests/in_context_test.cpp`) run on a fake clock: nothing is timed. They check the order
+of the calls, the spins, the flags and re-runs, the combination, the ps, the ledger's text, that a
+rehearsed plan reads no clock, and B3m and then B4 planning a train length through the timer, the
+untimed calls running the plans in the core.
+
+## 8. Rehearsal mode
+
+Before `model-v1`, B3m and B4 plan train lengths only, in rehearsal mode (`docs/prereg.md` §2); the
+timer refuses any other length, and eval mode is not built yet. A plan is **rehearsed** when one of
+these is a test length (test-A or test-B):
+- **its node** (entry 9): the piece's context length; for a kernel pass also its Rader node's q, and
+  for a Rader or Bluestein piece also its convolution's M, whose ops the piece runs;
+- **the radix of a DFT op** it runs (entry 9), for a piece;
+- **its header n** (entries 9 and 10).
+
+A tree timed whole is a plan of n, and a train plan is timed whole whatever its nodes
+(`docs/prereg.md` §2), so it is rehearsed only when n or its header is a test length: never in a
+rehearsal.
+
+**A rehearsed plan** runs as a timed one would, with no clock or counter read (`rehearse_plan`):
+the probe's untimed call and its doublings of m up to the m at which the plan's expected time per
+call reaches 100 µs, then 3 batches of m calls, each after its untimed call. No spin, which only
+serves a measurement; no flag, so no re-run. Its time is its **B1′ count** (`op_counts`,
+`objective`, over the plan's ops) **times D4's constant**.
+- **D4's constant** (agreed 9 Dec: "from θ0: the arithmetic coefficients' weighted mean"):
+  0.037039344683345424 ns per unit of count, `kRehearsalNsPerCount`. θ0's arithmetic coefficients
+  are the 21 codelets', `generic.terms`, `cmul` and `cadd`. Each, divided by the B1′ count of one
+  unit of its feature, is ns per unit of count; their mean weighted by those counts is the sum of
+  the 24 coefficients over the sum of the 24 counts, 65.485561 / 1768. `generic.elems` has no count
+  and is left out. A test recomputes it from `results/dev/stage-a-prior/theta0.txt`.
+- **The expected time** that sets a rehearsed plan's m is θ0's prediction of its ops, a hook the
+  tool fills. B1′'s count leaves out memory and dispatch, so m from it would run a COPY, whose count
+  is 0, without end.
+
+## 9. Still to come
+
+The tool that runs B3m and B4 on the harness in rehearsal: the session's preflight (for flag 2's
+reference), each plan's blob read from its file before each batch (`docs/prereg.md` §3's Memory
+rule, `plan_file_factory`), θ0's prediction for a rehearsed plan's m, and the ledger written as it
+goes.
+E0's rehearsal itself is the launcher's (`docs/prereg.md` §2, "Rehearsals").
 
 B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
 
-## 8. Readings for the author
+## 10. Readings for the author
 
 1. **Ties at the root** (§2). Between the root's families and the trees timed whole, the smaller
    plan bytes; inside a family built from pieces, B2's order. Comparing every tied root candidate
@@ -204,5 +266,13 @@ B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
    parents. B3m takes the maps of the parent that reached the context first for all of them.
 5. **A first factor's map** (§6). Its parent's rest is not fixed where the DP costs it, so it is
    taken as one factor. Either choice is a real Good-Thomas node's map.
-6. **The ops added are ZEROs** (§6): the fewest writes that meet I1 and F1. Timed with the piece, they
-   add a pass over what a Rader or Bluestein piece reads of its transforms' output.
+6. **The ops added are ZEROs** (§6): the fewest writes that meet I1 and F1. Timed with the piece,
+   they add a pass over what a Rader or Bluestein piece reads of its transforms' output.
+7. **A piece's node lengths** (§8): its context's length, and a kernel pass's q or a convolution
+   piece's M. Entry 9 says "the length of its node"; the second length is the cautious reading.
+8. **D4's weights** (§8): each coefficient's own count. The agreed text names the coefficients, not
+   the weights.
+9. **A rehearsed plan's m** (§8) from θ0's prediction. `docs/prereg.md` §2 says a rehearsed node
+   runs "exactly as it would be timed", and without a clock the probe needs an estimate.
+10. **B3m and B4 share their pieces at a length** (§7). Entry 9 times a piece "once per length in a
+    rehearsal".
