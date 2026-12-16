@@ -6,12 +6,17 @@
 // and a tie is a true tie, which the fixed order of the loops breaks: the categories in the order
 // of the enum, then the lower radix or factor, the codelet before a tree with a CMUL, DIT before
 // DIF, the smaller M, unfused before fused.
+//
+// The costs come from a dp_costs (dp_costs.hpp): θ·φ for B2, B2⁻ and B1′-fit, measured times for
+// B3m (b3m.hpp), whose rules (dp_rules) also change its convolution lengths, rader()'s trees and
+// the root's ties.
 #include "b2.hpp"
 #include "b2_top.hpp"
 
 #include "builder.hpp"
 #include "candidates.hpp"
 #include "compose_size.hpp"
+#include "dp_costs.hpp"
 #include "node_ops.hpp"
 
 #include "fcp/planner/compose.hpp"
@@ -240,6 +245,66 @@ context canonical(std::uint64_t n)
     return c;
 }
 
+// ---- Piece references (dp_costs.hpp) --------------------------------------------------------
+
+piece_ref leaf_ref(const context &c, candidate kind)
+{
+    piece_ref p;
+    p.kind = piece_kind::leaf;
+    p.c = c;
+    p.leaf = kind;
+    return p;
+}
+
+piece_ref pass_ref(piece_kind k, const context &c, std::uint64_t r, std::uint64_t l,
+                   std::uint64_t after, bool edge)
+{
+    piece_ref p;
+    p.kind = k;
+    p.c = c;
+    p.r = static_cast<unsigned>(r);
+    p.l = l;
+    p.after = after;
+    p.edge = edge;
+    return p;
+}
+
+piece_ref conv_ref(piece_kind k, const context &c, std::uint64_t M, bool padded, bool fused)
+{
+    piece_ref p;
+    p.kind = k;
+    p.c = c;
+    p.q = c.n;
+    p.M = M;
+    p.padded = padded;
+    p.fused = fused;
+    return p;
+}
+
+piece_ref adapter_ref(const context &c, adapter_kind kind)
+{
+    piece_ref p;
+    p.kind = piece_kind::adapter_copy;
+    p.c = c;
+    p.adapter = kind;
+    return p;
+}
+
+piece_ref m1_ref(const context &root, std::uint64_t r, std::uint64_t l, std::uint64_t m,
+                 split_order order, m1_kind kind, bool on_out)
+{
+    piece_ref p;
+    p.kind = piece_kind::m1_pass;
+    p.c = root;
+    p.r = static_cast<unsigned>(r);
+    p.l = l;
+    p.after = m;
+    p.order = order;
+    p.m1 = kind;
+    p.on_out = on_out;
+    return p;
+}
+
 // ---- Choices --------------------------------------------------------------------------------
 
 // A best of one category at one context, as a parent refers to it.
@@ -335,26 +400,27 @@ class dp {
     friend class bounds; // the top-plans bounds below, which cost partial trees by these pieces
 
   public:
-    dp(const fixed_theta &t, const b2_options &o) : theta_(t), o_(o) {}
+    dp(dp_costs &costs, const dp_rules &r) : costs_(&costs), o_(r.options), rules_(r) {}
 
+    // The best tree at the root and its cost; kInf (tree empty) when no candidate has a cost.
     dp_tree root(std::uint64_t n, bool in_place);
 
   private:
-    cost_t shapes_cost(const shape_list &s) const
+    // The cost of piece p, whose ops `emit` appends, or kInf when they do not fit format v1.
+    template <class Emit> cost_t own(const piece_ref &p, Emit &&emit) const
     {
-        return cost(theta_, features_of(s, o_.params));
-    }
-
-    // The cost of the ops `emit` appends, or kInf when they do not fit format v1.
-    template <class Emit> cost_t own(Emit &&emit) const
-    {
+        shape_list s;
         try {
-            shape_list s;
             emit(s);
-            return shapes_cost(s);
         } catch (const unlowerable &) {
             return kInf;
         }
+        return costs_->piece(p, s);
+    }
+    // The same for what only B2 costs (piece_kind::other).
+    template <class Emit> cost_t own(Emit &&emit) const
+    {
+        return own(piece_ref{}, std::forward<Emit>(emit));
     }
 
     // A piece's cost, kept under (kind, edge, r, u, v, w): the arguments its ops depend on, in
@@ -362,20 +428,20 @@ class dp {
     // y = u | v << 32. r, u, v and w are counts of elements: one of 2^28 or more has no plan (the
     // piece's emitter throws), and such a piece is not kept.
     template <class Emit>
-    cost_t piece(unsigned kind, std::uint64_t r, bool edge, std::uint64_t u, std::uint64_t v,
-                 std::uint64_t w, Emit &&emit)
+    cost_t piece(const piece_ref &p, unsigned kind, std::uint64_t r, bool edge, std::uint64_t u,
+                 std::uint64_t v, std::uint64_t w, Emit &&emit)
     {
         constexpr std::uint64_t lim = std::uint64_t{1} << 24;
         constexpr std::uint64_t elems = std::uint64_t{1} << 28;
         if (r >= lim || u >= elems || v >= elems || w >= elems) {
-            return own(std::forward<Emit>(emit));
+            return own(p, std::forward<Emit>(emit));
         }
         const std::uint64_t x = kind | (std::uint64_t{edge} << 3) | (r << 4) | (w << 28);
         const std::uint64_t y = u | (v << 32);
         if (const cost_t *hit = pieces_.find(x, y)) {
             return *hit;
         }
-        const cost_t c = own(std::forward<Emit>(emit));
+        const cost_t c = own(p, std::forward<Emit>(emit));
         pieces_.insert(x, y, c);
         return c;
     }
@@ -424,18 +490,26 @@ class dp {
 
     // The root's named candidates (docs/planners/b2.md section 5).
     cost_t m1_best(std::uint64_t n, bool in_place, tree &t);
-    cost_t named_gt_best(std::uint64_t n, bool in_place, tree &t);
-    cost_t named_rader_best(std::uint64_t n, bool in_place, cost_t bound, tree &t);
     std::vector<tree> named_gt_trees(std::uint64_t n);
     std::vector<tree> named_rader_trees(std::uint64_t n);
+    // The general emitter's ops of a tree rader() writes, but its COPYs: a lower bound on the cost
+    // of its plan (docs/planners/b2.md section 5).
+    cost_t rader_floor(const tree &t, bool in_place) const;
     cost_t lowered_cost(const tree &t, bool in_place) const;
+
+    // The convolution lengths a convolution of kind takes at n.
+    std::vector<std::uint64_t> conv_lengths(candidate kind, std::uint64_t n) const
+    {
+        return rules_.b3m_lengths ? b3m_lengths(kind, n) : convolution_lengths(kind, n);
+    }
 
     tree build(const ref &r);
     tree build_split(const context &c, const choice &how, split_tables &T);
     tree build_gt(const context &c, const choice &how, gt_tables &G);
 
-    const fixed_theta &theta_;
+    dp_costs *costs_;
     b2_options o_;
+    dp_rules rules_;
     memo<node> nodes_;
     piece_memo pieces_;
     memo<cost_t> evals_; // B2⁻: a canonical choice costed in another context
@@ -561,7 +635,7 @@ cost_t dp::leaf(const context &c, bool dflt)
     } else if (!fixed(n)) {
         return kInf;
     }
-    return own([&](shape_list &s) { leaf_ops(kind, c, s); });
+    return own(leaf_ref(c, kind), [&](shape_list &s) { leaf_ops(kind, c, s); });
 }
 
 // ---- Pieces ---------------------------------------------------------------------------------
@@ -572,15 +646,15 @@ cost_t dp::codelet_dit_cost(std::uint64_t r, std::uint64_t l, std::uint64_t afte
                             bool edge)
 {
     const std::uint64_t M = after * c.m;
-    return piece(1, r, edge, l, M, c.B, [&](shape_list &s) {
-        codelet_dit(static_cast<unsigned>(r), l, after, c.B, c.m, edge, s);
-    });
+    return piece(
+        pass_ref(piece_kind::codelet_dit, c, r, l, after, edge), 1, r, edge, l, M, c.B,
+        [&](shape_list &s) { codelet_dit(static_cast<unsigned>(r), l, after, c.B, c.m, edge, s); });
 }
 
 cost_t dp::cmul_dit_cost(std::uint64_t r, std::uint64_t l, std::uint64_t after, const context &c)
 {
     const std::uint64_t M = after * c.m;
-    return piece(2, r, false, l, M, c.B,
+    return piece(pass_ref(piece_kind::cmul_dit, c, r, l, after, false), 2, r, false, l, M, c.B,
                  [&](shape_list &s) { cmul_dit(static_cast<unsigned>(r), l, after, c.B, c.m, s); });
 }
 
@@ -588,15 +662,15 @@ cost_t dp::codelet_dif_cost(std::uint64_t r, std::uint64_t l, std::uint64_t afte
                             bool edge)
 {
     const std::uint64_t e = l * c.B;
-    return piece(3, r, edge, e, c.m, after, [&](shape_list &s) {
-        codelet_dif(static_cast<unsigned>(r), l, after, c.B, c.m, edge, s);
-    });
+    return piece(
+        pass_ref(piece_kind::codelet_dif, c, r, l, after, edge), 3, r, edge, e, c.m, after,
+        [&](shape_list &s) { codelet_dif(static_cast<unsigned>(r), l, after, c.B, c.m, edge, s); });
 }
 
 cost_t dp::cmul_dif_cost(std::uint64_t r, std::uint64_t l, std::uint64_t after, const context &c)
 {
     const std::uint64_t e = l * c.B;
-    return piece(4, r, false, e, c.m, after,
+    return piece(pass_ref(piece_kind::cmul_dif, c, r, l, after, false), 4, r, false, e, c.m, after,
                  [&](shape_list &s) { cmul_dif(static_cast<unsigned>(r), l, after, c.B, c.m, s); });
 }
 
@@ -853,9 +927,11 @@ cost_t dp::fused_best(const context &c, split_tables &T, choice &how)
         if (!fixed(a)) {
             continue;
         }
-        const cost_t p = own([&](shape_list &s) {
-            codelet_kernel(static_cast<unsigned>(a), n / a, c.B, s); // as walk_split passes it
-        });
+        const cost_t p =
+            own(pass_ref(piece_kind::kernel_pass, c, a, 1, n / a, false), [&](shape_list &s) {
+                // as walk_split passes it
+                codelet_kernel(static_cast<unsigned>(a), n / a, c.B, s);
+            });
         const cost_t v = plus(p, dit_rest(T, n / a, c).any);
         if (v < best) {
             best = v;
@@ -985,7 +1061,7 @@ cost_t dp::conv_best(const context &c, choice &how)
     cost_t best = kInf;
     for (const candidate kind :
          {candidate::rader_unpadded, candidate::rader_padded, candidate::bluestein}) {
-        for (const std::uint64_t M : convolution_lengths(kind, n)) {
+        for (const std::uint64_t M : conv_lengths(kind, n)) {
             const bool rader = kind != candidate::bluestein;
             const bool padded = kind == candidate::rader_padded;
             ref t1;
@@ -1002,11 +1078,12 @@ cost_t dp::conv_best(const context &c, choice &how)
             h.a = t1;
             if (!rader) {
                 const cost_t second = child(second_ctx, kAnyTree, t2);
-                const cost_t mine = own([&](shape_list &s) {
-                    bluestein_pre(M, c, s);
-                    bluestein_mid(M, c, s);
-                    bluestein_post(M, c, s);
-                });
+                const cost_t mine =
+                    own(conv_ref(piece_kind::bluestein, c, M, false, false), [&](shape_list &s) {
+                        bluestein_pre(M, c, s);
+                        bluestein_mid(M, c, s);
+                        bluestein_post(M, c, s);
+                    });
                 if (const cost_t v = plus(plus(mine, first), second); v < best) {
                     best = v;
                     h.b = t2;
@@ -1017,11 +1094,12 @@ cost_t dp::conv_best(const context &c, choice &how)
             for (const bool fuse : {false, true}) {
                 const cost_t second =
                     fuse ? child(second_ctx, bit(fused), t2) : child(second_ctx, kAnyTree, t2);
-                const cost_t mine = own([&](shape_list &s) {
-                    rader_pre(n, M, padded, c, s);
-                    rader_mid(n, M, fuse, c, s);
-                    rader_post(n, M, c, s);
-                });
+                const cost_t mine =
+                    own(conv_ref(piece_kind::rader, c, M, padded, fuse), [&](shape_list &s) {
+                        rader_pre(n, M, padded, c, s);
+                        rader_mid(n, M, fuse, c, s);
+                        rader_post(n, M, c, s);
+                    });
                 if (const cost_t v = plus(plus(mine, first), second); v < best) {
                     best = v;
                     h.fuse = fuse;
@@ -1044,7 +1122,8 @@ cost_t dp::adapter_best(const context &c, cat k, choice &how)
         inner.in_place = false;
         ref t;
         const cost_t v =
-            plus(own([&](shape_list &s) { adapter_copy(adapter_kind::to_scratch, c, s); }),
+            plus(own(adapter_ref(c, adapter_kind::to_scratch),
+                     [&](shape_list &s) { adapter_copy(adapter_kind::to_scratch, c, s); }),
                  child(inner, inside, t));
         if (v < best) {
             best = v;
@@ -1061,7 +1140,8 @@ cost_t dp::adapter_best(const context &c, cat k, choice &how)
         ref t;
         const cost_t v =
             plus(child(inner, inside, t),
-                 own([&](shape_list &s) { adapter_copy(adapter_kind::in_place_by_copy, c, s); }));
+                 own(adapter_ref(c, adapter_kind::in_place_by_copy),
+                     [&](shape_list &s) { adapter_copy(adapter_kind::in_place_by_copy, c, s); }));
         if (v < best) {
             best = v;
             how = {};
@@ -1077,11 +1157,7 @@ cost_t dp::adapter_best(const context &c, cat k, choice &how)
 
 cost_t dp::lowered_cost(const tree &t, bool in_place) const
 {
-    try {
-        return shapes_cost(shapes_of(lower(t, false, in_place)));
-    } catch (const unlowerable &) {
-        return kInf;
-    }
+    return costs_->whole(t, rules_.inverse, in_place);
 }
 
 // The trees stockham() writes (k >= 2), costed by M1's plan: pass i is m1_pass, and under IN_PLACE
@@ -1095,9 +1171,10 @@ cost_t dp::m1_best(std::uint64_t n, bool in_place, tree &t)
     };
     // [order][l][parity of the next pass's index]: the passes from l on.
     std::unordered_map<std::uint64_t, m1_step> memo_m1;
+    const context rc = root_context(n, in_place);
     const auto pass_cost = [&](std::uint64_t r, std::uint64_t l, split_order order, m1_kind kind,
                                bool on_out) {
-        return own([&](shape_list &s) {
+        return own(m1_ref(rc, r, l, n / (l * r), order, kind, on_out), [&](shape_list &s) {
             m1_pass(static_cast<unsigned>(r), l, n / (l * r), order, kind, on_out, s);
         });
     };
@@ -1219,24 +1296,11 @@ std::vector<tree> dp::named_gt_trees(std::uint64_t n)
     return named;
 }
 
-// Those trees, costed by their plans.
-cost_t dp::named_gt_best(std::uint64_t n, bool in_place, tree &t)
-{
-    cost_t best = kInf;
-    for (const tree &u : named_gt_trees(n)) {
-        if (const cost_t v = lowered_cost(u, in_place); v < best) {
-            best = v;
-            t = u;
-        }
-    }
-    return best;
-}
-
 // The trees rader() writes, each once.
 std::vector<tree> dp::named_rader_trees(std::uint64_t n)
 {
     std::vector<tree> seen;
-    if (convolution_lengths(candidate::rader_unpadded, n).empty()) {
+    if (conv_lengths(candidate::rader_unpadded, n).empty()) {
         return seen;
     }
     std::vector<rader_options> opts;
@@ -1248,7 +1312,7 @@ std::vector<tree> dp::named_rader_trees(std::uint64_t n)
             opts.push_back(o);
         }
     }
-    for (const std::uint64_t M : convolution_lengths(candidate::rader_padded, n)) {
+    for (const std::uint64_t M : conv_lengths(candidate::rader_padded, n)) {
         for (const bool fuse : {false, true}) {
             rader_options o;
             o.form = rader_form::b;
@@ -1271,29 +1335,18 @@ std::vector<tree> dp::named_rader_trees(std::uint64_t n)
     return seen;
 }
 
-// Those trees, costed by their plans. The general emitter's plan for such a tree has every op of
-// rader()'s plan and some COPYs more (docs/planners/b2.md section 5), so the cost of its ops other
-// than COPY is a lower bound, and a tree whose bound is not below `bound` is not lowered.
-cost_t dp::named_rader_best(std::uint64_t n, bool in_place, cost_t bound, tree &t)
+// The general emitter's plan for a tree rader() writes has every op of rader()'s plan and some
+// COPYs more (docs/planners/b2.md section 5), so the cost of its ops other than COPY is a lower
+// bound.
+cost_t dp::rader_floor(const tree &t, bool in_place) const
 {
-    cost_t best = kInf;
-    for (const tree &u : named_rader_trees(n)) {
-        const cost_t floor = own([&](shape_list &s) {
-            for (const op_shape &x : general_shapes(u, in_place)) {
-                if (x.op.opcode != kOpCopy) {
-                    s.push_back(x);
-                }
+    return own([&](shape_list &s) {
+        for (const op_shape &x : general_shapes(t, in_place)) {
+            if (x.op.opcode != kOpCopy) {
+                s.push_back(x);
             }
-        });
-        if (floor >= std::min(bound, best)) {
-            continue;
         }
-        if (const cost_t v = lowered_cost(u, in_place); v < best) {
-            best = v;
-            t = u;
-        }
-    }
-    return best;
+    });
 }
 
 dp_tree dp::root(std::uint64_t n, bool in_place)
@@ -1301,10 +1354,36 @@ dp_tree dp::root(std::uint64_t n, bool in_place)
     const context c = root_context(n, in_place);
     cost_t best = kInf;
     tree chosen;
+    // Under root_ties_by_bytes, the plan bytes of the tree chosen so far, once a tie needs them;
+    // empty when lower() refuses it, which loses every tie.
+    bool have_bytes = false;
+    std::optional<std::vector<std::uint8_t>> chosen_bytes;
+    const auto bytes_of = [&](const tree &t) -> std::optional<std::vector<std::uint8_t>> {
+        try {
+            return format::serialize(lower(with_kernel_depths(t), rules_.inverse, in_place));
+        } catch (const unlowerable &) {
+            return std::nullopt;
+        }
+    };
     const auto take = [&](cost_t v, const auto &make) {
         if (v < best) {
             best = v;
             chosen = make();
+            have_bytes = false;
+            return;
+        }
+        if (v != best || v == kInf || !rules_.root_ties_by_bytes) {
+            return;
+        }
+        tree t = make();
+        if (!have_bytes) {
+            chosen_bytes = bytes_of(chosen);
+            have_bytes = true;
+        }
+        std::optional<std::vector<std::uint8_t>> b = bytes_of(t);
+        if (b && (!chosen_bytes || *b < *chosen_bytes)) {
+            chosen = std::move(t);
+            chosen_bytes = std::move(b);
         }
     };
     for (const cat k : {leaf_default, leaf_other}) {
@@ -1322,8 +1401,10 @@ dp_tree dp::root(std::uint64_t n, bool in_place)
             split_best(c, T, true, false, split_how, &nn, &nn_how);
             take(nn, [&] { return build_split(c, nn_how, T); });
         }
-        tree named;
-        take(named_gt_best(n, in_place, named), [&] { return named; });
+        // good_thomas()'s and good_thomas_ct()'s trees, each costed by its plan.
+        for (const tree &u : named_gt_trees(n)) {
+            take(lowered_cost(u, in_place), [&] { return u; });
+        }
         {
             gt_tables G(divisors(n));
             choice gt_how;
@@ -1331,15 +1412,16 @@ dp_tree dp::root(std::uint64_t n, bool in_place)
             take(g, [&] { return build_gt(c, gt_how, G); });
         }
         take(cat_cost(c, conv), [&] { return build({c, conv}); });
-        tree rader_named;
-        const cost_t r = named_rader_best(n, in_place, best, rader_named);
-        take(r, [&] { return rader_named; });
+        // rader()'s trees, each costed by its plan; under bound_rader_trees, not one whose bound
+        // is not below the best so far.
+        for (const tree &u : named_rader_trees(n)) {
+            if (rules_.bound_rader_trees && rader_floor(u, in_place) >= best) {
+                continue;
+            }
+            take(lowered_cost(u, in_place), [&] { return u; });
+        }
     }
     take(cat_cost(c, adapter), [&] { return build({c, adapter}); });
-    if (best == kInf) {
-        throw std::logic_error("fcp::planner::model::b2: no candidate for n = " +
-                               std::to_string(n));
-    }
     return {std::move(chosen), best};
 }
 
@@ -1471,9 +1553,54 @@ void check_length(std::uint64_t n)
 
 dp_tree b2_tree(std::uint64_t n, const fixed_theta &t, bool in_place, const b2_options &o)
 {
+    theta_costs costs(t, o.params);
+    dp_rules rules;
+    rules.options = o;
+    dp_tree out = dp_minimum(n, in_place, costs, rules);
+    if (out.cost == kInf) {
+        throw std::logic_error("fcp::planner::model::b2: no candidate for n = " +
+                               std::to_string(n));
+    }
+    return out;
+}
+
+dp_tree dp_minimum(std::uint64_t n, bool in_place, dp_costs &costs, const dp_rules &rules)
+{
     check_length(n);
-    dp d(t, o);
+    dp d(costs, rules);
     return d.root(n, in_place);
+}
+
+cost_t theta_costs::piece(const piece_ref &, const shape_list &s)
+{
+    return cost(theta_, features_of(s, params_));
+}
+
+cost_t theta_costs::whole(const tree &t, bool inverse, bool in_place)
+{
+    try {
+        return cost(theta_, features_of(shapes_of(lower(t, inverse, in_place)), params_));
+    } catch (const unlowerable &) {
+        return kNoCost;
+    }
+}
+
+std::vector<std::uint64_t> b3m_lengths(candidate kind, std::uint64_t n)
+{
+    std::vector<std::uint64_t> all = convolution_lengths(kind, n);
+    if (kind == candidate::rader_unpadded || all.size() <= 4) {
+        return all;
+    }
+    std::vector<std::uint64_t> out(all.begin(), all.begin() + 4);
+    for (const std::uint64_t M : all) {
+        if ((M & (M - 1)) == 0) {
+            if (M > out.back()) {
+                out.push_back(M);
+            }
+            break;
+        }
+    }
+    return out;
 }
 
 b2_plan b2(std::uint64_t n, const theta &t, bool inverse, bool in_place, const b2_options &o)
@@ -1581,10 +1708,10 @@ constexpr unsigned kM1DifPiece = 7;
 class bounds {
   public:
     bounds(const fixed_theta &t, const feature_params &params)
-        : theta_(t), d_(theta_, options(params))
+        : costs_(t, params), d_(costs_, rules(params))
     {
     }
-    bounds(const bounds &) = delete; // d_ refers to theta_
+    bounds(const bounds &) = delete; // d_ refers to costs_
     bounds &operator=(const bounds &) = delete;
 
     cost_t bound(const partial &p)
@@ -1614,11 +1741,11 @@ class bounds {
     }
 
   private:
-    static b2_options options(const feature_params &params)
+    static dp_rules rules(const feature_params &params)
     {
-        b2_options o;
-        o.params = params;
-        return o;
+        dp_rules r;
+        r.options.params = params;
+        return r;
     }
 
     cost_t general(const partial &p, const context &c);
@@ -1644,7 +1771,7 @@ class bounds {
     };
     const std::vector<named_tree> &named_list(std::uint64_t n);
 
-    fixed_theta theta_; // before d_, which keeps a reference to it
+    theta_costs costs_; // before d_, which keeps a pointer to it
     dp d_;
     memo<std::unique_ptr<split_tables>> splits_;
     memo<std::unique_ptr<gt_tables>> gts_;
@@ -1719,7 +1846,7 @@ cost_t bounds::general_split(const partial &p, const context &c, bool folded)
                 throw std::logic_error("fcp::planner::model::b2_ranking: a fused second transform "
                                        "whose pass 1 is no codelet");
             }
-            w = d_.piece(kKernelPiece, r, false, after, c.B, 0,
+            w = d_.piece(piece_ref{}, kKernelPiece, r, false, after, c.B, 0,
                          [&](shape_list &s) { codelet_kernel(r32, after, c.B, s); });
         } else if (dit && i == 0) {
             w = general(q, pass_context(c, r32, 1, after, true, false));
@@ -1871,8 +1998,8 @@ cost_t bounds::m1_pass_cost(std::uint64_t n, std::uint64_t r, std::uint64_t l, s
                             m1_kind kind)
 {
     const std::uint64_t m = n / (l * r);
-    return d_.piece(order == split_order::dit ? kM1DitPiece : kM1DifPiece, r, false, l, m,
-                    static_cast<std::uint64_t>(kind), [&](shape_list &s) {
+    return d_.piece(piece_ref{}, order == split_order::dit ? kM1DitPiece : kM1DifPiece, r, false, l,
+                    m, static_cast<std::uint64_t>(kind), [&](shape_list &s) {
                         m1_pass(static_cast<unsigned>(r), l, m, order, kind, false, s);
                     });
 }
