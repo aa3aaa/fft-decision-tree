@@ -192,5 +192,29 @@ them. Stage A's 25 cases missing for the clock, its largest working sets at 2.0%
 (`docs/stage-a.md`, Run 1), look like the same effect.
 
 Run 1 cannot be fitted, and a second run under the same rules would again lose every large plan.
-`docs/prereg.md` §3 lets the harness at `model-v1` replace flag 2's 2% and flag 6's 3% using
-train sessions only, and this is one. What the second run changes is the author's call.
+§8 sets out what changed for run 2.
+
+## 8. The clock limits from 16 Dec
+
+`docs/prereg.md` §3 lets the harness at `model-v1` replace flag 2's 2% and flag 6's 3% "using train
+sessions only". Deviation 4 had already used that clause to move flag 6 to 6%, and left flag 2 at
+2% (`docs/prereg-deviations.md` §4). On 16 Dec, after run 1, the author set **both to 10%**:
+`thresholds` in `bench/harness.hpp`, which every harness tool reads. Run 1 is a train session, so
+this stays within the clause, as deviation 4's change did, and needs no entry.
+
+- **Why 10%.** The P-core clock has two levels, 4.415 and 4.043 GHz (deviation 4, "Why"). In run 1,
+  the batches under the reference were mostly at 0.916 to 0.921 of it, about 8% under, and 99% of
+  them above 0.915. 10% keeps that level and still flags a batch further off. Under it, 356 of run
+  1's 167 091 batch tries (0.2%) would have carried flag 2, against 117 925 (70.6%) under 2%. A
+  batch that ran partly on an E-core carries flag 1 whatever its clock.
+- **What it means for T.** Deviation 4's spin holds most plans at the upper level. The plans with
+  the most memory traffic ran at the lower one in every round of run 1, so from run 2 on their T is
+  measured there, which is the clock they get in use. A plan whose batches fall at both levels
+  has its T, the median over rounds, from both.
+- **Where it holds.** Every timing run from now on reads the new values, and each start record
+  prints them: Stage B's run 2, the vDSP rule's session, the held-out runs. Runs already made keep
+  the values they printed. The tests of `fcp_clockdiag`, `fcp_clockdiag2` and `fcp_context`, whose
+  sessions are done, pin 2% and 6%, the values they were written for. The harness's tests use
+  10%, and check that a batch at 0.916 of the reference is not flagged.
+- **What is unchanged.** Flag 4 and its h of 0.5 cores, which lost run 1's 93 lengths, stay as
+  they are: that load came from outside the run.

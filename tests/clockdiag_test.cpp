@@ -20,6 +20,24 @@
 namespace fcp::bench::clockdiag {
 namespace {
 
+// The flag 2 and flag 6 values fcp_clockdiag's sessions ran under (deviation 4): 2% and 6%. The
+// harness default became 10% for both after Stage B's run 1 (docs/stage-b.md section 8); these
+// tests check the diagnostic's logic at the values it was written for.
+session_config as_run_session()
+{
+    session_config s;
+    s.th.frequency_tol = 0.02;
+    s.th.sentinel_tol = 0.06;
+    return s;
+}
+
+config as_run_config()
+{
+    config c = default_config();
+    c.session.th = as_run_session().th;
+    return c;
+}
+
 // ---- A fake environment: a virtual clock in ns (1 tick = 1 ns) ---------------------------------
 
 struct fake_inst;
@@ -182,7 +200,7 @@ bool smooth7(std::uint64_t n)
 TEST(ClockDiag, TrainOnlyAcceptsDefaultAndSmoke)
 {
     const length_table &t = length_table::builtin();
-    for (const config &cfg : {default_config(), smoke_config()}) {
+    for (const config &cfg : {as_run_config(), smoke_config()}) {
         const train_check tc = startup_check(t, cfg);
         ASSERT_TRUE(tc.ok) << tc.why;
         EXPECT_EQ(tc.lengths, timed_lengths(cfg));
@@ -195,7 +213,7 @@ TEST(ClockDiag, TrainOnlyAcceptsDefaultAndSmoke)
         }
         EXPECT_GE(large, 2);
     }
-    EXPECT_EQ(timed_lengths(default_config()).size(), 9u);
+    EXPECT_EQ(timed_lengths(as_run_config()).size(), 9u);
 }
 
 TEST(ClockDiag, TrainOnlyRefusesEverySplit)
@@ -403,7 +421,7 @@ TEST(ClockDiag, StartupChecksTheResolvedOutDir)
         a.calls.push_back("resolve");
         return p == "/tmp/link" ? std::string("/repo/results/prereg") : p;
     };
-    startup_result r = startup(length_table::builtin(), default_config(), "/tmp/link", home, h);
+    startup_result r = startup(length_table::builtin(), as_run_config(), "/tmp/link", home, h);
     EXPECT_EQ(r.exit, 2);
     EXPECT_EQ(a.calls, (std::vector<std::string>{"resolve"}));
     // Smoke: a scratch path that resolves under results.
@@ -429,7 +447,7 @@ TEST(ClockDiag, StartupChecksTheResolvedOutDir)
         e.calls.push_back("resolve");
         return p;
     };
-    r = startup(length_table::builtin(), default_config(), "results/raw/x", home, he);
+    r = startup(length_table::builtin(), as_run_config(), "results/raw/x", home, he);
     EXPECT_EQ(r.exit, 2);
     EXPECT_TRUE(e.calls.empty());
 }
@@ -449,7 +467,7 @@ TEST(ClockDiag, RedactHome)
 
 TEST(ClockDiag, ScheduleCounts)
 {
-    const config cfg = default_config();
+    const config cfg = as_run_config();
     const schedule s = build_schedule(cfg);
     EXPECT_EQ(s.phase1.size(), 1176u);
     EXPECT_EQ(s.phase2.size(), 124u);
@@ -504,7 +522,7 @@ TEST(ClockDiag, ScheduleCounts)
 
 TEST(ClockDiag, ScheduleSeeded)
 {
-    config a = default_config();
+    config a = as_run_config();
     const schedule s1 = build_schedule(a);
     const schedule s2 = build_schedule(a);
     a.seed ^= 1;
@@ -515,7 +533,7 @@ TEST(ClockDiag, ScheduleSeeded)
     for (std::size_t i = 0; i < s1.phase1.size(); ++i) {
         same = same && s1.phase1[i].id == s2.phase1[i].id;
         differs = differs || s1.phase1[i].id != s3.phase1[i].id;
-        EXPECT_EQ(s1.phase1[i].rng_seed, unit_seed(default_config().seed, s1.phase1[i].id));
+        EXPECT_EQ(s1.phase1[i].rng_seed, unit_seed(as_run_config().seed, s1.phase1[i].id));
         ids.insert(s1.phase1[i].id);
     }
     EXPECT_TRUE(same);
@@ -531,7 +549,7 @@ TEST(ClockDiag, ScheduleSeeded)
 
 TEST(ClockDiag, ScheduleBudget)
 {
-    const config d = default_config();
+    const config d = as_run_config();
     const estimate e = estimate_seconds(d, build_schedule(d));
     EXPECT_GE(e.total_s, 18 * 60.0);
     EXPECT_LE(e.total_s, 28 * 60.0);
@@ -572,7 +590,7 @@ TEST(ClockDiag, DefaultSessionMatchesHarness)
     EXPECT_EQ(c.batch_pause_s, h.batch_pause_s);
     EXPECT_EQ(c.probe_pause_s, h.probe_pause_s);
     EXPECT_EQ(c.probe_min_ns, h.probe_min_ns);
-    const config d = default_config();
+    const config d = as_run_config();
     EXPECT_EQ(d.seed, kDefaultSeed);
     EXPECT_EQ(d.ref_batches, 31);
     ASSERT_FALSE(d.conds.empty());
@@ -584,7 +602,7 @@ TEST(ClockDiag, StdReferenceIsUnpaused)
 {
     // The std reference stays as clock-diag-1 took it: no spin per batch or per probe, whatever
     // the session holds, and every other field as the session has it.
-    config cfg = default_config();
+    config cfg = as_run_config();
     session_config &in = cfg.session;
     in.batch_pause_s = 0.1;
     in.probe_pause_s = 0.1;
@@ -609,11 +627,11 @@ TEST(ClockDiag, StdReferenceIsUnpaused)
     EXPECT_EQ(s.round_pause_s, in.round_pause_s);
     EXPECT_EQ(s.load_window_s, in.load_window_s);
     EXPECT_EQ(s.probe_min_ns, in.probe_min_ns);
-    const session_config d = std_ref_session(default_config());
+    const session_config d = std_ref_session(as_run_config());
     EXPECT_EQ(d.batch_pause_s, 0.0);
     EXPECT_EQ(d.probe_pause_s, 0.0);
     // config.tsv records the session's two values.
-    const config dc = default_config();
+    const config dc = as_run_config();
     const schedule sc = build_schedule(dc);
     bool batch_line = false, probe_line = false;
     for (const auto &kv : config_lines(dc, sc, estimate_seconds(dc, sc))) {
@@ -710,7 +728,7 @@ TEST(ClockDiag, ReRunsRepeatThePause)
     ref::SplitMix64 rng(3);
     const ref_result r =
         run_proc_reference(e, s, rng, pause_spec{pause_kind::spin, 10, placement::before_timed},
-                           session_config{}, 3, 0.3);
+                           as_run_session(), 3, 0.3);
     EXPECT_TRUE(r.ok);
     EXPECT_EQ(r.tries, 5);
     EXPECT_EQ(r.accepted, 3);
@@ -739,7 +757,7 @@ TEST(ClockDiag, ProcReferenceMirrorsPreflight)
     };
     candidate s{"sentinel", fake_factory(f, "sentinel", 1000), 64};
     ref::SplitMix64 rng(4);
-    const ref_result r = run_proc_reference(e, s, rng, pause_spec{}, session_config{}, 4, 0.1);
+    const ref_result r = run_proc_reference(e, s, rng, pause_spec{}, as_run_session(), 4, 0.1);
     EXPECT_TRUE(r.ok);
     EXPECT_EQ(r.accepted, 4);
     EXPECT_EQ(r.tries, 8);
@@ -757,7 +775,7 @@ TEST(ClockDiag, ProcReferenceMirrorsPreflight)
     };
     candidate sg{"sentinel", fake_factory(g, "sentinel", 1000), 64};
     ref::SplitMix64 rng2(4);
-    const ref_result bad = run_proc_reference(eg, sg, rng2, pause_spec{}, session_config{}, 5, 0.1);
+    const ref_result bad = run_proc_reference(eg, sg, rng2, pause_spec{}, as_run_session(), 5, 0.1);
     EXPECT_FALSE(bad.ok);
     EXPECT_EQ(bad.tries, 2 + 4);
 }
@@ -772,7 +790,7 @@ struct sub_fixture {
     std::vector<round_row> rounds;
     // The fake stays at the low level, which is the reference's frequency, and times are whole
     // ns, so a sentinel of 1060 ns is exactly 6% off the reference's 1000 ns (flag 6's value in
-    // session_config{} from deviation 4).
+    // as_run_session() from deviation 4).
     sub_fixture(double sentinel_ns = 1000.0) : e(make_env(f))
     {
         f.high_work_ns = 0;
@@ -790,7 +808,7 @@ struct sub_fixture {
         spec.rounds = rounds_n;
         spec.cap_s = cap_s;
         spec.pause = p;
-        return run_proc_subunit(e, cands, sentinel, ref, ref, session_config{}, rng, spec, 0, proc,
+        return run_proc_subunit(e, cands, sentinel, ref, ref, as_run_session(), rng, spec, 0, proc,
                                 rounds);
     }
 };
@@ -919,7 +937,7 @@ TEST(ClockDiag, ProbeRecordedRule)
 
 config trace_cfg()
 {
-    config c = default_config();
+    config c = as_run_config();
     return c;
 }
 
@@ -1289,7 +1307,7 @@ const summary_row *find_row(const std::vector<summary_row> &rows, const std::str
 
 TEST(ClockDiag, ProcSummaryUsesOwnRef)
 {
-    config cfg = default_config();
+    config cfg = as_run_config();
     cfg.bootstrap_reps = 200;
     session_data d;
     // Every first try within 2% of its own ref and 5% off std_open.
@@ -1324,7 +1342,7 @@ TEST(ClockDiag, VoidBLogical)
     EXPECT_DOUBLE_EQ(void_b(lbs), 0.25);
     EXPECT_TRUE(std::isnan(void_b({})));
     // In the session data, logical batches are one per (unit, logical), re-runs folded in.
-    config cfg = default_config();
+    config cfg = as_run_config();
     cfg.bootstrap_reps = 100;
     session_data d;
     d.proc.push_back(prow("control", 64, "plan", 0, 0.9, 0.9, false, 1, 0));
@@ -1410,7 +1428,7 @@ TEST(ClockDiag, FormattersMatchHeaders)
     EXPECT_EQ(fmt(kNaN), "NA");
     EXPECT_EQ(fmt(1.5, 2), "1.50");
     // Every config line is key<TAB>value with a non-empty key.
-    const config cfg = default_config();
+    const config cfg = as_run_config();
     const schedule s = build_schedule(cfg);
     const auto lines = config_lines(cfg, s, estimate_seconds(cfg, s));
     EXPECT_GT(lines.size(), 20u);
@@ -1549,7 +1567,7 @@ TEST(ClockDiag, SubunitJudgesAgainstItsOwnRef)
         spec.cond = "test";
         spec.n = 64;
         spec.rounds = 2;
-        return run_proc_subunit(x.e, x.cands, x.sentinel, judge, std_ref, session_config{}, rng,
+        return run_proc_subunit(x.e, x.cands, x.sentinel, judge, std_ref, as_run_session(), rng,
                                 spec, 0, x.proc, x.rounds);
     };
     {
@@ -1809,7 +1827,7 @@ trace_row seg_row(std::uint64_t unit, int seg, double since_us, double work_us, 
 
 TEST(ClockDiag, SummariseTracesPinsNumbers)
 {
-    config cfg = default_config();
+    config cfg = as_run_config();
     cfg.bootstrap_reps = 0;
     const double f_ref = 4.4e9;
     {
@@ -1966,7 +1984,7 @@ TEST(ClockDiag, EveryInstanceIsReleased)
         candidate s{"sentinel", fake_factory(f, "sentinel", 1000), 64};
         ref::SplitMix64 rng(4);
         run_proc_reference(e, s, rng, pause_spec{pause_kind::spin, 10, placement::before_make},
-                           session_config{}, 5, 0.1);
+                           as_run_session(), 5, 0.1);
         EXPECT_EQ(f.makes, 5);
         EXPECT_EQ(f.releases, 5);
     }
@@ -2038,7 +2056,7 @@ TEST(ClockDiag, PickFloorShowsCellsThatCannotPass)
     // At the default rep counts (24 trials per pause for 16384 and band 3) every workload's pick
     // can reach the bound, so perfect data gives each the same floor as 1024.
     {
-        config cfg = default_config();
+        config cfg = as_run_config();
         cfg.bootstrap_reps = 0;
         const session_data d = perfect(cfg);
         const std::vector<pick_cell> c16 = pick_cells(d.trials, 16384, true, 0.02, 0, 1);
@@ -2089,7 +2107,7 @@ TEST(ClockDiag, PickFloorShowsCellsThatCannotPass)
 
     // With too few trials (8 per pause for 16384; 6, 12 or 18 for band 3) the digest says so.
     {
-        config cfg = default_config();
+        config cfg = as_run_config();
         cfg.bootstrap_reps = 0;
         for (trace_cell &c : cfg.spin_traces) {
             if (c.n == 16384) {
@@ -2147,7 +2165,7 @@ ref_row std_batch(double f)
 
 TEST(ClockDiag, DigestCautionsWhenRefMayBeLow)
 {
-    config cfg = default_config();
+    config cfg = as_run_config();
     cfg.bootstrap_reps = 0;
     const double hi = 4.415e9, lo = 4.043e9;
     auto session = [&](double f_ref, int std_low, int std_high, pre_state pre, double first) {
@@ -2203,7 +2221,7 @@ TEST(ClockDiag, ProcCadenceSubsets)
     // except in round 0 of parts 1 and 2, which follow their sub-unit's opening spin, and part
     // 0's round 1 has one round re-run (after a spin, as in fcp_aa). fcp_aa opens a length once,
     // so its cadence leaves out only round 0 try 0 of parts 1 and 2.
-    config cfg = default_config();
+    config cfg = as_run_config();
     cfg.bootstrap_reps = 0;
     session_data d;
     auto add = [&](int part, int round, int rt) {
@@ -2255,7 +2273,7 @@ TEST(ClockDiag, SlicedSpinCountsOnlyTrialsThatEndWithin)
 {
     // Three sliced 10 ms spins of ten 1 ms slices, low for the first 3 ms. Two stay within 2%
     // from 3 ms on; the third reads low again in its last slice.
-    config cfg = default_config();
+    config cfg = as_run_config();
     cfg.bootstrap_reps = 0;
     const double f = 4.4e9;
     session_data d;
@@ -2371,7 +2389,7 @@ TEST(ClockDiag, TsvFileReportsWriteFailures)
 
 TEST(ClockDiag, StartLineIsWhole)
 {
-    for (const config &cfg : {default_config(), smoke_config()}) {
+    for (const config &cfg : {as_run_config(), smoke_config()}) {
         const schedule s = build_schedule(cfg);
         const estimate est = estimate_seconds(cfg, s);
         const std::string sha(64, 'a');

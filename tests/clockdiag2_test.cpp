@@ -1310,7 +1310,12 @@ TEST(ClockDiag2, PassMakesFcpAasCallsInFcpAasOrder)
     machine m;
     m.low = {518616};
     pass_data d;
-    const pass_config pc = full(battery_mode::idle);
+    // Flag 2 and flag 6 at the values the A/A runs this diagnostic followed ran under (deviation
+    // 4): 2% and 6%. The harness default is 10% for both since Stage B's run 1, under which the
+    // fake's low clock, 4.1 of 4.4 GHz, is no longer flagged.
+    pass_config pc = full(battery_mode::idle);
+    pc.cfg.th.frequency_tol = 0.02;
+    pc.cfg.th.sentinel_tol = 0.06;
     const pass_result r = run(m, pc, "out", d);
     ASSERT_EQ(r.exit, 0);
 
@@ -1455,8 +1460,8 @@ TEST(ClockDiag2, ConfigsInForce)
     EXPECT_EQ(f.cfg.max_reruns, 3);
     EXPECT_DOUBLE_EQ(f.cfg.batch_pause_s, 0.1);
     EXPECT_DOUBLE_EQ(f.cfg.probe_pause_s, 0.1);
-    EXPECT_DOUBLE_EQ(f.cfg.th.frequency_tol, 0.02);
-    EXPECT_DOUBLE_EQ(f.cfg.th.sentinel_tol, 0.06);
+    EXPECT_DOUBLE_EQ(f.cfg.th.frequency_tol, 0.10);
+    EXPECT_DOUBLE_EQ(f.cfg.th.sentinel_tol, 0.10);
     EXPECT_DOUBLE_EQ(f.cfg.th.max_host_load, 0.5);
     EXPECT_EQ(f.seed, kDefaultSeed);
 }
