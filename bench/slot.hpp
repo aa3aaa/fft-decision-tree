@@ -24,6 +24,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <functional>
 #include <istream>
 #include <map>
@@ -37,6 +38,15 @@ namespace fcp::bench::slot {
 // §3, Seeds and builds: attempt k's seed is kSeedBase + k.
 inline constexpr std::uint64_t kSeedBase = 0x4643505345535331ULL; // 'FCPSESS1'
 inline constexpr int kMaxAttempt = 999;
+// The launcher's handshake (--handshake, docs/launch.md): once start.tsv is written, fcp_slot
+// prints kStartReadyLine and waits for one line on its stdin. kPushedReply, sent once the start
+// record is pushed, lets the timing start; anything else stops the attempt before it (exit 4).
+inline constexpr const char *kStartReadyLine =
+    "fcp_slot: start record written; waiting for the launcher's push";
+inline constexpr const char *kPushedReply = "pushed";
+// The handshake: kStartReadyLine to out, then one line from in. true when it is kPushedReply;
+// else false, with why.
+bool await_push(std::FILE *in, std::FILE *out, std::string &why);
 inline constexpr int kRounds = 31; // §3, Unit
 inline constexpr int kSmokeRounds = 3;
 // §3, Void: (b) more than 10% of the logical batches still flagged after their re-runs; (c) more
@@ -231,6 +241,10 @@ struct options {
     bool partial = false;                 // --partial: planners left out (smoke)
     bool following_part = false;          // --following-part: not the first part of a launcher run
     double time_limit_s = 0;              // --time-limit-s: the part's limit; 0 for none
+    // Set by the launcher (docs/launch.md):
+    bool handshake = false;      // --handshake: wait for the start record's push before timing
+    std::string commit;          // --commit: the commit the launcher runs from (40 hex digits)
+    std::string launcher_sha256; // --launcher-sha256: the launcher binary's SHA-256
 };
 
 enum class command : std::uint8_t { usage, run };
@@ -262,6 +276,10 @@ struct run_data {
 struct binary_facts {
     std::string path, sha256;
 };
+
+// The launcher's lines of a start record: the commit it runs from, its SHA-256 (both "NA (no
+// launcher)" without one) and whether the start record's push is awaited.
+void add_launcher_lines(aa::key_values &kv, const options &o);
 
 // The record's lines for the values in force (fcp_aa's, less its bootstrap, bound and coverage).
 aa::key_values values_lines(const options &o, std::size_t lengths);

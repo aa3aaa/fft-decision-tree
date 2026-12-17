@@ -7,8 +7,10 @@ length of a plan list in 31 shuffled rounds, writes the attempt's ledger, and co
 through the in-context timer, checks their plans against §4, and times every planner's planning.
 
 For now it runs in **rehearsal mode only**: every length must be a train length (§2, Rehearsals).
-Eval mode starts only through the launcher (§2), which is not built yet, so `fcp_slot` refuses it
-before anything runs. The launcher's tags, its pushes and build 2 are still to come (§6 below).
+The launcher, `fcp_launch` ([launch.md](launch.md)), runs its attempts in rehearsal mode: it
+pushes each start record before the timing starts. Eval mode starts only through the launcher
+(§2) and is not built yet, so `fcp_slot` refuses it before anything runs. Eval mode's tags and
+build 2 are still to come (§6 below).
 
 - Code: `bench/slot.hpp`, `bench/slot.cpp`, the tool `bench/slot_main.cpp`, and
   `bench/digest.hpp` (SHA-256 through CommonCrypto). E0's and T0's parts (§9): `bench/part.hpp`
@@ -36,6 +38,10 @@ E0's and T0's parts take another command (§9).
   which holds slot attempts only. A smoke run may not write under `results/` at all.
 - A full run needs a Release build with `FCP_NATIVE` on. `--smoke` runs three rounds, from any
   build, and its (b) and (c) are not judged.
+- The launcher adds three options of its own ([launch.md](launch.md) §3):
+  - `--commit` (the commit it runs from) and `--launcher-sha256` go into the start record;
+  - `--handshake` makes the run wait after its start record for the launcher's push (step 5 of
+    §4).
 
 ## 2. The plan list
 
@@ -89,8 +95,9 @@ probed by `run_length`, before round 1.
    - the power assertion (`IOPMAssertionCreateWithName`, held until the process exits; §3, Void).
 
    If the preflight, the QoS class or the assertion fails, the exit is 6 and nothing is created.
-   That failed preflight's log is the tool's output, with its time, which the launcher will keep
-   (§3, Attempts: "logged with its time and output").
+   That failed preflight's log is the tool's output, with its time, which the launcher keeps in the
+   attempt's directory ([launch.md](launch.md) §3; §3, Attempts: "logged with its time and
+   output").
 3. **The sentinel's reference:** the sentinel's blob written, a 0.3 s spin, the sentinel's 31
    preflight batches, then deviation 4's guard (the reference frequency within 1% of 4.415 GHz),
    in `fcp_aa`'s order. These are part of the preflight. Its output and time go to
@@ -107,9 +114,12 @@ probed by `run_length`, before round 1.
    - the preflight's output;
    - the Mac's model, macOS version and build.
 
-   The commit is `NA`: the launcher records it.
-5. **Before timing**, a hook that the launcher will fill with the start record's push. It does
-   nothing yet. If it fails, nothing is timed (exit 4).
+   It also holds the commit and the launcher's SHA-256, which the launcher passes in, and whether
+   the run waits for the push. Without a launcher, the first two are `NA (no launcher)`.
+5. **Before timing**, with `--handshake`: the run prints `slot::kStartReadyLine` and waits for one
+   line on its stdin. The launcher pushes the start record, then replies `pushed`
+   ([launch.md](launch.md) §3). Any other reply, or none, stops the run before any timing
+   (exit 4).
 6. **Per length, in the seed's order:**
    - a battery read (deviation 5);
    - the length's blobs written to files (§3, Memory);
@@ -160,16 +170,14 @@ sentinel's reference frequency is preflight output, which the start record holds
   - the launcher's tags from GitHub and `builds.tsv`;
   - the refusals of §2 (the binary's SHA-256, `eval-v1`, `analysis-frozen`, S3 after a reboot on a
     later date, the plan lists against the tagged ones);
-  - the commit in the start record;
-  - its push before timing, and the push within 24 hours (E2: a branch `raw/<slot>`).
+  - its pushes to a branch `raw/<slot>` (E2). Rehearsals push already, to their own branches
+    ([launch.md](launch.md) §2).
 - The preflight's check of every plan against `accuracy-model-v1.tsv`, and eval lists. The
   planning half of that step is `fcp_slotlist` (§8).
 - Build 2: the `release-b2` preset with `-falign-functions=64`, and the link in the reverse of
   build 1's load order (E3).
 - The watchdog of rule (d): no batch ending within a time fixed at `model-v1`, and a part past its
   time limit when it hangs inside one call (§9, reading 5).
-- The launcher's run of E0's and T0's parts: in ascending N, `--following-part` after the first,
-  each part pushed, at most 3 attempts per length, and E0 ended by a stop other than (d).
 - The ledger reader: the times and plans tables from `results/raw/`, with (b) and (c) computed
   again from the files; for a part, the share of piece batches more than 2% from its preflight
   reference, and deviation 4's planning time less the spins.
@@ -248,8 +256,8 @@ fcp_slotlist --slot SLOT --rehearsal --out FILE (--n N[,N...] | --lengths FILE).
 ## 9. E0's and T0's parts
 
 `docs/prereg.md` §3 runs E0 (T0) in parts, one length each, in ascending N; each part is an attempt
-with its own start record. `fcp_slot --slot E0` (or `T0`) runs one part. The launcher, which runs
-the parts of a slot one after another and pushes each, is a later piece (§6).
+with its own start record. `fcp_slot --slot E0` (or `T0`) runs one part. The launcher runs a
+slot's parts one after another and pushes each ([launch.md](launch.md) §4).
 
 ```
 fcp_slot --rehearsal --slot E0 --attempt K --n N --estimate THETA0 --out DIR
@@ -318,8 +326,7 @@ plans, the plans checked, and whether B4 has a choice. It says no time.
 `prime_smooth`, `prime_rough` and `large_pf`, with no time limit. Each `end.tsv` gives the part's
 duration, peak memory and largest ledger file. The longest part sets the time limit.
 
-**Readings for the author.** These are the tool's picks, not yet agreed; each can change before
-`model-v1`.
+**Readings for the author.** Agreed by the author on 17 Dec 2026, as written here.
 1. **A planner's planning time** is the median of three timed calls after an untimed one, each from
    the call to its plan's bytes (`format::serialize`). One call would sit at the clock's noise for
    small N, and a first call pays for cold caches. vDSP's planning is its setup

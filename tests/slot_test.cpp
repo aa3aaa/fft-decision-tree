@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <regex>
@@ -503,6 +504,72 @@ TEST(SlotArgs, ParsesAndRefuses)
     options s;
     ASSERT_EQ(parse(with({"--rehearsal", "--smoke"}), s, why), command::run);
     EXPECT_EQ(session_of(s).rounds, kSmokeRounds);
+}
+
+TEST(SlotArgs, TheLaunchersOptions)
+{
+    const std::string commit(40, 'a'), sha(64, 'b');
+    options o;
+    std::string why;
+    ASSERT_EQ(parse_args({"--rehearsal", "--slot", "S1", "--attempt", "1", "--list", "l", "--out",
+                          "o", "--commit", commit, "--launcher-sha256", sha, "--handshake"},
+                         o, why),
+              command::run)
+        << why;
+    EXPECT_TRUE(o.handshake);
+    EXPECT_EQ(o.commit, commit);
+    EXPECT_EQ(o.launcher_sha256, sha);
+    aa::key_values kv;
+    add_launcher_lines(kv, o);
+    EXPECT_EQ(kv,
+              (aa::key_values{{"commit", commit}, {"launcher_sha256", sha}, {"handshake", "1"}}));
+    options none;
+    aa::key_values nv;
+    add_launcher_lines(nv, none);
+    EXPECT_EQ(nv, (aa::key_values{{"commit", "NA (no launcher)"},
+                                  {"launcher_sha256", "NA (no launcher)"},
+                                  {"handshake", "0"}}));
+    const std::vector<std::string> base{"--rehearsal", "--slot", "S1",    "--attempt", "1",
+                                        "--list",      "l",      "--out", "o"};
+    for (const auto &[opt, bad] : std::vector<std::pair<std::string, std::string>>{
+             {"--commit", std::string(39, 'a')},
+             {"--commit", std::string(40, 'A')},
+             {"--launcher-sha256", std::string(64, 'g')},
+             {"--launcher-sha256", commit}}) {
+        std::vector<std::string> v = base;
+        v.insert(v.end(), {opt, bad});
+        options x;
+        std::string w;
+        EXPECT_EQ(parse_args(v, x, w), command::usage) << opt << " " << bad;
+        EXPECT_NE(w.find("hex digits"), std::string::npos) << w;
+    }
+}
+
+TEST(SlotArgs, TheHandshakeWaitsForThePush)
+{
+    auto run = [](const std::string &reply, std::string &said, std::string &why) {
+        std::FILE *in = std::tmpfile();
+        std::fputs(reply.c_str(), in);
+        std::rewind(in);
+        char *buf = nullptr;
+        std::size_t size = 0;
+        std::FILE *out = open_memstream(&buf, &size);
+        const bool ok = await_push(in, out, why);
+        std::fclose(in);
+        std::fclose(out);
+        said.assign(buf, size);
+        std::free(buf);
+        return ok;
+    };
+    std::string said, why;
+    EXPECT_TRUE(run("pushed\n", said, why)) << why;
+    EXPECT_EQ(said, std::string(kStartReadyLine) + "\n");
+    EXPECT_TRUE(run("pushed\r\n", said, why)) << why;
+    EXPECT_FALSE(run("stop\n", said, why));
+    EXPECT_EQ(why, "the launcher did not push the start record (stop)");
+    EXPECT_FALSE(run("pushed later\n", said, why));
+    EXPECT_FALSE(run("", said, why));
+    EXPECT_EQ(why, "the launcher gave no reply to the start record");
 }
 
 TEST(SlotArgs, WhereOutputMayGo)

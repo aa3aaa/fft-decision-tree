@@ -612,6 +612,26 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             }
             o.time_limit_s = x;
             part_options = true;
+        } else if (a == "--handshake") {
+            o.handshake = true;
+        } else if (a == "--commit") {
+            if (!value(v)) {
+                return command::usage;
+            }
+            if (v.size() != 40 || v.find_first_not_of("0123456789abcdef") != std::string::npos) {
+                why = "--commit " + v + " is not 40 lowercase hex digits";
+                return command::usage;
+            }
+            o.commit = v;
+        } else if (a == "--launcher-sha256") {
+            if (!value(v)) {
+                return command::usage;
+            }
+            if (v.size() != 64 || v.find_first_not_of("0123456789abcdef") != std::string::npos) {
+                why = "--launcher-sha256 " + v + " is not 64 lowercase hex digits";
+                return command::usage;
+            }
+            o.launcher_sha256 = v;
         } else {
             why = "unknown argument " + a;
             return command::usage;
@@ -754,6 +774,34 @@ aa::key_values record_head(const options &o, const binary_facts &bin, const std:
             {"binary_sha256", bin.sha256}};
 }
 
+bool await_push(std::FILE *in, std::FILE *out, std::string &why)
+{
+    std::fprintf(out, "%s\n", kStartReadyLine);
+    std::fflush(out);
+    char buf[256];
+    if (std::fgets(buf, sizeof buf, in) == nullptr) {
+        why = "the launcher gave no reply to the start record";
+        return false;
+    }
+    std::string reply(buf);
+    while (!reply.empty() && (reply.back() == '\n' || reply.back() == '\r')) {
+        reply.pop_back();
+    }
+    if (reply != kPushedReply) {
+        why = "the launcher did not push the start record (" + reply + ")";
+        return false;
+    }
+    return true;
+}
+
+void add_launcher_lines(aa::key_values &kv, const options &o)
+{
+    kv.emplace_back("commit", o.commit.empty() ? "NA (no launcher)" : o.commit);
+    kv.emplace_back("launcher_sha256",
+                    o.launcher_sha256.empty() ? "NA (no launcher)" : o.launcher_sha256);
+    kv.emplace_back("handshake", o.handshake ? "1" : "0");
+}
+
 void add_host_lines(aa::key_values &kv, const micro::host_facts &host)
 {
     kv.emplace_back("hw_model", host.hw_model);
@@ -778,7 +826,7 @@ aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
     aa::key_values kv = record_head(o, bin, home);
     kv.emplace_back("plan_list", clockdiag::redact_home(o.list, home));
     kv.emplace_back("plan_list_sha256", list_sha256);
-    kv.emplace_back("commit", "NA (the launcher records it)");
+    add_launcher_lines(kv, o);
     for (auto &v : values_lines(o, lengths.size())) {
         kv.push_back(std::move(v));
     }

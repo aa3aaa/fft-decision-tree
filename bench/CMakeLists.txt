@@ -157,6 +157,15 @@ if(TARGET fcp_planner)
     FCP_SLOT_BUILD_TYPE="$<CONFIG>"
     FCP_SLOT_NATIVE=$<BOOL:${FCP_NATIVE}>
     FCP_SLOT_BUILD=1)
+  # The launcher (docs/launch.md): fcp_slot's attempts, their start records pushed before timing
+  # and their files after, E0's and T0's parts in ascending N. Rehearsal mode so far. Its logic
+  # runs on injected hooks; launch_git.cpp holds the real ones (posix_spawn and git's plumbing).
+  add_library(fcp_launch_lib STATIC launch.cpp launch_git.cpp)
+  target_link_libraries(fcp_launch_lib PUBLIC fcp_slot_lib)
+  target_compile_options(fcp_launch_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_launch launch_main.cpp)
+  target_link_libraries(fcp_launch PRIVATE fcp_launch_lib)
+  target_compile_options(fcp_launch PRIVATE ${FCP_WARNINGS})
   # The list maker (docs/slot.md section 8): a slot's plan list from the planners, untimed.
   add_executable(fcp_slotlist slotlist_main.cpp)
   target_link_libraries(fcp_slotlist PRIVATE fcp_slot_lib)

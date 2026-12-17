@@ -350,6 +350,14 @@ if(APPLE)
   target_include_directories(fcp_slot_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slot_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_slot_tests DISCOVERY_MODE PRE_TEST)
+  # The launcher on fake hooks, then its real hooks: a shell child with the handshake, and git's
+  # plumbing against a bare repository in a temporary directory. It runs no fcp_slot.
+  add_executable(fcp_launch_tests launch_test.cpp)
+  target_link_libraries(fcp_launch_tests PRIVATE fcp_launch_lib GTest::gtest_main)
+  target_compile_definitions(fcp_launch_tests
+    PRIVATE FCP_PROVENANCE_SCRIPT="${PROJECT_SOURCE_DIR}/tools/check_provenance.sh")
+  target_compile_options(fcp_launch_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_launch_tests DISCOVERY_MODE PRE_TEST)
   # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.
   # B3m's and B4's in-context timer with a fake clock: it runs piece plans, and times nothing.
   add_executable(fcp_in_context_tests in_context_test.cpp)
