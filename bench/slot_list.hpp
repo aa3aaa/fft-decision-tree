@@ -1,0 +1,82 @@
+// fcp_slotlist's logic (bench/slotlist_main.cpp): a slot's plan list (docs/slot.md §2), made by
+// planning every length of the slot with every planner it times. It plans and lowers; it times
+// nothing. docs/slot.md §8 gives the tool.
+//
+// This is the planning half of the launcher's preflight step (docs/prereg.md §2, the model freeze):
+// "the chosen plan of every model-v1 planner, and every audit plan". The other half, the check of
+// each plan's SHA-256 against results/prereg/accuracy-model-v1.tsv, needs model-v1 and is not here.
+// So, like fcp_slot, it makes rehearsal lists only: every length must be a train length, and it
+// checks that before any planner runs, since no fitted planner (B2, B2⁻, B1′-fit, Stage A's prior)
+// runs on a test length before step 1 of §2.
+//
+// What a list holds, by slot (docs/prereg.md §3, Candidates):
+//   - S1-S3: B1′-fit_1..3 and B2_1..3 (fcp_slot adds the twin);
+//   - E1-E3, T1-T3: those, and B0, B1, B1′, B2⁻ (B2_1's coefficients, the length as its state),
+//     the audit sample, and vDSP at every length it accepts. B3m and B4's plans come from E0 and
+//     T0, which plan by timing: they are not this tool's.
+// A planner with no plan at a length (it throws planner::unlowerable) gets no line there, and a
+// note says so: fcp_slot then has no candidate for that role, as for any role a list leaves out.
+#pragma once
+
+#include "lengths.hpp"
+#include "slot.hpp"
+
+#include "features.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace fcp::bench::slot {
+
+// Which vDSP entry point a list names at n. model-v1 fixes the rule from train timings
+// (docs/prereg.md §2); until then the list's maker says which:
+//   - none: no vDSP line;
+//   - dft: the DFT routine wherever vDSP takes it;
+//   - fft-else-dft: the FFT routine where vDSP takes it (the powers of two), else the DFT routine.
+enum class vdsp_rule : std::uint8_t { none, dft, fft_else_dft };
+
+bool parse_vdsp_rule(const std::string &s, vdsp_rule &out);
+std::string name_of(vdsp_rule r);
+
+struct list_request {
+    slot_id slot = slot_id::s1;
+    std::vector<std::uint64_t> lengths;
+    std::array<std::optional<planner::model::theta>, 3> b2;    // B2_f's θ, f = 1..3
+    std::array<std::optional<planner::model::theta>, 3> b1fit; // B1′-fit_f's θ, f = 1..3
+    vdsp_rule vdsp = vdsp_rule::none;
+    std::size_t audit = 0; // audit places 0 .. audit-1 of each length's sample
+    // A list that leaves candidates out: some θ not given, fewer than all 64 audit places, or no
+    // vDSP in an E or T slot. For smoke runs and tests; no slot of record times one.
+    bool partial = false;
+};
+
+// "" when q may be made, else why not, before anything is planned:
+//   - at least one length, each a train length of t, and each once;
+//   - an S slot: no audit place and no vDSP rule;
+//   - at most kAuditPlans audit places;
+//   - unless partial: all six θ, and in an E or T slot all kAuditPlans audit places and a vDSP
+//   rule.
+std::string request_refusal(const length_table &t, const list_request &q);
+
+struct made_list {
+    std::vector<list_row> rows;     // by ascending length, and within one in role order
+    std::vector<std::string> notes; // each role left without a line at a length, and why
+};
+
+// The list q asks for. Role order within a length: b0, b1, b1prime, b1fit_1..3, b2_1..3, b2minus,
+// audit_00 .. , vdsp. Every planner plans forward and out of place, as fcp_slot times its plans.
+// Throws std::invalid_argument for a request that request_refusal refuses; std::logic_error when
+// a planner's tree, written as text and read back, does not lower to the bytes of the planner's
+// own plan; and what the planners throw besides planner::unlowerable. It lowers one plan at a time
+// and keeps no blob.
+made_list make_list(const length_table &t, const list_request &q);
+
+// A list's text: each comment as a "# " line, then the header "n role tree sha256", then the rows.
+// Throws std::invalid_argument for a comment with a line break.
+std::string list_text(const std::vector<std::string> &comments, const std::vector<list_row> &rows);
+
+} // namespace fcp::bench::slot

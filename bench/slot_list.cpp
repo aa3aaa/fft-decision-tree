@@ -1,0 +1,269 @@
+// fcp_slotlist's logic (bench/slot_list.hpp).
+#include "slot_list.hpp"
+
+#include "audit.hpp"
+#include "b2.hpp"
+#include "digest.hpp"
+#include "plan_space.hpp"
+#include "rng.hpp"
+#include "vdsp.hpp"
+
+#include "fcp/plan.hpp"
+#include "fcp/planner/b0.hpp"
+#include "fcp/planner/b1.hpp"
+#include "fcp/planner/b1prime.hpp"
+#include "fcp/planner/errors.hpp"
+#include "fcp/planner/tree.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <set>
+#include <stdexcept>
+
+namespace fcp::bench::slot {
+
+namespace {
+
+using planner::model::b2_options;
+using planner::model::dp_state;
+using planner::model::theta;
+
+std::string at(const std::string &role, std::uint64_t n)
+{
+    return role + " at n " + std::to_string(n);
+}
+
+std::string audit_role(unsigned place)
+{
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "audit_%02u", place);
+    return buf;
+}
+
+// Collects one length's lines, and the notes for roles left without one.
+class length_lines {
+  public:
+    length_lines(std::uint64_t n, made_list &out) : n_(n), out_(out) {}
+
+    // A planner's line: its chosen tree as text, checked to lower to the planner's own bytes.
+    // `plan` returns the tree and its plan, or throws planner::unlowerable for no plan at n.
+    void planner(const std::string &role,
+                 const std::function<std::pair<planner::tree, format::plan>()> &plan)
+    {
+        std::pair<planner::tree, format::plan> p;
+        try {
+            p = plan();
+        } catch (const planner::unlowerable &e) {
+            out_.notes.push_back(at(role, n_) + ": no plan (" + e.what() + ")");
+            return;
+        }
+        list_row r{n_, role, planner::to_text(p.first), ""};
+        const std::string own = sha256_hex(format::serialize(p.second));
+        r.sha256 = sha256_hex(blob_of(r));
+        if (r.sha256 != own) {
+            throw std::logic_error("the tree of " + at(role, n_) +
+                                   ", written as text and read back, lowers to other bytes than "
+                                   "the planner's plan");
+        }
+        out_.rows.push_back(std::move(r));
+    }
+
+    // An audit plan's line: the tree is the plan, lowered as fcp_slot lowers it.
+    void audit(const std::string &role, const planner::tree &t)
+    {
+        list_row r{n_, role, planner::to_text(t), ""};
+        try {
+            r.sha256 = sha256_hex(blob_of(r));
+        } catch (const planner::unlowerable &e) {
+            out_.notes.push_back(at(role, n_) + ": no plan (" + e.what() + ")");
+            return;
+        }
+        out_.rows.push_back(std::move(r));
+    }
+
+    void vdsp(vdsp_rule rule)
+    {
+        const bool fft = rule == vdsp_rule::fft_else_dft && vdsp::accepts(n_, vdsp::entry::fft);
+        const bool dft = !fft && vdsp::accepts(n_, vdsp::entry::dft);
+        if (!fft && !dft) {
+            out_.notes.push_back(at(kVdspKey, n_) + ": vDSP takes neither entry point here" +
+                                 (rule == vdsp_rule::dft ? " (dft asked)" : ""));
+            return;
+        }
+        out_.rows.push_back(
+            {n_, kVdspKey,
+             "vdsp:" + std::string(vdsp::name(fft ? vdsp::entry::fft : vdsp::entry::dft)), "-"});
+    }
+
+  private:
+    std::uint64_t n_;
+    made_list &out_;
+};
+
+std::pair<planner::tree, format::plan> pair_of(planner::planned_tree p)
+{
+    return {std::move(p.chosen), std::move(p.plan)};
+}
+
+std::pair<planner::tree, format::plan> pair_of(planner::model::b2_plan p)
+{
+    return {std::move(p.chosen), std::move(p.plan)};
+}
+
+} // namespace
+
+bool parse_vdsp_rule(const std::string &s, vdsp_rule &out)
+{
+    if (s == "none") {
+        out = vdsp_rule::none;
+    } else if (s == "dft") {
+        out = vdsp_rule::dft;
+    } else if (s == "fft-else-dft") {
+        out = vdsp_rule::fft_else_dft;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+std::string name_of(vdsp_rule r)
+{
+    switch (r) {
+    case vdsp_rule::none:
+        return "none";
+    case vdsp_rule::dft:
+        return "dft";
+    case vdsp_rule::fft_else_dft:
+        return "fft-else-dft";
+    }
+    return "?";
+}
+
+std::string request_refusal(const length_table &t, const list_request &q)
+{
+    if (!t.ok()) {
+        return "the lengths table does not parse";
+    }
+    if (q.lengths.empty()) {
+        return "no length";
+    }
+    std::set<std::uint64_t> seen;
+    for (const std::uint64_t n : q.lengths) {
+        if (t.of(n) != split::train) {
+            return "n " + std::to_string(n) +
+                   " is not a train length: lists are made for rehearsals only, and no fitted "
+                   "planner runs on a test length before step 1 of docs/prereg.md §2";
+        }
+        if (!seen.insert(n).second) {
+            return "n " + std::to_string(n) + " is listed twice";
+        }
+    }
+    if (q.audit > kAuditPlans) {
+        return "at most " + std::to_string(kAuditPlans) + " audit places";
+    }
+    const bool gate = is_gate(q.slot);
+    if (gate && q.audit > 0) {
+        return name_of(q.slot) + " times no audit plan";
+    }
+    if (gate && q.vdsp != vdsp_rule::none) {
+        return name_of(q.slot) + " does not time vDSP";
+    }
+    if (!q.partial) {
+        for (std::size_t f = 0; f < 3; ++f) {
+            if (!q.b2[f] || !q.b1fit[f]) {
+                return "a full list needs the θ of B2_1..3 and of B1′-fit_1..3 (--partial leaves "
+                       "planners out)";
+            }
+        }
+        if (!gate && q.audit != kAuditPlans) {
+            return name_of(q.slot) + "'s full list has all " + std::to_string(kAuditPlans) +
+                   " audit places (--partial leaves some out)";
+        }
+        if (!gate && q.vdsp == vdsp_rule::none) {
+            return name_of(q.slot) +
+                   "'s full list names vDSP wherever it is taken: give a --vdsp rule (--partial "
+                   "leaves it out)";
+        }
+    }
+    return "";
+}
+
+made_list make_list(const length_table &t, const list_request &q)
+{
+    const std::string why = request_refusal(t, q);
+    if (!why.empty()) {
+        throw std::invalid_argument(why);
+    }
+    std::vector<std::uint64_t> lengths = q.lengths;
+    std::sort(lengths.begin(), lengths.end());
+    const bool gate = is_gate(q.slot);
+    made_list out;
+    std::optional<planner::space::plan_space> space;
+    for (const std::uint64_t n : lengths) {
+        length_lines lines(n, out);
+        if (!gate) {
+            lines.planner("b0", [n] { return pair_of(planner::b0(n, false, false)); });
+            lines.planner("b1", [n] { return pair_of(planner::b1(n, false, false)); });
+            lines.planner("b1prime", [n] { return pair_of(planner::b1prime(n, false, false)); });
+        }
+        for (std::size_t f = 0; f < 3; ++f) {
+            if (const std::optional<theta> &th = q.b1fit[f]) {
+                lines.planner("b1fit_" + std::to_string(f + 1), [n, &th] {
+                    return pair_of(planner::model::b1prime_fit(n, *th, false, false));
+                });
+            }
+        }
+        for (std::size_t f = 0; f < 3; ++f) {
+            if (const std::optional<theta> &th = q.b2[f]) {
+                lines.planner("b2_" + std::to_string(f + 1), [n, &th] {
+                    return pair_of(planner::model::b2(n, *th, false, false));
+                });
+            }
+        }
+        if (!gate && q.b2[0]) {
+            // B2⁻, with B2_1's coefficients (docs/prereg.md §2, the model-v1 planners).
+            const theta &th = *q.b2[0];
+            lines.planner("b2minus", [n, &th] {
+                b2_options o;
+                o.state = dp_state::length;
+                return pair_of(planner::model::b2(n, th, false, false, o));
+            });
+        }
+        if (q.audit > 0) {
+            if (!space) {
+                space.emplace();
+            }
+            // §6: the generator restarts at kAuditSeed for each length, as fcp_audit draws it.
+            ref::SplitMix64 g(planner::audit::kAuditSeed);
+            for (const planner::audit::audit_plan &p :
+                 planner::audit::audit_sample(*space, n, false, [&g] { return g.next(); })) {
+                if (p.place < q.audit) {
+                    lines.audit(audit_role(p.place), p.t);
+                }
+            }
+        }
+        if (q.vdsp != vdsp_rule::none) {
+            lines.vdsp(q.vdsp);
+        }
+    }
+    return out;
+}
+
+std::string list_text(const std::vector<std::string> &comments, const std::vector<list_row> &rows)
+{
+    std::string out;
+    for (const std::string &c : comments) {
+        if (c.find_first_of("\r\n") != std::string::npos) {
+            throw std::invalid_argument("a list comment has a line break");
+        }
+        out += "# " + c + "\n";
+    }
+    out += "n\trole\ttree\tsha256\n";
+    for (const list_row &r : rows) {
+        out += std::to_string(r.n) + "\t" + r.role + "\t" + r.tree + "\t" + r.sha256 + "\n";
+    }
+    return out;
+}
+
+} // namespace fcp::bench::slot

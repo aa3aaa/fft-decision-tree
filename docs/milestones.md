@@ -199,3 +199,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   the ledger per length below 50 MB a file, the outcomes and gate times tables, and void rules (b)
   and (c). Eval mode, the pushes, build 2 and E0 are still to come. It is tested on a fake clock
   and has not run.
+- the list maker, the second piece of PR E ([slot.md](slot.md) §8): `fcp_slotlist` plans every
+  train length of a slot with every planner it times (B0, B1, B1′, the fitted B1′-fit and B2 from
+  their θ files, B2⁻, the audit sample, vDSP) and writes the slot's list, checked as `fcp_slot`
+  checks it. It times nothing. The check against `accuracy-model-v1.tsv` waits for `model-v1`.
