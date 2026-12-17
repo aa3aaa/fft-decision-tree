@@ -1179,6 +1179,12 @@ TEST(LaunchSystem, TheWatchdogHearsHeartbeatsAndStopsASilentChild)
         {"/bin/sh", "-c", "trap '' ABRT; while :; do sleep 0.05; done"}, quiet, pushed, 0.3, 0.3);
     EXPECT_TRUE(deaf.watchdog_fired);
     EXPECT_EQ(deaf.signal, SIGKILL);
+    // A child that beats and ends at once: its end is taken at once, not on the next second.
+    const child_end quick =
+        run_child_with({"/bin/sh", "-c", "printf b >&3; kill -KILL $$"}, quiet, pushed, 30, 0.5);
+    EXPECT_EQ(quick.signal, SIGKILL);
+    EXPECT_EQ(quick.beats, 1u);
+    EXPECT_LT(quick.largest_gap_s, 0.5);
     // No watchdog: no gap.
     const child_end none = run_child_with({"/bin/sh", "-c", "exit 3"}, quiet, pushed, 0, 1);
     EXPECT_EQ(none.exit, 3);

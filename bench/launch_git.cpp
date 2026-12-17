@@ -504,7 +504,7 @@ child_end run_child_with(const std::vector<std::string> &argv,
         }
     };
     bool reaped = false;
-    std::uint64_t reaped_at = 0;
+    std::uint64_t reaped_at = 0, closed_at = 0;
     constexpr double kAfterEndS = 2; // output still read after the child's end (a grandchild may
                                      // hold the pipes)
     while (true) {
@@ -525,6 +525,14 @@ child_end run_child_with(const std::vector<std::string> &argv,
             timeout = poll_ms(kAfterEndS - since);
         } else {
             timeout = w.check();
+            // A child closes its pipes as it ends, a little before it can be reaped: look again
+            // soon, so its end (and the last wait) is not taken up to a second late.
+            if (open_fds == 0 && closed_at == 0) {
+                closed_at = uptime_ns();
+            }
+            if (open_fds == 0 && static_cast<double>(uptime_ns() - closed_at) / 1e9 < kAfterEndS) {
+                timeout = std::min(timeout, 5);
+            }
         }
         if (poll(fds, 2, timeout) < 0 && errno != EINTR) {
             break;
