@@ -4,6 +4,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <ctime>
+#include <new>
 
 namespace fcp::bench::rule_d {
 
@@ -147,7 +148,7 @@ struct json_reader {
                         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                     } else {
                         utf8(out, 0xFFFD);
-                        cp = lo;
+                        cp = lo >= 0xD800 && lo < 0xE000 ? 0xFFFD : lo;
                     }
                 } else if (cp >= 0xD800 && cp < 0xE000) {
                     cp = 0xFFFD;
@@ -293,9 +294,14 @@ std::string str_of(const json *v)
     return v != nullptr && v->k == json::kind::string ? v->str : "";
 }
 
+// A whole number that fits a pid; 0 otherwise.
 long long_of(const json *v)
 {
-    return v != nullptr && v->k == json::kind::number ? static_cast<long>(v->num) : 0;
+    if (v == nullptr || v->k != json::kind::number || !(v->num >= -2147483648.0) ||
+        !(v->num <= 2147483647.0)) {
+        return 0;
+    }
+    return static_cast<long>(v->num);
 }
 
 // An .ips report: its JSON header line, then its JSON body.
@@ -315,8 +321,14 @@ bool parse_json(const std::string &text, json &out, std::string &why)
 {
     json_reader r{text, 0, {}};
     out = json{};
-    if (!r.value(out, 0)) {
-        why = r.why;
+    try {
+        if (!r.value(out, 0)) {
+            why = r.why;
+            return false;
+        }
+    } catch (const std::bad_alloc &) {
+        out = json{};
+        why = "out of memory";
         return false;
     }
     r.space();
@@ -335,17 +347,17 @@ bool parse_crash_report(const std::string &text, crash_report &out)
     if (!split_report(text, head, body) || body.k != json::kind::object) {
         return false;
     }
-    out.proc = str_of(body.get("procName"));
+    out.proc = clean(str_of(body.get("procName")));
     out.pid = long_of(body.get("pid"));
     if (out.proc.empty() || out.pid <= 0) {
         return false;
     }
     if (const json *e = body.get("exception")) {
-        out.signal = str_of(e->get("signal"));
-        out.exception = str_of(e->get("type"));
+        out.signal = clean(str_of(e->get("signal")));
+        out.exception = clean(str_of(e->get("type")));
     }
     if (const json *term = body.get("termination")) {
-        out.by_proc = str_of(term->get("byProc"));
+        out.by_proc = clean(str_of(term->get("byProc")));
         out.by_pid = long_of(term->get("byPid"));
     }
     return true;
@@ -363,85 +375,53 @@ bool jetsam_reason(const std::string &text, long pid, std::string &name, std::st
     }
     for (const json &p : procs->items) {
         if (long_of(p.get("pid")) == pid) {
-            reason = str_of(p.get("reason"));
-            name = str_of(p.get("name"));
+            reason = clean(str_of(p.get("reason")));
+            name = clean(str_of(p.get("name")));
             return !reason.empty();
         }
     }
     return false;
 }
 
-bool shutdown_cause(const std::string &log_text, int &cause)
+bool memory_kill_line(const std::string &log_text, long pid, const std::string &name,
+                      std::string &reason)
 {
-    const std::string key = "Previous shutdown cause:";
-    const std::size_t at = log_text.find(key);
-    if (at == std::string::npos) {
-        return false;
+    const std::string key = "pid " + std::to_string(pid) + " [" + name + "]";
+    std::size_t begin = 0;
+    while (begin < log_text.size()) {
+        std::size_t end = log_text.find('\n', begin);
+        if (end == std::string::npos) {
+            end = log_text.size();
+        }
+        const std::string line = log_text.substr(begin, end - begin);
+        begin = end + 1;
+        const std::size_t at = line.find(key);
+        if (pid <= 0 || at == std::string::npos || line.find("memorystatus") == std::string::npos ||
+            line.find("kill") == std::string::npos) {
+            continue;
+        }
+        const std::size_t open = line.find('(', at + key.size());
+        if (open == std::string::npos) {
+            continue;
+        }
+        const std::size_t stop = line.find_first_of(" )", open + 1);
+        reason = clean(
+            line.substr(open + 1, (stop == std::string::npos ? line.size() : stop) - open - 1));
+        return !reason.empty();
     }
-    std::size_t i = at + key.size();
-    while (i < log_text.size() && log_text[i] == ' ') {
-        ++i;
-    }
-    const std::size_t from = i;
-    if (i < log_text.size() && log_text[i] == '-') {
-        ++i;
-    }
-    const std::size_t digits = i;
-    while (i < log_text.size() && log_text[i] >= '0' && log_text[i] <= '9' && i - digits < 6) {
-        ++i;
-    }
-    if (i == digits) {
-        return false;
-    }
-    cause = std::atoi(log_text.substr(from, i - from).c_str());
-    return true;
+    return false;
 }
 
-cause_kind kind_of(int cause)
+std::string clean(const std::string &s)
 {
-    switch (cause) {
-    case 5:
-        return cause_kind::software;
-    case 3:
-        return cause_kind::button;
-    case 0:
-    case -75:
-    case -78:
-    case -102:
-        return cause_kind::power;
-    case -60:
-    case -103:
-        return cause_kind::battery;
-    case -3:
-    case -71:
-    case -74:
-    case -86:
-    case -95:
-    case -100:
-    case -101:
-        return cause_kind::thermal;
-    default:
-        return cause_kind::other;
+    std::string out = s;
+    for (char &c : out) {
+        const auto u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u == 0x7F) {
+            c = '?';
+        }
     }
-}
-
-std::string meaning_of(int cause)
-{
-    switch (kind_of(cause)) {
-    case cause_kind::software:
-        return "a shutdown or restart from software";
-    case cause_kind::button:
-        return "the power button held down";
-    case cause_kind::power:
-        return "a power failure (the adapter or the supply)";
-    case cause_kind::battery:
-        return "the battery ran out";
-    case cause_kind::thermal:
-        return "a thermal shutdown (a temperature past its limit)";
-    case cause_kind::other:
-        break;
-    }
-    return "a cause this check does not know";
+    return out;
 }
 
 // ---- Times -------------------------------------------------------------------------------------
@@ -523,6 +503,26 @@ bool install_log_time(const std::string &line, long long &t)
     const long long off = (hh * 3600LL + mm * 60LL) * (sign == '+' ? 1 : -1);
     t = local - off;
     return true;
+}
+
+bool report_time(const std::string &text, long long &t)
+{
+    const std::size_t nl = text.find('\n');
+    json head;
+    std::string why;
+    if (!parse_json(text.substr(0, nl == std::string::npos ? text.size() : nl), head, why)) {
+        return false;
+    }
+    std::string ts = str_of(head.get("timestamp")); // "2026-12-17 20:05:11.00 +1100"
+    const std::size_t dot = ts.find('.');
+    const std::size_t space = ts.rfind(' ');
+    if (dot != std::string::npos && space != std::string::npos && dot < space) {
+        ts.erase(dot, space - dot); // the fraction
+    }
+    if (ts.size() == 25 && ts[19] == ' ') {
+        ts.erase(19, 1); // "YYYY-MM-DD HH:MM:SS+HHMM", as install.log's
+    }
+    return install_log_time(ts, t);
 }
 
 bool update_between(const std::string &install_log, long long from, long long to)
@@ -616,6 +616,12 @@ std::string sig_name(int sig)
 verdict judge_crash(const crash_report &r, const std::string &who)
 {
     const std::string what = r.signal.empty() ? r.exception : r.signal;
+    if (r.signal == "SIGINT" || r.signal == "SIGQUIT") {
+        return {verdict_kind::stopped, who + " ended on " + r.signal + " (its crash report " +
+                                           r.file +
+                                           "), which the system never sends: a person "
+                                           "or another process"};
+    }
     if (r.by_pid == r.pid || r.by_proc == "exc handler") {
         return {verdict_kind::d, who + " crashed (" + what + "): its crash report " + r.file +
                                      " names itself as the sender (the harness's error)"};
@@ -628,6 +634,15 @@ verdict judge_crash(const crash_report &r, const std::string &who)
     }
     return {verdict_kind::unresolved,
             who + "'s crash report " + r.file + " names no sender of " + what};
+}
+
+std::string unread_text(const std::vector<std::string> &unread)
+{
+    std::string s;
+    for (const std::string &u : unread) {
+        s += (s.empty() ? "" : ", ") + u;
+    }
+    return s;
 }
 
 } // namespace
@@ -643,62 +658,94 @@ verdict judge_signal(const after_signal &e)
         return {verdict_kind::d, "a memory kill (" + e.jetsam_reason + "): " + e.jetsam_file +
                                      " names fcp_slot's pid"};
     }
+    if (!e.log_kill.empty()) {
+        return {verdict_kind::d, "a memory kill (" + e.log_kill +
+                                     "): the kernel's memorystatus line in the system log names "
+                                     "fcp_slot's pid"};
+    }
+    if (e.signal == SIGINT || e.signal == SIGQUIT) {
+        return {verdict_kind::stopped, "fcp_slot ended on " + sig_name(e.signal) +
+                                           ", which the system never sends: a person or another "
+                                           "process"};
+    }
     if (is_crash_signal(e.signal)) {
         return {verdict_kind::unresolved, "fcp_slot ended on " + sig_name(e.signal) +
                                               ", and no crash report of its pid "
                                               "was found"};
     }
+    if (!e.unread.empty()) {
+        return {verdict_kind::unresolved,
+                "fcp_slot ended on " + sig_name(e.signal) +
+                    ", and these could not be read: " + unread_text(e.unread)};
+    }
     return {verdict_kind::stopped,
             "fcp_slot ended on " + sig_name(e.signal) +
-                ", with no crash report and no memory-kill report of its pid: the system's "
-                "reports do not show that the system stopped it, so a person or another process "
-                "did"};
+                ", with no crash report and no memory kill of its pid: the system's reports and "
+                "log do not show that the system stopped it, so a person or another process did"};
 }
 
 verdict judge_loss(const after_loss &e)
 {
-    if (e.boot > e.start) {
-        if (!e.panics.empty()) {
-            return {verdict_kind::d, "a kernel panic: " + e.panics.front()};
-        }
-        if (!e.cause_found) {
-            return {verdict_kind::unresolved,
-                    "the Mac restarted at " + utc_of(e.boot) +
-                        ", and the system log holds no previous shutdown cause"};
-        }
-        const std::string cause = "the Mac restarted at " + utc_of(e.boot) +
-                                  ", its previous shutdown cause " + std::to_string(e.cause) +
-                                  ", " + meaning_of(e.cause);
-        switch (kind_of(e.cause)) {
-        case cause_kind::power:
-        case cause_kind::battery:
-        case cause_kind::thermal:
-            return {verdict_kind::d, cause};
-        case cause_kind::software:
-            if (e.update) {
-                return {verdict_kind::d, cause + ", and install.log shows a new system version "
-                                                 "after it: a restart for an update"};
-            }
-            return {verdict_kind::stopped,
-                    cause + ", and install.log shows no update: a person or another process"};
-        case cause_kind::button:
-            return {verdict_kind::stopped, cause + ": a person"};
-        case cause_kind::other:
-            break;
-        }
-        return {verdict_kind::unresolved, cause};
-    }
     for (const crash_report &r : e.crashes) {
-        if (r.pid == e.slot_pid && e.slot_pid > 0) {
+        if (r.proc == "fcp_slot" && r.pid == e.slot_pid && e.slot_pid > 0) {
+            if (r.by_pid == e.launcher_pid && e.launcher_pid > 0 && r.signal == "SIGABRT") {
+                return {verdict_kind::d, "the launcher's watchdog sent fcp_slot SIGABRT (its "
+                                         "crash report " +
+                                             r.file + ")"};
+            }
             return judge_crash(r, "fcp_slot");
         }
-        if (r.pid == e.launcher_pid && e.launcher_pid > 0) {
+        if (r.proc == "fcp_launch" && r.pid == e.launcher_pid && e.launcher_pid > 0) {
             return judge_crash(r, "fcp_launch");
         }
     }
     if (!e.jetsam_file.empty()) {
         return {verdict_kind::d, "a memory kill (" + e.jetsam_reason + "): " + e.jetsam_file +
                                      " names " + e.jetsam_name};
+    }
+    const std::string written = "the attempt's files were last written at " + utc_of(e.last_write);
+    if (e.first_boot > 0) {
+        for (const panic_report &p : e.panics) {
+            if (p.time == 0) {
+                return {verdict_kind::unresolved,
+                        "a panic report whose time cannot be read: " + p.name};
+            }
+            if (p.time < e.start || p.time > e.first_boot) {
+                continue;
+            }
+            if (e.last_write >= p.time - e.slack) {
+                return {verdict_kind::d, "a kernel panic at " + utc_of(p.time) + ": " + p.name};
+            }
+            return {verdict_kind::unresolved, "a kernel panic at " + utc_of(p.time) + ", but " +
+                                                  written + ", more than " +
+                                                  std::to_string(e.slack) + " s before it"};
+        }
+        if (e.orderly > 0) {
+            const std::string shut = "the Mac shut down in order at " + utc_of(e.orderly) +
+                                     " and booted at " + utc_of(e.first_boot);
+            if (e.last_write < e.orderly - e.slack) {
+                return {verdict_kind::unresolved, shut + ", but " + written + ", more than " +
+                                                      std::to_string(e.slack) + " s before it"};
+            }
+            if (e.update) {
+                return {verdict_kind::d, shut + ", and install.log shows a new system version "
+                                                "after the boot: a restart for an update"};
+            }
+            return {verdict_kind::stopped,
+                    shut + ", and install.log shows no update: a person or another process"};
+        }
+        return {verdict_kind::unresolved,
+                "the Mac stopped with no shutdown record before its boot at " +
+                    utc_of(e.first_boot) +
+                    ": a power, battery or thermal stop, or the power button held down, which "
+                    "the check cannot tell apart (the kernel's shutdown reason: " +
+                    (e.shutdown_reason.empty() ? std::string("not known for that boot")
+                                               : e.shutdown_reason) +
+                    ")"};
+    }
+    if (!e.unread.empty()) {
+        return {verdict_kind::unresolved,
+                "the Mac did not restart, and these could not be read: " + unread_text(e.unread)};
     }
     return {verdict_kind::stopped,
             "the Mac did not restart, and no crash report or memory-kill report names "
@@ -719,11 +766,22 @@ void add_crashes(aa::key_values &kv, const std::vector<crash_report> &crashes)
 
 } // namespace
 
+namespace {
+
+void add_unread(aa::key_values &kv, const std::vector<std::string> &unread)
+{
+    for (const std::string &u : unread) {
+        kv.emplace_back("unread", u);
+    }
+}
+
+} // namespace
+
 aa::key_values lines_of(const after_signal &e, const verdict &v)
 {
     aa::key_values kv{{"check", "signal"},
                       {"verdict", name_of(v.what)},
-                      {"why", v.why},
+                      {"why", clean(v.why)},
                       {"signal", std::to_string(e.signal)},
                       {"pid", std::to_string(e.pid)}};
     add_crashes(kv, e.crashes);
@@ -731,29 +789,36 @@ aa::key_values lines_of(const after_signal &e, const verdict &v)
     if (!e.jetsam_file.empty()) {
         kv.emplace_back("jetsam_reason", e.jetsam_reason);
     }
+    kv.emplace_back("log_memory_kill", e.log_kill.empty() ? "none" : e.log_kill);
+    add_unread(kv, e.unread);
     return kv;
 }
 
 aa::key_values lines_of(const after_loss &e, const verdict &v)
 {
-    aa::key_values kv{{"check", "launcher lost"},
-                      {"verdict", name_of(v.what)},
-                      {"why", v.why},
-                      {"attempt_started_utc", utc_of(e.start)},
-                      {"boot_utc", utc_of(e.boot)},
-                      {"restarted", e.boot > e.start ? "1" : "0"},
-                      {"slot_pid", std::to_string(e.slot_pid)},
-                      {"launcher_pid", std::to_string(e.launcher_pid)}};
-    for (const std::string &p : e.panics) {
-        kv.emplace_back("panic_report", p);
+    aa::key_values kv{
+        {"check", "launcher lost"},
+        {"verdict", name_of(v.what)},
+        {"why", clean(v.why)},
+        {"attempt_started_utc", utc_of(e.start)},
+        {"files_last_written_utc", e.last_write > 0 ? utc_of(e.last_write) : "NA"},
+        {"slack_s", std::to_string(e.slack)},
+        {"slot_pid", std::to_string(e.slot_pid)},
+        {"launcher_pid", std::to_string(e.launcher_pid)},
+        {"boots_since_start", std::to_string(e.boots)},
+        {"first_boot_utc", e.first_boot > 0 ? utc_of(e.first_boot) : "none"},
+        {"orderly_shutdown_utc", e.orderly > 0 ? utc_of(e.orderly) : "none"},
+        {"kernel_shutdown_reason", e.shutdown_reason.empty() ? "NA" : clean(e.shutdown_reason)}};
+    for (const panic_report &p : e.panics) {
+        kv.emplace_back("panic_report", p.name + " at " + (p.time > 0 ? utc_of(p.time) : "NA"));
     }
-    kv.emplace_back("shutdown_cause", e.cause_found ? std::to_string(e.cause) : "none");
     kv.emplace_back("update_in_install_log", e.update ? "1" : "0");
     add_crashes(kv, e.crashes);
     kv.emplace_back("jetsam_report", e.jetsam_file.empty() ? "none" : e.jetsam_file);
     if (!e.jetsam_file.empty()) {
         kv.emplace_back("jetsam_reason", e.jetsam_name + " " + e.jetsam_reason);
     }
+    add_unread(kv, e.unread);
     return kv;
 }
 

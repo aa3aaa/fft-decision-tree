@@ -166,9 +166,13 @@ struct hooks {
     std::function<rule_d::after_signal(long pid, int signal, const std::string &started_utc)>
         signal_check;
     // Rule (d)'s check of an attempt whose launcher ended with it (--push-record of a directory
-    // with no launch.tsv), from its start record on. false, with why, when it cannot be made.
-    std::function<bool(const aa::key_values &start, rule_d::after_loss &out, std::string &why)>
+    // with no launch.tsv), from its local directory and start record. false, with why, when it
+    // cannot be made.
+    std::function<bool(const std::string &dir, const aa::key_values &start, rule_d::after_loss &out,
+                       std::string &why)>
         loss_check;
+    // "" unless the start record's fcp_slot or launcher still runs (--push-record refuses then).
+    std::function<std::string(const aa::key_values &start)> running;
     // Creates a new empty directory; false if it exists or cannot be made.
     std::function<bool(const std::string &path)> make_dir;
     std::function<bool(const std::string &path)> exists;

@@ -737,6 +737,10 @@ int main(int argc, char **argv)
                      o.heartbeat_fd);
         return 2;
     }
+    if (o.heartbeat_fd >= 0) {
+        // The heartbeat is fcp_slot's own: a command it runs (pmset, sysctl) does not inherit it.
+        fcntl(o.heartbeat_fd, F_SETFD, FD_CLOEXEC);
+    }
     if (slot::is_part(o.slot)) {
         // The part's own refusal comes before its θ files are read; run_part makes it again.
         if (const std::string refusal = slot::part_refusal(length_table::builtin(), o);

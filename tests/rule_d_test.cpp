@@ -41,6 +41,24 @@ TEST(RuleDJson, ReadsWhatReportsHold)
     EXPECT_FALSE(parse_json(std::string(100, '[') + std::string(100, ']'), v, why));
     EXPECT_NE(why.find("nesting"), std::string::npos) << why;
     EXPECT_TRUE(parse_json(std::string(60, '[') + std::string(60, ']'), v, why)) << why;
+    // Two high halves of a pair: each is replaced, and no lone half is written.
+    ASSERT_TRUE(parse_json("\"\\ud83d\\ud83d\"", v, why)) << why;
+    EXPECT_EQ(v.str, "\xef\xbf\xbd\xef\xbf\xbd");
+}
+
+TEST(RuleDJson, KeepsReportTextFitForARecord)
+{
+    // A pid too large for a pid reads as none: the report is refused, or its sender unknown.
+    crash_report r;
+    EXPECT_FALSE(parse_crash_report("{}\n{\"procName\":\"fcp_slot\",\"pid\":1e300}", r));
+    ASSERT_TRUE(parse_crash_report("{}\n{\"procName\":\"fcp\\tslot\\n\",\"pid\":12,"
+                                   "\"termination\":{\"byPid\":-1e300}}",
+                                   r));
+    EXPECT_EQ(r.pid, 12);
+    EXPECT_EQ(r.by_pid, 0);
+    EXPECT_EQ(r.proc, "fcp?slot?"); // no tab or line break reaches a key-value line
+    EXPECT_EQ(clean("a\tb\x7f"), "a?b?");
+    EXPECT_EQ(clean("caf\xc3\xa9"), "caf\xc3\xa9");
 }
 
 TEST(RuleDReports, ReadsCrashAndMemoryKillReports)
@@ -74,23 +92,32 @@ TEST(RuleDReports, ReadsCrashAndMemoryKillReports)
     EXPECT_FALSE(jetsam_reason(jet, 0, name, reason));
 }
 
-TEST(RuleDReports, ReadsTheShutdownCauseAndTheInstallLog)
+TEST(RuleDReports, ReadsTheKernelsMemoryKillsTimesAndTheInstallLog)
 {
-    int cause = 0;
-    EXPECT_TRUE(
-        shutdown_cause("x\n2026-12-09 09:57:40.1 kernel: Previous shutdown cause: 5\n", cause));
-    EXPECT_EQ(cause, 5);
-    EXPECT_TRUE(shutdown_cause("Previous shutdown cause:  -128", cause));
-    EXPECT_EQ(cause, -128);
-    EXPECT_FALSE(shutdown_cause("Previous shutdown cause: none", cause));
-    EXPECT_FALSE(shutdown_cause("", cause));
-    EXPECT_EQ(kind_of(5), cause_kind::software);
-    EXPECT_EQ(kind_of(3), cause_kind::button);
-    EXPECT_EQ(kind_of(0), cause_kind::power);
-    EXPECT_EQ(kind_of(-60), cause_kind::battery);
-    EXPECT_EQ(kind_of(-95), cause_kind::thermal);
-    EXPECT_EQ(kind_of(-128), cause_kind::other);
-    EXPECT_EQ(meaning_of(-128), "a cause this check does not know");
+    const std::string log =
+        "2026-12-17 21:00:00.1 Df kernel[0:1] memorystatus: killing_specific_process pid 77 "
+        "[other] (per-process-limit 0 0s) 30KB\n"
+        "2026-12-17 21:00:01.1 Df kernel[0:1] memorystatus: killing_idle_process pid 78 "
+        "[fcp_slot] (vm-pageshortage 0 0s) 30KB\n"
+        "2026-12-17 21:00:02.1 Df kernel[0:1] something else pid 79 [fcp_slot] (x)\n";
+    std::string reason;
+    EXPECT_TRUE(memory_kill_line(log, 78, "fcp_slot", reason));
+    EXPECT_EQ(reason, "vm-pageshortage");
+    EXPECT_FALSE(memory_kill_line(log, 77, "fcp_slot", reason)); // another process's pid
+    EXPECT_FALSE(memory_kill_line(log, 79, "fcp_slot", reason)); // not a memory kill
+    EXPECT_FALSE(memory_kill_line(log, 7, "fcp_slot", reason));  // "pid 7" is not "pid 78"
+    EXPECT_FALSE(memory_kill_line("", 78, "fcp_slot", reason));
+
+    long long when = 0, expect = 0;
+    ASSERT_TRUE(parse_utc("2026-12-17T10:05:11Z", expect));
+    ASSERT_TRUE(report_time("{\"bug_type\":\"210\",\"timestamp\":\"2026-12-17 21:05:11.00 "
+                            "+1100\"}\n{}",
+                            when));
+    EXPECT_EQ(when, expect);
+    ASSERT_TRUE(report_time("{\"timestamp\":\"2026-12-17 10:05:11 +0000\"}", when));
+    EXPECT_EQ(when, expect);
+    EXPECT_FALSE(report_time("{\"bug_type\":\"210\"}\n{}", when));
+    EXPECT_FALSE(report_time("not a report", when));
 
     long long t = 0;
     ASSERT_TRUE(parse_utc("2026-12-17T12:47:39Z", t));
@@ -105,18 +132,18 @@ TEST(RuleDReports, ReadsTheShutdownCauseAndTheInstallLog)
     EXPECT_EQ(local, t);
     EXPECT_FALSE(install_log_time("Dec 17 23:47:39 host x", local));
 
-    const std::string log =
-        "2026-12-17 20:00:00+11 h softwareupdated[1]: Previous System Version : 26.6.2 (25G83), "
-        "Current System Version : 26.6.2 (25G83)\n"
-        "2026-12-17 23:00:00+11 h softwareupdated[2]: Previous System Version : 26.6.2 (25G83), "
-        "Current System Version : 26.7 (25H5)\n";
+    const std::string install =
+        "2026-12-17 20:00:00+11 h softwareupdated[1]: Previous System Version : 1.0 (1A1), "
+        "Current System Version : 1.0 (1A1)\n"
+        "2026-12-17 23:00:00+11 h softwareupdated[2]: Previous System Version : 1.0 (1A1), "
+        "Current System Version : 1.1 (1B2)\n";
     long long nine = 0, eleven = 0, midnight = 0;
     ASSERT_TRUE(parse_utc("2026-12-17T09:00:00Z", nine)); // 20:00 at +11
     ASSERT_TRUE(parse_utc("2026-12-17T11:00:00Z", eleven));
     ASSERT_TRUE(parse_utc("2026-12-17T13:00:00Z", midnight));
-    EXPECT_FALSE(update_between(log, nine, eleven)); // the same version
-    EXPECT_TRUE(update_between(log, nine, midnight));
-    EXPECT_FALSE(update_between(log, midnight, midnight + 3600));
+    EXPECT_FALSE(update_between(install, nine, eleven)); // the same version
+    EXPECT_TRUE(update_between(install, nine, midnight));
+    EXPECT_FALSE(update_between(install, midnight, midnight + 3600));
     EXPECT_FALSE(update_between("", nine, midnight));
 }
 
@@ -155,6 +182,16 @@ TEST(RuleDVerdicts, ASignalIsTheSystemsOnlyAsItsReportsShow)
     v = judge_signal(e);
     EXPECT_EQ(v.what, verdict_kind::stopped);
     EXPECT_NE(v.why.find("SIGKILL"), std::string::npos) << v.why;
+    // A source that could not be read: no report is no evidence.
+    e.unread = {"the system's reports"};
+    v = judge_signal(e);
+    EXPECT_EQ(v.what, verdict_kind::unresolved);
+    EXPECT_NE(v.why.find("the system's reports"), std::string::npos) << v.why;
+    // The kernel's memory-kill line in the log.
+    e.log_kill = "vm-pageshortage";
+    EXPECT_EQ(judge_signal(e).what, verdict_kind::d);
+    e.log_kill.clear();
+    e.unread.clear();
     e.jetsam_file = "JetsamEvent-x.ips";
     e.jetsam_reason = "per-process-limit";
     EXPECT_EQ(judge_signal(e).what, verdict_kind::d);
@@ -162,48 +199,79 @@ TEST(RuleDVerdicts, ASignalIsTheSystemsOnlyAsItsReportsShow)
     ASSERT_GE(lines.size(), 2u);
     EXPECT_EQ(lines[0], (std::pair<std::string, std::string>{"check", "signal"}));
     EXPECT_EQ(lines[1].second, "d");
-    EXPECT_EQ(lines.back(),
-              (std::pair<std::string, std::string>{"jetsam_reason", "per-process-limit"}));
+    EXPECT_EQ(lines.back(), (std::pair<std::string, std::string>{"log_memory_kill", "none"}));
+    // SIGQUIT (Ctrl-\\) is a person's, as SIGINT is, even with a crash report.
+    after_signal quit;
+    quit.pid = 7;
+    quit.signal = SIGQUIT;
+    EXPECT_EQ(judge_signal(quit).what, verdict_kind::stopped);
+    crash_report q = crash_of(7, 7, "fcp_slot");
+    q.signal = "SIGQUIT";
+    quit.crashes = {q};
+    EXPECT_EQ(judge_signal(quit).what, verdict_kind::stopped);
 }
 
 TEST(RuleDVerdicts, ALostLauncherIsJudgedFromTheRestartOrTheReports)
 {
     after_loss e;
     e.start = 1000;
-    e.boot = 2000;                                           // restarted
-    EXPECT_EQ(judge_loss(e).what, verdict_kind::unresolved); // no cause found
-    e.cause_found = true;
-    for (const int c : {0, -60, -95}) {
-        e.cause = c;
-        EXPECT_EQ(judge_loss(e).what, verdict_kind::d) << c;
-    }
-    e.cause = 5;
+    e.last_write = 1900;
+    e.slack = 600;
+    e.first_boot = 2000; // restarted
+    e.boots = 1;
+    // No shutdown record before the boot: a power, battery or thermal stop, or the button held
+    // down, which the records cannot tell apart.
+    verdict v = judge_loss(e);
+    EXPECT_EQ(v.what, verdict_kind::unresolved);
+    EXPECT_NE(v.why.find("not known for that boot"), std::string::npos) << v.why;
+    e.shutdown_reason = "made-up reason";
+    EXPECT_NE(judge_loss(e).why.find("made-up reason"), std::string::npos);
+    // An orderly shutdown: an update's restart, else a person's.
+    e.orderly = 1950;
     EXPECT_EQ(judge_loss(e).what, verdict_kind::stopped);
     e.update = true;
-    verdict v = judge_loss(e);
+    v = judge_loss(e);
     EXPECT_EQ(v.what, verdict_kind::d);
     EXPECT_NE(v.why.find("a restart for an update"), std::string::npos) << v.why;
-    e.cause = 3;
-    EXPECT_EQ(judge_loss(e).what, verdict_kind::stopped);
-    e.cause = -128;
-    EXPECT_EQ(judge_loss(e).what, verdict_kind::unresolved);
-    e.panics = {"panic-full-x.panic"};
+    // ... but not when the attempt had been silent long before it.
+    e.last_write = 1300;
+    v = judge_loss(e);
+    EXPECT_EQ(v.what, verdict_kind::unresolved);
+    EXPECT_NE(v.why.find("more than 600 s before it"), std::string::npos) << v.why;
+    e.last_write = 1900;
+    // A panic between the start and the boot, near the last write: (d).
+    e.panics = {{"panic-full-x.panic", 1960}};
     EXPECT_EQ(judge_loss(e).what, verdict_kind::d);
+    e.panics = {{"panic-full-x.panic", 2900}};      // after the boot: another stop's
+    EXPECT_EQ(judge_loss(e).what, verdict_kind::d); // still the update's restart
+    e.panics = {{"panic-full-x.panic", 1960}};
+    e.last_write = 1200;
+    EXPECT_EQ(judge_loss(e).what, verdict_kind::unresolved);
+    e.panics = {{"a panic report", 0}}; // its time cannot be read
+    EXPECT_EQ(judge_loss(e).what, verdict_kind::unresolved);
 
     after_loss same;
     same.start = 2000;
-    same.boot = 1000; // no restart
+    same.last_write = 2100;
     same.slot_pid = 7;
     same.launcher_pid = 6;
     EXPECT_EQ(judge_loss(same).what, verdict_kind::stopped);
     same.crashes = {crash_of(5, 5, "fcp_slot")}; // not either pid
     EXPECT_EQ(judge_loss(same).what, verdict_kind::stopped);
+    same.unread = {"the user's crash reports"};
+    EXPECT_EQ(judge_loss(same).what, verdict_kind::unresolved);
+    same.unread.clear();
     crash_report launcher = crash_of(6, 6, "fcp_launch");
     launcher.proc = "fcp_launch";
     same.crashes = {launcher};
     v = judge_loss(same);
     EXPECT_EQ(v.what, verdict_kind::d);
     EXPECT_NE(v.why.find("fcp_launch crashed"), std::string::npos) << v.why;
+    // fcp_slot's report naming the launcher as SIGABRT's sender: the watchdog.
+    same.crashes = {crash_of(7, 6, "fcp_launch")};
+    v = judge_loss(same);
+    EXPECT_EQ(v.what, verdict_kind::d);
+    EXPECT_NE(v.why.find("watchdog"), std::string::npos) << v.why;
     same.crashes.clear();
     same.jetsam_file = "JetsamEvent-x.ips";
     same.jetsam_name = "fcp_launch";
@@ -213,7 +281,7 @@ TEST(RuleDVerdicts, ALostLauncherIsJudgedFromTheRestartOrTheReports)
     const auto lines = lines_of(e, judge_loss(e));
     ASSERT_GE(lines.size(), 4u);
     EXPECT_EQ(lines[0], (std::pair<std::string, std::string>{"check", "launcher lost"}));
-    EXPECT_EQ(lines[1].second, "d");
+    EXPECT_EQ(lines[1].second, "unresolved");
     EXPECT_EQ(lines[3],
               (std::pair<std::string, std::string>{"attempt_started_utc", "1970-01-01T00:16:40Z"}));
 

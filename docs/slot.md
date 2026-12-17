@@ -44,7 +44,8 @@ E0's and T0's parts take another command (§9).
     §4);
   - `--heartbeat-fd 3` names the pipe its watchdog listens on. After a ledger line, at most once a
     second, the run writes one byte there, without blocking, so the watchdog hears that batches
-    still end. `--watchdog-s` gives the watchdog's time, for the start record only.
+    still end. The commands it runs (`pmset`, `sysctl`) do not inherit the pipe. `--watchdog-s`
+    gives the watchdog's time, for the start record only.
 
 ## 2. The plan list
 

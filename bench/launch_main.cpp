@@ -12,7 +12,8 @@
 //                                         (push one attempt's files that were not pushed)
 //
 // Common options: --remote NAME (default origin), --fcp-slot PATH (default: the fcp_slot next to
-// this binary), --watchdog-s S (default 3600: no batch ending in S seconds stops the attempt). Run
+// this binary), --watchdog-s S (10 to 86400, default 3600: no batch ending in S seconds stops the
+// attempt). Run
 // it from the checkout whose commit it records, that commit on the remote: the records go to the
 // branch rehearsal/NAME/<slot> of the remote, each attempt under
 // results/prereg/rehearsal/NAME/<slot>-<k>/. --records must be outside the checkout.
@@ -137,9 +138,10 @@ int main(int argc, char **argv)
         return signal_check(reports, sys, pid, sig, started_utc,
                             rule_d::is_crash_signal(sig) ? 60 : 20);
     };
-    h.loss_check = [reports, sys](const aa::key_values &start, rule_d::after_loss &out,
-                                  std::string &w) {
-        return loss_check(reports, sys, start, out, w);
+    h.loss_check = [reports, sys](const std::string &dir, const aa::key_values &start,
+                                  rule_d::after_loss &out, std::string &w) {
+        return loss_check(reports, sys, dir, start, out, w);
     };
+    h.running = still_running;
     return cmd == command::push_record ? run_push_record(o, h) : run_launch(o, h);
 }

@@ -220,5 +220,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   launcher stops an attempt with no batch ending in a set time (`fcp_slot` sends a heartbeat as
   its ledger lines are written), void under (d), and records each attempt's longest wait for
   `model-v1` to fix that time. An attempt with no end record is judged from the system's crash,
-  memory-kill and panic reports, the shutdown cause and `install.log`, and the evidence is pushed
-  with it. It is tested on fakes, on shell children and on made-up reports.
+  memory-kill and panic reports, the kernel's memory-kill lines, the boot and shutdown records
+  and `install.log`, and the evidence is pushed with it. It is tested on fakes, on shell
+  children and on made-up reports.

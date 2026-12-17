@@ -53,13 +53,17 @@ bool parse_crash_report(const std::string &text, crash_report &out);
 // process with pid is in it with a kill reason (such as per-process-limit), and its name.
 bool jetsam_reason(const std::string &text, long pid, std::string &name, std::string &reason);
 
-// "Previous shutdown cause: N" in the system log's text, which the kernel writes at boot.
-bool shutdown_cause(const std::string &log_text, int &cause);
+// The kernel's memory-kill line in the unified log ("memorystatus: killing... pid N [name]
+// (reason ...)") for pid and name: its reason's first word.
+bool memory_kill_line(const std::string &log_text, long pid, const std::string &name,
+                      std::string &reason);
 
-// A shutdown cause's kind: a reading of the codes macOS logs (docs/launch.md §9).
-enum class cause_kind : std::uint8_t { power, battery, thermal, software, button, other };
-cause_kind kind_of(int cause);
-std::string meaning_of(int cause);
+// A report's own time: its header's "timestamp" ("YYYY-MM-DD HH:MM:SS[.ff] +HHMM"), as seconds
+// since 1970; false when it has none.
+bool report_time(const std::string &text, long long &t);
+
+// Text from a report or the log, made safe for a key-value line: control characters become '?'.
+std::string clean(const std::string &s);
 
 // ---- Times -------------------------------------------------------------------------------------
 
@@ -68,8 +72,9 @@ bool parse_utc(const std::string &s, long long &t);
 std::string utc_of(long long t);
 // The time at the start of an install.log line, "YYYY-MM-DD HH:MM:SS+HH" (or -HH, +HHMM).
 bool install_log_time(const std::string &line, long long &t);
-// Whether install.log shows an update between from and to: softwareupdated, as it starts, writes
-// "Previous System Version : A, Current System Version : B"; A and B differ after an update.
+// Whether install.log shows an update between from and to: softwareupdated, as it starts after a
+// boot, writes "Previous System Version : A, Current System Version : B"; A and B differ after an
+// update.
 bool update_between(const std::string &install_log, long long from, long long to);
 
 // ---- Verdicts ----------------------------------------------------------------------------------
@@ -91,31 +96,44 @@ struct verdict {
 bool is_crash_signal(int sig);
 
 // fcp_slot ended on a signal while the launcher ran on, so the system did not shut down: a crash
-// report of its pid, or a memory-kill report naming it, is the system's word.
+// report of its pid, or a memory kill naming it (a report, or the kernel's line in the log), is
+// the system's word. A source that could not be read makes "no report" unresolved.
 struct after_signal {
     int signal = 0;
     long pid = 0;
     std::vector<crash_report> crashes; // the reports found; the one of pid is used
     std::string jetsam_file, jetsam_reason;
+    std::string log_kill;            // the kernel's memory-kill reason for pid, from the log
+    std::vector<std::string> unread; // sources that could not be read
 };
 verdict judge_signal(const after_signal &e);
 
+struct panic_report {
+    std::string name;   // its file's name, when the system's own pattern (else a placeholder)
+    long long time = 0; // its header's timestamp; 0 when unknown
+};
+
 // The launcher ended too (its launch.tsv is missing), so --push-record asks what happened from
-// the attempt's start on.
+// the attempt's start on: the first restart after it, if any (wtmp's boot and shutdown records),
+// else the reports of fcp_slot and the launcher. A restart or panic is blamed only if the
+// attempt's files were written within slack of it.
 struct after_loss {
-    long long start = 0;             // the attempt's start (start.tsv's started_utc)
-    long long boot = 0;              // the Mac's last boot (kern.boottime)
-    long slot_pid = 0;               // start.tsv's pid: fcp_slot
-    long launcher_pid = 0;           // start.tsv's ppid: the launcher
-    std::vector<std::string> panics; // panic reports written between start and 10 minutes after
-                                     // boot
-    bool cause_found = false;
-    int cause = 0;                     // the boot's "Previous shutdown cause"
-    bool update = false;               // install.log shows an update from start to an hour
-                                       // after boot
-    std::vector<crash_report> crashes; // fcp_slot's and fcp_launch's, written after start
-    std::string jetsam_file;           // a memory-kill report naming either pid
+    long long start = 0;              // the attempt's start (start.tsv's started_utc)
+    long long last_write = 0;         // the newest of the attempt's local files
+    long long slack = 0;              // start.tsv's watchdog_s, plus 600 s
+    long slot_pid = 0;                // start.tsv's pid: fcp_slot
+    long launcher_pid = 0;            // start.tsv's ppid: the launcher
+    long long first_boot = 0;         // the first boot after start; 0 when none
+    int boots = 0;                    // boots after start
+    long long orderly = 0;            // a shutdown record between start and first_boot; 0 when none
+    std::string shutdown_reason;      // kern.shutdownreason, when first_boot is this boot
+    std::vector<panic_report> panics; // written from start to an hour after first_boot
+    bool update = false;              // a new system version in install.log within an hour
+                                      // after first_boot
+    std::vector<crash_report> crashes; // fcp_slot's and fcp_launch's, in the window
+    std::string jetsam_file;           // a memory-kill report naming either, by pid and name
     std::string jetsam_name, jetsam_reason;
+    std::vector<std::string> unread; // sources that could not be read
 };
 verdict judge_loss(const after_loss &e);
 
