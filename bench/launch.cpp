@@ -32,13 +32,15 @@ const std::set<std::string> kPartOnly{"--b2_1",         "--b2_2",    "--b2_3",  
                                       "--time-limit-s", "--partial"};
 // fcp_slot's options that only the launcher sets.
 const std::set<std::string> kLauncherSets{
-    "--attempt", "--out", "--commit", "--handshake", "--following-part", "--launcher-sha256"};
+    "--attempt",         "--out",         "--commit", "--handshake", "--following-part",
+    "--launcher-sha256", "--heartbeat-fd"};
 
 } // namespace
 
 command parse_args(const std::vector<std::string> &args, options &o, std::string &why)
 {
     bool part_only = false;
+    bool watchdog_set = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
         auto value = [&](std::string &out) {
@@ -103,6 +105,18 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             if (!value(o.push_record)) {
                 return command::usage;
             }
+        } else if (a == "--watchdog-s") {
+            if (!value(v)) {
+                return command::usage;
+            }
+            char *end = nullptr;
+            const double x = std::strtod(v.c_str(), &end);
+            if (v.empty() || end != v.c_str() + v.size() || !(x >= 10) || !(x <= 86400)) {
+                why = "--watchdog-s " + v + " is not a number of seconds from 10 to 86400";
+                return command::usage;
+            }
+            o.watchdog_s = x;
+            watchdog_set = true;
         } else if (a == "--smoke") {
             o.smoke = true;
         } else if (a == "--partial") {
@@ -138,7 +152,7 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
     }
     if (!o.push_record.empty()) {
         if (o.series.empty() || o.slot_set || !o.list.empty() || !o.lengths.empty() ||
-            !o.pass.empty() || o.smoke || !o.records.empty()) {
+            !o.pass.empty() || o.smoke || !o.records.empty() || watchdog_set) {
             why = "--push-record takes --series, and --remote, and nothing else";
             return command::usage;
         }
@@ -205,7 +219,7 @@ std::string name_of(outcome w)
     case outcome::stopped:
         return "stopped, not under (d)";
     case outcome::unresolved:
-        return "no end record";
+        return "unresolved";
     }
     return "?";
 }
@@ -238,6 +252,66 @@ aa::key_values parse_kv(const std::string &text)
     return kv;
 }
 
+namespace {
+
+// An attempt with no end record: the watchdog's stop, SIGINT, an exit with no end record, or the
+// verdict of rule (d)'s check, in that order.
+void judge_no_end(const record_dir &r, judged &out)
+{
+    const std::string ended = value_of(r.launch, "fcp_slot_exit");
+    if (value_of(r.launch, "watchdog") == "fired") {
+        out.what = outcome::void_d;
+        out.why = "the watchdog stopped fcp_slot: no batch ended in " +
+                  value_of(r.launch, "watchdog_s") + " s (the harness's watchdog)";
+        return;
+    }
+    if (ended == "signal " + std::to_string(SIGINT) ||
+        ended == "signal " + std::to_string(SIGQUIT)) {
+        // The system never stops a process with SIGINT or SIGQUIT: Ctrl-C or Ctrl-\, or another
+        // process, did.
+        const bool quit = ended == "signal " + std::to_string(SIGQUIT);
+        out.what = outcome::stopped;
+        out.why = quit ? "SIGQUIT ended fcp_slot: Ctrl-\\, or another process"
+                       : "SIGINT ended fcp_slot: Ctrl-C, or another process";
+        return;
+    }
+    if (!ended.empty() && ended.find_first_not_of("0123456789") == std::string::npos) {
+        // fcp_slot writes its end record on every way out after its start record; an exit
+        // without one is its own error, with its error log in fcp_slot-output.txt.
+        out.what = outcome::void_d;
+        out.why = "fcp_slot exited (exit " + ended +
+                  ") with no end record: the harness ended on an error (its log: " + kOutputFile +
+                  ")";
+        return;
+    }
+    rule_d::verdict_kind v{};
+    if (rule_d::parse_verdict(value_of(r.launch, "rule_d"), v)) {
+        const std::string why = value_of(r.launch, "rule_d_why");
+        switch (v) {
+        case rule_d::verdict_kind::d:
+            out.what = outcome::void_d;
+            out.why = "rule (d)'s check: " + why;
+            return;
+        case rule_d::verdict_kind::stopped:
+            out.what = outcome::stopped;
+            out.why = "rule (d)'s check: " + why;
+            return;
+        case rule_d::verdict_kind::unresolved:
+            out.what = outcome::unresolved;
+            out.why =
+                "rule (d)'s check left it unresolved (" + why + "): a person reads " + kRuleDFile;
+            return;
+        }
+    }
+    out.what = outcome::unresolved;
+    out.why = r.launch.empty()
+                  ? "it has no end record and no launch.tsv: its launcher ended with it; push its "
+                    "directory with --push-record, which runs rule (d)'s check"
+                  : "it has no end record, and rule (d)'s check has no verdict on it";
+}
+
+} // namespace
+
 bool judge(const record_dir &r, judged &out, std::string &why)
 {
     if (!slot::parse_slot(r.slot, out.slot)) {
@@ -256,15 +330,7 @@ bool judge(const record_dir &r, judged &out, std::string &why)
     }
     const std::string exit = value_of(r.end, "exit");
     if (exit.empty()) {
-        if (value_of(r.launch, "fcp_slot_exit") == "signal " + std::to_string(SIGINT)) {
-            // The system never stops a process with SIGINT: Ctrl-C, or another process, did.
-            out.what = outcome::stopped;
-            out.why = "SIGINT ended fcp_slot: Ctrl-C, or another process";
-            return true;
-        }
-        out.what = outcome::unresolved;
-        out.why = "it has no end record: it stopped without ending (rule (d) needs the system "
-                  "log, which the launcher does not read yet)";
+        judge_no_end(r, out);
         return true;
     }
     // The harness's own errors (d): exit 3, and exit 4, where the launcher could not push the
@@ -536,6 +602,8 @@ struct runner {
             argv.insert(argv.end(), {"--launcher-sha256", h.launcher_sha256});
         }
         argv.emplace_back("--handshake");
+        argv.insert(argv.end(), {"--heartbeat-fd", std::to_string(kHeartbeatFd), "--watchdog-s",
+                                 seconds(o.watchdog_s)});
         argv.insert(argv.end(), o.pass.begin(), o.pass.end());
 
         say("fcp_launch: attempt " + name + (n != 0 ? ", n " + std::to_string(n) : "") +
@@ -572,27 +640,57 @@ struct runner {
                 start_commit = pushed;
                 say("fcp_launch: start record pushed to " + branch_of(o) + " (" + pushed + ")");
                 return slot::kPushedReply;
-            });
+            },
+            o.watchdog_s);
         const std::string exit_text =
             c.signal != 0 ? "signal " + std::to_string(c.signal) : std::to_string(c.exit);
-        aa::key_values launch{{"tool", "fcp_launch"},
-                              {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
-                              {"series", o.series.empty() ? "-" : o.series},
-                              {"branch", o.smoke ? "-" : branch_of(o)},
-                              {"record_dir", repo},
-                              {"slot", slot::name_of(o.slot)},
-                              {"attempt", std::to_string(k)},
-                              {"n", n != 0 ? std::to_string(n) : "NA"},
-                              {"following_part", following ? "1" : "0"},
-                              {"commit", commit.empty() ? "NA (smoke)" : commit},
-                              {"launcher_sha256", h.launcher_sha256},
-                              {"fcp_slot", clockdiag::redact_home(slot_path(), h.home)},
-                              {"handshake_reached", c.ready ? "1" : "0"},
-                              {"start_pushed", start_commit},
-                              {"start_push_s", start_push_s >= 0 ? seconds(start_push_s) : "NA"},
-                              {"fcp_slot_exit", exit_text},
-                              {"started_utc", started_utc},
-                              {"ended_utc", h.utc_now ? h.utc_now() : "NA"}};
+        if (c.watchdog_fired) {
+            say("fcp_launch: the watchdog stopped fcp_slot: no batch ended in " +
+                seconds(o.watchdog_s) + " s");
+        }
+        aa::key_values launch{
+            {"tool", "fcp_launch"},
+            {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
+            {"series", o.series.empty() ? "-" : o.series},
+            {"branch", o.smoke ? "-" : branch_of(o)},
+            {"record_dir", repo},
+            {"slot", slot::name_of(o.slot)},
+            {"attempt", std::to_string(k)},
+            {"n", n != 0 ? std::to_string(n) : "NA"},
+            {"following_part", following ? "1" : "0"},
+            {"commit", commit.empty() ? "NA (smoke)" : commit},
+            {"launcher_sha256", h.launcher_sha256},
+            {"fcp_slot", clockdiag::redact_home(slot_path(), h.home)},
+            {"handshake_reached", c.ready ? "1" : "0"},
+            {"start_pushed", start_commit},
+            {"start_push_s", start_push_s >= 0 ? seconds(start_push_s) : "NA"},
+            {"fcp_slot_exit", exit_text},
+            {"fcp_slot_pid", c.pid > 0 ? std::to_string(c.pid) : "NA"},
+            {"watchdog_s", seconds(o.watchdog_s)},
+            {"watchdog", c.watchdog_fired ? "fired" : "no"},
+            {"largest_heartbeat_gap_s", c.largest_gap_s >= 0 ? seconds(c.largest_gap_s) : "NA"},
+            {"heartbeats", std::to_string(c.beats)},
+            {"started_utc", started_utc},
+            {"ended_utc", h.utc_now ? h.utc_now() : "NA"}};
+        const aa::key_values end_now = h.read_kv(r.dir + "/end.tsv");
+        if (c.ready && c.signal != 0 && c.signal != SIGINT && c.signal != SIGQUIT &&
+            !c.watchdog_fired && value_of(end_now, "exit").empty()) {
+            // Rule (d): what the system's reports say of a signal that ended fcp_slot.
+            say("fcp_launch: fcp_slot ended on signal " + std::to_string(c.signal) +
+                " with no end record: rule (d)'s check reads the system's reports");
+            rule_d::after_signal e;
+            if (h.signal_check) {
+                e = h.signal_check(c.pid, c.signal, started_utc);
+            }
+            e.signal = c.signal;
+            e.pid = c.pid;
+            const rule_d::verdict v = rule_d::judge_signal(e);
+            launch.emplace_back("rule_d", rule_d::name_of(v.what));
+            launch.emplace_back("rule_d_why", rule_d::clean(v.why));
+            if (!h.write_kv(r.dir + "/" + kRuleDFile, rule_d::lines_of(e, v))) {
+                say("fcp_launch: cannot write " + r.dir + "/" + kRuleDFile);
+            }
+        }
         if (!h.write_kv(r.dir + "/" + kLaunchFile, launch)) {
             say("fcp_launch: cannot write " + r.dir + "/" + kLaunchFile);
         }
@@ -611,7 +709,7 @@ struct runner {
                       slot::name_of(o.slot),
                       k,
                       h.read_kv(r.dir + "/start.tsv"),
-                      h.read_kv(r.dir + "/end.tsv"),
+                      end_now,
                       h.read_kv(r.dir + "/void.tsv"),
                       o.series,
                       launch};
@@ -619,9 +717,6 @@ struct runner {
         if (!judge(rd, r.j, why)) {
             r.j.what = outcome::unresolved;
             r.j.why = why;
-        }
-        if (c.signal != 0 && r.j.what == outcome::unresolved) {
-            r.j.why = "fcp_slot ended on signal " + std::to_string(c.signal) + "; " + r.j.why;
         }
         if (o.smoke) {
             r.pushed = true;
@@ -653,7 +748,8 @@ struct runner {
             say("fcp_launch: the run made no attempt");
             return;
         }
-        say("fcp_launch: the run's attempts (duration, peak memory, largest ledger file):");
+        say("fcp_launch: the run's attempts (duration, peak memory, largest ledger file, longest "
+            "wait for a heartbeat):");
         for (const ran &r : done) {
             const std::string name = slot::name_of(o.slot) + "-" + std::to_string(r.attempt) +
                                      (r.n != 0 ? " n " + std::to_string(r.n) : "");
@@ -671,7 +767,8 @@ struct runner {
                 shown(value_of(end, "wall_s")) + " (its start push " +
                 shown(value_of(launch, "start_push_s")) + " s of it), peak_rss_bytes " +
                 shown(value_of(end, "peak_rss_bytes")) + ", largest_ledger_bytes " +
-                shown(value_of(end, "largest_ledger_bytes")));
+                shown(value_of(end, "largest_ledger_bytes")) + ", largest_heartbeat_gap_s " +
+                shown(value_of(launch, "largest_heartbeat_gap_s")));
         }
     }
 };
@@ -786,6 +883,12 @@ int run_push_record(const options &o, const hooks &h)
         return 2;
     }
     const int k = std::atoi(attempt_text.c_str());
+    if (h.running) {
+        if (const std::string busy = h.running(start); !busy.empty()) {
+            say("fcp_launch: refusing: " + busy);
+            return 2;
+        }
+    }
     options with = o;
     with.slot = s;
     with.slot_set = true;
@@ -815,16 +918,43 @@ int run_push_record(const options &o, const hooks &h)
         return 2;
     }
     if (launch.empty()) {
-        const aa::key_values written{{"tool", "fcp_launch"},
-                                     {"mode", "rehearsal"},
-                                     {"series", o.series},
-                                     {"branch", branch_of(with)},
-                                     {"record_dir", repo_dir_of(o.series, s, k)},
-                                     {"slot", slot::name_of(s)},
-                                     {"attempt", attempt_text},
-                                     {"pushed_by", "--push-record: the run's launcher did not "
-                                                   "write this file"},
-                                     {"ended_utc", h.utc_now ? h.utc_now() : "NA"}};
+        aa::key_values written{{"tool", "fcp_launch"},
+                               {"mode", "rehearsal"},
+                               {"series", o.series},
+                               {"branch", branch_of(with)},
+                               {"record_dir", repo_dir_of(o.series, s, k)},
+                               {"slot", slot::name_of(s)},
+                               {"attempt", attempt_text},
+                               {"pushed_by", "--push-record: the run's launcher did not "
+                                             "write this file"},
+                               {"ended_utc", h.utc_now ? h.utc_now() : "NA"}};
+        if (value_of(h.read_kv(o.push_record + "/end.tsv"), "exit").empty()) {
+            // The launcher ended with the attempt: rule (d)'s loss check, from its start on.
+            say("fcp_launch: " + o.push_record +
+                " has no end record and no launch.tsv: rule (d)'s check reads the system's "
+                "reports from its start on");
+            const aa::key_values before = h.read_kv(o.push_record + "/" + kRuleDFile);
+            rule_d::verdict v;
+            if (!before.empty() && rule_d::parse_verdict(value_of(before, "verdict"), v.what)) {
+                // An earlier try's check, whose launch.tsv was not written: its verdict stands.
+                v.why = value_of(before, "why");
+            } else {
+                rule_d::after_loss e;
+                std::string check_why;
+                if (!h.loss_check || !h.loss_check(o.push_record, start, e, check_why)) {
+                    say("fcp_launch: refusing: rule (d)'s check cannot be made: " + check_why);
+                    return 2;
+                }
+                v = rule_d::judge_loss(e);
+                if (!h.write_kv(o.push_record + "/" + kRuleDFile, rule_d::lines_of(e, v))) {
+                    say("fcp_launch: cannot write " + o.push_record + "/" + kRuleDFile);
+                    return 4;
+                }
+            }
+            written.emplace_back("rule_d", rule_d::name_of(v.what));
+            written.emplace_back("rule_d_why", rule_d::clean(v.why));
+            say("fcp_launch: rule (d)'s check: " + rule_d::name_of(v.what) + " (" + v.why + ")");
+        }
         if (!h.write_kv(o.push_record + "/" + kLaunchFile, written)) {
             say("fcp_launch: cannot write " + o.push_record + "/" + kLaunchFile);
             return 4;

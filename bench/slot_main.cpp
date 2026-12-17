@@ -15,6 +15,7 @@
 // exits, and prints progress and flag counts only. The exit codes are run_slot's (run_part's).
 // The launcher (fcp_launch, docs/launch.md) adds --commit, --launcher-sha256 and --handshake: with
 // the last, the run waits after its start record for the launcher's push (slot::kStartReadyLine).
+// It also adds --heartbeat-fd, the pipe its watchdog listens on, and --watchdog-s, for the record.
 #include "clockdiag.hpp"
 #include "clockdiag_sys.hpp"
 #include "digest.hpp"
@@ -34,9 +35,11 @@
 
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <climits>
@@ -232,6 +235,7 @@ struct attempt_io {
     std::unique_ptr<blob_dir> session_blobs;
     bool ledger_failed = false;
     std::uint64_t largest_ledger = 0;
+    std::uint64_t last_beat_ns = 0;
 
     std::string path(const std::string &f) const
     {
@@ -271,6 +275,22 @@ struct attempt_io {
             std::fprintf(stderr, "fcp_slot: %s; the output is incomplete\n",
                          clockdiag::redact_home(l->error(), home).c_str());
         }
+        beat();
+    }
+    // The launcher's watchdog hears that batches still end: one byte on --heartbeat-fd, at most
+    // once a second, after a ledger line (every batch writes one; a part's line holds three).
+    // The descriptor does not block: a full pipe drops the byte rather than stall the timing.
+    void beat()
+    {
+        if (o.heartbeat_fd < 0) {
+            return;
+        }
+        const std::uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        if (last_beat_ns != 0 && now - last_beat_ns < 1000000000ULL) {
+            return;
+        }
+        last_beat_ns = now;
+        [[maybe_unused]] const ssize_t put = write(o.heartbeat_fd, "b", 1);
     }
 
     // After the attempt: void.tsv, then every file closed but end.tsv, the exit as it then
@@ -709,6 +729,17 @@ int main(int argc, char **argv)
             "[--smoke]\n",
             why.c_str());
         return 2;
+    }
+    o.pid = static_cast<long>(getpid());
+    o.ppid = static_cast<long>(getppid());
+    if (o.heartbeat_fd >= 0 && fcntl(o.heartbeat_fd, F_GETFD) == -1) {
+        std::fprintf(stderr, "fcp_slot: refusing to start: --heartbeat-fd %d is not open\n",
+                     o.heartbeat_fd);
+        return 2;
+    }
+    if (o.heartbeat_fd >= 0) {
+        // The heartbeat is fcp_slot's own: a command it runs (pmset, sysctl) does not inherit it.
+        fcntl(o.heartbeat_fd, F_SETFD, FD_CLOEXEC);
     }
     if (slot::is_part(o.slot)) {
         // The part's own refusal comes before its θ files are read; run_part makes it again.

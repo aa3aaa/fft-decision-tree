@@ -352,7 +352,7 @@ if(APPLE)
   gtest_discover_tests(fcp_slot_tests DISCOVERY_MODE PRE_TEST)
   # The launcher on fake hooks, then its real hooks: a shell child with the handshake, and git's
   # plumbing against a bare repository in a temporary directory. It runs no fcp_slot.
-  add_executable(fcp_launch_tests launch_test.cpp)
+  add_executable(fcp_launch_tests launch_test.cpp rule_d_test.cpp)
   target_link_libraries(fcp_launch_tests PRIVATE fcp_launch_lib GTest::gtest_main)
   target_compile_definitions(fcp_launch_tests
     PRIVATE FCP_PROVENANCE_SCRIPT="${PROJECT_SOURCE_DIR}/tools/check_provenance.sh")

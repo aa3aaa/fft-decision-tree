@@ -512,23 +512,43 @@ TEST(SlotArgs, TheLaunchersOptions)
     options o;
     std::string why;
     ASSERT_EQ(parse_args({"--rehearsal", "--slot", "S1", "--attempt", "1", "--list", "l", "--out",
-                          "o", "--commit", commit, "--launcher-sha256", sha, "--handshake"},
+                          "o", "--commit", commit, "--launcher-sha256", sha, "--handshake",
+                          "--heartbeat-fd", "3", "--watchdog-s", "600"},
                          o, why),
               command::run)
         << why;
     EXPECT_TRUE(o.handshake);
     EXPECT_EQ(o.commit, commit);
     EXPECT_EQ(o.launcher_sha256, sha);
+    EXPECT_EQ(o.heartbeat_fd, 3);
+    EXPECT_EQ(o.watchdog_s, 600);
+    o.pid = 4242; // fcp_slot's main sets these
+    o.ppid = 4241;
     aa::key_values kv;
     add_launcher_lines(kv, o);
-    EXPECT_EQ(kv,
-              (aa::key_values{{"commit", commit}, {"launcher_sha256", sha}, {"handshake", "1"}}));
+    EXPECT_EQ(kv, (aa::key_values{{"commit", commit},
+                                  {"launcher_sha256", sha},
+                                  {"handshake", "1"},
+                                  {"heartbeat_fd", "3"},
+                                  {"watchdog_s", "600.000"},
+                                  {"pid", "4242"},
+                                  {"ppid", "4241"}}));
     options none;
     aa::key_values nv;
     add_launcher_lines(nv, none);
     EXPECT_EQ(nv, (aa::key_values{{"commit", "NA (no launcher)"},
                                   {"launcher_sha256", "NA (no launcher)"},
-                                  {"handshake", "0"}}));
+                                  {"handshake", "0"},
+                                  {"heartbeat_fd", "none"},
+                                  {"watchdog_s", "none"},
+                                  {"pid", "NA"},
+                                  {"ppid", "NA"}}));
+    // A launcher's smoke gives its SHA-256 and no commit: it reads no git.
+    options smoke;
+    smoke.launcher_sha256 = sha;
+    aa::key_values sv;
+    add_launcher_lines(sv, smoke);
+    EXPECT_EQ(sv.front(), (std::pair<std::string, std::string>{"commit", "NA (smoke: no git)"}));
     const std::vector<std::string> base{"--rehearsal", "--slot", "S1",    "--attempt", "1",
                                         "--list",      "l",      "--out", "o"};
     for (const auto &[opt, bad] : std::vector<std::pair<std::string, std::string>>{
@@ -542,6 +562,21 @@ TEST(SlotArgs, TheLaunchersOptions)
         std::string w;
         EXPECT_EQ(parse_args(v, x, w), command::usage) << opt << " " << bad;
         EXPECT_NE(w.find("hex digits"), std::string::npos) << w;
+    }
+    for (const auto &[opt, bad] :
+         std::vector<std::pair<std::string, std::string>>{{"--heartbeat-fd", "2"},
+                                                          {"--heartbeat-fd", "-3"},
+                                                          {"--heartbeat-fd", "1000"},
+                                                          {"--heartbeat-fd", ""},
+                                                          {"--watchdog-s", "0"},
+                                                          {"--watchdog-s", "x"},
+                                                          {"--watchdog-s", "inf"}}) {
+        std::vector<std::string> v = base;
+        v.insert(v.end(), {opt, bad});
+        options x;
+        std::string w;
+        EXPECT_EQ(parse_args(v, x, w), command::usage) << opt << " " << bad;
+        EXPECT_NE(w.find(opt), std::string::npos) << w;
     }
 }
 
