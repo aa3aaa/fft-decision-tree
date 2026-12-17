@@ -255,8 +255,8 @@ E and T slots. Its third piece runs one part of E0 or T0 (`fcp_slot --slot E0`,
 
 There is one timer per length and direction: `set_wholes(procedure::piece)` for `b3m()`, then
 `set_wholes(procedure::whole)` for `b4()`, so the two share their pieces. A part plans forward and
-out of place. Running the parts of E0's rehearsal in order is the launcher's, still to come
-(`docs/prereg.md` §2, "Rehearsals").
+out of place. Running the parts of E0's rehearsal in order is the launcher's
+([launch.md](../launch.md) §4; `docs/prereg.md` §2, "Rehearsals").
 
 B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
 

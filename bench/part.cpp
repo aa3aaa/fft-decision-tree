@@ -162,7 +162,7 @@ aa::key_values part_start_record(const options &o, const binary_facts &bin,
     aa::key_values kv = record_head(o, bin, home);
     kv.emplace_back("n", std::to_string(o.n));
     kv.emplace_back("following_part", o.following_part ? "1" : "0");
-    kv.emplace_back("commit", "NA (the launcher records it)");
+    add_launcher_lines(kv, o);
     const std::vector<std::pair<std::string, std::string>> files = part_inputs(o);
     for (std::size_t i = 0; i < files.size(); ++i) {
         const std::string key = files[i].first.substr(2);

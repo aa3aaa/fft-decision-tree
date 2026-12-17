@@ -208,4 +208,10 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   through one in-context timer (B4 sharing B3m's pieces), and checks B4's plans against §4 in
   time order until one passes. It writes the choices as a plan list, the planning times with
   their spins, the checks and the timer's ledger, and stops a part past its time limit, void
-  under (d). It is tested on a fake clock and has not run.
+  under (d). It is tested on a fake clock; its first smoke ran on 17 Dec 2026.
+- the launcher, the fourth piece of PR E ([launch.md](launch.md)): `fcp_launch` numbers attempts
+  from the pushed records and runs `fcp_slot` for each. It pushes each start record before the
+  timing starts and the attempt's files when it ends, to a rehearsal's own branch. It runs E0's
+  and T0's parts in ascending N, repeating a void part up to 3 attempts. Rehearsal mode only:
+  eval mode's tags, `builds.tsv` and `raw/<slot>` branches are still to come. It is tested on
+  fakes and against a bare repository in a temporary directory, and has not run on GitHub.

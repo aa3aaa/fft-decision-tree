@@ -13,6 +13,8 @@
 // --out must be an existing, empty directory; the tool never creates one and never overwrites a
 // file. A run does the preflight itself, holds the bench lock and a power assertion until it
 // exits, and prints progress and flag counts only. The exit codes are run_slot's (run_part's).
+// The launcher (fcp_launch, docs/launch.md) adds --commit, --launcher-sha256 and --handshake: with
+// the last, the run waits after its start record for the launcher's push (slot::kStartReadyLine).
 #include "clockdiag.hpp"
 #include "clockdiag_sys.hpp"
 #include "digest.hpp"
@@ -428,6 +430,10 @@ slot::hooks system_hooks(attempt_io &io)
         std::printf("%s\n", s.c_str());
         std::fflush(stdout);
     };
+    if (io.o.handshake) {
+        // docs/launch.md: the launcher pushes the start record, then replies.
+        h.before_timing = [](std::string &why) { return slot::await_push(stdin, stdout, why); };
+    }
     h.to_ns = [](std::uint64_t t) { return ticks_to_ns(t); };
     h.sentinel = [&io] {
         io.session_blobs = std::make_unique<blob_dir>();
