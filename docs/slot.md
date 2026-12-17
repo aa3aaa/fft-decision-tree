@@ -1,19 +1,22 @@
 # The slot runner
 
-Status: **the first piece of PR E of M4**. `fcp_slot` runs one attempt at a timing slot of
-`docs/prereg.md` §3: S1 to S3, E1 to E3 or T1 to T3. It times every candidate of every length of a
-plan list in 31 shuffled rounds, writes the attempt's ledger, and computes void rules (b) and (c).
+Status: **the first and third pieces of PR E of M4**. `fcp_slot` runs one attempt at a timing
+slot of `docs/prereg.md` §3: S1 to S3, E1 to E3 or T1 to T3. It times every candidate of every
+length of a plan list in 31 shuffled rounds, writes the attempt's ledger, and computes void rules
+(b) and (c). It also runs one part of E0 or T0 (§9), which plans one length with B3m and B4
+through the in-context timer, checks their plans against §4, and times every planner's planning.
 
 For now it runs in **rehearsal mode only**: every length must be a train length (§2, Rehearsals).
 Eval mode starts only through the launcher (§2), which is not built yet, so `fcp_slot` refuses it
-before anything runs. E0 and T0, which plan rather than time, come in the next piece; so do the
-launcher's tags, its pushes and build 2 (§6 below).
+before anything runs. The launcher's tags, its pushes and build 2 are still to come (§6 below).
 
 - Code: `bench/slot.hpp`, `bench/slot.cpp`, the tool `bench/slot_main.cpp`, and
-  `bench/digest.hpp` (SHA-256 through CommonCrypto). The list maker `fcp_slotlist` (§8):
-  `bench/slot_list.hpp`, `bench/slot_list.cpp` and `bench/slotlist_main.cpp`.
+  `bench/digest.hpp` (SHA-256 through CommonCrypto). E0's and T0's parts (§9): `bench/part.hpp`
+  and `bench/part.cpp`. The list maker `fcp_slotlist` (§8): `bench/slot_list.hpp`,
+  `bench/slot_list.cpp` and `bench/slotlist_main.cpp`.
 - Tests: `tests/slot_test.cpp` and `tests/slot_list_test.cpp` (`fcp_slot_tests`). They run the
-  driver on a fake clock, plan with made-up θ, and time nothing. No test runs `fcp_slot`.
+  driver and the parts on a fake clock, plan with made-up θ, and time nothing. One part's test
+  runs §4's check for real, untimed, at a small train length. No test runs `fcp_slot`.
 
 ## 1. The command
 
@@ -21,6 +24,8 @@ launcher's tags, its pushes and build 2 (§6 below).
 fcp_slot --rehearsal --slot S1 --attempt K --list FILE --out DIR [--max-load15 X]
 fcp_slot --rehearsal --smoke --slot S1 --attempt K --list FILE --out DIR
 ```
+
+E0's and T0's parts take another command (§9).
 
 - `--slot` is S1 to S3, E1 to E3 or T1 to T3. The slot fixes the build (§3, Seeds and builds:
   build 2 for S2, E2 and T2). The binary refuses a slot of the other build. Only build 1 exists so
@@ -136,7 +141,7 @@ sentinel's reference frequency is preflight output, which the start record holds
 | `times.tsv` | `docs/outcomes.md` §1's times table: n, session (the slot), key, t01 to t31. `fcp_outcomes` reads E and T sessions only; an S slot's is for the ledger reader |
 | `gate-times.tsv` | S slots: `docs/gate.md` §1's table, T of the six gate roles and the twin, `NA` where missing or not listed |
 | `void.tsv` | (b) and (c), with their counts, per band |
-| `end.tsv` | the order of the lengths, how many were begun and how many done, the re-runs, the end time, the wall time, the exit, and the battery report |
+| `end.tsv` | the order of the lengths, how many were begun and how many done, the re-runs, the end time, the wall time, the exit, the process's peak memory (`peak_rss_bytes`), the largest ledger file (`largest_ledger_bytes`), and the battery report. §2 asks each rehearsal for the last two |
 
 **Void rules (§3).**
 - (b) is the share of logical batches still flagged after their re-runs: one per round try and
@@ -161,11 +166,13 @@ sentinel's reference frequency is preflight output, which the start record holds
   planning half of that step is `fcp_slotlist` (§8).
 - Build 2: the `release-b2` preset with `-falign-functions=64`, and the link in the reverse of
   build 1's load order (E3).
-- The watchdog of rule (d): no batch ending within a time fixed at `model-v1`.
-- E0 and T0: B3m and B4 through the in-context timer, and the planning time of every planner
-  (`docs/planners/b3m.md` §9).
+- The watchdog of rule (d): no batch ending within a time fixed at `model-v1`, and a part past its
+  time limit when it hangs inside one call (§9, reading 5).
+- The launcher's run of E0's and T0's parts: in ascending N, `--following-part` after the first,
+  each part pushed, at most 3 attempts per length, and E0 ended by a stop other than (d).
 - The ledger reader: the times and plans tables from `results/raw/`, with (b) and (c) computed
-  again from the files.
+  again from the files; for a part, the share of piece batches more than 2% from its preflight
+  reference, and deviation 4's planning time less the spins.
 
 ## 7. Readings for the author
 
@@ -186,10 +193,10 @@ sentinel's reference frequency is preflight output, which the start record holds
    since the twin must take B2_1's m. Only a plan that never reaches 100 µs in 64 doublings does
    this.
 
-**To check in the first rehearsal.** The power assertion is new to the timing path: `fcp_aa` and
-`fcp_stageb` never held one. If it leaves a thread in the process, that thread's wakes inside a
-batch would show as flags 1 and 3. `power.tsv`'s `threads` column shows the count: two, as in
-every session since deviation 5, means it adds none.
+**Checked in the first smoke (17 Dec 2026).** The power assertion is new to the timing path:
+`fcp_aa` and `fcp_stageb` never held one. If it left a thread in the process, that thread's wakes
+inside a batch would show as flags 1 and 3. `power.tsv`'s `threads` column was 2 in all six rows,
+as in every session since deviation 5: the assertion adds no thread.
 
 ## 8. Making a list: `fcp_slotlist`
 
@@ -237,3 +244,103 @@ fcp_slotlist --slot SLOT --rehearsal --out FILE (--n N[,N...] | --lengths FILE).
   inputs give the same bytes.
 - **Exit status:** 0 written; 1 a planner failed, or the list made fails a check (a bug); 2 a usage
   error, a refusal or an unreadable input; 3 the list cannot be written.
+
+## 9. E0's and T0's parts
+
+`docs/prereg.md` §3 runs E0 (T0) in parts, one length each, in ascending N; each part is an attempt
+with its own start record. `fcp_slot --slot E0` (or `T0`) runs one part. The launcher, which runs
+the parts of a slot one after another and pushes each, is a later piece (§6).
+
+```
+fcp_slot --rehearsal --slot E0 --attempt K --n N --estimate THETA0 --out DIR
+         [--b2_1 .. --b2_3 THETA] [--b1fit_1 .. --b1fit_3 THETA] [--vdsp none|dft|fft-else-dft]
+         [--partial] [--following-part] [--time-limit-s S] [--max-load15 X] [--smoke]
+```
+
+- **`--n`** must be a train length of at most 2^20: before `model-v1`, B3m and B4 plan train
+  lengths only, in rehearsal mode (§2). E0 and T0 run build 1. A part takes no list. The part's
+  own refusals (the length, the θ files given) come before any θ file is read.
+- **θ files:** `--b2_f` and `--b1fit_f` are the fitted planners' θ, as `fcp_slotlist` reads them.
+  `--estimate` is θ0 (`results/dev/stage-a-prior/theta0.txt`), whose prediction gives a rehearsed
+  plan its calls per batch (`docs/planners/b3m.md` §9). A full part needs all six fitted θ and a
+  `--vdsp` rule; `--partial` leaves them out, for smoke runs and tests. The start record names each
+  file, with the SHA-256 of the bytes the tool read.
+- **`--following-part`** marks a part after the first of one launcher run. Its preflight reads the
+  load average but does not check it (§3, Slots: only the first part of such a run checks it), and
+  `preflight.tsv` says "not checked".
+- **`--time-limit-s S`** is the part's limit. `model-v1` fixes it from E0's rehearsal; until then
+  it is optional. A part past it stops, void under (d), with exit 7.
+
+**What a part does**, after §4's opening (refusals, the system preflight, the sentinel's
+reference, the start record):
+1. A battery read.
+2. **Every planner's planning of n** (§3, Slots: E0 "times every planner's planning"): B0, B1, B1′,
+   each B1′-fit_f and B2_f given, and B2⁻, in the list's order (§8), then vDSP's setup. Each is
+   called once untimed, then three times timed. The three must give the same bytes as the first.
+3. **B3m, then B4, through one in-context timer** (`bench/in_context.hpp`). B3m runs with its trees
+   whole timed as pieces. B4 then runs with trees whole timed as plans, with deviation 4's spins.
+   B4 shares the pieces B3m timed: each piece is timed once per part (entry 9).
+4. **§4's checks**, untimed, as `fcp_accuracy` runs them (`tests/plan_accuracy.hpp`). First B3m's
+   choice: if it fails, B3m has no plan at n (§5). Then B4's timed plans in time order until one
+   passes. That plan is B4's choice (§5: "its fastest timed plan that passes §4, checked in E0
+   (T0) in order of time").
+5. A final battery read.
+
+**Its output:** `preflight.tsv`, `start.tsv`, `power.tsv`, `void.tsv` and `end.tsv` as in §5,
+and:
+
+| File | What |
+|---|---|
+| `planning.tsv` | per planner: n, role, the plan's SHA-256, the median and the three timed calls in ns, the spins in them, and a note (no plan, or vDSP's entry point). Then three rows of one timed run each: `b3m`, `b4_own` (B4 after B3m, sharing its pieces) and `b4` (the two together). `b4_own` and `b4` carry the SHA-256 of B4's choice |
+| `checks.tsv` | §4's check of B3m's choice (rank 0) and of B4's plans in time order: SHA-256, L, the bound, the largest error and the verdict |
+| `plans.tsv` | B3m's and B4's choices that passed §4, as a plan list (roles `b3m` and `b4`), which `fcp_slot` reads: for E1's (T1's) list |
+| `ledger-<n>-<part>.tsv` | the in-context timer's ledger, one line per piece or tree it ran (`in_context::ledger_header`), below 50 MB a file |
+
+A part's `void.tsv` holds (d) alone: whether the part stopped on an error or at its time limit,
+and why. A part whose opening stopped after its files were made (exit 1, 3, 4 or 5 before the
+start record's push) says "no attempt started" there, with the reason: it is not an attempt.
+Its `end.tsv` holds n, whether the attempt started and whether every step ran, why it stopped,
+the counts (planners, B3m's pieces, B4's timed plans and checks, the rank of B4's choice, ledger
+lines, timed and rehearsed plans, spins, batch re-runs), the end time, the wall time, the exit,
+the peak memory, the largest ledger file and the battery report. A part that stopped keeps the
+rows of the steps it finished, and its timer's counts.
+
+**Blind (§3).** stdout says progress counts only: the planners planned, B3m's pieces, B4's timed
+plans, the plans checked, and whether B4 has a choice. It says no time.
+
+**Exit codes:** §4's codes, and also:
+- 3 when a planner, B3m, B4 or a check throws: the part stops there, void under (d);
+- 7 past the time limit: void under (d).
+
+§3: a part is void only under (d), and has at most 3 attempts per length.
+
+**E0's rehearsal** (§2) runs one part on each of the three largest train lengths of
+`prime_smooth`, `prime_rough` and `large_pf`, with no time limit. Each `end.tsv` gives the part's
+duration, peak memory and largest ledger file. The longest part sets the time limit.
+
+**Readings for the author.** These are the tool's picks, not yet agreed; each can change before
+`model-v1`.
+1. **A planner's planning time** is the median of three timed calls after an untimed one, each from
+   the call to its plan's bytes (`format::serialize`). One call would sit at the clock's noise for
+   small N, and a first call pays for cold caches. vDSP's planning is its setup
+   (`vdsp::transform`, made and freed).
+2. **B4's planning time** is reported twice. `b4_own` is B4 after B3m, the pieces B3m timed not
+   timed again. `b4` is B3m's plus `b4_own`, which counts each piece B4 used once. B4 planned
+   alone would time only the pieces it needs: `b4` also counts B3m's root trees and any piece only
+   B3m asked about.
+3. **Spins** are counted from the ledger: one in a whole plan's probe and one before each of its
+   batch tries (deviation 4). B3m's pieces and root trees have none. Deviation 4's second report
+   takes 0.1 s per spin from `planning.tsv`'s times.
+4. **B3m's choice is checked in E0** as B4's plans are, which is before E1 as §5 asks. If it
+   fails, B3m has no plan at n: `plans.tsv` has no `b3m` line there, and `checks.tsv` holds the
+   verdict.
+5. **The time limit counts from the process's start**, its preflight included. It is checked after
+   each planner call, at each ledger line and after each check. A part that hangs inside one call
+   is stopped only by the watchdog outside the process (§6).
+6. **A planner with no plan at n** is timed all the same; its time is its time to find that out.
+   `planning.tsv` notes it.
+7. **A part's seed** is the slot runner's, `0x4643505345535331` plus K. The timer draws from it
+   after the sentinel's preflight.
+8. **B3m's and B4's planning times include the tool's own work** inside them: each plan's blob
+   written to its file (§3, Memory), the ledger written as it goes, and the limit's checks. The
+   planners' own times (reading 1) include none of it.

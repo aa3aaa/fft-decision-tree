@@ -23,11 +23,16 @@
 
 #include "features.hpp"
 
+#include "fcp/plan.hpp"
+#include "fcp/planner/tree.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fcp::bench::slot {
@@ -55,6 +60,7 @@ struct list_request {
 };
 
 // "" when q may be made, else why not, before anything is planned:
+//   - not E0 or T0, which take no list;
 //   - at least one length, each a train length of t, and each once;
 //   - an S slot: no audit place and no vDSP rule;
 //   - at most kAuditPlans audit places;
@@ -66,6 +72,18 @@ struct made_list {
     std::vector<list_row> rows;     // by ascending length, and within one in role order
     std::vector<std::string> notes; // each role left without a line at a length, and why
 };
+
+// One model-v1 planner as a call for n, forward and out of place: its tree (K recorded) and plan,
+// or planner::unlowerable when it has no plan at n.
+struct named_planner {
+    std::string role;
+    std::function<std::pair<planner::tree, format::plan>(std::uint64_t n)> plan;
+};
+
+// The planners q's list holds, in its role order: b0, b1 and b1prime (not in an S slot), each
+// b1fit_f and b2_f given, and b2minus (not in an S slot, and only with B2_1's θ, whose
+// coefficients it plans with). Each holds a copy of its θ.
+std::vector<named_planner> planners_of(const list_request &q);
 
 // The list q asks for. Role order within a length: b0, b1, b1prime, b1fit_1..3, b2_1..3, b2minus,
 // audit_00 .. , vdsp. Every planner plans forward and out of place, as fcp_slot times its plans.

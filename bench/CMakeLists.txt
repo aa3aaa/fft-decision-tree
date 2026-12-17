@@ -138,15 +138,20 @@ if(TARGET fcp_planner)
   target_link_libraries(fcp_fit PRIVATE fcp_fits_lib)
   target_compile_options(fcp_fit PRIVATE ${FCP_WARNINGS})
 
-  # The slot runner (docs/slot.md): one attempt at S1-S3, E1-E3 or T1-T3 from a plan list, in
-  # rehearsal mode on train lengths so far. Its driver follows fcp_stageb's, behind injected hooks,
-  # so its tests time nothing. No test runs the executable.
-  add_library(fcp_slot_lib STATIC slot.cpp slot_list.cpp)
-  target_link_libraries(fcp_slot_lib PUBLIC fcp_micro_lib fcp_planner fcp_vdsp_lib)
+  # The slot runner (docs/slot.md): one attempt at S1-S3, E1-E3 or T1-T3 from a plan list, or one
+  # part of E0 or T0 (B3m and B4 through the in-context timer, section 9), in rehearsal mode on
+  # train lengths so far. Its driver follows fcp_stageb's, behind injected hooks, so its tests time
+  # nothing. No test runs the executable. Section 4's check of a part's plans is
+  # tests/plan_accuracy.hpp's, as fcp_accuracy runs it.
+  add_library(fcp_slot_lib STATIC slot.cpp slot_list.cpp part.cpp)
+  target_link_libraries(fcp_slot_lib PUBLIC fcp_micro_lib fcp_planner fcp_vdsp_lib
+                                            fcp_in_context_lib)
   target_include_directories(fcp_slot_lib PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slot_lib PRIVATE ${FCP_WARNINGS})
   add_executable(fcp_slot slot_main.cpp clockdiag_sys.cpp)
   target_link_libraries(fcp_slot PRIVATE fcp_slot_lib)
+  target_include_directories(fcp_slot PRIVATE ${PROJECT_SOURCE_DIR}/planner
+                                              ${PROJECT_SOURCE_DIR}/tests)
   target_compile_options(fcp_slot PRIVATE ${FCP_WARNINGS})
   target_compile_definitions(fcp_slot PRIVATE
     FCP_SLOT_BUILD_TYPE="$<CONFIG>"

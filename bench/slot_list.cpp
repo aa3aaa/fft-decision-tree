@@ -145,6 +145,9 @@ std::string request_refusal(const length_table &t, const list_request &q)
     if (!t.ok()) {
         return "the lengths table does not parse";
     }
+    if (is_part(q.slot)) {
+        return name_of(q.slot) + " plans B3m and B4 in parts and takes no list";
+    }
     if (q.lengths.empty()) {
         return "no length";
     }
@@ -189,6 +192,43 @@ std::string request_refusal(const length_table &t, const list_request &q)
     return "";
 }
 
+std::vector<named_planner> planners_of(const list_request &q)
+{
+    const bool gate = is_gate(q.slot);
+    std::vector<named_planner> out;
+    if (!gate) {
+        out.push_back(
+            {"b0", [](std::uint64_t n) { return pair_of(planner::b0(n, false, false)); }});
+        out.push_back(
+            {"b1", [](std::uint64_t n) { return pair_of(planner::b1(n, false, false)); }});
+        out.push_back({"b1prime",
+                       [](std::uint64_t n) { return pair_of(planner::b1prime(n, false, false)); }});
+    }
+    for (std::size_t f = 0; f < 3; ++f) {
+        if (const std::optional<theta> &th = q.b1fit[f]) {
+            out.push_back({"b1fit_" + std::to_string(f + 1), [th = *th](std::uint64_t n) {
+                               return pair_of(planner::model::b1prime_fit(n, th, false, false));
+                           }});
+        }
+    }
+    for (std::size_t f = 0; f < 3; ++f) {
+        if (const std::optional<theta> &th = q.b2[f]) {
+            out.push_back({"b2_" + std::to_string(f + 1), [th = *th](std::uint64_t n) {
+                               return pair_of(planner::model::b2(n, th, false, false));
+                           }});
+        }
+    }
+    if (!gate && q.b2[0]) {
+        // B2⁻, with B2_1's coefficients (docs/prereg.md §2, the model-v1 planners).
+        out.push_back({"b2minus", [th = *q.b2[0]](std::uint64_t n) {
+                           b2_options o;
+                           o.state = dp_state::length;
+                           return pair_of(planner::model::b2(n, th, false, false, o));
+                       }});
+    }
+    return out;
+}
+
 made_list make_list(const length_table &t, const list_request &q)
 {
     const std::string why = request_refusal(t, q);
@@ -197,38 +237,13 @@ made_list make_list(const length_table &t, const list_request &q)
     }
     std::vector<std::uint64_t> lengths = q.lengths;
     std::sort(lengths.begin(), lengths.end());
-    const bool gate = is_gate(q.slot);
     made_list out;
     std::optional<planner::space::plan_space> space;
+    const std::vector<named_planner> planners = planners_of(q);
     for (const std::uint64_t n : lengths) {
         length_lines lines(n, out);
-        if (!gate) {
-            lines.planner("b0", [n] { return pair_of(planner::b0(n, false, false)); });
-            lines.planner("b1", [n] { return pair_of(planner::b1(n, false, false)); });
-            lines.planner("b1prime", [n] { return pair_of(planner::b1prime(n, false, false)); });
-        }
-        for (std::size_t f = 0; f < 3; ++f) {
-            if (const std::optional<theta> &th = q.b1fit[f]) {
-                lines.planner("b1fit_" + std::to_string(f + 1), [n, &th] {
-                    return pair_of(planner::model::b1prime_fit(n, *th, false, false));
-                });
-            }
-        }
-        for (std::size_t f = 0; f < 3; ++f) {
-            if (const std::optional<theta> &th = q.b2[f]) {
-                lines.planner("b2_" + std::to_string(f + 1), [n, &th] {
-                    return pair_of(planner::model::b2(n, *th, false, false));
-                });
-            }
-        }
-        if (!gate && q.b2[0]) {
-            // B2⁻, with B2_1's coefficients (docs/prereg.md §2, the model-v1 planners).
-            const theta &th = *q.b2[0];
-            lines.planner("b2minus", [n, &th] {
-                b2_options o;
-                o.state = dp_state::length;
-                return pair_of(planner::model::b2(n, th, false, false, o));
-            });
+        for (const named_planner &p : planners) {
+            lines.planner(p.role, [n, &p] { return p.plan(n); });
         }
         if (q.audit > 0) {
             if (!space) {

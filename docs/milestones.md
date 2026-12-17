@@ -186,8 +186,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   one at the train lengths 10 to 256. The in-context timer (b3m.md §7) times them on the harness:
   a probe and 3 batches, no spin, flags 1, 3 and 5, with B4's plans whole under entry 4's spins and
   flag 2 as well. In rehearsal mode a plan that holds a test length runs untimed, its B1′ count
-  times D4's constant (θ0's, 0.0370 ns) standing in (§8). Both are tested on a fake clock; the tool
-  that runs them is still to come.
+  times D4's constant (θ0's, 0.0370 ns) standing in (§8). Both are tested on a fake clock; E0's
+  parts run them (below).
 - B4 ([planners/b4.md](planners/b4.md)): every plan timed whole at 5,000 plans or fewer, else every
   top-level choice (a split's order and first radix, a Good-Thomas factor list, a convolution's
   kind and M), each tree's rest B3m's. Its plans come out in time order. Under the stand-in timer
@@ -197,9 +197,15 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   train lengths. It times every candidate in 31 shuffled rounds, keyed by plan bytes with B2_1's
   twin, and takes the sentinel's reference in the preflight, before the start record. It writes
   the ledger per length below 50 MB a file, the outcomes and gate times tables, and void rules (b)
-  and (c). Eval mode, the pushes, build 2 and E0 are still to come. It is tested on a fake clock
-  and has not run.
+  and (c). Eval mode, the pushes and build 2 are still to come. It is tested on a fake clock; its
+  first smoke ran on 17 Dec 2026.
 - the list maker, the second piece of PR E ([slot.md](slot.md) §8): `fcp_slotlist` plans every
   train length of a slot with every planner it times (B0, B1, B1′, the fitted B1′-fit and B2 from
   their θ files, B2⁻, the audit sample, vDSP) and writes the slot's list, checked as `fcp_slot`
   checks it. It times nothing. The check against `accuracy-model-v1.tsv` waits for `model-v1`.
+- E0's and T0's parts, the third piece of PR E ([slot.md](slot.md) §9): `fcp_slot --slot E0` runs
+  one part, one train length. It times every planner's planning there, plans B3m and then B4
+  through one in-context timer (B4 sharing B3m's pieces), and checks B4's plans against §4 in
+  time order until one passes. It writes the choices as a plan list, the planning times with
+  their spins, the checks and the timer's ledger, and stops a part past its time limit, void
+  under (d). It is tested on a fake clock and has not run.

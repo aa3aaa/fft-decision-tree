@@ -2,7 +2,7 @@
 
 Status: **the DP, a piece's plan, the in-context timer and rehearsal mode, pieces of PR D of M4.**
 B3m's DP (§1 to §5), the plan of each piece (§6), the timer that runs them on the harness (§7) and
-rehearsal mode (§8), all tested on a fake clock; the tool that runs them comes next (§9). Sources:
+rehearsal mode (§8), all tested on a fake clock; E0's parts in `fcp_slot` run them (§9). Sources:
 `docs/prereg.md` §6 (B3m), `docs/prereg-deviations.md` entries 9 to 11, and the choices D1 to D6
 the author agreed on 9 Dec (pr-d-e-design.md, Part 1). Code:
 `planner/dp_costs.hpp`, `planner/b2.cpp` (the DP), `planner/b3m.*`, `planner/piece_plans.*`,
@@ -241,11 +241,12 @@ serves a measurement; no flag, so no re-run. Its time is its **B1′ count** (`o
   tool fills. B1′'s count leaves out memory and dispatch, so m from it would run a COPY, whose count
   is 0, without end.
 
-## 9. Still to come
+## 9. The E0 step
 
-The launcher runs B3m and B4, in its E0 and T0 step (PR E; the author's call on 16 Dec), rather
+The launcher runs B3m and B4 in its E0 and T0 step (PR E; the author's call on 16 Dec), rather
 than a tool of their own. PR E's first piece, `fcp_slot` ([../slot.md](../slot.md)), times the S,
-E and T slots. The E0 step is the next piece. It gives each length's timer:
+E and T slots. Its third piece runs one part of E0 or T0 (`fcp_slot --slot E0`,
+[../slot.md](../slot.md) §9). It gives each length's timer:
 - the session's preflight reference, for flag 2 on B4's plans;
 - `plan_file_factory` over a `blob_dir`, so each plan's blob is read from its file before each
   batch (`docs/prereg.md` §3's Memory rule);
@@ -253,8 +254,9 @@ E and T slots. The E0 step is the next piece. It gives each length's timer:
 - the ledger, written as it goes, split below 50 MB a file as `fcp_slot` splits its own.
 
 There is one timer per length and direction: `set_wholes(procedure::piece)` for `b3m()`, then
-`set_wholes(procedure::whole)` for `b4()`, so the two share their pieces. E0's rehearsal itself is
-the launcher's (`docs/prereg.md` §2, "Rehearsals").
+`set_wholes(procedure::whole)` for `b4()`, so the two share their pieces. A part plans forward and
+out of place. Running the parts of E0's rehearsal in order is the launcher's, still to come
+(`docs/prereg.md` §2, "Rehearsals").
 
 B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
 
