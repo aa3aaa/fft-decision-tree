@@ -38,10 +38,13 @@ E0's and T0's parts take another command (§9).
   which holds slot attempts only. A smoke run may not write under `results/` at all.
 - A full run needs a Release build with `FCP_NATIVE` on. `--smoke` runs three rounds, from any
   build, and its (b) and (c) are not judged.
-- The launcher adds three options of its own ([launch.md](launch.md) §3):
+- The launcher adds options of its own ([launch.md](launch.md) §3):
   - `--commit` (the commit it runs from) and `--launcher-sha256` go into the start record;
   - `--handshake` makes the run wait after its start record for the launcher's push (step 5 of
-    §4).
+    §4);
+  - `--heartbeat-fd 3` names the pipe its watchdog listens on. After a ledger line, at most once a
+    second, the run writes one byte there, without blocking, so the watchdog hears that batches
+    still end. `--watchdog-s` gives the watchdog's time, for the start record only.
 
 ## 2. The plan list
 
@@ -114,8 +117,11 @@ probed by `run_length`, before round 1.
    - the preflight's output;
    - the Mac's model, macOS version and build.
 
-   It also holds the commit and the launcher's SHA-256, which the launcher passes in, and whether
-   the run waits for the push. Without a launcher, the first two are `NA (no launcher)`.
+   It also holds the commit and the launcher's SHA-256, which the launcher passes in, whether
+   the run waits for the push, the heartbeat's descriptor and the watchdog's time, and the run's
+   pid and its parent's (rule (d)'s check of a lost launcher reads them). Without a launcher, the
+   first two are `NA (no launcher)`; a launcher's smoke, which reads no git, has the SHA-256 and
+   `NA (smoke: no git)` for the commit.
 5. **Before timing**, with `--handshake`: the run prints `slot::kStartReadyLine` and waits for one
    line on its stdin. The launcher pushes the start record, then replies `pushed`
    ([launch.md](launch.md) §3). Any other reply, or none, stops the run before any timing
@@ -176,8 +182,9 @@ sentinel's reference frequency is preflight output, which the start record holds
   planning half of that step is `fcp_slotlist` (§8).
 - Build 2: the `release-b2` preset with `-falign-functions=64`, and the link in the reverse of
   build 1's load order (E3).
-- The watchdog of rule (d): no batch ending within a time fixed at `model-v1`, and a part past its
-  time limit when it hangs inside one call (§9, reading 5).
+- The watchdog's time, fixed at `model-v1` from the rehearsals' longest waits. The watchdog itself
+  is the launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that
+  hangs inside one call among them (§9, reading 5).
 - The ledger reader: the times and plans tables from `results/raw/`, with (b) and (c) computed
   again from the files; for a part, the share of piece batches more than 2% from its preflight
   reference, and deviation 4's planning time less the spins.

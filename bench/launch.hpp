@@ -9,6 +9,7 @@
 #pragma once
 
 #include "aa_config.hpp"
+#include "rule_d.hpp"
 #include "slot.hpp"
 
 #include <cstdint>
@@ -26,6 +27,17 @@ inline constexpr const char *kRehearsalRoot = "results/prereg/rehearsal";
 // record, and every line fcp_slot printed (a failed preflight's log among them, §3 Attempts).
 inline constexpr const char *kLaunchFile = "launch.tsv";
 inline constexpr const char *kOutputFile = "fcp_slot-output.txt";
+// Rule (d)'s check of an attempt with no end record: what the system's reports show (rule_d.hpp).
+inline constexpr const char *kRuleDFile = "rule-d.tsv";
+
+// The watchdog (rule (d)): fcp_slot writes a byte to descriptor kHeartbeatFd as its ledger lines
+// are written, at most once a second; with none for watchdog_s seconds, the launcher stops it
+// (SIGABRT, so the system writes its crash report, then SIGKILL after kWatchdogGraceS) and the
+// attempt is void under (d). A rehearsal's default is long: the rehearsals measure the largest
+// gap, from which model-v1 fixes the value (docs/launch.md §3).
+inline constexpr int kHeartbeatFd = 3;
+inline constexpr double kRehearsalWatchdogS = 3600;
+inline constexpr double kWatchdogGraceS = 10;
 
 struct options {
     bool rehearsal = false; // --rehearsal, the only mode so far
@@ -40,6 +52,7 @@ struct options {
     std::string remote = "origin";      // --remote
     std::string fcp_slot;               // --fcp-slot: the slot runner; default next to fcp_launch
     std::string push_record;            // --push-record DIR: push one attempt's files, and stop
+    double watchdog_s = kRehearsalWatchdogS; // --watchdog-s
 };
 
 enum class command : std::uint8_t { usage, run, push_record };
@@ -69,11 +82,12 @@ struct record_dir {
 enum class outcome : std::uint8_t {
     valid,      // it ended, and is not void
     void_d,     // void under (d): an error of the harness (a start record the launcher could not
-                // push among them), or a part past its time limit
+                // push among them, its watchdog), a part past its time limit, or the system's
+                // stop as rule (d)'s check finds it
     void_bc,    // void under (b) or (c) (S, E and T slots)
     stopped,    // it stopped before its end for a reason other than (d), SIGINT among them: its
                 // slot ends there
-    unresolved, // no end record, and not SIGINT: it needs the system log (rule (d))
+    unresolved, // no end record, and rule (d)'s check has not settled why: a person reads it
 };
 std::string name_of(outcome w);
 
@@ -114,11 +128,17 @@ part_plan plan_parts(slot::slot_id s, const std::vector<std::uint64_t> &asked,
 // ---- The run -----------------------------------------------------------------------------------
 
 // How fcp_slot ended: its exit code, or the signal that ended it; whether it reached the start
-// record's handshake.
+// record's handshake; and what the watchdog saw.
 struct child_end {
     int exit = 0;
     int signal = 0;
     bool ready = false;
+    long pid = 0;
+    bool watchdog_fired = false; // it stopped fcp_slot
+    double largest_gap_s = -1;   // the longest wait for a heartbeat (from the start, or the
+                                 // handshake's reply, to the first; between two; from the last to
+                                 // the end); -1 when there is no watchdog
+    std::uint64_t beats = 0;     // heartbeat bytes read
 };
 
 struct hooks {
@@ -135,11 +155,20 @@ struct hooks {
                        std::string &why)>
         push;
     // Runs fcp_slot with argv; line gets each line it prints but the handshake's; ready is called
-    // at the handshake and returns the reply.
+    // at the handshake and returns the reply. With watchdog_s above 0, the watchdog listens on
+    // kHeartbeatFd (its clock restarts at the handshake's reply, so the push is not counted).
     std::function<child_end(const std::vector<std::string> &argv,
                             const std::function<void(const std::string &)> &line,
-                            const std::function<std::string()> &ready)>
+                            const std::function<std::string()> &ready, double watchdog_s)>
         run;
+    // Rule (d)'s check after fcp_slot ended on a signal with no end record, the launcher still
+    // running: the system's crash and memory-kill reports of its pid, since started_utc.
+    std::function<rule_d::after_signal(long pid, int signal, const std::string &started_utc)>
+        signal_check;
+    // Rule (d)'s check of an attempt whose launcher ended with it (--push-record of a directory
+    // with no launch.tsv), from its start record on. false, with why, when it cannot be made.
+    std::function<bool(const aa::key_values &start, rule_d::after_loss &out, std::string &why)>
+        loss_check;
     // Creates a new empty directory; false if it exists or cannot be made.
     std::function<bool(const std::string &path)> make_dir;
     std::function<bool(const std::string &path)> exists;
@@ -165,14 +194,16 @@ inline constexpr double kPushRetryPauseS = 30;
 // 1 an attempt did not start, as fcp_slot stopped before its start record (its preflight failed,
 //   or another refusal): the run stopped there, and nothing of it was pushed;
 // 2 a usage error, or a refusal: the checkout, the records, the slot's state;
-// 3 an attempt stopped other than under (d), or with no end record: the run stopped there;
+// 3 an attempt stopped other than under (d), or rule (d)'s check left it unresolved: the run
+//   stopped there;
 // 4 a push failed: the run stopped there; an attempt whose files were not pushed must be pushed
 //   within 24 hours (--push-record).
 int run_launch(const options &o, const hooks &h);
 
 // --push-record: pushes one attempt's directory as it is, for an attempt whose launcher did not
 // push its files. Its slot and attempt come from its start.tsv; its series, when it has a
-// launch.tsv, must be --series.
+// launch.tsv, must be --series. With no launch.tsv and no end record, the launcher ended with the
+// attempt: rule (d)'s loss check runs first, and its verdict goes into launch.tsv and rule-d.tsv.
 int run_push_record(const options &o, const hooks &h);
 
 } // namespace fcp::bench::launch

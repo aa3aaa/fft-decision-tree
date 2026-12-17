@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -632,6 +633,28 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
                 return command::usage;
             }
             o.launcher_sha256 = v;
+        } else if (a == "--heartbeat-fd") {
+            if (!value(v)) {
+                return command::usage;
+            }
+            if (v.empty() || v.size() > 3 ||
+                v.find_first_not_of("0123456789") != std::string::npos ||
+                std::atoi(v.c_str()) < 3) {
+                why = "--heartbeat-fd " + v + " is not a descriptor number of 3 or more";
+                return command::usage;
+            }
+            o.heartbeat_fd = std::atoi(v.c_str());
+        } else if (a == "--watchdog-s") {
+            if (!value(v)) {
+                return command::usage;
+            }
+            char *end = nullptr;
+            const double x = std::strtod(v.c_str(), &end);
+            if (v.empty() || end != v.c_str() + v.size() || !(x > 0) || !std::isfinite(x)) {
+                why = "--watchdog-s " + v + " is not a number above 0";
+                return command::usage;
+            }
+            o.watchdog_s = x;
         } else {
             why = "unknown argument " + a;
             return command::usage;
@@ -796,10 +819,17 @@ bool await_push(std::FILE *in, std::FILE *out, std::string &why)
 
 void add_launcher_lines(aa::key_values &kv, const options &o)
 {
-    kv.emplace_back("commit", o.commit.empty() ? "NA (no launcher)" : o.commit);
+    // A launcher's smoke gives its SHA-256 but no commit: it reads no git.
+    kv.emplace_back("commit", !o.commit.empty()           ? o.commit
+                              : o.launcher_sha256.empty() ? "NA (no launcher)"
+                                                          : "NA (smoke: no git)");
     kv.emplace_back("launcher_sha256",
                     o.launcher_sha256.empty() ? "NA (no launcher)" : o.launcher_sha256);
     kv.emplace_back("handshake", o.handshake ? "1" : "0");
+    kv.emplace_back("heartbeat_fd", o.heartbeat_fd >= 0 ? std::to_string(o.heartbeat_fd) : "none");
+    kv.emplace_back("watchdog_s", o.watchdog_s > 0 ? fmt(o.watchdog_s, 3) : "none");
+    kv.emplace_back("pid", o.pid > 0 ? std::to_string(o.pid) : kNA);
+    kv.emplace_back("ppid", o.ppid > 0 ? std::to_string(o.ppid) : kNA);
 }
 
 void add_host_lines(aa::key_values &kv, const micro::host_facts &host)

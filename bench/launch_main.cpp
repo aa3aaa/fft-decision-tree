@@ -12,8 +12,9 @@
 //                                         (push one attempt's files that were not pushed)
 //
 // Common options: --remote NAME (default origin), --fcp-slot PATH (default: the fcp_slot next to
-// this binary). Run it from the checkout whose commit it records, that commit on the remote: the
-// records go to the branch rehearsal/NAME/<slot> of the remote, each attempt under
+// this binary), --watchdog-s S (default 3600: no batch ending in S seconds stops the attempt). Run
+// it from the checkout whose commit it records, that commit on the remote: the records go to the
+// branch rehearsal/NAME/<slot> of the remote, each attempt under
 // results/prereg/rehearsal/NAME/<slot>-<k>/. --records must be outside the checkout.
 // The exit codes are run_launch's (bench/launch.hpp).
 #include "digest.hpp"
@@ -43,8 +44,8 @@ int usage(const std::string &why)
                  "fcp_launch: %s\n"
                  "usage: fcp_launch --rehearsal --series NAME --slot SLOT --records DIR\n"
                  "                  (--list FILE | --n N[,N...] --estimate THETA0 ...)\n"
-                 "                  [--remote NAME] [--fcp-slot PATH] [--smoke] [fcp_slot's "
-                 "options]\n"
+                 "                  [--remote NAME] [--fcp-slot PATH] [--watchdog-s S] [--smoke]\n"
+                 "                  [fcp_slot's options]\n"
                  "       fcp_launch --rehearsal --series NAME --push-record DIR [--remote NAME]\n",
                  why.c_str());
     return 2;
@@ -129,5 +130,16 @@ int main(int argc, char **argv)
                   const std::string &message, std::string &commit,
                   std::string &w) { return g.push(branch, local, repo, message, commit, w); };
     h.run = run_child;
+    // Rule (d)'s check reads the system's reports (docs/launch.md §3).
+    const report_dirs reports = default_report_dirs(h.home);
+    const system_view sys = real_system();
+    h.signal_check = [reports, sys](long pid, int sig, const std::string &started_utc) {
+        return signal_check(reports, sys, pid, sig, started_utc,
+                            rule_d::is_crash_signal(sig) ? 60 : 20);
+    };
+    h.loss_check = [reports, sys](const aa::key_values &start, rule_d::after_loss &out,
+                                  std::string &w) {
+        return loss_check(reports, sys, start, out, w);
+    };
     return cmd == command::push_record ? run_push_record(o, h) : run_launch(o, h);
 }

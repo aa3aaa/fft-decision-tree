@@ -245,6 +245,12 @@ struct options {
     bool handshake = false;      // --handshake: wait for the start record's push before timing
     std::string commit;          // --commit: the commit the launcher runs from (40 hex digits)
     std::string launcher_sha256; // --launcher-sha256: the launcher binary's SHA-256
+    int heartbeat_fd = -1;       // --heartbeat-fd: a byte here, at most once a second, as ledger
+                                 // lines are written: the watchdog's sign that batches end
+    double watchdog_s = 0;       // --watchdog-s: the launcher's watchdog, for the start record
+    // Set by fcp_slot's main, not the command line: its pid and its parent's (the launcher's), for
+    // rule (d)'s check of an attempt whose launcher ended with it.
+    long pid = 0, ppid = 0;
 };
 
 enum class command : std::uint8_t { usage, run };

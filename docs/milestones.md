@@ -214,4 +214,11 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   timing starts and the attempt's files when it ends, to a rehearsal's own branch. It runs E0's
   and T0's parts in ascending N, repeating a void part up to 3 attempts. Rehearsal mode only:
   eval mode's tags, `builds.tsv` and `raw/<slot>` branches are still to come. It is tested on
-  fakes and against a bare repository in a temporary directory, and has not run on GitHub.
+  fakes and against a bare repository in a temporary directory, and has not run on GitHub. Its
+  first smoke ran on 17 Dec 2026.
+- rule (d)'s watchdog and check, the fifth piece of PR E ([launch.md](launch.md) §3): the
+  launcher stops an attempt with no batch ending in a set time (`fcp_slot` sends a heartbeat as
+  its ledger lines are written), void under (d), and records each attempt's longest wait for
+  `model-v1` to fix that time. An attempt with no end record is judged from the system's crash,
+  memory-kill and panic reports, the shutdown cause and `install.log`, and the evidence is pushed
+  with it. It is tested on fakes, on shell children and on made-up reports.

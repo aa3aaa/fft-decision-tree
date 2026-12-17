@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #include <spawn.h>
 #include <sstream>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -227,32 +229,149 @@ proc_result run_process(const std::vector<std::string> &argv, const env_list &en
     return r;
 }
 
+namespace {
+
+std::uint64_t uptime_ns()
+{
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+}
+
+// A poll timeout for s seconds: at least 1 ms, at most a minute.
+int poll_ms(double s)
+{
+    return static_cast<int>(std::clamp(std::ceil(s * 1000), 1.0, 60000.0));
+}
+
+// The child's end, if it has ended (or cannot be waited for); with block, waits for it.
+bool reap(pid_t pid, bool block, int &exit, int &sig)
+{
+    int status = 0;
+    pid_t got = 0;
+    while ((got = waitpid(pid, &status, block ? 0 : WNOHANG)) < 0 && errno == EINTR) {
+    }
+    if (got == 0) {
+        return false;
+    }
+    if (got != pid) {
+        exit = -1;
+        sig = 0;
+        return true;
+    }
+    exit = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+    return true;
+}
+
+// The watchdog's clock: the last heartbeat (or the start, or the handshake's reply), the longest
+// wait so far, and its stop: SIGABRT, then SIGKILL grace_s later. Uptime does not count sleep.
+struct watchdog {
+    double limit_s = 0; // 0: none
+    double grace_s = kWatchdogGraceS;
+    pid_t pid = 0;
+    std::uint64_t last = uptime_ns(), fired_at = 0;
+    double largest = 0;
+    bool fired = false, killed = false;
+
+    void beat()
+    {
+        const std::uint64_t now = uptime_ns();
+        largest = std::max(largest, static_cast<double>(now - last) / 1e9);
+        last = now;
+    }
+    void restart()
+    {
+        last = uptime_ns();
+    }
+    // Stops the child when its time is up; returns poll's timeout until the next check.
+    int check()
+    {
+        if (limit_s <= 0 || killed) {
+            return -1;
+        }
+        const std::uint64_t now = uptime_ns();
+        if (!fired) {
+            const double since = static_cast<double>(now - last) / 1e9;
+            if (since < limit_s) {
+                return poll_ms(limit_s - since);
+            }
+            largest = std::max(largest, since);
+            fired = true;
+            fired_at = now;
+            kill(pid, SIGABRT);
+        }
+        const double since = static_cast<double>(now - fired_at) / 1e9;
+        if (since < grace_s) {
+            return poll_ms(grace_s - since);
+        }
+        kill(pid, SIGKILL);
+        killed = true;
+        return -1;
+    }
+    // At the child's end, the wait since the last heartbeat counts too.
+    void end()
+    {
+        if (limit_s > 0 && !fired) {
+            beat();
+        }
+    }
+};
+
+} // namespace
+
 child_end run_child(const std::vector<std::string> &argv,
                     const std::function<void(const std::string &)> &line,
-                    const std::function<std::string()> &ready)
+                    const std::function<std::string()> &ready, double watchdog_s)
+{
+    return run_child_with(argv, line, ready, watchdog_s, kWatchdogGraceS);
+}
+
+child_end run_child_with(const std::vector<std::string> &argv,
+                         const std::function<void(const std::string &)> &line,
+                         const std::function<std::string()> &ready, double watchdog_s,
+                         double grace_s)
 {
     child_end c;
     c.exit = 127;
-    int in[2], out[2], err[2];
-    if (!make_pipe(in)) {
-        return c;
-    }
-    if (!make_pipe(out)) {
-        close(in[0]);
-        close(in[1]);
-        return c;
-    }
-    if (!make_pipe(err)) {
-        for (const int fd : {in[0], in[1], out[0], out[1]}) {
+    const bool watch = watchdog_s > 0;
+    int in[2], out[2], err[2], hb[2] = {-1, -1};
+    std::vector<int> made;
+    const auto close_all = [&] {
+        for (const int fd : made) {
             close(fd);
         }
-        return c;
+    };
+    for (int *p : {in, out, err}) {
+        if (!make_pipe(p)) {
+            close_all();
+            return c;
+        }
+        made.insert(made.end(), {p[0], p[1]});
+    }
+    if (watch) {
+        if (!make_pipe(hb)) {
+            close_all();
+            return c;
+        }
+        made.insert(made.end(), {hb[0], hb[1]});
+        // The child's writes never block: a full pipe drops a heartbeat instead.
+        fcntl(hb[1], F_SETFL, fcntl(hb[1], F_GETFL) | O_NONBLOCK);
     }
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, in[0], 0);
     posix_spawn_file_actions_adddup2(&fa, out[1], 1);
     posix_spawn_file_actions_adddup2(&fa, err[1], 2);
+    int hb_child = -1;
+    if (watch) {
+        // dup2 onto itself would leave close-on-exec set: give the heartbeat another number first.
+        hb_child = hb[1] == kHeartbeatFd ? fcntl(hb[1], F_DUPFD_CLOEXEC, kHeartbeatFd + 1) : hb[1];
+        if (hb_child < 0) {
+            posix_spawn_file_actions_destroy(&fa);
+            close_all();
+            return c;
+        }
+        posix_spawn_file_actions_adddup2(&fa, hb_child, kHeartbeatFd);
+    }
     std::vector<std::string> args = argv;
     std::vector<std::string> envs = environment_with({});
     std::vector<char *> cargs = c_strings(args), cenv = c_strings(envs);
@@ -264,23 +383,40 @@ child_end run_child(const std::vector<std::string> &argv,
     close(in[0]);
     close(out[1]);
     close(err[1]);
+    if (watch) {
+        close(hb[1]);
+        if (hb_child != hb[1]) {
+            close(hb_child);
+        }
+    }
     if (rc != 0) {
         close(in[1]);
         close(out[0]);
         close(err[0]);
+        if (watch) {
+            close(hb[0]);
+        }
         line(std::string("fcp_launch: cannot run ") + argv[0] + ": " + std::strerror(rc));
         return c;
     }
+    c.pid = static_cast<long>(pid);
+    watchdog w;
+    w.limit_s = watchdog_s;
+    w.grace_s = grace_s;
+    w.pid = pid;
     int to_child = in[1];
-    // stdout carries the handshake; stderr's lines (its errors) are kept as stdout's are.
-    pollfd fds[2] = {{out[0], POLLIN, 0}, {err[0], POLLIN, 0}};
+    // stdout carries the handshake; stderr's lines (its errors) are kept as stdout's are; the
+    // third pipe, the heartbeats.
+    pollfd fds[3] = {{out[0], POLLIN, 0}, {err[0], POLLIN, 0}, {watch ? hb[0] : -1, POLLIN, 0}};
     std::string pending[2];
-    int open_fds = 2;
+    int open_fds = 2; // the loop ends when stdout and stderr have closed
     char buf[4096];
     auto on_line = [&](int i, const std::string &l) {
         if (i == 0 && l == slot::kStartReadyLine && to_child >= 0) {
             c.ready = true;
             const std::string reply = ready() + "\n";
+            // The push's time is the launcher's, not fcp_slot's.
+            w.restart();
             // A child gone already leaves EPIPE here (SIGPIPE is ignored); its exit tells why.
             [[maybe_unused]] const ssize_t put = write(to_child, reply.data(), reply.size());
             close(to_child);
@@ -290,11 +426,21 @@ child_end run_child(const std::vector<std::string> &argv,
         }
     };
     while (open_fds > 0) {
-        if (poll(fds, 2, -1) < 0) {
+        if (poll(fds, 3, w.check()) < 0) {
             if (errno == EINTR) {
                 continue;
             }
             break;
+        }
+        if (fds[2].fd >= 0 && (fds[2].revents & (POLLIN | POLLHUP | POLLERR)) != 0) {
+            const ssize_t got = read(fds[2].fd, buf, sizeof buf);
+            if (got > 0) {
+                w.beat();
+                c.beats += static_cast<std::uint64_t>(got);
+            } else if (got == 0 || errno != EINTR) {
+                close(fds[2].fd);
+                fds[2].fd = -1;
+            }
         }
         for (int i = 0; i < 2; ++i) {
             if (fds[i].fd < 0 || (fds[i].revents & (POLLIN | POLLHUP | POLLERR)) == 0) {
@@ -318,6 +464,7 @@ child_end run_child(const std::vector<std::string> &argv,
             }
         }
     }
+    w.end();
     for (pollfd &f : fds) {
         if (f.fd >= 0) {
             close(f.fd);
@@ -326,7 +473,14 @@ child_end run_child(const std::vector<std::string> &argv,
     if (to_child >= 0) {
         close(to_child);
     }
-    wait_for(pid, c.exit, c.signal);
+    // A child that closed its output and did not end is still the watchdog's.
+    while (!reap(pid, !watch || w.killed, c.exit, c.signal)) {
+        const int t = w.check();
+        const timespec pause{0, static_cast<long>(std::min(t < 0 ? 100 : t, 100)) * 1000000L};
+        nanosleep(&pause, nullptr);
+    }
+    c.watchdog_fired = w.fired;
+    c.largest_gap_s = watch ? w.largest : -1;
     return c;
 }
 
@@ -762,6 +916,207 @@ void system_file_hooks(hooks &h)
         std::printf("%s\n", s.c_str());
         std::fflush(stdout);
     };
+}
+
+// ---- Rule (d)'s check on the real system --------------------------------------------------------
+
+namespace {
+
+struct report_file {
+    std::string name, path;
+    long long mtime = 0;
+};
+
+// Reports in dir and dir/Retired named prefix...suffix, last changed at or after since.
+std::vector<report_file> reports_in(const std::string &dir, const std::string &prefix,
+                                    const std::string &suffix, long long since)
+{
+    std::vector<report_file> out;
+    for (const std::string &base : {dir, dir + "/Retired"}) {
+        DIR *dp = opendir(base.c_str());
+        if (dp == nullptr) {
+            continue;
+        }
+        while (const dirent *e = readdir(dp)) {
+            const std::string name = e->d_name;
+            if (name.size() < prefix.size() + suffix.size() ||
+                name.compare(0, prefix.size(), prefix) != 0 ||
+                name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) {
+                continue;
+            }
+            const std::string path = base + "/" + name;
+            struct stat st{};
+            if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) ||
+                static_cast<long long>(st.st_mtime) < since) {
+                continue;
+            }
+            out.push_back({name, path, static_cast<long long>(st.st_mtime)});
+        }
+        closedir(dp);
+    }
+    std::sort(out.begin(), out.end(),
+              [](const report_file &a, const report_file &b) { return a.name < b.name; });
+    return out;
+}
+
+// A report's text; "" when unreadable or past 64 MiB.
+std::string report_text(const std::string &path)
+{
+    std::ifstream f(path, std::ios::binary);
+    if (!f) {
+        return "";
+    }
+    f.seekg(0, std::ios::end);
+    const std::streamoff size = f.tellg();
+    if (size <= 0 || size > (64LL << 20)) {
+        return "";
+    }
+    f.seekg(0);
+    std::string text(static_cast<std::size_t>(size), '\0');
+    f.read(text.data(), size);
+    return f ? text : "";
+}
+
+void find_crashes(const report_dirs &d, const std::vector<std::string> &procs, long long since,
+                  std::vector<rule_d::crash_report> &out)
+{
+    for (const std::string &proc : procs) {
+        for (const report_file &f : reports_in(d.user, proc + "-", ".ips", since)) {
+            rule_d::crash_report r;
+            if (rule_d::parse_crash_report(report_text(f.path), r) && r.proc == proc) {
+                r.file = f.name;
+                out.push_back(r);
+            }
+        }
+    }
+}
+
+bool find_jetsam(const report_dirs &d, long long since, const std::vector<long> &pids,
+                 std::string &file, std::string &name, std::string &reason)
+{
+    for (const report_file &f : reports_in(d.system, "JetsamEvent-", ".ips", since)) {
+        const std::string text = report_text(f.path);
+        for (const long pid : pids) {
+            if (pid > 0 && rule_d::jetsam_reason(text, pid, name, reason)) {
+                file = f.name;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+long long now_s()
+{
+    return static_cast<long long>(std::time(nullptr));
+}
+
+// "YYYY-MM-DD HH:MM:SS" in local time, as log show's --start and --end take it.
+std::string local_time(long long t)
+{
+    const std::time_t tt = static_cast<std::time_t>(t);
+    std::tm tm{};
+    localtime_r(&tt, &tm);
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", &tm);
+    return buf;
+}
+
+} // namespace
+
+report_dirs default_report_dirs(const std::string &home)
+{
+    report_dirs d;
+    d.user = home + "/Library/Logs/DiagnosticReports";
+    return d;
+}
+
+system_view real_system()
+{
+    system_view v;
+    v.boot = [] {
+        timeval tv{};
+        std::size_t len = sizeof tv;
+        return sysctlbyname("kern.boottime", &tv, &len, nullptr, 0) == 0
+                   ? static_cast<long long>(tv.tv_sec)
+                   : 0LL;
+    };
+    v.shutdown_log = [](long long from, long long to) {
+        return run_process({"/usr/bin/log", "show", "--style", "compact", "--start",
+                            local_time(from), "--end", local_time(to), "--predicate",
+                            "eventMessage CONTAINS \"Previous shutdown cause\""},
+                           {}, "")
+            .out;
+    };
+    v.pause = [](double s) {
+        const timespec t{static_cast<time_t>(s), static_cast<long>((s - std::floor(s)) * 1e9)};
+        nanosleep(&t, nullptr);
+    };
+    return v;
+}
+
+rule_d::after_signal signal_check(const report_dirs &d, const system_view &v, long pid, int signal,
+                                  const std::string &started_utc, double wait_s)
+{
+    rule_d::after_signal e;
+    e.pid = pid;
+    e.signal = signal;
+    long long since = 0;
+    if (!rule_d::parse_utc(started_utc, since)) {
+        since = now_s() - 86400;
+    }
+    --since; // a report's time is in whole seconds
+    constexpr double kStep = 2;
+    for (double waited = 0;; waited += kStep) {
+        e.crashes.clear();
+        find_crashes(d, {"fcp_slot"}, since, e.crashes);
+        const bool crash = std::any_of(e.crashes.begin(), e.crashes.end(),
+                                       [&](const rule_d::crash_report &r) { return r.pid == pid; });
+        std::string name;
+        if (crash || find_jetsam(d, since, {pid}, e.jetsam_file, name, e.jetsam_reason) ||
+            waited >= wait_s) {
+            return e;
+        }
+        if (v.pause) {
+            v.pause(kStep);
+        }
+    }
+}
+
+bool loss_check(const report_dirs &d, const system_view &v, const aa::key_values &start,
+                rule_d::after_loss &out, std::string &why)
+{
+    out = rule_d::after_loss{};
+    if (!rule_d::parse_utc(value_of(start, "started_utc"), out.start)) {
+        why = "the start record has no started_utc";
+        return false;
+    }
+    out.slot_pid = std::atol(value_of(start, "pid").c_str());
+    out.launcher_pid = std::atol(value_of(start, "ppid").c_str());
+    out.boot = v.boot ? v.boot() : 0;
+    if (out.boot <= 0) {
+        why = "the Mac's boot time cannot be read";
+        return false;
+    }
+    const long long since = out.start - 1;
+    if (out.boot > out.start) {
+        constexpr long long kAfterBoot = 3600; // panic reports and softwareupdated's first lines
+        for (const report_file &f : reports_in(d.system, "", ".panic", since)) {
+            if (f.mtime <= out.boot + kAfterBoot) {
+                out.panics.push_back(f.name);
+            }
+        }
+        if (v.shutdown_log) {
+            out.cause_found =
+                rule_d::shutdown_cause(v.shutdown_log(out.boot - 120, out.boot + 600), out.cause);
+        }
+        out.update =
+            rule_d::update_between(report_text(d.install_log), out.start, out.boot + kAfterBoot);
+    }
+    find_crashes(d, {"fcp_slot", "fcp_launch"}, since, out.crashes);
+    find_jetsam(d, since, {out.slot_pid, out.launcher_pid}, out.jetsam_file, out.jetsam_name,
+                out.jetsam_reason);
+    return true;
 }
 
 } // namespace fcp::bench::launch

@@ -15,6 +15,7 @@
 
 #include "launch.hpp"
 
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -39,9 +40,16 @@ proc_result run_process(const std::vector<std::string> &argv, const env_list &en
 // hooks::run: fcp_slot with its stdout and stderr read line by line, and the handshake (on stdout)
 // answered. While it runs, the launcher ignores SIGINT, so a Ctrl-C stops the attempt and the
 // launcher still pushes its files; fcp_slot gets SIGINT's default, git keeps it ignored.
+// With watchdog_s above 0, the watchdog: the heartbeat pipe is the child's kHeartbeatFd, and
+// with no heartbeat for watchdog_s seconds (uptime, so sleep does not count) the child gets
+// SIGABRT, then SIGKILL grace_s later (kWatchdogGraceS).
 child_end run_child(const std::vector<std::string> &argv,
                     const std::function<void(const std::string &)> &line,
-                    const std::function<std::string()> &ready);
+                    const std::function<std::string()> &ready, double watchdog_s);
+child_end run_child_with(const std::vector<std::string> &argv,
+                         const std::function<void(const std::string &)> &line,
+                         const std::function<std::string()> &ready, double watchdog_s,
+                         double grace_s);
 
 struct git_store {
     std::string repo = "."; // the checkout; its top level once checked
@@ -63,5 +71,33 @@ struct git_store {
 
 // hooks' file, clock, interrupt and voice members on the real system.
 void system_file_hooks(hooks &h);
+
+// ---- Rule (d)'s check on the real system (rule_d.hpp) ------------------------------------------
+
+// Where the system's reports are. Each directory's Retired/ is read too.
+struct report_dirs {
+    std::string user;                                       // the user's processes' crash reports
+    std::string system = "/Library/Logs/DiagnosticReports"; // memory-kill and panic reports
+    std::string install_log = "/var/log/install.log";
+};
+report_dirs default_report_dirs(const std::string &home); // user: <home>/Library/Logs/...
+
+// What the loss check asks the system: its last boot, and the system log's text from one time to
+// another (log show, for "Previous shutdown cause"); and a pause between looks for a report.
+struct system_view {
+    std::function<long long()> boot;
+    std::function<std::string(long long from, long long to)> shutdown_log;
+    std::function<void(double seconds)> pause;
+};
+system_view real_system();
+
+// hooks::signal_check: fcp_slot's crash reports and the memory-kill reports written since
+// started_utc, looked for every 2 s for up to wait_s while none names pid (the system writes them
+// a little after the process ends).
+rule_d::after_signal signal_check(const report_dirs &d, const system_view &v, long pid, int signal,
+                                  const std::string &started_utc, double wait_s);
+// hooks::loss_check: from the start record's started_utc, pid and ppid.
+bool loss_check(const report_dirs &d, const system_view &v, const aa::key_values &start,
+                rule_d::after_loss &out, std::string &why);
 
 } // namespace fcp::bench::launch

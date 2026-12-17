@@ -5,8 +5,9 @@
 // run_slot's (open_attempt), behind the same hooks, so its tests time nothing.
 //
 // In this piece of PR E it runs in rehearsal mode only, on train lengths, where B3m and B4 plan in
-// rehearsal mode, as docs/prereg.md §2 rehearses E0. The checks against accuracy-model-v1.tsv, the
-// launcher's commit and push, and a watchdog outside the process are later pieces.
+// rehearsal mode, as docs/prereg.md §2 rehearses E0. The launcher (docs/launch.md) pushes its start
+// record and files, and its watchdog stops a part that hangs inside one call; the checks against
+// accuracy-model-v1.tsv are a later piece.
 #pragma once
 
 #include "in_context.hpp"

@@ -10,8 +10,10 @@
 
 #include <algorithm>
 #include <climits>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <map>
 #include <set>
@@ -65,6 +67,15 @@ TEST(LaunchArgs, ParsesTheRunsItTakes)
     EXPECT_EQ(s.list, "l.tsv");
     EXPECT_EQ(s.remote, "mirror");
     EXPECT_EQ(s.fcp_slot, "/x/fcp_slot");
+    EXPECT_EQ(s.watchdog_s, kRehearsalWatchdogS);
+    options dog;
+    ASSERT_EQ(parse({"--rehearsal", "--series", "r1", "--slot", "S2", "--list", "l.tsv",
+                     "--records", "rec", "--watchdog-s", "90.5"},
+                    dog, why),
+              command::run)
+        << why;
+    EXPECT_EQ(dog.watchdog_s, 90.5);
+    EXPECT_TRUE(dog.pass.empty()); // the launcher passes it on itself
 
     options smoke; // smoke needs no series, and passes --smoke on
     ASSERT_EQ(parse({"--rehearsal", "--smoke", "--slot", "E0", "--n", "64", "--records", "rec"},
@@ -113,7 +124,7 @@ TEST(LaunchArgs, RefusesWhatItCannotRun)
              "--estimate", "t"},
             "takes --list");
     for (const std::string own : {"--attempt", "--out", "--commit", "--handshake",
-                                  "--following-part", "--launcher-sha256"}) {
+                                  "--following-part", "--launcher-sha256", "--heartbeat-fd"}) {
         refused(with(e0, {"--n", "64", own}), "the launcher's to set");
     }
     refused(with(e0, {"--n", "64", "--frobnicate"}), "unknown");
@@ -121,6 +132,11 @@ TEST(LaunchArgs, RefusesWhatItCannotRun)
     refused({"--rehearsal", "--series", "r1", "--push-record", "d", "--slot", "E0"},
             "--push-record takes");
     refused({"--rehearsal", "--push-record", "d"}, "--push-record takes");
+    refused({"--rehearsal", "--series", "r1", "--push-record", "d", "--watchdog-s", "60"},
+            "--push-record takes");
+    for (const std::string bad : {"0", "0.5", "86401", "x", "", "nan"}) {
+        refused(with(e0, {"--n", "64", "--watchdog-s", bad}), "from 1 to 86400");
+    }
     EXPECT_TRUE(series_ok("r1") && series_ok("e0-2026-12") && series_ok("a"));
     EXPECT_FALSE(series_ok("") || series_ok("a_b") || series_ok("abcdefghijklmnopq") ||
                  series_ok("A"));
@@ -193,7 +209,7 @@ TEST(LaunchRecords, JudgesAnAttemptFromItsFiles)
     EXPECT_EQ(judge_of(part_record(6, 192, "stopped")).what, outcome::stopped);
     judged u = judge_of(part_record(7, 192, "none"));
     EXPECT_EQ(u.what, outcome::unresolved);
-    EXPECT_NE(u.why.find("system log"), std::string::npos);
+    EXPECT_NE(u.why.find("--push-record"), std::string::npos) << u.why;
     // The harness's own errors are (d): a file it could not write (exit 3), a start record the
     // launcher could not push (exit 4, nothing timed).
     judged h3 = judge_of(part_record(8, 192, "harness"));
@@ -203,11 +219,40 @@ TEST(LaunchRecords, JudgesAnAttemptFromItsFiles)
     EXPECT_EQ(h4.what, outcome::void_d);
     EXPECT_NE(h4.why.find("start record could not be pushed"), std::string::npos);
     // SIGINT is never the system's: Ctrl-C or another process stopped it, not under (d). Other
-    // signals need the system log.
+    // signals take rule (d)'s check, whose verdict launch.tsv holds.
     judged ci = judge_of(part_record(10, 192, "sigint"));
     EXPECT_EQ(ci.what, outcome::stopped);
     EXPECT_NE(ci.why.find("SIGINT"), std::string::npos);
-    EXPECT_EQ(judge_of(part_record(11, 192, "killed")).what, outcome::unresolved);
+    judged k = judge_of(part_record(11, 192, "killed"));
+    EXPECT_EQ(k.what, outcome::unresolved);
+    EXPECT_NE(k.why.find("no verdict"), std::string::npos) << k.why;
+    record_dir checked = part_record(12, 192, "killed");
+    checked.launch.insert(checked.launch.end(),
+                          {{"rule_d", "d"}, {"rule_d_why", "a memory kill (per-process-limit)"}});
+    judged kd = judge_of(checked);
+    EXPECT_EQ(kd.what, outcome::void_d);
+    EXPECT_EQ(kd.why, "rule (d)'s check: a memory kill (per-process-limit)");
+    checked.launch.back().second = "it names zsh as the sender";
+    checked.launch[checked.launch.size() - 2].second = "stopped";
+    EXPECT_EQ(judge_of(checked).what, outcome::stopped);
+    checked.launch[checked.launch.size() - 2].second = "unresolved";
+    judged ku = judge_of(checked);
+    EXPECT_EQ(ku.what, outcome::unresolved);
+    EXPECT_NE(ku.why.find("a person reads rule-d.tsv"), std::string::npos) << ku.why;
+    // The watchdog's stop is the harness's (d), whatever signal it took; so is an exit with no
+    // end record.
+    record_dir dog = part_record(13, 192, "none");
+    dog.launch = {{"fcp_slot_exit", "signal 9"}, {"watchdog_s", "600.000"}, {"watchdog", "fired"}};
+    judged jd = judge_of(dog);
+    EXPECT_EQ(jd.what, outcome::void_d);
+    EXPECT_EQ(jd.why, "the watchdog stopped fcp_slot: no batch ended in 600.000 s (the "
+                      "harness's watchdog)");
+    dog.launch = {{"fcp_slot_exit", "1"}};
+    judged je = judge_of(dog);
+    EXPECT_EQ(je.what, outcome::void_d);
+    EXPECT_NE(je.why.find("exit 1) with no end record"), std::string::npos) << je.why;
+    dog.launch = {{"fcp_slot_exit", "-1"}};
+    EXPECT_EQ(judge_of(dog).what, outcome::unresolved);
 
     auto s1 = [](aa::key_values end, aa::key_values voids) {
         return record_dir{"rehearsal/r1/S1", "S1", 2, {{"slot", "S1"}}, end, voids, "r1", {}};
@@ -318,8 +363,23 @@ TEST(LaunchRecords, PartsRunInAscendingNAndResume)
 // What the fake fcp_slot does in one call.
 struct child_plan {
     std::string how = "valid"; // valid, void, void_bc, nostart (exit 6 before the handshake),
-                               // killed (SIGKILL after the handshake), sigint (Ctrl-C there)
+                               // killed (SIGKILL after the handshake), sigint (Ctrl-C there),
+                               // crash (SIGSEGV there), watchdog (stopped by it there), noend
+                               // (exit 1 with no end record)
 };
+
+// How the fake fcp_slot ended.
+child_end ended(int exit, int sig, bool ready)
+{
+    child_end c;
+    c.exit = exit;
+    c.signal = sig;
+    c.ready = ready;
+    c.pid = ready ? 4242 : 0;
+    c.largest_gap_s = 2.5;
+    c.beats = 40;
+    return c;
+}
 
 struct fake_world {
     std::vector<record_dir> remote;
@@ -334,6 +394,12 @@ struct fake_world {
     int push_fail = 0; // the next pushes that fail
     int pauses = 0;
     double clock = 0;
+    std::vector<double> watchdogs;          // each run's watchdog_s
+    rule_d::after_signal signal_evidence;   // what the signal check finds
+    std::vector<std::string> signal_checks; // "pid signal started_utc"
+    rule_d::after_loss loss_evidence;       // what the loss check finds
+    bool loss_ok = true;
+    int loss_checks = 0;
 
     static std::string arg(const std::vector<std::string> &argv, const std::string &key)
     {
@@ -390,8 +456,9 @@ struct fake_world {
         };
         h.run = [this](const std::vector<std::string> &argv,
                        const std::function<void(const std::string &)> &line,
-                       const std::function<std::string()> &ready) {
+                       const std::function<std::string()> &ready, double watchdog_s) {
             argvs.push_back(argv);
+            watchdogs.push_back(watchdog_s);
             events.push_back("run " + arg(argv, "--attempt"));
             const child_plan c = plans.at(argvs.size() - 1);
             const std::string dir = arg(argv, "--out");
@@ -400,7 +467,7 @@ struct fake_world {
             line("fcp_slot: preflight ok");
             if (c.how == "nostart") {
                 files[dir]["preflight.tsv"] = {{"preflight.load_average", "FAIL"}};
-                return child_end{6, 0, false};
+                return ended(6, 0, false);
             }
             files[dir]["start.tsv"] = {
                 {"slot", slot}, {"attempt", arg(argv, "--attempt")}, {"n", n.empty() ? "NA" : n}};
@@ -410,14 +477,26 @@ struct fake_world {
             if (reply != "pushed") {
                 files[dir]["end.tsv"] = {{"started", "0"}, {"done", "0"}, {"exit", "4"}};
                 files[dir]["void.tsv"] = {{"void_d", "no attempt started"}};
-                return child_end{4, 0, true};
+                return ended(4, 0, true);
             }
             line("fcp_slot: 3 planners planned");
             if (c.how == "killed") {
-                return child_end{0, 9, true};
+                return ended(0, 9, true);
             }
             if (c.how == "sigint") {
-                return child_end{0, 2, true};
+                return ended(0, 2, true);
+            }
+            if (c.how == "crash") {
+                return ended(0, 11, true);
+            }
+            if (c.how == "noend") {
+                return ended(1, 0, true);
+            }
+            if (c.how == "watchdog") {
+                child_end w = ended(0, 6, true);
+                w.watchdog_fired = true;
+                w.largest_gap_s = watchdog_s;
+                return w;
             }
             aa::key_values end{{"started", "1"},
                                {"wall_s", "12.500"},
@@ -436,7 +515,18 @@ struct fake_world {
             }
             files[dir]["end.tsv"] = end;
             const int exit = c.how == "void" ? 7 : 0;
-            return child_end{exit, 0, true};
+            return ended(exit, 0, true);
+        };
+        h.signal_check = [this](long pid, int sig, const std::string &started) {
+            signal_checks.push_back(std::to_string(pid) + " " + std::to_string(sig) + " " +
+                                    started);
+            return signal_evidence;
+        };
+        h.loss_check = [this](const aa::key_values &, rule_d::after_loss &out, std::string &why) {
+            ++loss_checks;
+            out = loss_evidence;
+            why = "the Mac's boot time cannot be read";
+            return loss_ok;
         };
         h.make_dir = [this](const std::string &p) { return dirs.insert(p).second; };
         h.exists = [this](const std::string &p) { return dirs.count(p) != 0; };
@@ -511,6 +601,10 @@ TEST(LaunchRun, RunsPartsBackToBackAndPushesEachStartBeforeTiming)
     EXPECT_EQ(fake_world::arg(a, "--estimate"), "theta0.txt");
     EXPECT_TRUE(has(a, "--handshake") && has(a, "--rehearsal") && has(a, "--partial"));
     EXPECT_FALSE(has(a, "--following-part")); // the first part of the run checks the load
+    // The watchdog: fcp_slot beats on descriptor 3, and the run listens for kRehearsalWatchdogS.
+    EXPECT_EQ(fake_world::arg(a, "--heartbeat-fd"), "3");
+    EXPECT_EQ(fake_world::arg(a, "--watchdog-s"), "3600.000");
+    EXPECT_EQ(w.watchdogs, (std::vector<double>{kRehearsalWatchdogS, kRehearsalWatchdogS}));
     const std::vector<std::string> &b = w.argvs[1];
     EXPECT_EQ(fake_world::arg(b, "--attempt"), "8");
     EXPECT_EQ(fake_world::arg(b, "--n"), "192");
@@ -541,6 +635,13 @@ TEST(LaunchRun, RunsPartsBackToBackAndPushesEachStartBeforeTiming)
     EXPECT_NE(value_of(l, "start_pushed"), "no");
     EXPECT_EQ(value_of(l, "start_push_s"), "0.250");
     EXPECT_EQ(value_of(l, "record_dir"), "results/prereg/rehearsal/r1/E0-7");
+    EXPECT_EQ(value_of(l, "fcp_slot_pid"), "4242");
+    EXPECT_EQ(value_of(l, "watchdog_s"), "3600.000");
+    EXPECT_EQ(value_of(l, "watchdog"), "no");
+    EXPECT_EQ(value_of(l, "largest_heartbeat_gap_s"), "2.500");
+    EXPECT_EQ(value_of(l, "heartbeats"), "40");
+    EXPECT_EQ(value_of(l, "rule_d"), ""); // it ended: no check
+    EXPECT_TRUE(w.signal_checks.empty());
     EXPECT_EQ(value_of(w.files["/rec/E0-8"][kLaunchFile], "following_part"), "1");
     // Every line fcp_slot said, the handshake's aside, goes into the attempt's files.
     EXPECT_EQ(w.texts["/rec/E0-7/fcp_slot-output.txt"],
@@ -555,7 +656,86 @@ TEST(LaunchRun, RunsPartsBackToBackAndPushesEachStartBeforeTiming)
         }
     }
     EXPECT_TRUE(has(w.said, "  E0-7 n 64: valid; wall_s 12.500 (its start push 0.250 s of it), "
-                            "peak_rss_bytes 100, largest_ledger_bytes 200"));
+                            "peak_rss_bytes 100, largest_ledger_bytes 200, "
+                            "largest_heartbeat_gap_s 2.500"));
+}
+
+TEST(LaunchRun, TheWatchdogsStopIsVoidUnderDAndThePartRunsAgain)
+{
+    fake_world w;
+    w.plans = {{"watchdog"}, {"valid"}, {"valid"}};
+    options o = e0_options({64, 192});
+    o.watchdog_s = 120;
+    ASSERT_EQ(run_launch(o, w.make()), 0);
+    ASSERT_EQ(w.argvs.size(), 3u);
+    EXPECT_EQ(fake_world::arg(w.argvs[0], "--watchdog-s"), "120.000");
+    EXPECT_EQ(fake_world::arg(w.argvs[1], "--n"), "64"); // the void part again
+    const aa::key_values &l = w.files["/rec/E0-1"][kLaunchFile];
+    EXPECT_EQ(value_of(l, "watchdog"), "fired");
+    EXPECT_EQ(value_of(l, "fcp_slot_exit"), "signal 6");
+    EXPECT_EQ(value_of(l, "largest_heartbeat_gap_s"), "120.000");
+    EXPECT_TRUE(w.signal_checks.empty()); // the watchdog's own stop needs no system report
+    EXPECT_TRUE(has(w.said, "fcp_launch: the watchdog stopped fcp_slot: no batch ended in "
+                            "120.000 s"));
+    EXPECT_TRUE(has(w.said, "fcp_launch: attempt E0-1: void under (d) (the watchdog stopped "
+                            "fcp_slot: no batch ended in 120.000 s (the harness's watchdog))"));
+}
+
+TEST(LaunchRun, RuleDsCheckJudgesASignalFromTheSystemsReports)
+{
+    // A crash report of fcp_slot's own pid that names itself: the harness's error, (d).
+    fake_world crash;
+    crash.plans = {{"crash"}, {"valid"}, {"valid"}};
+    rule_d::crash_report r;
+    r.file = "fcp_slot-2026-12-17-210000.ips";
+    r.proc = "fcp_slot";
+    r.pid = 4242;
+    r.signal = "SIGSEGV";
+    r.exception = "EXC_BAD_ACCESS";
+    r.by_proc = "exc handler";
+    r.by_pid = 4242;
+    crash.signal_evidence.crashes = {r};
+    ASSERT_EQ(run_launch(e0_options({64, 192}), crash.make()), 0);
+    ASSERT_EQ(crash.signal_checks, (std::vector<std::string>{"4242 11 2026-12-17T10:00:00Z"}));
+    EXPECT_EQ(value_of(crash.files["/rec/E0-1"][kLaunchFile], "rule_d"), "d");
+    const aa::key_values &ev = crash.files["/rec/E0-1"][kRuleDFile];
+    EXPECT_EQ(value_of(ev, "check"), "signal");
+    EXPECT_EQ(value_of(ev, "signal"), "11");
+    EXPECT_EQ(value_of(ev, "crash_report"), "fcp_slot-2026-12-17-210000.ips fcp_slot pid 4242, "
+                                            "SIGSEGV, sent by exc handler pid 4242");
+    EXPECT_EQ(crash.argvs.size(), 3u); // the void part ran again
+
+    // A memory kill: (d).
+    fake_world jetsam;
+    jetsam.plans = {{"killed"}, {"valid"}, {"valid"}};
+    jetsam.signal_evidence.jetsam_file = "JetsamEvent-2026-12-17-210000.ips";
+    jetsam.signal_evidence.jetsam_reason = "per-process-limit";
+    ASSERT_EQ(run_launch(e0_options({64, 192}), jetsam.make()), 0);
+    EXPECT_NE(value_of(jetsam.files["/rec/E0-1"][kLaunchFile], "rule_d_why")
+                  .find("a memory kill (per-process-limit)"),
+              std::string::npos);
+
+    // A crash report naming another process as the sender: stopped, not under (d).
+    fake_world other;
+    other.plans = {{"crash"}, {"valid"}};
+    r.by_proc = "zsh";
+    r.by_pid = 777;
+    other.signal_evidence.crashes = {r};
+    EXPECT_EQ(run_launch(e0_options({64, 192}), other.make()), 3);
+    EXPECT_EQ(value_of(other.files["/rec/E0-1"][kLaunchFile], "rule_d"), "stopped");
+    EXPECT_EQ(other.argvs.size(), 1u);
+
+    // A crash signal with no report found: unresolved, and the run stops.
+    fake_world none;
+    none.plans = {{"crash"}, {"valid"}};
+    EXPECT_EQ(run_launch(e0_options({64, 192}), none.make()), 3);
+    EXPECT_EQ(value_of(none.files["/rec/E0-1"][kLaunchFile], "rule_d"), "unresolved");
+
+    // An exit with no end record is the harness's error, (d), with no check.
+    fake_world noend;
+    noend.plans = {{"noend"}, {"valid"}, {"valid"}};
+    ASSERT_EQ(run_launch(e0_options({64, 192}), noend.make()), 0);
+    EXPECT_TRUE(noend.signal_checks.empty());
 }
 
 TEST(LaunchRun, AVoidPartRunsAgainUpToThreeTimes)
@@ -667,13 +847,21 @@ TEST(LaunchRun, AnAttemptWithNoEndStopsTheRunAfterItsPush)
     EXPECT_EQ(run_launch(e0_options({64, 192}), w.make()), 3);
     EXPECT_EQ(w.argvs.size(), 1u);
     ASSERT_EQ(w.remote.size(), 1u); // its files are pushed all the same
-    EXPECT_EQ(value_of(w.files["/rec/E0-1"][kLaunchFile], "fcp_slot_exit"), "signal 9");
+    const aa::key_values &launched = w.files["/rec/E0-1"][kLaunchFile];
+    EXPECT_EQ(value_of(launched, "fcp_slot_exit"), "signal 9");
+    // Rule (d)'s check found no report of the system's: a person or another process stopped it.
+    ASSERT_EQ(w.signal_checks.size(), 1u);
+    EXPECT_EQ(w.signal_checks[0], "4242 9 2026-12-17T10:00:00Z");
+    EXPECT_EQ(value_of(launched, "rule_d"), "stopped");
+    EXPECT_EQ(value_of(w.files["/rec/E0-1"][kRuleDFile], "verdict"), "stopped");
+    EXPECT_EQ(value_of(w.files["/rec/E0-1"][kRuleDFile], "jetsam_report"), "none");
     bool said = false;
     for (const std::string &s : w.said) {
-        said = said || s.find("no end record (fcp_slot ended on signal 9") != std::string::npos;
+        said = said || s.find("E0-1: stopped, not under (d) (rule (d)'s check: fcp_slot ended "
+                              "on signal 9 (SIGKILL), with no crash report") != std::string::npos;
     }
     EXPECT_TRUE(said);
-    // The next run refuses until the attempt is resolved.
+    // The next run refuses: E0 ended there.
     fake_world again;
     again.remote = w.remote;
     again.plans = {{"valid"}};
@@ -779,6 +967,37 @@ TEST(LaunchRun, PushRecordPushesAnAttemptAsItIs)
                               "rehearsal E0-5, its files (--push-record)"));
     EXPECT_EQ(w.pauses, 1);
     EXPECT_NE(value_of(w.files["/rec/E0-5"][kLaunchFile], "pushed_by"), "");
+    // Its launcher ended with it (no launch.tsv, no end record): rule (d)'s loss check ran before
+    // the push, and its verdict is in the files pushed.
+    EXPECT_EQ(w.loss_checks, 1);
+    EXPECT_EQ(value_of(w.files["/rec/E0-5"][kLaunchFile], "rule_d"), "stopped");
+    EXPECT_EQ(value_of(w.files["/rec/E0-5"][kRuleDFile], "check"), "launcher lost");
+    ASSERT_EQ(w.remote.size(), 1u);
+    judged j;
+    std::string why;
+    ASSERT_TRUE(judge(w.remote[0], j, why)) << why;
+    EXPECT_EQ(j.what, outcome::stopped);
+    // A panic: (d).
+    fake_world panic;
+    panic.files["/rec/E0-5"]["start.tsv"] = {{"slot", "E0"}, {"attempt", "5"}, {"n", "192"}};
+    panic.loss_evidence.start = 100;
+    panic.loss_evidence.boot = 200;
+    panic.loss_evidence.panics = {"panic-full-2026-12-17-210000.0002.panic"};
+    ASSERT_EQ(run_push_record(o, panic.make()), 0);
+    EXPECT_EQ(value_of(panic.files["/rec/E0-5"][kLaunchFile], "rule_d"), "d");
+    // A check that cannot be made refuses, and pushes nothing.
+    fake_world blind;
+    blind.files["/rec/E0-5"]["start.tsv"] = {{"slot", "E0"}, {"attempt", "5"}, {"n", "192"}};
+    blind.loss_ok = false;
+    EXPECT_EQ(run_push_record(o, blind.make()), 2);
+    EXPECT_EQ(index_of(blind.events, "push"), blind.events.size());
+    EXPECT_TRUE(blind.files["/rec/E0-5"][kLaunchFile].empty());
+    // An end record: the launcher died after fcp_slot ended, and no check is needed.
+    fake_world ended_first;
+    ended_first.files["/rec/E0-5"]["start.tsv"] = {{"slot", "E0"}, {"attempt", "5"}};
+    ended_first.files["/rec/E0-5"]["end.tsv"] = {{"done", "1"}, {"exit", "0"}};
+    ASSERT_EQ(run_push_record(o, ended_first.make()), 0);
+    EXPECT_EQ(ended_first.loss_checks, 0);
     // No start record: not an attempt's directory.
     fake_world none;
     o.push_record = "/rec/E0-9";
@@ -858,7 +1077,8 @@ TEST(LaunchSystem, RunChildRelaysLinesAndAnswersTheHandshake)
         [&] {
             ++asked;
             return std::string(slot::kPushedReply);
-        });
+        },
+        0);
     EXPECT_TRUE(c.ready);
     EXPECT_EQ(asked, 1);
     EXPECT_EQ(c.exit, 7);
@@ -873,13 +1093,140 @@ TEST(LaunchSystem, RunChildRelaysLinesAndAnswersTheHandshake)
     // A child that never reaches the handshake, and one ended by a signal.
     const child_end none = run_child(
         {"/bin/sh", "-c", "echo no; exit 6"}, [](const std::string &) {},
-        [] { return std::string("stop"); });
+        [] { return std::string("stop"); }, 0);
     EXPECT_FALSE(none.ready);
     EXPECT_EQ(none.exit, 6);
     const child_end sig = run_child(
         {"/bin/sh", "-c", "kill -TERM $$"}, [](const std::string &) {},
-        [] { return std::string("stop"); });
+        [] { return std::string("stop"); }, 0);
     EXPECT_EQ(sig.signal, 15);
+}
+
+TEST(LaunchSystem, TheWatchdogHearsHeartbeatsAndStopsASilentChild)
+{
+    const auto quiet = [](const std::string &) {};
+    const auto pushed = [] { return std::string(slot::kPushedReply); };
+    // Heartbeats on descriptor 3 keep it alive; the longest wait is measured.
+    const child_end beating = run_child_with(
+        {"/bin/sh", "-c", "for i in 1 2 3 4 5 6; do printf b >&3; sleep 0.1; done; exit 0"}, quiet,
+        pushed, 2, 0.5);
+    EXPECT_FALSE(beating.watchdog_fired);
+    EXPECT_EQ(beating.exit, 0);
+    EXPECT_EQ(beating.beats, 6u);
+    EXPECT_GE(beating.largest_gap_s, 0.05);
+    EXPECT_LT(beating.largest_gap_s, 1.5);
+    EXPECT_GT(beating.pid, 0);
+    // The handshake's push is the launcher's time: the clock restarts at the reply.
+    const child_end slow_push = run_child_with(
+        {"/bin/sh", "-c",
+         std::string("echo \"") + slot::kStartReadyLine + "\"; read r; printf b >&3; exit 0"},
+        quiet,
+        [] {
+            const timespec t{0, 600000000L};
+            nanosleep(&t, nullptr);
+            return std::string(slot::kPushedReply);
+        },
+        0.4, 0.5);
+    EXPECT_FALSE(slow_push.watchdog_fired);
+    EXPECT_TRUE(slow_push.ready);
+    // Silence: SIGABRT. This child takes it as a cue to exit (no crash report is written).
+    const child_end silent =
+        run_child_with({"/bin/sh", "-c", "trap 'exit 0' ABRT; while :; do sleep 0.05; done"}, quiet,
+                       pushed, 0.3, 5);
+    EXPECT_TRUE(silent.watchdog_fired);
+    EXPECT_EQ(silent.exit, 0);
+    EXPECT_GE(silent.largest_gap_s, 0.3);
+    // A child that ignores SIGABRT gets SIGKILL after the grace.
+    const child_end deaf = run_child_with(
+        {"/bin/sh", "-c", "trap '' ABRT; while :; do sleep 0.05; done"}, quiet, pushed, 0.3, 0.3);
+    EXPECT_TRUE(deaf.watchdog_fired);
+    EXPECT_EQ(deaf.signal, SIGKILL);
+    // No watchdog: no heartbeat pipe, and no gap.
+    const child_end none = run_child_with({"/bin/sh", "-c", "exit 3"}, quiet, pushed, 0, 1);
+    EXPECT_EQ(none.exit, 3);
+    EXPECT_EQ(none.largest_gap_s, -1);
+    EXPECT_FALSE(none.watchdog_fired);
+}
+
+// A report as the system writes one: a JSON header line, then the JSON body (made up here).
+std::string report(const std::string &proc, long pid, long by_pid, const std::string &by_proc)
+{
+    return "{\"app_name\":\"" + proc + "\",\"bug_type\":\"309\"}\n{\"procName\":\"" + proc +
+           "\",\"pid\":" + std::to_string(pid) +
+           ",\"exception\":{\"type\":\"EXC_CRASH\",\"signal\":\"SIGABRT\"},\"termination\":{"
+           "\"byProc\":\"" +
+           by_proc + "\",\"byPid\":" + std::to_string(by_pid) + "}}";
+}
+
+std::string jetsam(long pid, const std::string &name)
+{
+    return "{\"bug_type\":\"298\"}\n{\"processes\":[{\"pid\":1,\"name\":\"launchd\"},{\"pid\":" +
+           std::to_string(pid) + ",\"name\":\"" + name + "\",\"reason\":\"per-process-limit\"}]}";
+}
+
+TEST(LaunchSystem, RuleDsChecksReadTheSystemsReports)
+{
+    temp_dir t;
+    report_dirs d;
+    d.user = t.path + "/user";
+    d.system = t.path + "/system";
+    d.install_log = t.path + "/install.log";
+    ASSERT_EQ(mkdir(d.user.c_str(), 0700), 0);
+    ASSERT_EQ(mkdir(d.system.c_str(), 0700), 0);
+    ASSERT_EQ(mkdir((d.system + "/Retired").c_str(), 0700), 0);
+    write_file(d.user + "/fcp_slot-2026-12-17-210000.ips",
+               report("fcp_slot", 501, 501, "fcp_slot"));
+    write_file(d.user + "/fcp_slot_tests-2026-12-17-210000.ips",
+               report("fcp_slot_tests", 502, 502, "fcp_slot_tests"));
+    write_file(d.user + "/fcp_slot-2026-12-17-210001.ips", "not a report");
+    write_file(d.system + "/Retired/JetsamEvent-2026-12-17-210000.ips", jetsam(503, "fcp_slot"));
+    int pauses = 0;
+    system_view v;
+    v.pause = [&](double) { ++pauses; };
+    v.boot = [] { return 2000000000LL; };
+    std::string asked;
+    v.shutdown_log = [&](long long from, long long to) {
+        asked = std::to_string(from) + " " + std::to_string(to);
+        return std::string("2033-05-18 13:33:20.1 kernel: Previous shutdown cause: -3\n");
+    };
+    const std::string started = "2026-12-17T09:00:00Z"; // the reports are newer
+
+    const rule_d::after_signal own = signal_check(d, v, 501, SIGABRT, started, 10);
+    ASSERT_EQ(own.crashes.size(), 1u); // fcp_slot_tests is not fcp_slot; a bad file is skipped
+    EXPECT_EQ(own.crashes[0].file, "fcp_slot-2026-12-17-210000.ips");
+    EXPECT_EQ(rule_d::judge_signal(own).what, rule_d::verdict_kind::d);
+    EXPECT_EQ(pauses, 0);
+    const rule_d::after_signal mem = signal_check(d, v, 503, SIGKILL, started, 10);
+    EXPECT_EQ(mem.jetsam_file, "JetsamEvent-2026-12-17-210000.ips");
+    EXPECT_EQ(mem.jetsam_reason, "per-process-limit");
+    // Nothing of pid 504: it looks again every 2 s until wait_s, then gives up.
+    const rule_d::after_signal nothing = signal_check(d, v, 504, SIGKILL, started, 5);
+    EXPECT_EQ(pauses, 3);
+    EXPECT_EQ(rule_d::judge_signal(nothing).what, rule_d::verdict_kind::stopped);
+    // Reports older than the start are not read.
+    const rule_d::after_signal later = signal_check(d, v, 501, SIGABRT, "2099-01-01T00:00:00Z", 0);
+    EXPECT_TRUE(later.crashes.empty());
+
+    // The launcher lost too: a restart after the start, its cause from the system log.
+    rule_d::after_loss loss;
+    std::string why;
+    ASSERT_TRUE(
+        loss_check(d, v, {{"started_utc", started}, {"pid", "501"}, {"ppid", "500"}}, loss, why))
+        << why;
+    EXPECT_EQ(loss.slot_pid, 501);
+    EXPECT_EQ(loss.launcher_pid, 500);
+    EXPECT_TRUE(loss.cause_found);
+    EXPECT_EQ(loss.cause, -3);
+    EXPECT_EQ(asked, "1999999880 2000000600");
+    EXPECT_EQ(rule_d::judge_loss(loss).what, rule_d::verdict_kind::d); // thermal
+    write_file(d.system + "/panic-full-2026-12-17-210000.0002.panic", "panic");
+    ASSERT_TRUE(loss_check(d, v, {{"started_utc", started}}, loss, why)) << why;
+    EXPECT_EQ(loss.panics, (std::vector<std::string>{"panic-full-2026-12-17-210000.0002.panic"}));
+    // No start time, or no boot time: no check.
+    EXPECT_FALSE(loss_check(d, v, {{"pid", "501"}}, loss, why));
+    EXPECT_NE(why.find("started_utc"), std::string::npos);
+    v.boot = [] { return 0LL; };
+    EXPECT_FALSE(loss_check(d, v, {{"started_utc", started}}, loss, why));
 }
 
 // Git with no global or system configuration, as the tests' store runs it.
