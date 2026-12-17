@@ -317,9 +317,8 @@ show, and when, waits for eval mode.
 
 ## 9. Readings for the author
 
-Readings 1 to 10 were agreed by the author on 18 Dec 2026, as written here. Readings 11 to 17,
-with the watchdog and rule (d)'s check, are the tool's picks, not yet agreed; each can change
-before `model-v1`.
+Readings 1 to 17 were agreed by the author on 18 Dec 2026, as written here: 1 to 10 with the
+launcher, 11 to 17 with the watchdog and rule (d)'s check.
 1. **Rehearsal records** go to `rehearsal/<series>/<slot>` under
    `results/prereg/rehearsal/<series>/<slot>-<k>/`. A series keeps one rehearsal's slot state
    apart from another's, so a rehearsal that stopped does not block the next, and merging one
