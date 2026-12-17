@@ -1,14 +1,20 @@
-// fcp_slot (bench/slot.hpp): the plan list and its checks, the candidates and the twin, the rows,
-// void rules (b) and (c), the ledger's parts, the arguments, and the driver on a fake clock.
-// Nothing here times anything: plans are lowered, never run. Every length is a train length of
-// the builtin table, or an unlisted one for a refusal.
+// fcp_slot (bench/slot.hpp, bench/part.hpp): the plan list and its checks, the candidates and the
+// twin, the rows, void rules (b) and (c), the ledger's parts, the arguments, the driver on a fake
+// clock, and E0's and T0's parts on it. Nothing here times anything: plans are lowered, and run
+// only by one part's real section 4 check, untimed. Every length is a train length of the builtin
+// table, or a test or unlisted one for a refusal.
 #include "slot.hpp"
+
+#include "part.hpp"
+#include "plan_accuracy.hpp"
+#include "slot_list.hpp"
 
 #include "digest.hpp"
 #include "plan_space.hpp"
 #include "sha256.hpp"
 
 #include "fcp/plan.hpp"
+#include "fcp/planner/b0.hpp"
 #include "fcp/planner/b1prime.hpp"
 #include "fcp/planner/compose.hpp"
 #include "fcp/planner/tree.hpp"
@@ -20,6 +26,7 @@
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -129,16 +136,18 @@ std::string text_of(const std::vector<list_row> &rows)
 
 TEST(SlotNames, SlotsBuildsAndKinds)
 {
-    const std::vector<std::string> names{"S1", "S2", "S3", "E1", "E2", "E3", "T1", "T2", "T3"};
+    const std::vector<std::string> names{"S1", "S2", "S3", "E1", "E2", "E3",
+                                         "T1", "T2", "T3", "E0", "T0"};
     for (const std::string &s : names) {
         slot_id id{};
         ASSERT_TRUE(parse_slot(s, id)) << s;
         EXPECT_EQ(name_of(id), s);
         EXPECT_EQ(build_of(id), s[1] == '2' ? 2 : 1) << s;
         EXPECT_EQ(is_gate(id), s[0] == 'S') << s;
+        EXPECT_EQ(is_part(id), s[1] == '0') << s;
     }
     slot_id id{};
-    for (const char *bad : {"E0", "T0", "S4", "s1", "", "S"}) {
+    for (const char *bad : {"S0", "E4", "S4", "s1", "e0", "", "S"}) {
         EXPECT_FALSE(parse_slot(bad, id)) << bad;
     }
 }
@@ -1060,6 +1069,571 @@ TEST(SlotSession, AB2WithNoMStopsTheAttempt)
     for (const micro::ledger_rec &r : m.ledger) {
         EXPECT_FALSE(r.r.id == kTwinKey && r.r.round >= 0) << "the twin was timed";
     }
+}
+
+// ---- E0 and T0 parts (bench/part.hpp) -----------------------------------------------------------
+// One length each, on a fake clock: the planners' calls move it, B3m and B4 time through the slot
+// fakes, and nothing is timed. Train lengths only; the one real section 4 check is at a small one.
+
+// A train length with a factor 16, so that B3m's search holds radix-8 passes.
+std::uint64_t part_n()
+{
+    for (const std::uint64_t n : train_from(10, 40)) {
+        if (n % 16 == 0) {
+            return n;
+        }
+    }
+    return 0;
+}
+
+options part_options(std::uint64_t n)
+{
+    options o = rehearsal(slot_id::e0);
+    o.list.clear();
+    o.n = n;
+    o.estimate = "theta0.txt";
+    o.b2[0] = "b2_1.txt";
+    o.vdsp = "fft-else-dft";
+    o.partial = true;
+    return o;
+}
+
+// The part's own fakes: planners that move the clock by 1 ms a call, a timer factory of the slot
+// fakes, and a check that passes from B4's rank `pass_from` on (B3m's always).
+struct part_rig {
+    machine m;
+    std::vector<in_context::ledger_line> ledger;
+    std::vector<std::string> calls; // each planner call, by role
+    int pass_from = 1;
+    int flushes = 0;
+    bool real_check = false;
+
+    named_planner planner(const std::string &role,
+                          std::function<std::pair<planner::tree, format::plan>(std::uint64_t)> f)
+    {
+        return {role, [this, role, f](std::uint64_t n) {
+                    if (calls.empty()) {
+                        first_call = m.t;
+                    }
+                    // A role's first call, which the part does not time, takes longer.
+                    const bool first = std::count(calls.begin(), calls.end(), role) == 0;
+                    calls.push_back(role);
+                    m.advance(ticks_for(first ? 5e-3 : 1e-3));
+                    return f(n);
+                }};
+    }
+
+    part_hooks hooks()
+    {
+        part_hooks p;
+        p.planners.push_back(planner("b0", [](std::uint64_t n) {
+            planner::planned_tree t = planner::b0(n, false, false);
+            return std::make_pair(t.chosen, t.plan);
+        }));
+        p.planners.push_back(planner("b1prime", [](std::uint64_t n) {
+            planner::planned_tree t = planner::b1prime(n, false, false);
+            return std::make_pair(t.chosen, t.plan);
+        }));
+        p.planners.push_back(
+            planner("b2_1", [](std::uint64_t) -> std::pair<planner::tree, format::plan> {
+                throw planner::unlowerable(planner::v1_limit::ops, "more than 4096 ops");
+            }));
+        p.vdsp = [this] {
+            const bool first = std::count(calls.begin(), calls.end(), "vdsp") == 0;
+            calls.push_back("vdsp");
+            m.advance(ticks_for(first ? 1e-3 : 2e-4));
+            return std::string("fft");
+        };
+        p.make_factory = [this](std::shared_ptr<const std::vector<std::uint8_t>> blob) {
+            return fake_factory(m, "p" + std::to_string(blob->size()),
+                                2e-6 + 1e-9 * static_cast<double>(blob->size()));
+        };
+        p.estimate_ns = [](const format::plan &) { return 1e9; };
+        p.ledger = [this](const in_context::ledger_line &l) { ledger.push_back(l); };
+        p.check = [this](const planner::tree &t) {
+            accuracy a;
+            if (real_check) {
+                const std::unique_ptr<test::reference_set> r = test::reference_of(t.n);
+                const test::accuracy_row row = test::check_tree(t.n, "-", t, false, false, *r);
+                return accuracy{row.sha256, row.L, row.bound, row.error, row.verdict};
+            }
+            ++checked;
+            a.sha256 = sha_of(t);
+            a.L = 2;
+            a.bound = 1e-15;
+            // B3m's is the first check; B4's plans come after it.
+            const int rank = checked - 1;
+            a.error = (rank == 0 && !b3m_fails) || (rank > 0 && rank >= pass_from) ? 1e-16 : 1e-14;
+            a.verdict = a.error <= a.bound ? "pass" : "fail";
+            return a;
+        };
+        p.flush = [this](const part_data &) { ++flushes; };
+        return p;
+    }
+    int checked = 0;
+    bool b3m_fails = false;       // B3m's choice fails section 4
+    std::uint64_t first_call = 0; // the fake clock at the first planner call
+};
+
+// Whether a line says a time: a number with a unit of time after it.
+bool says_a_time(const std::string &s)
+{
+    static const std::regex time(R"(\d\s*(ns|us|µs|ms|s|sec|seconds)\b)");
+    return std::regex_search(s, time);
+}
+
+int drive_part(part_rig &g, const options &o, part_data &d)
+{
+    return run_part(table(), o, "/Users/someone", g.m.t0, fake_hooks(g.m), g.hooks(), d);
+}
+
+TEST(SlotPart, PartsTakeTheirOwnArguments)
+{
+    auto parse = [](std::vector<std::string> a, options &o, std::string &why) {
+        return parse_args(a, o, why);
+    };
+    options o;
+    std::string why;
+    EXPECT_EQ(parse({"--rehearsal",
+                     "--slot",
+                     "E0",
+                     "--attempt",
+                     "1",
+                     "--n",
+                     "48",
+                     "--estimate",
+                     "t0.txt",
+                     "--b2_2",
+                     "b.txt",
+                     "--b1fit_3",
+                     "f.txt",
+                     "--vdsp",
+                     "dft",
+                     "--following-part",
+                     "--time-limit-s",
+                     "3600",
+                     "--out",
+                     "x"},
+                    o, why),
+              command::run)
+        << why;
+    EXPECT_TRUE(is_part(o.slot));
+    EXPECT_EQ(o.n, 48u);
+    EXPECT_EQ(o.estimate, "t0.txt");
+    EXPECT_EQ(o.b2[1], "b.txt");
+    EXPECT_EQ(o.b1fit[2], "f.txt");
+    EXPECT_EQ(o.vdsp, "dft");
+    EXPECT_TRUE(o.following_part);
+    EXPECT_EQ(o.time_limit_s, 3600);
+    const std::vector<std::vector<std::string>> bad{
+        // A part takes --n and no list; another slot takes a list and none of a part's options.
+        {"--rehearsal", "--slot", "E0", "--attempt", "1", "--out", "x"},
+        {"--rehearsal", "--slot", "T0", "--attempt", "1", "--n", "48", "--list", "l", "--out", "x"},
+        {"--rehearsal", "--slot", "E1", "--attempt", "1", "--list", "l", "--n", "48", "--out", "x"},
+        {"--rehearsal", "--slot", "S1", "--attempt", "1", "--list", "l", "--following-part",
+         "--out", "x"},
+        {"--rehearsal", "--slot", "E0", "--attempt", "1", "--n", "0", "--out", "x"},
+        {"--rehearsal", "--slot", "E0", "--attempt", "1", "--n", "48", "--vdsp", "fft", "--out",
+         "x"},
+        {"--rehearsal", "--slot", "E0", "--attempt", "1", "--n", "48", "--b2_4", "b", "--out", "x"},
+        {"--rehearsal", "--slot", "E0", "--attempt", "1", "--n", "48", "--time-limit-s", "0",
+         "--out", "x"},
+    };
+    for (const auto &a : bad) {
+        options b;
+        std::string w;
+        EXPECT_EQ(parse(a, b, w), command::usage) << a[2] << " " << a.back();
+        EXPECT_FALSE(w.empty());
+    }
+}
+
+TEST(SlotPart, RefusesBeforeAnyHook)
+{
+    const std::uint64_t n = part_n();
+    ASSERT_NE(n, 0u);
+    auto refused = [](const options &o) {
+        part_rig g;
+        part_data d;
+        const int exit = drive_part(g, o, d);
+        EXPECT_TRUE(g.m.log.empty());
+        EXPECT_TRUE(g.calls.empty());
+        return exit;
+    };
+    options o = part_options(n);
+    o.slot = slot_id::e1; // not a part
+    EXPECT_EQ(refused(o), 2);
+    o = part_options(8); // a test length
+    EXPECT_EQ(refused(o), 2);
+    o = part_options(n);
+    o.n = (std::uint64_t{1} << 20) + 1;
+    EXPECT_EQ(refused(o), 2);
+    o = part_options(n);
+    o.estimate.clear();
+    EXPECT_EQ(refused(o), 2);
+    o = part_options(n);
+    o.partial = false; // a full part needs all six θ and a vDSP rule
+    EXPECT_EQ(refused(o), 2);
+    o = part_options(n);
+    o.build = 2; // E0 runs build 1
+    EXPECT_EQ(refused(o), 2);
+    o = part_options(n);
+    o.rehearsal = false;
+    EXPECT_EQ(refused(o), 2);
+    o = part_options(n);
+    o.slot = slot_id::t0;
+    o.partial = false;
+    for (std::size_t f = 0; f < 3; ++f) {
+        o.b2[f] = "b2.txt";
+        o.b1fit[f] = "fit.txt";
+    }
+    {
+        part_rig g; // T0, with everything a full part needs, runs
+        part_data d;
+        EXPECT_EQ(drive_part(g, o, d), 0) << d.stopped;
+        EXPECT_EQ(machine::value(g.m.start, "slot"), "T0");
+        EXPECT_EQ(machine::value(g.m.start, "partial"), "0");
+    }
+
+    // The slot runner refuses E0 and T0, and a following part that is not a part.
+    machine m;
+    run_data rd;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::e0), rd, two_lengths(false)), 2);
+    options s = rehearsal(slot_id::s1);
+    s.following_part = true;
+    machine m2;
+    EXPECT_EQ(drive(m2, s, rd, two_lengths(true)), 2);
+    EXPECT_TRUE(m.log.empty());
+    EXPECT_TRUE(m2.log.empty());
+}
+
+TEST(SlotPart, EachPlannerIsCalledOnceUntimedThenThreeTimesTimed)
+{
+    const std::uint64_t n = part_n();
+    part_rig g;
+    part_data d;
+    ASSERT_EQ(drive_part(g, part_options(n), d), 0) << d.stopped;
+    EXPECT_TRUE(d.done);
+    EXPECT_FALSE(d.void_d);
+    const std::vector<std::string> want{"b0",      "b0",      "b0",   "b0",   "b1prime", "b1prime",
+                                        "b1prime", "b1prime", "b2_1", "b2_1", "b2_1",    "b2_1",
+                                        "vdsp",    "vdsp",    "vdsp", "vdsp"};
+    EXPECT_EQ(g.calls, want);
+    std::vector<std::string> roles;
+    for (const planning_row &r : d.planning) {
+        roles.push_back(r.role);
+        EXPECT_EQ(r.n, n);
+    }
+    EXPECT_EQ(roles,
+              (std::vector<std::string>{"b0", "b1prime", "b2_1", "vdsp", "b3m", "b4_own", "b4"}));
+    for (std::size_t i = 0; i < 2; ++i) {
+        const planning_row &r = d.planning[i];
+        ASSERT_EQ(r.ns.size(), 3u) << r.role;
+        for (const double ns : r.ns) {
+            EXPECT_NEAR(ns, 1e6, 100) << r.role; // the fake planner's 1 ms, within a tick
+        }
+        EXPECT_EQ(r.sha256.size(), 64u);
+        EXPECT_TRUE(r.note.empty());
+    }
+    EXPECT_EQ(d.planning[0].sha256, sha_of(planner::b0(n, false, false).chosen));
+    // The first call took 5 ms and is not among the timed ones, which took 1 ms each.
+    EXPECT_NEAR(d.planning[2].ns[0], 1e6, 100);
+    const planning_row &none = d.planning[2];
+    EXPECT_EQ(none.sha256, "-");
+    EXPECT_EQ(none.ns.size(), 3u); // a planner with no plan still took its time
+    EXPECT_EQ(none.note, "no plan (more than 4096 ops)");
+    EXPECT_EQ(d.planning[3].note, "vdsp:fft");
+    ASSERT_EQ(d.planning[3].ns.size(), 3u);
+    for (const double ns : d.planning[3].ns) {
+        EXPECT_NEAR(ns, 2e5, 100); // the first setup took 1 ms and is not timed
+    }
+    ASSERT_EQ(d.notes.size(), 1u);
+    EXPECT_EQ(d.notes[0], "b2_1 at n " + std::to_string(n) + ": no plan (more than 4096 ops)");
+
+    // The start record and the battery reads.
+    EXPECT_EQ(machine::value(g.m.start, "slot"), "E0");
+    EXPECT_EQ(machine::value(g.m.start, "n"), std::to_string(n));
+    EXPECT_EQ(machine::value(g.m.start, "following_part"), "0");
+    EXPECT_EQ(machine::value(g.m.start, "b2_1"), "b2_1.txt");
+    EXPECT_EQ(machine::value(g.m.start, "b2_1_sha256"), std::string(64, 'c'));
+    EXPECT_EQ(machine::value(g.m.start, "estimate_sha256"), std::string(64, 'c'));
+    EXPECT_EQ(machine::value(g.m.start, "planning_runs"), "3");
+    EXPECT_EQ(machine::value(g.m.start, "time_limit_s"), "none");
+    EXPECT_EQ(machine::value(g.m.start, "timer_pause_s"), "0.100");
+    EXPECT_EQ(machine::value(g.m.start, "build"), "1");
+    ASSERT_EQ(d.run.power.size(), 3u); // the gate, before the planners, and the last
+    EXPECT_EQ(d.run.power[1].kind, "length_start");
+    EXPECT_EQ(d.run.power[1].n, n);
+    EXPECT_EQ(d.run.power[2].kind, "final");
+    EXPECT_FALSE(d.run.battery.empty());
+    // Blind: no line said holds a time, only counts.
+    EXPECT_TRUE(says_a_time("took 3.2 ms") && says_a_time("12s") && !says_a_time("12 pieces"));
+    ASSERT_FALSE(g.m.said.empty());
+    for (const std::string &s : g.m.said) {
+        EXPECT_FALSE(says_a_time(s)) << s;
+    }
+}
+
+TEST(SlotPart, B3mThenB4ShareOneTimerAndB4sChoiceIsTheFirstToPass)
+{
+    const std::uint64_t n = part_n();
+    part_rig g;
+    g.pass_from = 2; // B4's fastest plan fails, its second passes
+    part_data d;
+    ASSERT_EQ(drive_part(g, part_options(n), d), 0) << d.stopped;
+    ASSERT_GE(d.b4_plans, 2u);
+    ASSERT_EQ(d.checks.size(), 3u);
+    EXPECT_EQ(d.checks[0].role, "b3m");
+    EXPECT_EQ(d.checks[0].rank, 0);
+    EXPECT_EQ(d.checks[1].role, "b4");
+    EXPECT_EQ(d.checks[1].rank, 1);
+    EXPECT_EQ(d.checks[1].a.verdict, "fail");
+    EXPECT_EQ(d.checks[2].rank, 2);
+    EXPECT_EQ(d.checks[2].a.verdict, "pass");
+    EXPECT_EQ(d.b4_choice, 2);
+    ASSERT_EQ(d.plans.size(), 2u);
+    EXPECT_EQ(d.plans[0].role, "b3m");
+    EXPECT_EQ(d.plans[1].role, "b4");
+    EXPECT_EQ(d.plans[1].sha256, d.checks[2].a.sha256);
+    for (const list_row &r : d.plans) {
+        EXPECT_EQ(r.n, n);
+        EXPECT_EQ(sha256_hex(blob_of(r)), r.sha256);
+    }
+    // The choice's SHA on B3m's and B4's planning rows; B4's as written is B3m's plus its own.
+    const planning_row &b3 = d.planning[d.planning.size() - 3];
+    const planning_row &own = d.planning[d.planning.size() - 2];
+    const planning_row &b4 = d.planning.back();
+    EXPECT_EQ(b3.role, "b3m");
+    EXPECT_EQ(b3.sha256, d.plans[0].sha256);
+    EXPECT_EQ(own.sha256, d.plans[1].sha256);
+    EXPECT_EQ(b4.sha256, d.plans[1].sha256);
+    ASSERT_EQ(b4.ns.size(), 1u);
+    EXPECT_DOUBLE_EQ(b4.ns[0], b3.ns[0] + own.ns[0]);
+    EXPECT_GT(own.ns[0], 0);
+
+    // One timer: every ledger line once, B3m's pieces not timed again for B4, and the spins all
+    // B4's (deviation 4): one in each probe and one before each batch try of a plan timed whole.
+    EXPECT_EQ(d.ledger_lines, g.ledger.size());
+    EXPECT_EQ(d.timed + d.rehearsed, g.ledger.size());
+    std::size_t spins = 0, wholes = 0;
+    std::set<std::pair<std::string, std::string>> seen;
+    for (const in_context::ledger_line &l : g.ledger) {
+        EXPECT_EQ(l.n, n);
+        spins += spins_of(l);
+        wholes += l.what == "whole" ? 1 : 0;
+        if (l.what == "piece") {
+            EXPECT_TRUE(seen.insert({l.piece, l.context}).second) << l.piece;
+        }
+    }
+    EXPECT_GT(wholes, 0u);
+    EXPECT_EQ(b3.spins, 0u);
+    EXPECT_EQ(own.spins, spins);
+    EXPECT_EQ(b4.spins, spins);
+    EXPECT_EQ(d.spins, spins);
+}
+
+TEST(SlotPart, WithNoPassingPlanB4HasNoChoice)
+{
+    part_rig g;
+    g.pass_from = 1000;
+    part_data d;
+    ASSERT_EQ(drive_part(g, part_options(part_n()), d), 0) << d.stopped;
+    EXPECT_EQ(d.b4_choice, 0);
+    EXPECT_EQ(d.checks.size(), 1 + d.b4_plans); // every timed plan checked, in order
+    ASSERT_EQ(d.plans.size(), 1u);              // B3m's alone
+    EXPECT_EQ(d.planning.back().sha256, "-");
+    EXPECT_NE(d.planning.back().note.find("passes section 4"), std::string::npos);
+    EXPECT_TRUE(d.done);
+}
+
+TEST(SlotPart, AChecksRealVerdictsAtASmallTrainLength)
+{
+    part_rig g;
+    g.real_check = true;
+    part_data d;
+    const std::uint64_t n = part_n();
+    ASSERT_EQ(drive_part(g, part_options(n), d), 0) << d.stopped;
+    ASSERT_FALSE(d.checks.empty());
+    EXPECT_EQ(d.checks[0].a.verdict, "pass");
+    EXPECT_EQ(d.b4_choice, 1); // every lowerable plan is accurate at n
+    ASSERT_EQ(d.plans.size(), 2u);
+    EXPECT_EQ(d.plans[1].sha256, d.checks[1].a.sha256);
+    // The plans as a list, read back.
+    std::istringstream in(list_text({"a part"}, d.plans));
+    const std::vector<list_row> back = read_list(in);
+    ASSERT_EQ(back.size(), 2u);
+    EXPECT_EQ(back[1].tree, d.plans[1].tree);
+}
+
+TEST(SlotPart, APartPastItsTimeLimitStopsVoidUnderD)
+{
+    options o = part_options(part_n());
+    // The opening (its spin and the sentinel's batches) comes first: a run with no limit gives
+    // its length on the fake clock, and the same run with a limit 0.2 s past it stops there.
+    double opening_s = 0;
+    {
+        part_rig unlimited;
+        part_data d;
+        ASSERT_EQ(drive_part(unlimited, o, d), 0) << d.stopped;
+        opening_s = ticks_to_ns(unlimited.first_call - unlimited.m.t0) / 1e9;
+    }
+    {
+        // The limit counts from the process's start: 10 ms past the opening, the first planner
+        // (5 ms, then 3 of 1 ms) ends inside it, and the second's first call passes it. Counted
+        // from the first planner call, the part would run on.
+        part_rig early;
+        o.time_limit_s = opening_s + 0.010;
+        part_data d;
+        EXPECT_EQ(drive_part(early, o, d), kTimeLimitExit);
+        EXPECT_EQ(early.calls.size(), 5u);
+        EXPECT_EQ(d.planning.size(), 1u);
+        EXPECT_TRUE(early.ledger.empty());
+    }
+    part_rig g;
+    o.time_limit_s = opening_s + 0.2;
+    part_data d;
+    EXPECT_EQ(drive_part(g, o, d), kTimeLimitExit);
+    EXPECT_TRUE(d.void_d);
+    EXPECT_FALSE(d.done);
+    EXPECT_NE(d.stopped.find("time limit"), std::string::npos) << d.stopped;
+    EXPECT_EQ(d.run.power.back().kind, "final"); // the last battery read is still made
+    // The planners' 16 calls end well inside the limit; B4's spins of 0.1 s pass it.
+    EXPECT_EQ(g.calls.size(), 16u);
+    EXPECT_FALSE(g.ledger.empty());
+    EXPECT_TRUE(d.checks.empty());
+    // A part that stopped still counts what its timer ran: every line but those with no plan.
+    std::size_t ran = 0;
+    for (const in_context::ledger_line &l : g.ledger) {
+        ran += l.none.rfind("no plan", 0) == 0 ? 0 : 1;
+    }
+    EXPECT_EQ(d.timed + d.rehearsed, ran);
+    EXPECT_EQ(d.ledger_lines, g.ledger.size());
+    const aa::key_values v = part_void_lines(d);
+    EXPECT_EQ(machine::value(v, "void_d"), "yes");
+    const aa::key_values end = part_end_record(d, o.n, "2026-12-17T00:00:00Z", 1.0, 7);
+    EXPECT_EQ(machine::value(end, "done"), "0");
+    EXPECT_EQ(machine::value(end, "exit"), "7");
+    EXPECT_EQ(machine::value(end, "b4_choice_rank"), "none");
+}
+
+TEST(SlotPart, APlannerGivingOtherBytesStopsThePart)
+{
+    part_rig g;
+    part_hooks p = g.hooks();
+    int k = 0;
+    p.planners = {g.planner("b0", [&k](std::uint64_t n) {
+        planner::planned_tree t = planner::b0(n, false, false);
+        if (++k == 3) {
+            t = planner::b1prime(n, false, false);
+        }
+        return std::make_pair(t.chosen, t.plan);
+    })};
+    part_data d;
+    const options o = part_options(part_n());
+    EXPECT_EQ(run_part(table(), o, "/Users/someone", g.m.t0, fake_hooks(g.m), p, d), 3);
+    EXPECT_TRUE(d.void_d);
+    EXPECT_NE(d.stopped.find("other bytes"), std::string::npos) << d.stopped;
+    EXPECT_TRUE(g.ledger.empty()); // B3m never began
+}
+
+TEST(SlotPart, AFollowingPartLeavesTheLoadAverageUnchecked)
+{
+    const options first = part_options(part_n());
+    options following = first;
+    following.following_part = true;
+    for (const bool follow : {false, true}) {
+        part_rig g;
+        g.m.checks.push_back({"load_average", false, "load15 2.39 > 1.00"});
+        part_data d;
+        const int exit = drive_part(g, follow ? following : first, d);
+        if (!follow) {
+            EXPECT_EQ(exit, 6);
+            EXPECT_EQ(g.m.events("start_out"), 0);
+            continue;
+        }
+        EXPECT_EQ(exit, 0) << d.stopped;
+        EXPECT_EQ(machine::value(g.m.preflight, "preflight.load_average"),
+                  "ok not checked, a following part (load15 2.39 > 1.00)");
+        EXPECT_EQ(machine::value(g.m.start, "following_part"), "1");
+    }
+}
+
+TEST(SlotPart, AB3mChoiceThatFailsSectionFourIsNoPlan)
+{
+    // docs/prereg.md section 5: if B3m's choice fails section 4, B3m has no plan at that N.
+    part_rig g;
+    g.b3m_fails = true;
+    part_data d;
+    const options o = part_options(part_n());
+    ASSERT_EQ(drive_part(g, o, d), 0) << d.stopped;
+    ASSERT_FALSE(d.checks.empty());
+    EXPECT_EQ(d.checks[0].role, "b3m");
+    EXPECT_EQ(d.checks[0].a.verdict, "fail");
+    ASSERT_EQ(d.plans.size(), 1u);
+    EXPECT_EQ(d.plans[0].role, "b4");
+    EXPECT_EQ(d.b4_choice, 1);
+    bool noted = false;
+    for (const std::string &s : d.notes) {
+        noted = noted || s.find("B3m has no plan") != std::string::npos;
+    }
+    EXPECT_TRUE(noted);
+    const aa::key_values end = part_end_record(d, o.n, "2026-12-17T00:00:00Z", 1.0, 0);
+    EXPECT_EQ(machine::value(end, "b3m_plan"), "0");
+}
+
+TEST(SlotPart, AStopInTheOpeningIsNoAttemptAndSaysWhy)
+{
+    part_rig g;
+    g.m.start_out_ok = false;
+    part_data d;
+    EXPECT_EQ(drive_part(g, part_options(part_n()), d), 3);
+    EXPECT_FALSE(d.started);
+    EXPECT_FALSE(d.void_d);
+    EXPECT_EQ(d.stopped, "cannot write start.tsv; nothing timed");
+    EXPECT_TRUE(g.calls.empty());
+    const aa::key_values v = part_void_lines(d);
+    EXPECT_EQ(machine::value(v, "void_d"), "no attempt started");
+    EXPECT_EQ(machine::value(v, "void_d_reason"), "cannot write start.tsv; nothing timed");
+    const aa::key_values end = part_end_record(d, 16, "2026-12-17T00:00:00Z", 1.0, 3);
+    EXPECT_EQ(machine::value(end, "started"), "0");
+}
+
+TEST(SlotPart, SpinsAndReRunsAreCountedFromTheLedger)
+{
+    in_context::ledger_line l;
+    l.what = "whole";
+    l.t.probe_doublings = 7;
+    for (int b = 0; b < 3; ++b) {
+        l.t.tries.push_back({b, 0, {}, false});
+    }
+    l.t.tries.push_back({1, 1, {}, false}); // batch 1 re-run once
+    EXPECT_EQ(spins_of(l), 5u);             // the probe's, then one before each of 4 tries
+    EXPECT_EQ(reruns_of(l), 1u);
+    l.t.tries.clear();
+    EXPECT_EQ(spins_of(l), 1u); // a probe that found no m
+    l.what = "piece";
+    l.t.tries.push_back({0, 0, {}, false});
+    EXPECT_EQ(spins_of(l), 0u);
+    l.what = "root";
+    EXPECT_EQ(spins_of(l), 0u);
+    l.what = "whole";
+    l.rehearsed = "n 8 is a test length";
+    EXPECT_EQ(spins_of(l), 0u); // a rehearsed plan has no spin counted
+}
+
+TEST(SlotPart, RowsAsText)
+{
+    planning_row r;
+    r.n = 48;
+    r.role = "b0";
+    r.sha256 = std::string(64, 'a');
+    r.ns = {3.0, 1.0, 2.0};
+    EXPECT_EQ(r.format(), "48\tb0\t" + std::string(64, 'a') + "\t2.000\t3.000;1.000;2.000\t0\t-");
+    r.ns.clear();
+    r.note = "no plan (a\tb)";
+    EXPECT_EQ(r.format(), "48\tb0\t" + std::string(64, 'a') + "\tNA\t-\t0\tno plan (a b)");
+    EXPECT_EQ(planning_row::header(), "n\trole\tsha256\tmedian_ns\tns\tspins\tnote");
+    check_row c{48, "b4", 2, {std::string(64, 'b'), 3, 2e-15, 5e-17, "pass"}};
+    EXPECT_EQ(c.format(), "48\tb4\t2\t" + std::string(64, 'b') + "\t3\t2e-15\t5e-17\tpass");
 }
 
 } // namespace

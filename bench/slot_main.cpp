@@ -1,28 +1,39 @@
 // fcp_slot: one attempt at a timing slot (S1-S3, E1-E3, T1-T3) of docs/prereg.md §3, from a plan
-// list (docs/slot.md, bench/slot.hpp). In this piece of PR E it runs in rehearsal mode only, on
-// train lengths.
+// list (docs/slot.md, bench/slot.hpp), or one part of E0 or T0, which plans one length with B3m and
+// B4 and times every planner's planning there (docs/slot.md section 9, bench/part.hpp). In this
+// piece of PR E it runs in rehearsal mode only, on train lengths.
 //
 //     fcp_slot --rehearsal --slot S1 --attempt K --list FILE --out DIR [--max-load15 X]
 //     fcp_slot --rehearsal --smoke --slot S1 --attempt K --list FILE --out DIR
 //                                              (three rounds; never under results/)
+//     fcp_slot --rehearsal --slot E0 --attempt K --n N --estimate THETA0 --out DIR
+//              [--b2_1 .. --b2_3 THETA] [--b1fit_1 .. --b1fit_3 THETA] [--vdsp RULE] [--partial]
+//              [--following-part] [--time-limit-s S] [--max-load15 X] [--smoke]
 //
 // --out must be an existing, empty directory; the tool never creates one and never overwrites a
 // file. A run does the preflight itself, holds the bench lock and a power assertion until it
-// exits, and prints progress and flag counts only. The exit codes are run_slot's.
+// exits, and prints progress and flag counts only. The exit codes are run_slot's (run_part's).
 #include "clockdiag.hpp"
 #include "clockdiag_sys.hpp"
 #include "digest.hpp"
 #include "fcp/planner.hpp"
 #include "lengths.hpp"
+#include "part.hpp"
 #include "plan_instance.hpp"
 #include "power.hpp"
 #include "slot.hpp"
 #include "sysprobe.hpp"
 #include "vdsp.hpp"
 
+#include "b2.hpp"
+#include "explain.hpp"
+#include "features.hpp"
+#include "plan_accuracy.hpp"
+
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <dirent.h>
 #include <mach-o/dyld.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 
 #include <cerrno>
@@ -55,9 +66,32 @@ using namespace fcp;
 using namespace fcp::bench;
 using clockdiag::tsv_file;
 
-// Created after the system checks; start.tsv and the ledgers are created when they are written.
-const char *kFiles[] = {"preflight.tsv",  "power.tsv", "cells.tsv", "times.tsv",
-                        "gate-times.tsv", "void.tsv",  "end.tsv"};
+// Created after the system checks, each with its header; start.tsv and the ledgers are created when
+// they are written.
+using file_list = std::vector<std::pair<std::string, std::string>>;
+
+file_list slot_files()
+{
+    return {{"preflight.tsv", "key\tvalue"},
+            {"power.tsv", power_row::header()},
+            {"cells.tsv", slot::cell_row::header()},
+            {"times.tsv", slot::times_header()},
+            {"gate-times.tsv", slot::gate_times_header()},
+            {"void.tsv", "key\tvalue"},
+            {"end.tsv", "key\tvalue"}};
+}
+
+// An E0 or T0 part's; plans.tsv is written whole at the end, as a plan list.
+file_list part_files()
+{
+    return {{"preflight.tsv", "key\tvalue"},
+            {"power.tsv", power_row::header()},
+            {"planning.tsv", slot::planning_row::header()},
+            {"checks.tsv", slot::check_row::header()},
+            {"plans.tsv", ""},
+            {"void.tsv", "key\tvalue"},
+            {"end.tsv", "key\tvalue"}};
+}
 
 std::string utc_now()
 {
@@ -88,10 +122,21 @@ std::string executable_path()
     return resolved.empty() ? buf : resolved;
 }
 
-// One ledger file set per length: ledger-<n>-<part>.tsv, each below the cap.
+// The process's peak resident memory, in bytes (macOS gives ru_maxrss in bytes).
+std::uint64_t peak_rss_bytes()
+{
+    rusage ru{};
+    return getrusage(RUSAGE_SELF, &ru) == 0 ? static_cast<std::uint64_t>(ru.ru_maxrss) : 0;
+}
+
+// One ledger file set per length: ledger-<n>-<part>.tsv, each below the cap, each opening with
+// header.
 class length_ledger {
   public:
-    length_ledger(std::string dir, std::uint64_t n) : dir_(std::move(dir)), n_(n) {}
+    length_ledger(std::string dir, std::uint64_t n, std::string header)
+        : dir_(std::move(dir)), n_(n), header_(std::move(header)), parts_(header_.size() + 1)
+    {
+    }
     length_ledger(const length_ledger &) = delete;
     length_ledger &operator=(const length_ledger &) = delete;
     ~length_ledger()
@@ -113,8 +158,9 @@ class length_ledger {
                 ok_ = false;
                 return false;
             }
-            write(header() + "\n");
+            write(header_ + "\n");
         }
+        largest_ = std::max(largest_, parts_.bytes());
         return f_ != nullptr && write(text + "\n");
     }
     bool close()
@@ -136,9 +182,10 @@ class length_ledger {
     {
         return error_;
     }
-    static std::string header()
+    // The largest of its files, in bytes.
+    std::uint64_t largest() const
     {
-        return micro::ledger_rec::header();
+        return largest_;
     }
 
   private:
@@ -152,26 +199,44 @@ class length_ledger {
     }
     std::string dir_;
     std::uint64_t n_;
-    slot::ledger_parts parts_{header().size() + 1};
+    std::string header_;
+    slot::ledger_parts parts_;
     int part_ = 0;
     std::FILE *f_ = nullptr;
     bool ok_ = true;
     std::string error_;
+    std::uint64_t largest_ = 0;
 };
 
-int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
-                const std::string &list_sha)
-{
-    const std::uint64_t t_start = now_ticks();
-    const char *home_env = std::getenv("HOME");
-    const std::string home = home_env != nullptr ? home_env : "";
+// What an attempt's system hooks and output files share.
+struct attempt_io {
+    attempt_io(const slot::options &opts, file_list list) : o(opts), names(std::move(list))
+    {
+        const char *home_env = std::getenv("HOME");
+        home = home_env != nullptr ? home_env : "";
+        popt.max_load15 = o.max_load15;
+        popt.lock_path = (home.empty() ? std::string("/tmp") : home) + "/.fcp-bench.lock";
+    }
+    attempt_io(const attempt_io &) = delete;
+    attempt_io &operator=(const attempt_io &) = delete;
+
+    const slot::options &o;
+    file_list names;
+    std::string home;
     preflight_options popt;
-    popt.max_load15 = o.max_load15;
-    popt.lock_path = (home.empty() ? std::string("/tmp") : home) + "/.fcp-bench.lock";
-    auto path = [&](const std::string &f) { return o.out + "/" + f; };
     std::map<std::string, tsv_file> files;
     std::map<std::string, bool> reported;
-    auto check_file = [&](tsv_file &f) {
+    IOPMAssertionID assertion = kIOPMNullAssertionID;
+    std::unique_ptr<blob_dir> session_blobs;
+    bool ledger_failed = false;
+    std::uint64_t largest_ledger = 0;
+
+    std::string path(const std::string &f) const
+    {
+        return o.out + "/" + f;
+    }
+    bool check_file(tsv_file &f)
+    {
         if (!f.ok() && !reported[f.name()]) {
             reported[f.name()] = true;
             std::fprintf(stderr, "fcp_slot: writing %s failed: %s; the output is incomplete\n",
@@ -179,36 +244,92 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
                          std::strerror(f.error()));
         }
         return f.ok();
-    };
-    auto write_kv = [&](tsv_file &f, const aa::key_values &kvs) {
+    }
+    bool write_kv(tsv_file &f, const aa::key_values &kvs)
+    {
         for (const auto &kv : kvs) {
             f.line(kv.first + "\t" + kv.second);
         }
         f.flush();
         return check_file(f);
-    };
-    bool ledger_failed = false;
-    std::unique_ptr<blob_dir> session_blobs, length_blobs;
-    std::unique_ptr<length_ledger> ledger;
-    IOPMAssertionID assertion = kIOPMNullAssertionID;
+    }
+    void ledger_closed(length_ledger &l)
+    {
+        largest_ledger = std::max(largest_ledger, l.largest());
+        if (!l.close() && !ledger_failed) {
+            ledger_failed = true;
+            std::fprintf(stderr, "fcp_slot: %s; the output is incomplete\n",
+                         clockdiag::redact_home(l.error(), home).c_str());
+        }
+    }
+    void ledger_line(length_ledger *l, const std::string &text)
+    {
+        if (l != nullptr && !l->line(text) && !ledger_failed) {
+            ledger_failed = true;
+            std::fprintf(stderr, "fcp_slot: %s; the output is incomplete\n",
+                         clockdiag::redact_home(l->error(), home).c_str());
+        }
+    }
 
+    // After the attempt: void.tsv, then every file closed but end.tsv, the exit as it then
+    // stands, and end.tsv with end(exit), peak memory, the largest ledger file and the battery
+    // report. end.tsv records the exit as it then stands; only its own write or close can fail
+    // after that line, and the process's exit is then the record, as in fcp_stageb.
+    int finish(int session, const aa::key_values &void_lines,
+               const std::function<aa::key_values(int)> &end,
+               const std::vector<std::string> &battery)
+    {
+        write_kv(files["void.tsv"], void_lines);
+        bool write_failed = ledger_failed || std::fflush(stdout) != 0 || std::ferror(stdout) != 0;
+        for (auto &kv : files) {
+            if (kv.first != "end.tsv") {
+                kv.second.close();
+            }
+            write_failed = !check_file(kv.second) || write_failed;
+        }
+        int exit = clockdiag::final_exit(session, write_failed);
+        aa::key_values lines = end(exit);
+        lines.emplace_back("peak_rss_bytes", std::to_string(peak_rss_bytes()));
+        lines.emplace_back("largest_ledger_bytes", std::to_string(largest_ledger));
+        for (const std::string &line : battery) {
+            lines.emplace_back("battery", line);
+        }
+        const bool end_ok = write_kv(files["end.tsv"], lines);
+        exit = clockdiag::final_exit(exit, !(files["end.tsv"].close() && end_ok));
+        if (assertion != kIOPMNullAssertionID) {
+            IOPMAssertionRelease(assertion);
+            assertion = kIOPMNullAssertionID;
+        }
+        if (exit == 3 && session == 0) {
+            std::fprintf(stderr,
+                         "fcp_slot: exit 3: the attempt ran, but its output is incomplete\n");
+        }
+        return exit;
+    }
+};
+
+// The hooks every attempt shares: the system's checks and readers, the output files' creation,
+// the records, stdout, the clock and the sentinel.
+slot::hooks system_hooks(attempt_io &io)
+{
     slot::hooks h;
-    h.files_absent = [&](std::string &why) {
+    h.files_absent = [&io](std::string &why) {
+        const std::string &out = io.o.out;
         struct stat st{};
-        if (stat(o.out.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
-            why = o.out + " is not an existing directory (the tool never creates one)";
+        if (stat(out.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+            why = out + " is not an existing directory (the tool never creates one)";
             return false;
         }
-        DIR *dir = opendir(o.out.c_str());
+        DIR *dir = opendir(out.c_str());
         if (dir == nullptr) {
-            why = "cannot list " + o.out;
+            why = "cannot list " + out;
             return false;
         }
         bool empty = true;
         while (const dirent *e = readdir(dir)) {
             if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0) {
                 empty = false;
-                why = o.out + " is not empty: it holds " + e->d_name;
+                why = out + " is not empty: it holds " + e->d_name;
                 break;
             }
         }
@@ -216,15 +337,15 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         return empty;
     };
     h.resolve = real_path;
-    h.preflight = [&](power_sample *gate) { return preflight(popt, gate); };
+    h.preflight = [&io](power_sample *gate) { return preflight(io.popt, gate); };
     h.qos = [] { return set_interactive_qos(); };
-    h.hold_power = [&](std::string &why) {
+    h.hold_power = [&io](std::string &why) {
         // §3 (Void): the harness holds a power assertion while an attempt runs. It is released
-        // when the process exits.
+        // when the attempt's files are closed, or when the process exits.
         const CFStringRef name = CFSTR("fcp_slot attempt");
         if (IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep,
                                         kIOPMAssertionLevelOn, name,
-                                        &assertion) != kIOReturnSuccess) {
+                                        &io.assertion) != kIOReturnSuccess) {
             why = "IOPMAssertionCreateWithName refused";
             return false;
         }
@@ -233,34 +354,32 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
     h.power = [] { return read_power(); };
     h.thermal = [] { return read_thermal_level(); };
     h.threads = [] { return read_thread_count(); };
-    h.create_files = [&](std::string &why) {
+    h.create_files = [&io](std::string &why) {
         std::vector<std::string> created;
-        for (const char *f : kFiles) {
+        for (const auto &[f, header] : io.names) {
             errno = 0;
-            std::FILE *fp = std::fopen(path(f).c_str(), "wx");
+            std::FILE *fp = std::fopen(io.path(f).c_str(), "wx");
             if (fp == nullptr) {
-                why = "cannot create " + path(f) + ": " + std::strerror(errno);
-                for (auto &kv : files) {
+                why = "cannot create " + io.path(f) + ": " + std::strerror(errno);
+                for (auto &kv : io.files) {
                     kv.second.close();
                 }
-                files.clear();
+                io.files.clear();
                 for (const std::string &c : created) {
-                    if (std::remove(path(c).c_str()) != 0) {
+                    if (std::remove(io.path(c).c_str()) != 0) {
                         why += "; could not remove the empty " + c;
                     }
                 }
                 return false;
             }
-            created.emplace_back(f);
-            files.emplace(f, tsv_file(fp, f));
+            created.push_back(f);
+            io.files.emplace(f, tsv_file(fp, f));
         }
-        files["preflight.tsv"].line("key\tvalue");
-        files["power.tsv"].line(power_row::header());
-        files["cells.tsv"].line(slot::cell_row::header());
-        files["times.tsv"].line(slot::times_header());
-        files["gate-times.tsv"].line(slot::gate_times_header());
-        files["void.tsv"].line("key\tvalue");
-        files["end.tsv"].line("key\tvalue");
+        for (const auto &[f, header] : io.names) {
+            if (!header.empty()) {
+                io.files[f].line(header);
+            }
+        }
         return true;
     };
     h.utc = utc_now;
@@ -279,58 +398,30 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         }
         return b;
     };
-    // The list's hash is of the bytes the tool parsed, not of the file read again.
-    h.file_sha256 = [&](const std::string &, std::string &hex, std::string &) {
-        hex = list_sha;
-        return true;
-    };
-    h.preflight_out = [&](const aa::key_values &kv) {
-        tsv_file &f = files["preflight.tsv"];
-        const bool ok = write_kv(f, kv);
+    h.preflight_out = [&io](const aa::key_values &kv) {
+        tsv_file &f = io.files["preflight.tsv"];
+        const bool ok = io.write_kv(f, kv);
         return f.close() && ok;
     };
-    h.start_out = [&](const aa::key_values &kv) {
+    h.start_out = [&io](const aa::key_values &kv) {
         errno = 0;
-        std::FILE *fp = std::fopen(path("start.tsv").c_str(), "wx");
+        std::FILE *fp = std::fopen(io.path("start.tsv").c_str(), "wx");
         if (fp == nullptr) {
             std::fprintf(stderr, "fcp_slot: cannot create start.tsv: %s\n", std::strerror(errno));
             return false;
         }
         tsv_file f(fp, "start.tsv");
         f.line("key\tvalue");
-        const bool ok = write_kv(f, kv);
+        const bool ok = io.write_kv(f, kv);
         return f.close() && ok;
     };
-    h.length_begin = [&](std::uint64_t n) {
-        length_blobs = std::make_unique<blob_dir>();
-        ledger = std::make_unique<length_ledger>(o.out, n);
-    };
-    h.length_end = [&](std::uint64_t) {
-        length_blobs.reset();
-        if (ledger && !ledger->close() && !ledger_failed) {
-            ledger_failed = true;
-            std::fprintf(stderr, "fcp_slot: %s; the output is incomplete\n",
-                         clockdiag::redact_home(ledger->error(), home).c_str());
-        }
-        ledger.reset();
-    };
-    h.ledger = [&](const micro::ledger_rec &rec) {
-        if (ledger && !ledger->line(rec.format()) && !ledger_failed) {
-            ledger_failed = true;
-            std::fprintf(stderr, "fcp_slot: %s; the output is incomplete\n",
-                         clockdiag::redact_home(ledger->error(), home).c_str());
-        }
-    };
-    h.flush = [&](const slot::run_data &d) {
-        if (files.empty()) {
+    h.flush = [&io](const slot::run_data &d) {
+        if (io.files.empty()) {
             return;
         }
-        files["power.tsv"].rows(d.power);
-        files["cells.tsv"].rows(d.cells);
-        files["times.tsv"].rows(d.times);
-        files["gate-times.tsv"].rows(d.gate_times);
-        for (auto &kv : files) {
-            check_file(kv.second);
+        io.files["power.tsv"].rows(d.power);
+        for (auto &kv : io.files) {
+            io.check_file(kv.second);
         }
     };
     h.say = [](const std::string &s) {
@@ -338,10 +429,51 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         std::fflush(stdout);
     };
     h.to_ns = [](std::uint64_t t) { return ticks_to_ns(t); };
-    h.sentinel = [&] {
-        session_blobs = std::make_unique<blob_dir>();
+    h.sentinel = [&io] {
+        io.session_blobs = std::make_unique<blob_dir>();
         const std::vector<std::uint8_t> blob = planner::plan_blob(aa::kSentinelN, false, false);
-        return plan_file_factory(session_blobs->write("sentinel.blob", blob), blob.size());
+        return plan_file_factory(io.session_blobs->write("sentinel.blob", blob), blob.size());
+    };
+    return h;
+}
+
+int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
+                const std::string &list_sha)
+{
+    const std::uint64_t t_start = now_ticks();
+    attempt_io io(o, slot_files());
+    std::unique_ptr<blob_dir> length_blobs;
+    std::unique_ptr<length_ledger> ledger;
+
+    slot::hooks h = system_hooks(io);
+    // The list's hash is of the bytes the tool parsed, not of the file read again.
+    h.file_sha256 = [&](const std::string &, std::string &hex, std::string &) {
+        hex = list_sha;
+        return true;
+    };
+    h.length_begin = [&](std::uint64_t n) {
+        length_blobs = std::make_unique<blob_dir>();
+        ledger = std::make_unique<length_ledger>(o.out, n, micro::ledger_rec::header());
+    };
+    h.length_end = [&](std::uint64_t) {
+        length_blobs.reset();
+        if (ledger) {
+            io.ledger_closed(*ledger);
+        }
+        ledger.reset();
+    };
+    h.ledger = [&](const micro::ledger_rec &rec) { io.ledger_line(ledger.get(), rec.format()); };
+    h.flush = [&io](const slot::run_data &d) {
+        if (io.files.empty()) {
+            return;
+        }
+        io.files["power.tsv"].rows(d.power);
+        io.files["cells.tsv"].rows(d.cells);
+        io.files["times.tsv"].rows(d.times);
+        io.files["gate-times.tsv"].rows(d.gate_times);
+        for (auto &kv : io.files) {
+            io.check_file(kv.second);
+        }
     };
     h.make_factory = [&](const slot::candidate_spec &c) -> factory {
         if (c.key == slot::kVdspKey) {
@@ -361,7 +493,7 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
     slot::run_data d;
     int session = 0;
     try {
-        session = slot::run_slot(length_table::builtin(), o, list, home, t_start, h, d);
+        session = slot::run_slot(length_table::builtin(), o, list, io.home, t_start, h, d);
     } catch (const std::exception &ex) {
         // run_slot catches what a length or the sentinel throws; this is a last resort, so that
         // the rows made so far still reach their files.
@@ -369,54 +501,231 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         session = 3;
         h.flush(d);
     }
-    if (files.empty()) {
+    if (io.files.empty()) {
         return session; // refused before the files were created: nothing to close
     }
-    write_kv(files["void.tsv"], slot::void_lines(d.verdict));
-    bool write_failed = ledger_failed || std::fflush(stdout) != 0 || std::ferror(stdout) != 0;
-    for (auto &kv : files) {
-        if (kv.first != "end.tsv") {
-            kv.second.close();
+    return io.finish(
+        session, slot::void_lines(d.verdict),
+        [&](int exit) {
+            return slot::end_record(d, utc_now(), ticks_to_ns(now_ticks() - t_start) / 1e9, exit);
+        },
+        d.battery);
+}
+
+// A θ file, read once: its bytes' SHA-256 and θ as parse_theta reads them.
+struct theta_file {
+    std::string sha256;
+    planner::model::theta theta;
+};
+
+bool read_theta(const std::string &path, theta_file &out, std::string &why)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        why = "cannot read " + path;
+        return false;
+    }
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad()) {
+        why = "cannot read " + path + " whole";
+        return false;
+    }
+    try {
+        std::istringstream text(bytes);
+        out.theta = planner::model::parse_theta(text);
+    } catch (const std::exception &e) {
+        why = path + ": " + e.what();
+        return false;
+    }
+    out.sha256 =
+        sha256_hex(std::span(reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()));
+    return true;
+}
+
+// t_start is the process's start, from which a part's time limit counts.
+int run_part_attempt(const slot::options &o, const std::map<std::string, theta_file> &thetas,
+                     std::uint64_t t_start)
+{
+    attempt_io io(o, part_files());
+    std::unique_ptr<blob_dir> blobs;
+    std::unique_ptr<length_ledger> ledger;
+    std::unique_ptr<test::reference_set> reference;
+    std::uint64_t blob_count = 0;
+
+    slot::hooks h = system_hooks(io);
+    // A θ file's hash is of the bytes the tool parsed, not of the file read again.
+    h.file_sha256 = [&](const std::string &path, std::string &hex, std::string &why) {
+        const auto it = thetas.find(path);
+        if (it == thetas.end()) {
+            why = path + " was not read";
+            return false;
         }
-        write_failed = !check_file(kv.second) || write_failed;
+        hex = it->second.sha256;
+        return true;
+    };
+
+    slot::list_request q;
+    q.slot = o.slot;
+    q.lengths = {o.n};
+    for (std::size_t f = 0; f < 3; ++f) {
+        if (!o.b2[f].empty()) {
+            q.b2[f] = thetas.at(o.b2[f]).theta;
+        }
+        if (!o.b1fit[f].empty()) {
+            q.b1fit[f] = thetas.at(o.b1fit[f]).theta;
+        }
     }
-    int exit = clockdiag::final_exit(session, write_failed);
-    aa::key_values end =
-        slot::end_record(d, utc_now(), ticks_to_ns(now_ticks() - t_start) / 1e9, exit);
-    for (const std::string &line : d.battery) {
-        end.emplace_back("battery", line);
+    slot::vdsp_rule rule = slot::vdsp_rule::none;
+    slot::parse_vdsp_rule(o.vdsp, rule);
+
+    slot::part_hooks p;
+    p.planners = slot::planners_of(q);
+    if (rule != slot::vdsp_rule::none) {
+        // vDSP's setup, made and freed, with the entry point the list maker gives it.
+        p.vdsp = [n = o.n, rule]() -> std::string {
+            const bool fft =
+                rule == slot::vdsp_rule::fft_else_dft && vdsp::accepts(n, vdsp::entry::fft);
+            const bool dft = !fft && vdsp::accepts(n, vdsp::entry::dft);
+            if (!fft && !dft) {
+                return "";
+            }
+            const vdsp::entry e = fft ? vdsp::entry::fft : vdsp::entry::dft;
+            const vdsp::transform t(n, e, false);
+            return std::string(vdsp::name(e));
+        };
     }
-    // end.tsv records the exit as it then stands. Only its own write or close can fail after that
-    // line, and the process's exit is then the record, as in fcp_stageb.
-    const bool end_ok = write_kv(files["end.tsv"], end);
-    exit = clockdiag::final_exit(exit, !(files["end.tsv"].close() && end_ok));
-    if (assertion != kIOPMNullAssertionID) {
-        IOPMAssertionRelease(assertion);
+    p.make_factory = [&](std::shared_ptr<const std::vector<std::uint8_t>> blob) -> factory {
+        // Each plan's bytes go once written, and its batches read the file (§3, Memory).
+        if (!blobs) {
+            blobs = std::make_unique<blob_dir>();
+        }
+        const std::string name = "p" + std::to_string(++blob_count) + ".blob";
+        return plan_file_factory(blobs->write(name, *blob), blob->size());
+    };
+    if (!o.estimate.empty()) {
+        // θ0's prediction, in ns per call: a rehearsed plan's expected time, for its m. Without
+        // --estimate, run_part refuses before anything runs.
+        namespace pm = planner::model;
+        const pm::fixed_theta theta0 = pm::to_fixed(thetas.at(o.estimate).theta);
+        p.estimate_ns = [theta0](const format::plan &pl) {
+            const std::vector<pm::op_shape> shapes = pm::shapes_of(pl);
+            return pm::predicted(theta0,
+                                 pm::cost(theta0, pm::features_of(shapes, pm::feature_params{})));
+        };
     }
-    if (exit == 3 && session == 0) {
-        std::fprintf(stderr, "fcp_slot: exit 3: the attempt ran, but its output is incomplete\n");
+    p.ledger = [&](const in_context::ledger_line &l) {
+        if (!ledger) {
+            ledger = std::make_unique<length_ledger>(o.out, o.n, in_context::ledger_header());
+        }
+        io.ledger_line(ledger.get(), in_context::ledger_text(l));
+    };
+    p.check = [&](const planner::tree &t) {
+        // §4's check, untimed; its reference is made once, at the first check.
+        if (!reference) {
+            reference = test::reference_of(o.n);
+        }
+        const test::accuracy_row r = test::check_tree(o.n, "-", t, false, false, *reference);
+        return slot::accuracy{r.sha256, r.L, r.bound, r.error, r.verdict};
+    };
+    p.flush = [&io](const slot::part_data &d) {
+        if (io.files.empty()) {
+            return;
+        }
+        io.files["power.tsv"].rows(d.run.power);
+        io.files["planning.tsv"].rows(d.planning);
+        io.files["checks.tsv"].rows(d.checks);
+        for (auto &kv : io.files) {
+            io.check_file(kv.second);
+        }
+    };
+
+    slot::part_data d;
+    int session = 0;
+    try {
+        session = slot::run_part(length_table::builtin(), o, io.home, t_start, h, p, d);
+    } catch (const std::exception &ex) {
+        // run_part catches what its steps throw; this is a last resort, so that the rows made so
+        // far still reach their files.
+        std::fprintf(stderr, "fcp_slot: %s\n", ex.what());
+        session = 3;
+        d.void_d = true;
+        d.stopped = ex.what();
+        p.flush(d);
     }
-    return exit;
+    blobs.reset();
+    if (ledger) {
+        io.ledger_closed(*ledger);
+    }
+    if (io.files.empty()) {
+        return session; // refused before the files were created: nothing to close
+    }
+    // The choices as a plan list, for E1's (T1's).
+    const std::string text = slot::list_text(
+        {"fcp_slot " + slot::name_of(o.slot) + " part, n " + std::to_string(o.n) + ", attempt " +
+             std::to_string(o.attempt) + ", rehearsal: B3m's and B4's choices",
+         "checks.tsv holds their section 4 checks; docs/slot.md section 9"},
+        d.plans);
+    tsv_file &plans = io.files["plans.tsv"];
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        plans.line(line);
+    }
+    return io.finish(
+        session, slot::part_void_lines(d),
+        [&](int exit) {
+            return slot::part_end_record(d, o.n, utc_now(),
+                                         ticks_to_ns(now_ticks() - t_start) / 1e9, exit);
+        },
+        d.run.battery);
 }
 
 } // namespace
 
 int main(int argc, char **argv)
 {
+    const std::uint64_t t_main = now_ticks();
     slot::options o;
     o.release_native = std::strcmp(FCP_SLOT_BUILD_TYPE, "Release") == 0 && FCP_SLOT_NATIVE;
     o.build = FCP_SLOT_BUILD;
     std::string why;
     if (slot::parse_args(std::vector<std::string>(argv + 1, argv + argc), o, why) !=
         slot::command::run) {
-        std::fprintf(stderr,
-                     "fcp_slot: %s\n"
-                     "usage: fcp_slot --rehearsal --slot S1 --attempt K --list FILE --out DIR "
-                     "[--max-load15 X]\n"
-                     "       fcp_slot --rehearsal --smoke --slot S1 --attempt K --list FILE "
-                     "--out DIR\n",
-                     why.c_str());
+        std::fprintf(
+            stderr,
+            "fcp_slot: %s\n"
+            "usage: fcp_slot --rehearsal --slot S1 --attempt K --list FILE --out DIR "
+            "[--max-load15 X]\n"
+            "       fcp_slot --rehearsal --smoke --slot S1 --attempt K --list FILE --out DIR\n"
+            "       fcp_slot --rehearsal --slot E0 --attempt K --n N --estimate THETA0 --out DIR\n"
+            "                [--b2_1 .. --b2_3 THETA] [--b1fit_1 .. --b1fit_3 THETA] "
+            "[--vdsp RULE] [--partial]\n"
+            "                [--following-part] [--time-limit-s S] [--max-load15 X] "
+            "[--smoke]\n",
+            why.c_str());
         return 2;
+    }
+    if (slot::is_part(o.slot)) {
+        // The part's own refusal comes before its θ files are read; run_part makes it again.
+        if (const std::string refusal = slot::part_refusal(length_table::builtin(), o);
+            !refusal.empty()) {
+            std::fprintf(stderr, "fcp_slot: refusing to start: %s\n", refusal.c_str());
+            return 2;
+        }
+        std::map<std::string, theta_file> thetas;
+        for (const auto &[opt, path] : slot::part_inputs(o)) {
+            if (thetas.count(path) == 0) {
+                theta_file f;
+                if (!read_theta(path, f, why)) {
+                    std::fprintf(stderr, "fcp_slot: %s: %s\n", opt.c_str(), why.c_str());
+                    return 2;
+                }
+                thetas.emplace(path, std::move(f));
+            }
+        }
+        std::printf("fcp_slot: %s part, n %llu, attempt %d, rehearsal mode (train lengths only)\n",
+                    slot::name_of(o.slot).c_str(), static_cast<unsigned long long>(o.n), o.attempt);
+        std::fflush(stdout);
+        return run_part_attempt(o, thetas, t_main);
     }
     std::vector<slot::list_row> list;
     std::string list_sha;

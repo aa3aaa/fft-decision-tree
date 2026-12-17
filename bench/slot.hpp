@@ -1,6 +1,7 @@
 // fcp_slot's logic (bench/slot_main.cpp): one attempt at a timing slot of docs/prereg.md §3, one
 // of S1-S3, E1-E3 and T1-T3, from a plan list. docs/slot.md gives the procedure and the output.
-// E0 and T0, which plan rather than time, are not here yet.
+// E0 and T0, which plan B3m and B4 by timing, one part per length, are in bench/part.hpp; they
+// share this file's slots, options, hooks and the opening of an attempt.
 //
 // This piece of PR E runs in rehearsal mode only (docs/prereg.md §2, Rehearsals): every length of
 // the list must be a train length. Eval mode starts only through the launcher, which reads the
@@ -49,15 +50,18 @@ inline constexpr std::size_t kAuditPlans = 64;
 
 // ---- Slots --------------------------------------------------------------------------------------
 
-enum class slot_id : std::uint8_t { s1, s2, s3, e1, e2, e3, t1, t2, t3 };
+enum class slot_id : std::uint8_t { s1, s2, s3, e1, e2, e3, t1, t2, t3, e0, t0 };
 
-// "S1" to "T3"; false for anything else (E0 and T0 included).
+// "S1" to "T3", "E0" and "T0"; false for anything else.
 bool parse_slot(const std::string &s, slot_id &out);
 std::string name_of(slot_id s);
-// §3, Seeds and builds: build 2 for S2, E2 and T2, build 1 for the rest.
+// §3, Seeds and builds: build 2 for S2, E2 and T2, build 1 for the rest (E0 and T0 included).
 int build_of(slot_id s);
 // S1 to S3, the gate's slots; E1 to E3 and T1 to T3 time more candidates and are judged for G.
 bool is_gate(slot_id s);
+// E0 and T0: run in parts, one length each, which plan B3m and B4 and time every planner's
+// planning (§3, Slots); bench/part.hpp.
+bool is_part(slot_id s);
 
 enum class mode : std::uint8_t { rehearsal, eval };
 
@@ -93,6 +97,7 @@ std::vector<std::uint8_t> blob_of(const list_row &r);
 
 // "" when slot s may time the list in mode m, else why not:
 // - the length table parses and the list is not empty;
+// - s is not E0 or T0, whose parts plan rather than read a list;
 // - mode m is rehearsal, and every n is a train length of t;
 // - every (n, role) once;
 // - an S slot's roles are gate roles; other slots may name any role;
@@ -212,12 +217,20 @@ struct options {
     slot_id slot = slot_id::s1;
     bool rehearsal = false; // --rehearsal, the only mode so far
     int attempt = 0;
-    std::string list; // the plan list's path
+    std::string list; // the plan list's path (not for E0 and T0)
     std::string out;
     bool smoke = false;
     double max_load15 = 1.0;
     int build = 1;               // the binary's build (FCP_SLOT_BUILD)
     bool release_native = false; // a Release build with FCP_NATIVE on
+    // E0 and T0 parts only (bench/part.hpp):
+    std::uint64_t n = 0;                  // --n, the part's length
+    std::array<std::string, 3> b2, b1fit; // --b2_f and --b1fit_f: the fitted planners' θ files
+    std::string estimate;                 // --estimate: θ0, a rehearsed plan's expected time
+    std::string vdsp = "none";            // --vdsp: none, dft or fft-else-dft, until model-v1
+    bool partial = false;                 // --partial: planners left out (smoke)
+    bool following_part = false;          // --following-part: not the first part of a launcher run
+    double time_limit_s = 0;              // --time-limit-s: the part's limit; 0 for none
 };
 
 enum class command : std::uint8_t { usage, run };
@@ -249,6 +262,17 @@ struct run_data {
 struct binary_facts {
     std::string path, sha256;
 };
+
+// The record's lines for the values in force (fcp_aa's, less its bootstrap, bound and coverage).
+aa::key_values values_lines(const options &o, std::size_t lengths);
+// Each preflight check as a line "preflight.<name>", and the sentinel's reference.
+void add_preflight_lines(aa::key_values &kv, const std::vector<check> &checks, const run_data &d,
+                         const std::string &home);
+// The start record's head: the tool, the record, the mode, the slot, the attempt, the build and
+// the binary.
+aa::key_values record_head(const options &o, const binary_facts &bin, const std::string &home);
+// The start record's tail: the host.
+void add_host_lines(aa::key_values &kv, const micro::host_facts &host);
 
 // The preflight's record. error, when not empty, is why the sentinel's preflight could not run.
 aa::key_values preflight_record(const options &o, const std::vector<check> &checks,
@@ -291,6 +315,30 @@ struct hooks {
     // batch, or vdsp::vdsp_factory. Throws when a blob cannot be written.
     std::function<factory(const candidate_spec &)> make_factory;
 };
+
+// A battery read into d.power (deviation 5): kind, the position of the length it comes before (0
+// for none) and n, with the read's time from t_origin.
+void read_battery(const hooks &h, run_data &d, std::uint64_t t_origin, const char *kind, int pos,
+                  std::uint64_t n);
+
+// What an attempt's opening leaves for the rest of it.
+struct opened {
+    std::vector<check> checks;
+    power_sample gate;  // the preflight's battery read
+    candidate sentinel; // the sentinel's factory, its blob written once
+    std::string stop;   // why the opening stopped, as it said; "" when it did not
+};
+// The start record, built once the preflight has passed; false and why when it cannot be.
+using start_values = std::function<bool(const opened &, aa::key_values &kv, std::string &why)>;
+
+// The opening every attempt shares, from its refusals to its first timed batch; 0 to go on, else
+// the exit code, as run_slot lists them. `refusal`, when not empty, is the caller's own refusal of
+// exit 2 (the list's, or the part's). A part after the first of a launcher run
+// (o.following_part) does not check the load average: its check is kept, marked not checked
+// (§3, Slots). rng is the attempt's, seeded by the caller; the sentinel's preflight draws from it.
+int open_attempt(const length_table &t, const options &o, const std::string &refusal,
+                 const std::string &home, const hooks &h, run_data &d, ref::SplitMix64 &rng,
+                 opened &op, const start_values &start);
 
 // Runs one attempt and returns its exit code:
 // 0 every length ran (void or not: void.tsv says);

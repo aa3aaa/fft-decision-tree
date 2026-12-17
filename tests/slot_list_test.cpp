@@ -117,6 +117,12 @@ TEST(SlotListMaker, RefusesBeforeAnyPlanner)
     twice.lengths = {n, n};
     EXPECT_NE(request_refusal(table(), twice).find("listed twice"), std::string::npos);
 
+    for (const slot_id part : {slot_id::e0, slot_id::t0}) {
+        list_request e0 = q;
+        e0.slot = part;
+        EXPECT_NE(request_refusal(table(), e0).find("takes no list"), std::string::npos);
+    }
+
     list_request gate_audit = q;
     gate_audit.audit = 1;
     EXPECT_NE(request_refusal(table(), gate_audit).find("times no audit plan"), std::string::npos);
@@ -163,6 +169,44 @@ TEST(SlotListMaker, AGateListHasTheSixFittedPlanners)
         ASSERT_FALSE(c.empty());
         EXPECT_EQ(c.back().key, kTwinKey);
         EXPECT_EQ(c.back().tree, rows[3].tree);
+    }
+}
+
+TEST(SlotListMaker, ThePlannersAreTheListsInItsOrder)
+{
+    // E0's and T0's parts time these calls (bench/part.hpp); a list holds their trees.
+    const std::uint64_t n = train_from(100, 1).at(0);
+    for (const slot_id s : {slot_id::e1, slot_id::s1, slot_id::e0}) {
+        list_request q = full_request(s, {n});
+        const std::vector<named_planner> planners = planners_of(q);
+        std::vector<std::string> roles;
+        for (const named_planner &p : planners) {
+            roles.push_back(p.role);
+        }
+        const std::vector<std::string> fitted{"b1fit_1", "b1fit_2", "b1fit_3",
+                                              "b2_1",    "b2_2",    "b2_3"};
+        std::vector<std::string> want = fitted;
+        if (!is_gate(s)) {
+            want.insert(want.begin(), {"b0", "b1", "b1prime"});
+            want.push_back("b2minus");
+        }
+        EXPECT_EQ(roles, want) << name_of(s);
+        if (s != slot_id::e1) {
+            continue;
+        }
+        q.audit = 0;
+        q.vdsp = vdsp_rule::none;
+        q.partial = true;
+        const made_list m = make_list(table(), q);
+        ASSERT_EQ(m.rows.size(), planners.size());
+        for (std::size_t i = 0; i < planners.size(); ++i) {
+            EXPECT_EQ(m.rows[i].tree, planner::to_text(planners[i].plan(n).first)) << roles[i];
+        }
+    }
+    list_request no_b2 = full_request(slot_id::e1, {n});
+    no_b2.b2[0].reset();
+    for (const named_planner &p : planners_of(no_b2)) {
+        EXPECT_NE(p.role, "b2minus"); // B2⁻ plans with B2_1's θ
     }
 }
 

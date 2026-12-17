@@ -32,8 +32,8 @@ constexpr std::array<std::string_view, 12> kPlannerRoles{"b0",      "b1",      "
                                                          "b2_3",    "b2minus", "b3m",     "b4"};
 constexpr std::array<std::string_view, 6> kGateRoles{"b1fit_1", "b1fit_2", "b1fit_3",
                                                      "b2_1",    "b2_2",    "b2_3"};
-constexpr std::array<std::string_view, 9> kSlotNames{"S1", "S2", "S3", "E1", "E2",
-                                                     "E3", "T1", "T2", "T3"};
+constexpr std::array<std::string_view, 11> kSlotNames{"S1", "S2", "S3", "E1", "E2", "E3",
+                                                      "T1", "T2", "T3", "E0", "T0"};
 
 std::vector<std::string> split_tabs(const std::string &line)
 {
@@ -99,6 +99,11 @@ int build_of(slot_id s)
 bool is_gate(slot_id s)
 {
     return s == slot_id::s1 || s == slot_id::s2 || s == slot_id::s3;
+}
+
+bool is_part(slot_id s)
+{
+    return s == slot_id::e0 || s == slot_id::t0;
 }
 
 // ---- The plan list ------------------------------------------------------------------------------
@@ -175,6 +180,9 @@ std::string check_list(const length_table &t, slot_id s, mode m, const std::vect
 {
     if (!t.ok()) {
         return "the lengths table does not parse";
+    }
+    if (is_part(s)) {
+        return name_of(s) + " plans B3m and B4 in parts, one length each: it takes --n, not a list";
     }
     if (rows.empty()) {
         return "the plan list is empty";
@@ -495,7 +503,7 @@ std::string ledger_name(std::uint64_t n, int part)
 
 command parse_args(const std::vector<std::string> &args, options &o, std::string &why)
 {
-    bool attempt_set = false;
+    bool attempt_set = false, part_options = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
         auto value = [&](std::string &out) {
@@ -512,7 +520,7 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
                 return command::usage;
             }
             if (!parse_slot(v, o.slot)) {
-                why = "--slot " + v + " is not S1 to S3, E1 to E3 or T1 to T3";
+                why = "--slot " + v + " is not S1 to S3, E0 to E3 or T0 to T3";
                 return command::usage;
             }
             o.slot_set = true;
@@ -552,13 +560,74 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             return command::usage;
         } else if (a == "--smoke") {
             o.smoke = true;
+        } else if (a == "--n") {
+            if (!value(v)) {
+                return command::usage;
+            }
+            if (!decimal(v, 7) || std::stoull(v) == 0) {
+                why = "--n " + v + " is not a length";
+                return command::usage;
+            }
+            o.n = std::stoull(v);
+            part_options = true;
+        } else if (a.size() == 6 && a.rfind("--b2_", 0) == 0 && a[5] >= '1' && a[5] <= '3') {
+            if (!value(o.b2[static_cast<std::size_t>(a[5] - '1')])) {
+                return command::usage;
+            }
+            part_options = true;
+        } else if (a.size() == 9 && a.rfind("--b1fit_", 0) == 0 && a[8] >= '1' && a[8] <= '3') {
+            if (!value(o.b1fit[static_cast<std::size_t>(a[8] - '1')])) {
+                return command::usage;
+            }
+            part_options = true;
+        } else if (a == "--estimate") {
+            if (!value(o.estimate)) {
+                return command::usage;
+            }
+            part_options = true;
+        } else if (a == "--vdsp") {
+            if (!value(o.vdsp)) {
+                return command::usage;
+            }
+            if (o.vdsp != "none" && o.vdsp != "dft" && o.vdsp != "fft-else-dft") {
+                why = "--vdsp takes none, dft or fft-else-dft";
+                return command::usage;
+            }
+            part_options = true;
+        } else if (a == "--partial") {
+            o.partial = true;
+            part_options = true;
+        } else if (a == "--following-part") {
+            o.following_part = true;
+            part_options = true;
+        } else if (a == "--time-limit-s") {
+            if (!value(v)) {
+                return command::usage;
+            }
+            char *end = nullptr;
+            const double x = std::strtod(v.c_str(), &end);
+            if (v.empty() || end != v.c_str() + v.size() || !(x > 0) || !std::isfinite(x)) {
+                why = "--time-limit-s " + v + " is not a number above 0";
+                return command::usage;
+            }
+            o.time_limit_s = x;
+            part_options = true;
         } else {
             why = "unknown argument " + a;
             return command::usage;
         }
     }
-    if (!o.slot_set || !attempt_set || o.list.empty() || o.out.empty()) {
-        why = "--slot, --attempt, --list and --out are required";
+    if (!o.slot_set || !attempt_set || o.out.empty()) {
+        why = "--slot, --attempt and --out are required";
+        return command::usage;
+    }
+    if (is_part(o.slot)) {
+        if (o.n == 0 || !o.list.empty()) {
+            why = name_of(o.slot) + " runs one part per length: it takes --n, and no --list";
+            return command::usage;
+        }
+    } else if (o.list.empty() || part_options) {
+        why = name_of(o.slot) + " takes --list, and none of the E0 and T0 parts' options";
         return command::usage;
     }
     if (!o.rehearsal) {
@@ -643,6 +712,59 @@ aa::key_values preflight_record(const options &o, const std::vector<check> &chec
     return kv;
 }
 
+aa::key_values values_lines(const options &o, std::size_t lengths)
+{
+    aa::run_settings run;
+    run.seed = seed_of(o);
+    run.max_load15 = o.max_load15;
+    run.lengths = lengths;
+    run.lengths_sha256 = std::string(builtin_lengths_sha256());
+    aa::key_values kv;
+    for (auto &v : aa::values_in_force(session_of(o), run)) {
+        // fcp_aa's bootstrap, bound and coverage are its own; the void rules replace them.
+        if (v.first != "bootstrap_seed" && v.first != "bootstrap_reps" && v.first != "bound" &&
+            v.first.rfind("coverage_", 0) != 0) {
+            kv.push_back(std::move(v));
+        }
+    }
+    return kv;
+}
+
+void add_preflight_lines(aa::key_values &kv, const std::vector<check> &checks, const run_data &d,
+                         const std::string &home)
+{
+    for (const check &c : checks) {
+        kv.emplace_back("preflight." + c.name,
+                        clockdiag::redact_home((c.ok ? "ok " : "FAIL ") + c.detail, home));
+    }
+    kv.emplace_back("sentinel_m", std::to_string(d.sp.ref.sentinel_m));
+    kv.emplace_back("sentinel_ns", fmt(d.sp.ref.sentinel_ns, 3));
+    kv.emplace_back("reference_frequency_hz", fmt(d.sp.ref.frequency_hz, 0));
+}
+
+aa::key_values record_head(const options &o, const binary_facts &bin, const std::string &home)
+{
+    return {{"tool", "fcp_slot"},
+            {"record", "start record, docs/prereg.md section 3 (Attempts); docs/slot.md"},
+            {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
+            {"slot", name_of(o.slot)},
+            {"attempt", std::to_string(o.attempt)},
+            {"build", std::to_string(o.build)},
+            {"binary", clockdiag::redact_home(bin.path, home)},
+            {"binary_sha256", bin.sha256}};
+}
+
+void add_host_lines(aa::key_values &kv, const micro::host_facts &host)
+{
+    kv.emplace_back("hw_model", host.hw_model);
+    kv.emplace_back("cpu_brand", host.cpu_brand);
+    kv.emplace_back("macos_version", host.macos_version);
+    kv.emplace_back("macos_build", host.macos_build);
+    kv.emplace_back("build_type", host.build_type);
+    kv.emplace_back("native", host.native ? "1" : "0");
+    kv.emplace_back("started_utc", host.started_utc);
+}
+
 aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
                             const std::string &list_sha256, const binary_facts &bin,
                             const micro::host_facts &host, const run_data &d,
@@ -653,28 +775,12 @@ aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
     for (const auto &kv : lengths) {
         candidates += candidates_of(kv.second).size();
     }
-    aa::key_values kv{{"tool", "fcp_slot"},
-                      {"record", "start record, docs/prereg.md section 3 (Attempts); docs/slot.md"},
-                      {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
-                      {"slot", name_of(o.slot)},
-                      {"attempt", std::to_string(o.attempt)},
-                      {"build", std::to_string(o.build)},
-                      {"binary", clockdiag::redact_home(bin.path, home)},
-                      {"binary_sha256", bin.sha256},
-                      {"plan_list", clockdiag::redact_home(o.list, home)},
-                      {"plan_list_sha256", list_sha256},
-                      {"commit", "NA (the launcher records it)"}};
-    aa::run_settings run;
-    run.seed = seed_of(o);
-    run.max_load15 = o.max_load15;
-    run.lengths = lengths.size();
-    run.lengths_sha256 = std::string(builtin_lengths_sha256());
-    for (auto &v : aa::values_in_force(session_of(o), run)) {
-        // fcp_aa's bootstrap, bound and coverage are its own; the void rules below replace them.
-        if (v.first != "bootstrap_seed" && v.first != "bootstrap_reps" && v.first != "bound" &&
-            v.first.rfind("coverage_", 0) != 0) {
-            kv.push_back(std::move(v));
-        }
+    aa::key_values kv = record_head(o, bin, home);
+    kv.emplace_back("plan_list", clockdiag::redact_home(o.list, home));
+    kv.emplace_back("plan_list_sha256", list_sha256);
+    kv.emplace_back("commit", "NA (the launcher records it)");
+    for (auto &v : values_lines(o, lengths.size())) {
+        kv.push_back(std::move(v));
     }
     kv.emplace_back("plans", std::to_string(rows.size()));
     kv.emplace_back("candidates", std::to_string(candidates));
@@ -685,20 +791,8 @@ aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
     kv.emplace_back("void_c_band_share", fmt(kVoidBandMissingShare, 2));
     kv.emplace_back("void_c_missing_for", is_gate(o.slot) ? "the gate" : "G");
     kv.emplace_back("ledger_file_cap_bytes", std::to_string(kLedgerFileCap));
-    for (const check &c : checks) {
-        kv.emplace_back("preflight." + c.name,
-                        clockdiag::redact_home((c.ok ? "ok " : "FAIL ") + c.detail, home));
-    }
-    kv.emplace_back("sentinel_m", std::to_string(d.sp.ref.sentinel_m));
-    kv.emplace_back("sentinel_ns", fmt(d.sp.ref.sentinel_ns, 3));
-    kv.emplace_back("reference_frequency_hz", fmt(d.sp.ref.frequency_hz, 0));
-    kv.emplace_back("hw_model", host.hw_model);
-    kv.emplace_back("cpu_brand", host.cpu_brand);
-    kv.emplace_back("macos_version", host.macos_version);
-    kv.emplace_back("macos_build", host.macos_build);
-    kv.emplace_back("build_type", host.build_type);
-    kv.emplace_back("native", host.native ? "1" : "0");
-    kv.emplace_back("started_utc", host.started_utc);
+    add_preflight_lines(kv, checks, d, home);
+    add_host_lines(kv, host);
     return kv;
 }
 
@@ -719,127 +813,160 @@ aa::key_values end_record(const run_data &d, const std::string &ended_utc, doubl
     return kv;
 }
 
-int run_slot(const length_table &t, const options &o, const std::vector<list_row> &rows,
-             const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d)
-{
-    auto say = [&](const std::string &s) {
+namespace {
+
+// The attempt's stdout: its lines with the home directory shown as ~.
+struct voice {
+    const hooks &h;
+    const std::string &home;
+    void say(const std::string &s) const
+    {
         if (h.say) {
             h.say(clockdiag::redact_home(s, home));
         }
-    };
-    auto stop = [&](int exit, const std::string &why) {
+    }
+    int stop(int exit, const std::string &why) const
+    {
         say("fcp_slot: " + why);
         return exit;
-    };
+    }
+};
+
+} // namespace
+
+void read_battery(const hooks &h, run_data &d, std::uint64_t t_origin, const char *kind, int pos,
+                  std::uint64_t n)
+{
     auto us = [&](std::uint64_t x) {
         return x >= t_origin ? h.to_ns(x - t_origin) / 1e3 : -h.to_ns(t_origin - x) / 1e3;
     };
-    auto read_battery = [&](const char *kind, int pos, std::uint64_t n) {
-        power_row r;
-        r.sample = static_cast<int>(d.power.size());
-        r.kind = kind;
-        r.pos = pos;
-        r.n = n;
-        const std::uint64_t t0 = h.env.now();
-        r.t_us = us(t0);
-        r.p = h.power();
-        r.thermal = h.thermal();
-        r.threads = h.threads();
-        r.read_us = h.to_ns(h.env.now() - t0) / 1e3;
-        d.power.push_back(r);
-    };
+    power_row r;
+    r.sample = static_cast<int>(d.power.size());
+    r.kind = kind;
+    r.pos = pos;
+    r.n = n;
+    const std::uint64_t t0 = h.env.now();
+    r.t_us = us(t0);
+    r.p = h.power();
+    r.thermal = h.thermal();
+    r.threads = h.threads();
+    r.read_us = h.to_ns(h.env.now() - t0) / 1e3;
+    d.power.push_back(r);
+}
 
-    // The refusals that need nothing but the arguments and the list.
+int open_attempt(const length_table &t, const options &o, const std::string &refusal,
+                 const std::string &home, const hooks &h, run_data &d, ref::SplitMix64 &rng,
+                 opened &op, const start_values &start)
+{
+    const voice v{h, home};
+    struct {
+        const voice &v;
+        opened &op;
+        int stop(int exit, const std::string &why) const
+        {
+            op.stop = why;
+            return v.stop(exit, why);
+        }
+    } const w{v, op};
+    // The refusals that need nothing but the arguments and the caller's own check.
     if (!o.rehearsal) {
-        return stop(2, "refusing to start: eval mode starts only through the launcher");
+        return w.stop(2, "refusing to start: eval mode starts only through the launcher");
     }
-    if (const std::string why = check_list(t, o.slot, mode::rehearsal, rows); !why.empty()) {
-        return stop(2, "refusing to start: " + why);
+    if (!refusal.empty()) {
+        return w.stop(2, "refusing to start: " + refusal);
     }
     if (t.of(aa::kSentinelN) != split::train) {
-        return stop(2, "refusing to start: the sentinel is not a train length");
+        return w.stop(2, "refusing to start: the sentinel is not a train length");
     }
     if (o.attempt < 1 || o.attempt > kMaxAttempt) {
-        return stop(2, "refusing to start: the attempt is not 1 to " + std::to_string(kMaxAttempt));
+        return w.stop(2,
+                      "refusing to start: the attempt is not 1 to " + std::to_string(kMaxAttempt));
     }
     if (o.build != build_of(o.slot)) {
-        return stop(2, "refusing to start: " + name_of(o.slot) + " runs build " +
-                           std::to_string(build_of(o.slot)) + ", and this binary is build " +
-                           std::to_string(o.build));
+        return w.stop(2, "refusing to start: " + name_of(o.slot) + " runs build " +
+                             std::to_string(build_of(o.slot)) + ", and this binary is build " +
+                             std::to_string(o.build));
+    }
+    if (o.following_part && !is_part(o.slot)) {
+        return w.stop(2, "refusing to start: only E0's and T0's parts follow one another");
     }
     if (!o.smoke && !o.release_native) {
-        return stop(2, "refusing to start: a full run needs a Release build with FCP_NATIVE on");
+        return w.stop(2, "refusing to start: a full run needs a Release build with FCP_NATIVE on");
     }
     if (const std::string why = out_dir_refusal(o, o.out); !why.empty()) {
-        return stop(2, "refusing --out " + o.out + ": " + why);
+        return w.stop(2, "refusing --out " + o.out + ": " + why);
     }
     const std::string resolved = h.resolve ? h.resolve(o.out) : std::string();
     if (!resolved.empty()) {
         if (const std::string why = out_dir_refusal(o, resolved); !why.empty()) {
-            return stop(2,
-                        "refusing --out " + o.out + " (it resolves to " + resolved + "): " + why);
+            return w.stop(2,
+                          "refusing --out " + o.out + " (it resolves to " + resolved + "): " + why);
         }
     }
     std::string why;
     if (!h.files_absent(why)) {
-        return stop(8, why + " (results are never overwritten); nothing created");
+        return w.stop(8, why + " (results are never overwritten); nothing created");
     }
 
     // The preflight: the system's checks, then the sentinel's reference (§3, Attempts).
     // The system preflight, with its time. A failed one leaves no file (exit 6): its log is this
     // output, which the launcher keeps.
     const std::string preflight_utc = h.utc ? h.utc() : kNA;
-    say("preflight at " + preflight_utc);
-    power_sample gate;
-    const std::vector<check> checks = h.preflight(&gate);
-    for (const check &c : checks) {
+    v.say("preflight at " + preflight_utc);
+    op.checks = h.preflight(&op.gate);
+    for (check &c : op.checks) {
+        // §3, Slots: of a launcher run's E0 or T0 parts, only the first checks the load average.
+        if (o.following_part && c.name == "load_average") {
+            c.ok = true;
+            c.detail = "not checked, a following part (" + c.detail + ")";
+        }
         char buf[64];
         std::snprintf(buf, sizeof buf, "preflight %s %-22s ", c.ok ? "ok  " : "FAIL",
                       c.name.c_str());
-        say(buf + c.detail);
+        v.say(buf + c.detail);
     }
     const clockdiag::run_mode cmode =
         o.smoke ? clockdiag::run_mode::smoke : clockdiag::run_mode::full;
-    if (!clockdiag::gate_ok(cmode, checks)) {
-        return stop(6, o.smoke ? "smoke needs the bench lock and no fuzz processes; nothing created"
-                               : "preflight failed; no attempt started, nothing created");
+    if (!clockdiag::gate_ok(cmode, op.checks)) {
+        return w.stop(6, o.smoke
+                             ? "smoke needs the bench lock and no fuzz processes; nothing created"
+                             : "preflight failed; no attempt started, nothing created");
     }
     if (!h.qos()) {
-        return stop(6, "could not set QOS_CLASS_USER_INTERACTIVE; nothing created");
+        return w.stop(6, "could not set QOS_CLASS_USER_INTERACTIVE; nothing created");
     }
     if (!h.hold_power(why)) {
-        return stop(6, "could not hold the power assertion: " + why + "; nothing created");
+        return w.stop(6, "could not hold the power assertion: " + why + "; nothing created");
     }
     if (!h.create_files(why)) {
-        return stop(8, why + "; nothing timed");
+        return w.stop(8, why + "; nothing timed");
     }
     power_row gate_row; // read by the preflight, before the session has a clock: t_us is NA
     gate_row.kind = "gate";
-    gate_row.p = gate;
+    gate_row.p = op.gate;
     gate_row.threads = h.threads();
     d.power.push_back(gate_row);
 
     const session_config cfg = session_of(o);
-    ref::SplitMix64 rng(seed_of(o));
     // The sentinel's blob is written before the spin, as fcp_aa writes it, so that only the spin
     // comes between it and the sentinel's batches.
-    candidate sentinel{"sentinel", {}, 0};
+    op.sentinel = candidate{"sentinel", {}, 0};
     try {
-        sentinel.make = h.sentinel();
+        op.sentinel.make = h.sentinel();
         h.env.spin(aa::kRefWarmS);
-        d.sp = run_sentinel_preflight(sentinel, rng, cfg, h.env, aa::kRefBatches);
+        d.sp = run_sentinel_preflight(op.sentinel, rng, cfg, h.env, aa::kRefBatches);
     } catch (const std::exception &ex) {
-        h.preflight_out(preflight_record(o, checks, d, false, home, preflight_utc, ex.what()));
+        h.preflight_out(preflight_record(o, op.checks, d, false, home, preflight_utc, ex.what()));
         h.flush(d);
-        return stop(3, std::string("the sentinel's preflight could not run: ") + ex.what() +
-                           "; no attempt started");
+        return w.stop(3, std::string("the sentinel's preflight could not run: ") + ex.what() +
+                             "; no attempt started");
     }
     const bool guard_ok = d.sp.ok && aa::ref_frequency_ok(d.sp.ref.frequency_hz);
     const bool preflight_written =
-        h.preflight_out(preflight_record(o, checks, d, guard_ok, home, preflight_utc));
+        h.preflight_out(preflight_record(o, op.checks, d, guard_ok, home, preflight_utc));
     if (!d.sp.ok) {
         h.flush(d);
-        return stop(1, "a sentinel batch stayed flagged in the preflight; no attempt started");
+        return w.stop(1, "a sentinel batch stayed flagged in the preflight; no attempt started");
     }
     if (!guard_ok) {
         const std::string what = "the preflight's reference frequency, " +
@@ -847,32 +974,62 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
                                  " GHz, is more than 1% from 4.415 GHz (deviation 4's guard)";
         if (!o.smoke) {
             h.flush(d);
-            return stop(5, what + "; no attempt started");
+            return w.stop(5, what + "; no attempt started");
         }
-        say("fcp_slot: smoke: " + what + "; a full run stops here, smoke runs on");
+        v.say("fcp_slot: smoke: " + what + "; a full run stops here, smoke runs on");
     }
     if (!preflight_written) {
         h.flush(d);
-        return stop(3, "cannot write preflight.tsv; nothing timed");
+        return w.stop(3, "cannot write preflight.tsv; nothing timed");
     }
-    say("sentinel reference " + fmt(d.sp.ref.frequency_hz / 1e9, 3) + " GHz; preflight " +
-        (guard_ok ? "passed" : "done (smoke)"));
+    v.say("sentinel reference " + fmt(d.sp.ref.frequency_hz / 1e9, 3) + " GHz; preflight " +
+          (guard_ok ? "passed" : "done (smoke)"));
 
     // The start record, written whole before the first timed batch, then the launcher's push.
-    std::string list_sha;
-    if (!h.file_sha256(o.list, list_sha, why)) {
+    aa::key_values record;
+    if (!start(op, record, why)) {
         h.flush(d);
-        return stop(3, "cannot hash the plan list: " + why + "; nothing timed");
+        return w.stop(3, why + "; nothing timed");
     }
-    if (!h.start_out(start_record(o, rows, list_sha, h.binary(), h.host(), d, checks, home))) {
+    if (!h.start_out(record)) {
         h.flush(d);
-        return stop(3, "cannot write start.tsv; nothing timed");
+        return w.stop(3, "cannot write start.tsv; nothing timed");
     }
     if (h.before_timing && !h.before_timing(why)) {
         h.flush(d);
-        return stop(4, why + "; nothing timed");
+        return w.stop(4, why + "; nothing timed");
     }
     h.flush(d);
+    return 0;
+}
+
+int run_slot(const length_table &t, const options &o, const std::vector<list_row> &rows,
+             const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d)
+{
+    const voice v{h, home};
+    auto say = [&](const std::string &s) { v.say(s); };
+    auto us = [&](std::uint64_t x) {
+        return x >= t_origin ? h.to_ns(x - t_origin) / 1e3 : -h.to_ns(t_origin - x) / 1e3;
+    };
+    ref::SplitMix64 rng(seed_of(o));
+    opened op;
+    const start_values start = [&](const opened &got, aa::key_values &kv, std::string &why) {
+        std::string list_sha;
+        if (!h.file_sha256(o.list, list_sha, why)) {
+            why = "cannot hash the plan list: " + why;
+            return false;
+        }
+        kv = start_record(o, rows, list_sha, h.binary(), h.host(), d, got.checks, home);
+        return true;
+    };
+    if (const int exit = open_attempt(t, o, check_list(t, o.slot, mode::rehearsal, rows), home, h,
+                                      d, rng, op, start);
+        exit != 0) {
+        return exit;
+    }
+    const session_config cfg = session_of(o);
+    candidate &sentinel = op.sentinel;
+    const power_sample gate = op.gate;
 
     const std::map<std::uint64_t, std::vector<list_row>> lengths = by_length(rows);
     std::vector<std::uint64_t> order;
@@ -884,7 +1041,7 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
     int pos = 0;
     for (const std::uint64_t n : order) {
         const std::vector<candidate_spec> specs = candidates_of(lengths.at(n));
-        read_battery("length_start", ++pos, n);
+        read_battery(h, d, t_origin, "length_start", ++pos, n);
         d.order.push_back(n);
         const int group = static_cast<int>(std::distance(lengths.begin(), lengths.find(n)));
         auto row = [&](const ledger_row &r) {
@@ -958,7 +1115,7 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
         h.flush(d);
     }
 
-    read_battery("final", 0, 0);
+    read_battery(h, d, t_origin, "final", 0, 0);
     // Deviation 5's report on the reads, into end.tsv: no battery read is shown while the attempt
     // runs, nor before its ledger is pushed.
     const std::vector<power_row> reads(d.power.begin() + 1, d.power.end());
