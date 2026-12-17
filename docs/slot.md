@@ -10,9 +10,10 @@ before anything runs. E0 and T0, which plan rather than time, come in the next p
 launcher's tags, its pushes and build 2 (§6 below).
 
 - Code: `bench/slot.hpp`, `bench/slot.cpp`, the tool `bench/slot_main.cpp`, and
-  `bench/digest.hpp` (SHA-256 through CommonCrypto).
-- Tests: `tests/slot_test.cpp` (`fcp_slot_tests`). They run the driver on a fake clock and time
-  nothing. No test runs `fcp_slot`.
+  `bench/digest.hpp` (SHA-256 through CommonCrypto). The list maker `fcp_slotlist` (§8):
+  `bench/slot_list.hpp`, `bench/slot_list.cpp` and `bench/slotlist_main.cpp`.
+- Tests: `tests/slot_test.cpp` and `tests/slot_list_test.cpp` (`fcp_slot_tests`). They run the
+  driver on a fake clock, plan with made-up θ, and time nothing. No test runs `fcp_slot`.
 
 ## 1. The command
 
@@ -51,7 +52,7 @@ Before anything runs, the tool refuses the list unless all of these hold:
 - every other tree is one of n, lowers, and its blob's SHA-256 is the listed one.
 
 The start record names the list by the SHA-256 of the bytes the tool parsed, not of the file read a
-second time.
+second time. `fcp_slotlist` (§8) makes lists.
 
 ## 3. Candidates
 
@@ -156,8 +157,8 @@ sentinel's reference frequency is preflight output, which the start record holds
     later date, the plan lists against the tagged ones);
   - the commit in the start record;
   - its push before timing, and the push within 24 hours (E2: a branch `raw/<slot>`).
-- The preflight's planning of every N with every model-v1 planner, and its check against
-  `accuracy-model-v1.tsv`. A slot's list will come from that step.
+- The preflight's check of every plan against `accuracy-model-v1.tsv`, and eval lists. The
+  planning half of that step is `fcp_slotlist` (§8).
 - Build 2: the `release-b2` preset with `-falign-functions=64`, and the link in the reverse of
   build 1's load order (E3).
 - The watchdog of rule (d): no batch ending within a time fixed at `model-v1`.
@@ -189,3 +190,50 @@ sentinel's reference frequency is preflight output, which the start record holds
 `fcp_stageb` never held one. If it leaves a thread in the process, that thread's wakes inside a
 batch would show as flags 1 and 3. `power.tsv`'s `threads` column shows the count: two, as in
 every session since deviation 5, means it adds none.
+
+## 8. Making a list: `fcp_slotlist`
+
+`fcp_slotlist` plans every length of a slot with every planner the slot times, and writes the
+slot's list (§2). It plans and lowers; it times nothing, so it may run at any load. It is the
+planning half of the launcher's preflight step (`docs/prereg.md` §2, the model freeze: "the chosen
+plan of every model-v1 planner, and every audit plan"). The other half, the check against
+`accuracy-model-v1.tsv`, needs `model-v1`.
+
+```
+fcp_slotlist --slot SLOT --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
+             [--b2_1 THETA] [--b2_2 THETA] [--b2_3 THETA]
+             [--b1fit_1 THETA] [--b1fit_2 THETA] [--b1fit_3 THETA]
+             [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]
+```
+
+- **Lengths:** every one must be a train length, checked before any planner runs: no fitted
+  planner (B2, B2⁻, B1′-fit, Stage A's prior) runs on a test length before step 1 of §2.
+  `--lengths` reads one per line, with `#` comments.
+- **What it lists**, per length, in this order:
+
+  | Slot | Lines |
+  |---|---|
+  | S1 to S3 | `b1fit_1..3`, `b2_1..3` (`fcp_slot` adds the twin) |
+  | E1 to E3, T1 to T3 | `b0`, `b1`, `b1prime`, `b1fit_1..3`, `b2_1..3`, `b2minus`, `audit_00` to `audit_63`, `vdsp` |
+
+  `b2minus` is B2⁻ with B2_1's θ. `fcp_fit` writes each θ file (`--out-b2`, `--out-b1fit`). The
+  audit places are `fcp_audit`'s sample: SplitMix64 restarted at `kAuditSeed` for each length.
+  B3m's and B4's lines come from E0 and T0, which plan by timing. They are not this tool's.
+- **A full list** needs all six θ and, in an E or T slot, all 64 audit places and a `--vdsp` rule.
+  `--partial` lifts those three, for smoke runs and tests; its list says so in its first line.
+- **vDSP's entry point:** `model-v1` fixes the rule from train timings. Until then `--vdsp` says
+  which: `dft` takes the DFT routine wherever vDSP has it, and `fft-else-dft` takes the FFT routine
+  at the powers of two, else the DFT routine.
+- **A planner or audit plan with no plan at n** (it throws `unlowerable`) gets no line there, and a
+  `# note:` line says so. `fcp_slot` then has no candidate for that role (§7, reading 2).
+- **Checks before writing:**
+  - every planner's tree, as text and read back, lowers to the bytes of the planner's own plan;
+  - the text reads back as the same lines;
+  - `fcp_slot`'s own check (§2) accepts it.
+
+  Then the list is written to `--out`, which must not exist.
+- **Comments:** the list's first lines name the slot, the audit places, the vDSP rule, each θ file
+  by path (home shown as `~`) and SHA-256, and the notes. There is no date in a list, so the same
+  inputs give the same bytes.
+- **Exit status:** 0 written; 1 a planner failed, or the list made fails a check (a bug); 2 a usage
+  error, a refusal or an unreadable input; 3 the list cannot be written.

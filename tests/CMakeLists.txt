@@ -345,7 +345,7 @@ if(APPLE)
   gtest_discover_tests(fcp_stageb_tests DISCOVERY_MODE PRE_TEST)
   # fcp_slot's list, candidates, void rules and driver on a fake clock: it lowers train plans, and
   # times nothing.
-  add_executable(fcp_slot_tests slot_test.cpp)
+  add_executable(fcp_slot_tests slot_test.cpp slot_list_test.cpp)
   target_link_libraries(fcp_slot_tests PRIVATE fcp_slot_lib GTest::gtest_main)
   target_include_directories(fcp_slot_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slot_tests PRIVATE ${FCP_WARNINGS})

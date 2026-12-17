@@ -141,7 +141,7 @@ if(TARGET fcp_planner)
   # The slot runner (docs/slot.md): one attempt at S1-S3, E1-E3 or T1-T3 from a plan list, in
   # rehearsal mode on train lengths so far. Its driver follows fcp_stageb's, behind injected hooks,
   # so its tests time nothing. No test runs the executable.
-  add_library(fcp_slot_lib STATIC slot.cpp)
+  add_library(fcp_slot_lib STATIC slot.cpp slot_list.cpp)
   target_link_libraries(fcp_slot_lib PUBLIC fcp_micro_lib fcp_planner fcp_vdsp_lib)
   target_include_directories(fcp_slot_lib PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slot_lib PRIVATE ${FCP_WARNINGS})
@@ -152,6 +152,11 @@ if(TARGET fcp_planner)
     FCP_SLOT_BUILD_TYPE="$<CONFIG>"
     FCP_SLOT_NATIVE=$<BOOL:${FCP_NATIVE}>
     FCP_SLOT_BUILD=1)
+  # The list maker (docs/slot.md section 8): a slot's plan list from the planners, untimed.
+  add_executable(fcp_slotlist slotlist_main.cpp)
+  target_link_libraries(fcp_slotlist PRIVATE fcp_slot_lib)
+  target_include_directories(fcp_slotlist PRIVATE ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_slotlist PRIVATE ${FCP_WARNINGS})
 
   # B3m's and B4's in-context timer (docs/planners/b3m.md section 7), behind injected hooks so its
   # tests time nothing.
