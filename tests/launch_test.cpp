@@ -5,6 +5,7 @@
 // tests make and remove. Nothing here times anything or runs fcp_slot.
 #include "launch.hpp"
 #include "launch_git.hpp"
+#include "launch_temp.hpp"
 
 #include <gtest/gtest.h>
 
@@ -89,6 +90,39 @@ TEST(LaunchArgs, ParsesTheRunsItTakes)
               command::push_record)
         << why;
     EXPECT_EQ(push.push_record, "rec/E0-3");
+}
+
+TEST(LaunchArgs, EvalModeOnlyShowsItsStatus)
+{
+    options o;
+    std::string why;
+    EXPECT_EQ(parse({"--eval", "--status"}, o, why), command::status);
+    EXPECT_EQ(o.remote, "origin");
+    o = {};
+    EXPECT_EQ(parse({"--status", "--remote", "up", "--eval"}, o, why), command::status);
+    EXPECT_EQ(o.remote, "up");
+    for (const std::vector<std::string> &args : std::vector<std::vector<std::string>>{
+             {"--eval"},
+             {"--status"},
+             {"--rehearsal", "--status"},
+             {"--rehearsal", "--eval", "--status"},
+             {"--eval", "--slot", "S1", "--list", "l", "--records", "r"},
+             {"--eval", "--status", "--slot", "S1"},
+             {"--eval", "--status", "--list", "l"},
+             {"--eval", "--status", "--n", "64"},
+             {"--eval", "--status", "--records", "r"},
+             {"--eval", "--status", "--series", "r1"},
+             {"--eval", "--status", "--push-record", "r"},
+             {"--eval", "--status", "--fcp-slot", "f"},
+             {"--eval", "--status", "--watchdog-s", "600"},
+             {"--eval", "--status", "--smoke"},
+             {"--eval", "--status", "--partial"},
+             {"--eval", "--status", "--remote", "a:b"}}) {
+        options x;
+        why.clear();
+        EXPECT_EQ(parse(args, x, why), command::usage) << args.back();
+        EXPECT_NE(why, "");
+    }
 }
 
 TEST(LaunchArgs, RefusesWhatItCannotRun)
@@ -1043,33 +1077,6 @@ TEST(LaunchRun, PushRecordPushesAnAttemptAsItIs)
 // ---- The real hooks --------------------------------------------------------------------------
 
 // A temporary directory, removed with everything in it.
-struct temp_dir {
-    std::string path;
-    temp_dir()
-    {
-        const char *t = std::getenv("TMPDIR");
-        std::string tmpl =
-            std::string(t != nullptr && *t != '\0' ? t : "/tmp") + "/fcp_launch_test.XXXXXX";
-        const char *p = mkdtemp(tmpl.data());
-        EXPECT_NE(p, nullptr);
-        path = p != nullptr ? p : "";
-    }
-    ~temp_dir()
-    {
-        if (!path.empty()) {
-            run_process({"/bin/rm", "-rf", path}, {}, "");
-        }
-    }
-    temp_dir(const temp_dir &) = delete;
-    temp_dir &operator=(const temp_dir &) = delete;
-};
-
-void write_file(const std::string &path, const std::string &text)
-{
-    std::ofstream f(path, std::ios::binary);
-    f << text;
-}
-
 TEST(LaunchSystem, RunProcessReadsBothStreams)
 {
     const proc_result r =
@@ -1373,14 +1380,6 @@ TEST(LaunchSystem, RuleDsChecksReadTheSystemsReports)
     // A process that still runs: this test's own pid is neither fcp_slot nor fcp_launch.
     EXPECT_EQ(still_running({{"pid", std::to_string(getpid())}, {"ppid", "0"}}), "");
     EXPECT_EQ(still_running({}), "");
-}
-
-// Git with no global or system configuration, as the tests' store runs it.
-const env_list kGitEnv{{"GIT_CONFIG_GLOBAL", "/dev/null"}, {"GIT_CONFIG_NOSYSTEM", "1"}};
-
-proc_result sh(const std::string &cmd, const std::string &cwd)
-{
-    return run_process({"/bin/sh", "-c", cmd}, kGitEnv, cwd);
 }
 
 TEST(LaunchSystem, GitStoreCommitsAndPushesToABareRemote)

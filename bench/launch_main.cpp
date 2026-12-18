@@ -18,6 +18,7 @@
 // results/prereg/rehearsal/NAME/<slot>-<k>/. --records must be outside the checkout.
 // The exit codes are run_launch's (bench/launch.hpp).
 #include "digest.hpp"
+#include "eval_world.hpp"
 #include "launch.hpp"
 #include "launch_git.hpp"
 
@@ -46,7 +47,8 @@ int usage(const std::string &why)
                  "                  (--list FILE | --n N[,N...] --estimate THETA0 ...)\n"
                  "                  [--remote NAME] [--fcp-slot PATH] [--watchdog-s S] [--smoke]\n"
                  "                  [fcp_slot's options]\n"
-                 "       fcp_launch --rehearsal --series NAME --push-record DIR [--remote NAME]\n",
+                 "       fcp_launch --rehearsal --series NAME --push-record DIR [--remote NAME]\n"
+                 "       fcp_launch --eval --status [--remote NAME]\n",
                  why.c_str());
     return 2;
 }
@@ -76,6 +78,23 @@ int main(int argc, char **argv)
     const command cmd = parse_args(args, o, why);
     if (cmd == command::usage) {
         return usage(why);
+    }
+
+    if (cmd == command::status) {
+        eval::sources from;
+        from.git.remote = o.remote;
+        from.activity = eval::gh_activity;
+        from.boot = real_system().boot;
+        eval::view v;
+        if (!eval::read_world(from, v, why)) {
+            std::fprintf(stderr, "fcp_launch: cannot say what eval mode may start: %s\n",
+                         why.c_str());
+            return 2;
+        }
+        for (const std::string &line : eval::status_lines(v)) {
+            std::printf("%s\n", line.c_str());
+        }
+        return 0;
     }
 
     // Git runs in the checkout (git -C), so the attempts' directories are named absolutely.

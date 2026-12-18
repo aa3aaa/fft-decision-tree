@@ -41,6 +41,7 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
 {
     bool part_only = false;
     bool watchdog_set = false;
+    bool status = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
         auto value = [&](std::string &out) {
@@ -54,6 +55,10 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         std::string v;
         if (a == "--rehearsal") {
             o.rehearsal = true;
+        } else if (a == "--eval") {
+            o.eval = true;
+        } else if (a == "--status") {
+            status = true;
         } else if (a == "--series") {
             if (!value(o.series)) {
                 return command::usage;
@@ -138,14 +143,28 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             return command::usage;
         }
     }
-    if (!o.rehearsal) {
-        why = "--rehearsal is required: it is the only mode so far";
+    if (o.rehearsal == o.eval) {
+        why = "one of --rehearsal and --eval is required";
+        return command::usage;
+    }
+    if (o.eval != status) {
+        why = o.eval ? "--eval takes only --status so far: it starts no slot yet"
+                     : "--status is eval mode's";
         return command::usage;
     }
     if (o.remote.empty() || o.remote.find_first_of(" \t\n:/") != std::string::npos ||
         o.remote[0] == '-') {
         why = "--remote " + o.remote + " is not a remote's name";
         return command::usage;
+    }
+    if (o.eval) {
+        if (!o.series.empty() || o.slot_set || !o.list.empty() || !o.lengths.empty() ||
+            !o.pass.empty() || o.smoke || !o.records.empty() || !o.push_record.empty() ||
+            !o.fcp_slot.empty() || watchdog_set) {
+            why = "--eval --status takes --remote, and nothing else";
+            return command::usage;
+        }
+        return command::status;
     }
     if (!o.series.empty() && !series_ok(o.series)) {
         why = "--series " + o.series + " is not 1 to 16 of a-z, 0-9 and '-', not first '-'";

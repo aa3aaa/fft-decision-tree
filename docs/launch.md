@@ -10,8 +10,7 @@ Status: **the fourth and fifth pieces of PR E of M4**. `fcp_launch` runs `fcp_sl
   judges an attempt with no end record from the system's reports (§3; the fifth piece).
 
 For now it runs **rehearsals only** (§2, Rehearsals), on train lengths, as `fcp_slot` does. Eval
-mode's rules for starting a slot are written and tested ([eval.md](eval.md)), but the launcher does
-not use them yet (§8 below).
+mode only shows what it may start so far, with `fcp_launch --eval --status` ([eval.md](eval.md)).
 
 - Code: `bench/launch.hpp` and `bench/launch.cpp` (the logic, on injected hooks),
   `bench/launch_git.hpp` and `bench/launch_git.cpp` (the real hooks: `posix_spawn`, git's
@@ -304,17 +303,13 @@ show, and when, waits for eval mode.
 
 ## 8. Not yet
 
-- Eval mode, beyond the rules of [eval.md](eval.md):
-  - the tags read from GitHub;
-  - `builds.tsv` and every file read from the tagged commit;
-  - the refusals of §2;
-  - the branches `raw/<slot>` and the directories `results/raw/<slot>-<k>/`;
-  - attempt numbers over the slot attempts;
+- Eval mode, beyond what [eval.md](eval.md) has:
+  - running a slot, with its records pushed to `raw/<slot>`;
+  - every file the binary reads taken from the tagged commit;
   - what is shown when, under §3's blind rule.
 - The watchdog's time for eval mode, fixed at `model-v1` from the rehearsals' longest waits, and at
   least 120 s.
 - A way past an unresolved attempt other than a person's reading: eval mode's handling of one.
-- A late push (more than 24 hours) ending a slot's retries.
 - The report after a run that stopped: for rehearsals it shows every pushed part; eval mode must
   keep E0 blind until its last part (§3, Slots).
 
