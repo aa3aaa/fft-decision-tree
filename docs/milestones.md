@@ -240,3 +240,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - build 2, the eighth piece of PR E ([slot.md](slot.md) §10): the preset `release-b2` links
   `fcp_slot`'s object files in the reverse of build 1's order and aligns functions to 64 bytes.
   `tools/compare_builds.py` checks that nothing else differs. It has not run on the Mac yet.
+- eval mode's rules for starting a slot, the ninth piece of PR E ([eval.md](eval.md)): the tags,
+  the order of the slots, the restart before S3, E3 and T3, `builds.tsv`, the attempts a slot may
+  have, and when its times may be read. The launcher does not use them yet.

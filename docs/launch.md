@@ -10,8 +10,8 @@ Status: **the fourth and fifth pieces of PR E of M4**. `fcp_launch` runs `fcp_sl
   judges an attempt with no end record from the system's reports (§3; the fifth piece).
 
 For now it runs **rehearsals only** (§2, Rehearsals), on train lengths, as `fcp_slot` does. Eval
-mode is still to come (§8 below): its tags and `builds.tsv`, its refusals, and the `raw/<slot>`
-branches of decision E2.
+mode's rules for starting a slot are written and tested ([eval.md](eval.md)), but the launcher does
+not use them yet (§8 below).
 
 - Code: `bench/launch.hpp` and `bench/launch.cpp` (the logic, on injected hooks),
   `bench/launch_git.hpp` and `bench/launch_git.cpp` (the real hooks: `posix_spawn`, git's
@@ -304,7 +304,7 @@ show, and when, waits for eval mode.
 
 ## 8. Not yet
 
-- Eval mode:
+- Eval mode, beyond the rules of [eval.md](eval.md):
   - the tags read from GitHub;
   - `builds.tsv` and every file read from the tagged commit;
   - the refusals of §2;
