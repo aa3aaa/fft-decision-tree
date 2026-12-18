@@ -1,0 +1,27 @@
+16 Dec 15:22  load15 1.60 (limit 1.5)  battery 87% -1489 mA  full No  charging No  passing not yet/3
+17 Dec 01:12  load15 2.61 (limit 1.5)  battery 100% -101 mA  full Yes  charging No  passing not yet/3
+17 Dec 01:14  load15 2.56 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing not yet/3
+17 Dec 01:14  load15 2.56 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing not yet/3
+17 Dec 01:30  load15 1.88 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing not yet/3
+17 Dec 11:07  load15 1.82 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing not yet/3
+17 Dec 11:09  load15 2.08 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing not yet/3
+17 Dec 11:11  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+17 Dec 11:11  load15 2.12 (limit 1.5)  battery 100% 79 mA  full Yes  charging No  passing 0/3
+17 Dec 11:21  load15 1.85 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+17 Dec 11:31  load15 1.65 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+18 Dec 02:22  load15 2.34 (limit 1.5)  battery 89% 525 mA  full No  charging Yes  passing not yet/3
+18 Dec 02:25  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+18 Dec 02:25  load15 2.28 (limit 1.5)  battery 89% 315 mA  full No  charging Yes  passing 0/3
+18 Dec 02:35  load15 1.76 (limit 1.5)  battery 93% 1085 mA  full No  charging Yes  passing 0/3
+18 Dec 02:45  load15 1.58 (limit 1.5)  battery 96% 698 mA  full No  charging Yes  passing 0/3
+18 Dec 02:55  load15 1.37 (limit 1.5)  battery 98% 442 mA  full No  charging Yes  passing 0/3
+18 Dec 03:05  load15 1.23 (limit 1.5)  battery 99% 292 mA  full No  charging Yes  passing 0/3
+18 Dec 03:15  load15 1.20 (limit 1.5)  battery 100% 181 mA  full No  charging Yes  passing 0/3
+18 Dec 03:25  load15 1.20 (limit 1.5)  battery 100% 178 mA  full No  charging Yes  passing 0/3
+18 Dec 03:30  load15 1.16 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+18 Dec 03:31  load15 1.16 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+18 Dec 03:32  load15 1.16 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+18 Dec 03:33  not quiet: busy cores per 30 s window: 0.51 0.12 (limit 0.50)
+18 Dec 03:34  load15 1.13 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 4/3
+18 Dec 03:35  quiet (busy cores 0.14 0.07); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-2 --run 2 --max-load15 1.5
+18 Dec 08:27  fcp_stageb ended with exit 0
