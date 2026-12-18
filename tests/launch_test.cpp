@@ -70,11 +70,11 @@ TEST(LaunchArgs, ParsesTheRunsItTakes)
     EXPECT_EQ(s.watchdog_s, kRehearsalWatchdogS);
     options dog;
     ASSERT_EQ(parse({"--rehearsal", "--series", "r1", "--slot", "S2", "--list", "l.tsv",
-                     "--records", "rec", "--watchdog-s", "90.5"},
+                     "--records", "rec", "--watchdog-s", "190.5"},
                     dog, why),
               command::run)
         << why;
-    EXPECT_EQ(dog.watchdog_s, 90.5);
+    EXPECT_EQ(dog.watchdog_s, 190.5);
     EXPECT_TRUE(dog.pass.empty()); // the launcher passes it on itself
 
     options smoke; // smoke needs no series, and passes --smoke on
@@ -132,11 +132,14 @@ TEST(LaunchArgs, RefusesWhatItCannotRun)
     refused({"--rehearsal", "--series", "r1", "--push-record", "d", "--slot", "E0"},
             "--push-record takes");
     refused({"--rehearsal", "--push-record", "d"}, "--push-record takes");
-    refused({"--rehearsal", "--series", "r1", "--push-record", "d", "--watchdog-s", "60"},
+    refused({"--rehearsal", "--series", "r1", "--push-record", "d", "--watchdog-s", "600"},
             "--push-record takes");
-    for (const std::string bad : {"0", "9.5", "86401", "x", "", "nan"}) {
-        refused(with(e0, {"--n", "64", "--watchdog-s", bad}), "from 10 to 86400");
+    for (const std::string bad : {"0", "9.5", "119", "86401", "x", "", "nan"}) {
+        refused(with(e0, {"--n", "64", "--watchdog-s", bad}), "from 120 to 86400");
     }
+    // A wait for a quiet Mac beats once per window, well inside the least watchdog's time.
+    EXPECT_EQ(kMinWatchdogS, 120);
+    EXPECT_GE(kMinWatchdogS, 4 * kQuietWindowS);
     EXPECT_TRUE(series_ok("r1") && series_ok("e0-2026-12") && series_ok("a"));
     EXPECT_FALSE(series_ok("") || series_ok("a_b") || series_ok("abcdefghijklmnopq") ||
                  series_ok("A"));

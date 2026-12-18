@@ -453,6 +453,37 @@ void_check judge(slot_id s, const std::vector<cell_row> &cells, std::size_t leng
     return v;
 }
 
+void judge_as_written(void_check &v, slot_id s, const std::vector<cell_row> &cells,
+                      const std::vector<try_row> &tries, const void_check::written_check &first)
+{
+    std::set<std::uint64_t> lost;
+    for (const try_row &tr : tries) {
+        if (tr.attempt == 0 && tr.lost) {
+            lost.insert(tr.n);
+        }
+    }
+    std::vector<cell_row> as = cells;
+    for (cell_row &c : as) {
+        c.missing = c.missing || lost.count(c.spec.n) != 0;
+    }
+    const void_check w = judge(s, as, static_cast<std::size_t>(v.lengths), first.logical_batches,
+                               first.still_flagged, v.judged, !v.judged);
+    v.written = first;
+    v.written.missing = w.missing;
+    v.written.c = w.c;
+    const long long all = static_cast<long long>(first.logical_batches) + first.not_run;
+    if (all == 0) {
+        return;
+    }
+    const long long most = static_cast<long long>(first.still_flagged) + first.not_run;
+    v.written.share_min = static_cast<double>(first.still_flagged) / static_cast<double>(all);
+    v.written.share_max = static_cast<double>(most) / static_cast<double>(all);
+    using answer = void_check::written_check::answer;
+    v.written.b = 100LL * first.still_flagged > 10LL * all ? answer::yes
+                  : 100LL * most <= 10LL * all             ? answer::no
+                                                           : answer::unknown;
+}
+
 aa::key_values void_lines(const void_check &v)
 {
     aa::key_values kv{
@@ -470,6 +501,21 @@ aa::key_values void_lines(const void_check &v)
                             std::to_string(v.band_lengths[b]) + " missing");
     }
     kv.emplace_back("void_c", v.judged ? (v.c ? "1" : "0") : kNA);
+    // Without deviations 12 and 13 (docs/prereg.md §0: an outcome as written is reported first).
+    using answer = void_check::written_check::answer;
+    const auto &w = v.written;
+    const std::string b_text = w.b == answer::yes ? "1" : w.b == answer::no ? "0" : "unknown";
+    kv.emplace_back("batches_not_run", std::to_string(v.not_run));
+    kv.emplace_back("written_logical_batches", std::to_string(w.logical_batches));
+    kv.emplace_back("written_still_flagged", std::to_string(w.still_flagged));
+    kv.emplace_back("written_batches_not_run", std::to_string(w.not_run));
+    kv.emplace_back("written_flagged_share_min",
+                    std::isnan(w.share_min) ? kNA : fmt(w.share_min, 6));
+    kv.emplace_back("written_flagged_share_max",
+                    std::isnan(w.share_max) ? kNA : fmt(w.share_max, 6));
+    kv.emplace_back("written_void_b", v.judged ? b_text : kNA);
+    kv.emplace_back("written_lengths_missing", std::to_string(w.missing));
+    kv.emplace_back("written_void_c", v.judged ? (w.c ? "1" : "0") : kNA);
     kv.emplace_back("void_b_or_c", v.judged ? (v.b || v.c ? "1" : "0") : kNA);
     return kv;
 }
@@ -684,6 +730,7 @@ session_config session_of(const options &o)
 {
     session_config cfg;
     cfg.rounds = o.smoke ? kSmokeRounds : kRounds;
+    cfg.stop_missing = true; // deviation 12
     return cfg;
 }
 
@@ -868,6 +915,11 @@ aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
     kv.emplace_back("void_c_share", fmt(kVoidMissingShare, 2));
     kv.emplace_back("void_c_band_share", fmt(kVoidBandMissingShare, 2));
     kv.emplace_back("void_c_missing_for", is_gate(o.slot) ? "the gate" : "G");
+    const session_config cfg = session_of(o);
+    kv.emplace_back("stop_missing", cfg.stop_missing ? "1 (deviation 12)" : "0");
+    for (auto &v : retry_lines(o.smoke ? 1 : kLengthTries, cfg.th.max_host_load)) { // deviation 13
+        kv.push_back(std::move(v));
+    }
     kv.emplace_back("ledger_file_cap_bytes", std::to_string(kLedgerFileCap));
     add_preflight_lines(kv, checks, d, home);
     add_host_lines(kv, host);
@@ -885,6 +937,9 @@ aa::key_values end_record(const run_data &d, const std::string &ended_utc, doubl
                       {"lengths_done", std::to_string(d.lengths_done)},
                       {"batch_reruns", std::to_string(d.batch_reruns)},
                       {"round_reruns", std::to_string(d.round_reruns)},
+                      {"lengths_retried", std::to_string(d.retried)},
+                      {"quiet_waits", std::to_string(d.wait_count)},
+                      {"quiet_wait_s", fmt(d.wait_s, 3)},
                       {"ended_utc", ended_utc},
                       {"wall_s", fmt(wall_s, 3)},
                       {"exit", std::to_string(exit)}};
@@ -911,6 +966,18 @@ struct voice {
 };
 
 } // namespace
+
+std::string wait_row::header()
+{
+    return "pos\tn\tattempt\twindow\tt_us\thost_load\tquiet";
+}
+
+std::string wait_row::format() const
+{
+    return std::to_string(pos) + "\t" + std::to_string(n) + "\t" + std::to_string(attempt) + "\t" +
+           std::to_string(w.index) + "\t" + fmt(t_us, 3) + "\t" + fmt(w.host_load, 4) + "\t" +
+           std::to_string(w.quiet);
+}
 
 void read_battery(const hooks &h, run_data &d, std::uint64_t t_origin, const char *kind, int pos,
                   std::uint64_t n)
@@ -1117,58 +1184,123 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
     shuffle(order, rng);
     int exit = 0;
     int pos = 0;
+    const int length_tries = o.smoke ? 1 : kLengthTries;
+    double wait_left = kQuietWaitTotalS;
     for (const std::uint64_t n : order) {
         const std::vector<candidate_spec> specs = candidates_of(lengths.at(n));
-        read_battery(h, d, t_origin, "length_start", ++pos, n);
+        ++pos;
         d.order.push_back(n);
         const int group = static_cast<int>(std::distance(lengths.begin(), lengths.find(n)));
+        const std::string head =
+            std::to_string(pos) + "/" + std::to_string(order.size()) + " n " + std::to_string(n);
         auto row = [&](const ledger_row &r) {
             ledger_row out = r;
             out.n = r.id == "sentinel" ? aa::kSentinelN : r.id == micro::kRoundId ? 0 : n;
             h.ledger({group, out, us(h.env.now())});
         };
+        // b2_1's place, when the twin is there to take its m.
+        const bool twin = !specs.empty() && specs.back().key == kTwinKey;
+        const std::size_t b2 = static_cast<std::size_t>(
+            std::find_if(specs.begin(), specs.end(),
+                         [](const candidate_spec &s) {
+                             return std::find(s.roles.begin(), s.roles.end(), "b2_1") !=
+                                    s.roles.end();
+                         }) -
+            specs.begin());
+        std::vector<candidate> cands;
         length_result res;
-        try {
-            h.length_begin(n);
-            std::vector<candidate> cands;
-            cands.reserve(specs.size());
-            for (const candidate_spec &s : specs) {
-                cands.push_back({s.key, h.make_factory(s), 0});
+        quiet_wait w; // the wait before this try
+        for (int attempt = 0;; ++attempt) {
+            try_row tr;
+            tr.pos = pos;
+            tr.group = group;
+            tr.n = n;
+            tr.attempt = attempt;
+            tr.wait_end = w.end;
+            tr.wait_s = w.seconds;
+            tr.windows = w.windows;
+            tr.t_us = us(h.env.now());
+            read_battery(h, d, t_origin, attempt == 0 ? "length_start" : "length_retry", pos, n);
+            if (attempt > 0) {
+                h.env.spin(kRetryWarmS);
             }
-            // The twin takes b2_1's m (§3, Unit), so b2_1's candidate is probed first.
-            if (!specs.empty() && specs.back().key == kTwinKey) {
-                const std::size_t b2 = static_cast<std::size_t>(
-                    std::find_if(specs.begin(), specs.end() - 1,
-                                 [](const candidate_spec &s) {
-                                     return std::find(s.roles.begin(), s.roles.end(), "b2_1") !=
-                                            s.roles.end();
-                                 }) -
-                    specs.begin());
-                candidate &c = cands[b2];
-                c.m = probe_after_pause(c, rng, cfg, h.env, [&](int doubling, const batch &b) {
-                    row(probe_row(n, c.id, doubling, b));
-                });
-                if (c.m == 0) {
-                    // Only a plan that never reaches probe_min_ns in 64 doublings: there is no m
-                    // for the twin to take, so the attempt stops on its own error (rule (d)).
-                    throw std::runtime_error("b2_1's probe found no m, so the twin has none");
+            try {
+                if (attempt == 0) {
+                    h.length_begin(n);
+                    cands.reserve(specs.size());
+                    for (const candidate_spec &s : specs) {
+                        cands.push_back({s.key, h.make_factory(s), 0});
+                    }
+                } else {
+                    for (candidate &c : cands) {
+                        c.m = 0; // every try probes again
+                    }
                 }
-                cands.back().m = c.m;
+                // The twin takes b2_1's m (§3, Unit), so b2_1's candidate is probed first.
+                if (twin) {
+                    candidate &c = cands[b2];
+                    c.m = probe_after_pause(c, rng, cfg, h.env, [&](int doubling, const batch &b) {
+                        row(probe_row(n, c.id, doubling, b));
+                    });
+                    if (c.m == 0) {
+                        // Only a plan that never reaches probe_min_ns in 64 doublings: there is no
+                        // m for the twin to take, so the attempt stops on its own error (rule
+                        // (d)).
+                        throw std::runtime_error("b2_1's probe found no m, so the twin has none");
+                    }
+                    cands.back().m = c.m;
+                }
+                res = run_length(n, cands, sentinel, d.sp.ref, cfg, rng, row, h.env);
+            } catch (const std::exception &ex) {
+                // A blob that could not be written or read back, or b2_1 with no m: the run stops
+                // here.
+                say("fcp_slot: n = " + std::to_string(n) + ": " + ex.what());
+                tr.stopped = true;
+                d.tries.push_back(tr);
+                exit = 3;
+                break;
             }
-            res = run_length(n, cands, sentinel, d.sp.ref, cfg, rng, row, h.env);
-        } catch (const std::exception &ex) {
-            // A blob that could not be written or read back, or b2_1 with no m: the run stops
-            // here.
-            h.length_end(n);
-            say("fcp_slot: n = " + std::to_string(n) + ": " + ex.what());
-            exit = 3;
-            break;
+            // Every try's batches are the attempt's, so each counts in (b).
+            d.logical_batches += res.logical_batches;
+            d.still_flagged += res.flagged_after_reruns + res.sentinel_flagged_after_reruns;
+            d.not_run += res.batches_not_run;
+            if (attempt == 0) {
+                d.first.logical_batches += res.logical_batches;
+                d.first.still_flagged +=
+                    res.flagged_after_reruns + res.sentinel_flagged_after_reruns;
+                d.first.not_run += res.batches_not_run;
+            }
+            d.batch_reruns += res.batch_reruns;
+            d.round_reruns += res.round_reruns;
+            tr.lost = res.all_missing;
+            d.tries.push_back(tr);
+            if (!res.all_missing || attempt + 1 >= length_tries || wait_left < kQuietWindowS) {
+                break;
+            }
+            // Lost whole by round flags (deviation 13): its cells are not kept, and it is timed
+            // again after a wait, every candidate with it, stopped ones included. The round flags
+            // alone decide this, never a candidate's time.
+            const std::string try_head = head + "  try " + std::to_string(attempt + 1);
+            say(try_head + " lost whole (round flags); waiting for a quiet Mac");
+            h.flush(d);
+            w = wait_quiet(h.env, h.sleep, h.to_ns, std::min(kQuietWaitMaxS, wait_left),
+                           cfg.th.max_host_load, [&](const quiet_window &q) {
+                               d.waits.push_back({pos, n, attempt + 1, q, us(h.env.now())});
+                               h.flush(d);
+                               if (h.alive) {
+                                   h.alive();
+                               }
+                           });
+            wait_left -= w.seconds;
+            d.retried += attempt == 0 ? 1 : 0;
+            ++d.wait_count;
+            d.wait_s += w.seconds;
+            say(try_head + " waited " + fmt(w.seconds, 0) + " s: " + w.end);
         }
         h.length_end(n);
-        d.logical_batches += res.logical_batches;
-        d.still_flagged += res.flagged_after_reruns + res.sentinel_flagged_after_reruns;
-        d.batch_reruns += res.batch_reruns;
-        d.round_reruns += res.round_reruns;
+        if (exit != 0) {
+            break;
+        }
         std::vector<cell_row> of_n;
         for (std::size_t k = 0; k < specs.size(); ++k) {
             of_n.push_back(measured_row(specs[k], res.cells[k]));
@@ -1186,8 +1318,7 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
         }
         ++d.lengths_done;
         // Progress and flag counts only (§3, Blind).
-        say(std::to_string(pos) + "/" + std::to_string(order.size()) + " n " + std::to_string(n) +
-            "  candidates " + std::to_string(specs.size()) + "  missing " +
+        say(head + "  candidates " + std::to_string(specs.size()) + "  missing " +
             std::to_string(missing) + "  batch re-runs " + std::to_string(res.batch_reruns) +
             "  round re-runs " + std::to_string(res.round_reruns));
         h.flush(d);
@@ -1198,9 +1329,11 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
     // runs, nor before its ledger is pushed.
     const std::vector<power_row> reads(d.power.begin() + 1, d.power.end());
     d.battery = battery_report_lines(summarise_battery(gate, reads));
-    d.verdict =
-        judge(o.slot, d.cells, lengths.size(), d.logical_batches, d.still_flagged,
-              exit == 0 && static_cast<std::size_t>(d.lengths_done) == lengths.size(), o.smoke);
+    const bool complete = exit == 0 && static_cast<std::size_t>(d.lengths_done) == lengths.size();
+    d.verdict = judge(o.slot, d.cells, lengths.size(), d.logical_batches, d.still_flagged, complete,
+                      o.smoke);
+    d.verdict.not_run = d.not_run;
+    judge_as_written(d.verdict, o.slot, d.cells, d.tries, d.first);
     h.flush(d);
     say(std::string("fcp_slot: ") + (exit == 0 ? "every length ran" : "stopped early") +
         "; logical batches " + std::to_string(d.logical_batches) + ", still flagged " +

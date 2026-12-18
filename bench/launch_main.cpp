@@ -12,10 +12,9 @@
 //                                         (push one attempt's files that were not pushed)
 //
 // Common options: --remote NAME (default origin), --fcp-slot PATH (default: the fcp_slot next to
-// this binary), --watchdog-s S (10 to 86400, default 3600: no batch ending in S seconds stops the
-// attempt). Run
-// it from the checkout whose commit it records, that commit on the remote: the records go to the
-// branch rehearsal/NAME/<slot> of the remote, each attempt under
+// this binary), --watchdog-s S (120 to 86400, default 3600: no batch ending in S seconds stops the
+// attempt). Run it from the checkout whose commit it records, that commit on the remote: the
+// records go to the branch rehearsal/NAME/<slot> of the remote, each attempt under
 // results/prereg/rehearsal/NAME/<slot>-<k>/. --records must be outside the checkout.
 // The exit codes are run_launch's (bench/launch.hpp).
 #include "digest.hpp"

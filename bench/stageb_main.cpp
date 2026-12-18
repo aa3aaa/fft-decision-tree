@@ -148,7 +148,7 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
         files["ledger.tsv"].line(micro::ledger_rec::header());
         files["cells.tsv"].line(stageb::cell_row::header());
         files["power.tsv"].line(power_row::header());
-        files["tries.tsv"].line(stageb::try_row::header());
+        files["tries.tsv"].line(try_row::header());
         files["summary.tsv"].line(stageb::summary_header());
         return true;
     };

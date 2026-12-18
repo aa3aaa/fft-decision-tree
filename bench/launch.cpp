@@ -111,8 +111,9 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             }
             char *end = nullptr;
             const double x = std::strtod(v.c_str(), &end);
-            if (v.empty() || end != v.c_str() + v.size() || !(x >= 10) || !(x <= 86400)) {
-                why = "--watchdog-s " + v + " is not a number of seconds from 10 to 86400";
+            if (v.empty() || end != v.c_str() + v.size() || !(x >= kMinWatchdogS) ||
+                !(x <= 86400)) {
+                why = "--watchdog-s " + v + " is not a number of seconds from 120 to 86400";
                 return command::usage;
             }
             o.watchdog_s = x;

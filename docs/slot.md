@@ -44,8 +44,9 @@ E0's and T0's parts take another command (§9).
     §4);
   - `--heartbeat-fd 3` names the pipe its watchdog listens on. After a ledger line, at most once a
     second, the run writes one byte there, without blocking, so the watchdog hears that batches
-    still end. The commands it runs (`pmset`, `sysctl`) do not inherit the pipe. `--watchdog-s`
-    gives the watchdog's time, for the start record only.
+    still end. While it waits for a quiet Mac (deviation 13) no batch ends, and it writes one after
+    each 30 s window instead. The commands it runs (`pmset`, `sysctl`) do not inherit the pipe.
+    `--watchdog-s` gives the watchdog's time, for the start record only.
 
 ## 2. The plan list
 
@@ -135,6 +136,18 @@ probed by `run_length`, before round 1.
      re-runs and the flags as Stage B and the A/A runs do;
    - the length's rows.
 
+   Two deviations from §3 apply here:
+   - **A candidate that has gone missing is not timed again** (deviation 12). Once a kept round
+     leaves it flagged after its re-runs, its cell is missing, and it leaves the rounds that
+     follow. If every candidate has, the length ends.
+   - **A length lost whole is timed again once the Mac is quiet** (deviation 13): `fcp_stageb`'s
+     rule and limits ([stage-b.md](stage-b.md) §3, `bench/quiet.hpp`). The length's blobs and
+     ledger files stay in place between its tries. Each try probes again, B2_1 first, and times
+     every candidate afresh, those stopped in the lost try included.
+
+   Smoke keeps the first rule and times each length once. E0's and T0's parts (§9) have no rounds,
+   so neither rule touches them.
+
    A blob that cannot be written, or a B2_1 whose probe finds no m (§7, reading 7), stops the
    attempt there (exit 3).
 7. **At the end:**
@@ -143,7 +156,8 @@ probed by `run_length`, before round 1.
    - (b) and (c), into `void.tsv`.
 
 **Blind (§3).** While it runs, the tool prints progress and flag counts only: each length's
-position, n, candidates, missing cells and re-runs. It prints no time, ratio or battery read. The
+position, n, candidates, missing cells and re-runs, and each wait for a quiet Mac with its
+length. It prints no time of a batch, ratio or battery read. The
 sentinel's reference frequency is preflight output, which the start record holds anyway.
 
 ## 5. The output
@@ -153,12 +167,14 @@ sentinel's reference frequency is preflight output, which the start record holds
 | `preflight.tsv` | the preflight's time and checks, the sentinel's m, ns and reference frequency, and the guard |
 | `start.tsv` | the start record (§4 step 4) |
 | `ledger-<n>-<part>.tsv` | every batch of length n, probes and sentinels included, in `fcp_stageb`'s columns. A new part starts before a file would reach 50 000 000 bytes, so each is below 50 MB (§3, Ledger) |
-| `power.tsv` | the preflight's battery read, one before each length, and the final one (deviation 5) |
+| `power.tsv` | the preflight's battery read, one before each try of a length (`length_start`, then `length_retry`), and the final one (deviation 5) |
 | `cells.tsv` | one row per candidate of each length that ran: n, key, the roles it stands for, m, T, rounds kept, missing |
 | `times.tsv` | `docs/outcomes.md` §1's times table: n, session (the slot), key, t01 to t31. `fcp_outcomes` reads E and T sessions only; an S slot's is for the ledger reader |
 | `gate-times.tsv` | S slots: `docs/gate.md` §1's table, T of the six gate roles and the twin, `NA` where missing or not listed |
-| `void.tsv` | (b) and (c), with their counts, per band |
-| `end.tsv` | the order of the lengths, how many were begun and how many done, the re-runs, the end time, the wall time, the exit, the process's peak memory (`peak_rss_bytes`), the largest ledger file (`largest_ledger_bytes`), and the battery report. §2 asks each rehearsal for the last two |
+| `tries.tsv` | one row per try of a length, in `fcp_stageb`'s columns: the wait before it, its start, and whether it was timed, lost or stopped. A try's ledger rows are those from its start to the next try's |
+| `waits.tsv` | one row per 30 s window of each wait: its host load, and how many quiet windows in a row it makes. Written as each window ends, so that the attempt's files change during a wait, which rule (d)'s check of a restart goes by ([launch.md](launch.md) §3) |
+| `void.tsv` | (b) and (c), with their counts, per band; and (b) and (c) as §3 is written (below) |
+| `end.tsv` | the order of the lengths, how many were begun and how many done, the re-runs, the lengths timed again, the waits and their time, the end time, the wall time, the exit, the process's peak memory (`peak_rss_bytes`), the largest ledger file (`largest_ledger_bytes`), and the battery report. §2 asks each rehearsal for the last two |
 
 **Void rules (§3).**
 - (b) is the share of logical batches still flagged after their re-runs: one per round try and
@@ -168,6 +184,13 @@ sentinel's reference frequency is preflight output, which the start record holds
   missing for G: `b1fit_1`, `b2_1` or the twin. It holds above 10% overall, or above 25% of one
   size band's lengths.
 - Exactly 10% (or 25%) does not hold.
+- (b) counts the batches that ran, those of a lost try included. (c) goes by each length's last
+  try.
+- **As §3 is written**, without deviations 12 and 13, both go by each length's first try alone, in
+  the `written_` lines. They decide nothing.
+  - `written_void_c` counts a length whose first try was lost as missing.
+  - `written_void_b` is `unknown` when it depends on the batches deviation 12 left out: 10% lies
+    between the share if all of them had passed and the share if none had.
 - Neither is judged for an attempt that stopped before its end, or for a smoke run. Rule (d), and
   whether a stop counts as void, is the launcher's to record.
 
@@ -187,8 +210,10 @@ sentinel's reference frequency is preflight output, which the start record holds
   is the launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that
   hangs inside one call among them (§9, reading 5).
 - The ledger reader: the times and plans tables from `results/raw/`, with (b) and (c) computed
-  again from the files; for a part, the share of piece batches more than 2% from its preflight
-  reference, and deviation 4's planning time less the spins.
+  again from the files; the same tables as §3 is written, with every length whose first try was
+  lost missing (`tries.tsv`), for the outcomes deviation 13 reports first; for a part, the share of
+  piece batches more than 2% from its preflight reference, and deviation 4's planning time less the
+  spins.
 
 ## 7. Readings for the author
 

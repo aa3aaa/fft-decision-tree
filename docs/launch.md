@@ -36,7 +36,7 @@ fcp_launch --rehearsal --smoke [--series NAME] --slot ... --records DIR ...
 fcp_launch --rehearsal --series NAME --push-record DIR
 ```
 
-Each run also takes `--watchdog-s S` (default 3600; 10 to 86400), the watchdog's time (§3).
+Each run also takes `--watchdog-s S` (default 3600; 120 to 86400), the watchdog's time (§3).
 
 - Run it from the checkout whose commit the records name. Its tracked files must be unchanged;
   untracked files, such as `build/`, do not count. Its commit must be on the remote already (as
@@ -154,7 +154,9 @@ at `model-v1`)". The watchdog is the launcher's, outside `fcp_slot`, so it also 
 hangs inside one call (reading 5 of [slot.md](slot.md) §9).
 - **Heartbeats.** `fcp_slot` gets a pipe as descriptor 3 (`--heartbeat-fd 3`). Every batch ends
   with a ledger line; after one, at most once a second, `fcp_slot` writes one byte to the pipe.
-  The pipe never blocks it: a full pipe drops the byte.
+  The pipe never blocks it: a full pipe drops the byte. In a wait for a quiet Mac (deviation 13)
+  no batch ends, so each 30 s window of it writes one too. The watchdog's time is therefore never
+  under 120 s, four windows.
 - **The clock** runs on the Mac's uptime, which stops in sleep. It starts when `fcp_slot` starts
   and starts again when the launcher replies to the handshake, so the start record's push is not
   counted. Each heartbeat starts it again. A heartbeat is one per second at most, so the stop
@@ -309,7 +311,8 @@ show, and when, waits for eval mode.
   - the branches `raw/<slot>` and the directories `results/raw/<slot>-<k>/`;
   - attempt numbers over the slot attempts;
   - what is shown when, under §3's blind rule.
-- The watchdog's time for eval mode, fixed at `model-v1` from the rehearsals' longest waits.
+- The watchdog's time for eval mode, fixed at `model-v1` from the rehearsals' longest waits, and at
+  least 120 s.
 - A way past an unresolved attempt other than a person's reading: eval mode's handling of one.
 - A late push (more than 24 hours) ending a slot's retries.
 - The report after a run that stopped: for rehearsals it shows every pushed part; eval mode must

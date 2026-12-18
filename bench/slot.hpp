@@ -12,7 +12,9 @@
 // Everything here but the plans' own work is pure logic or a driver behind injected hooks: no
 // clock, file or system call of its own, so the unit tests drive it with fakes and time nothing.
 // The driver follows fcp_stageb's (bench/stageb.hpp), with §3's Candidates, Seeds, Attempts and
-// Void rules on top.
+// Void rules on top, and two rules the prereg does not have: deviation 12's (a candidate whose cell
+// is missing is not timed again at that length) and deviation 13's (a length lost whole is timed
+// again once the Mac is quiet, bench/quiet.hpp).
 #pragma once
 
 #include "aa_config.hpp"
@@ -20,6 +22,7 @@
 #include "lengths.hpp"
 #include "micro.hpp"
 #include "power.hpp"
+#include "quiet.hpp"
 
 #include <array>
 #include <cstddef>
@@ -188,11 +191,29 @@ struct void_check {
     double missing_share = micro::kNaN;
     std::array<int, 4> band_lengths{}, band_missing{};
     bool c = false;
+    // Deviation 12's batches that did not run, over every try. (b) counts the attempt's batches, so
+    // not these.
+    int not_run = 0;
+    // (b) and (c) as docs/prereg.md §3 is written, without deviations 12 and 13: from each length's
+    // first try alone. Reported; they decide nothing.
+    struct written_check {
+        int logical_batches = 0, still_flagged = 0, not_run = 0;
+        // The flagged share if the batches that did not run had all passed, and if none had.
+        double share_min = micro::kNaN, share_max = micro::kNaN;
+        // For certain: 1 when even the least share is over 10%, 0 when the most is not, else
+        // unknown.
+        enum class answer : std::uint8_t { no, yes, unknown } b = answer::unknown;
+        int missing = 0; // a length lost whole on its first try counts, whatever came after
+        bool c = false;
+    } written;
 };
 
 // (b) and (c) of an attempt from its counts and cells. complete: every length of the list ran.
 void_check judge(slot_id s, const std::vector<cell_row> &cells, std::size_t lengths,
                  int logical_batches, int still_flagged, bool complete, bool smoke);
+// Fills v.written from the first tries: first has their batches, tries says which were lost.
+void judge_as_written(void_check &v, slot_id s, const std::vector<cell_row> &cells,
+                      const std::vector<try_row> &tries, const void_check::written_check &first);
 // void.tsv's lines after its header "key\tvalue".
 aa::key_values void_lines(const void_check &v);
 
@@ -265,6 +286,19 @@ std::uint64_t seed_of(const options &o);
 // holds slot attempts only. "" when allowed.
 std::string out_dir_refusal(const options &o, const std::string &path);
 
+// waits.tsv's row (deviation 13): one window of a wait for a quiet Mac, written as it ends, so that
+// the attempt's files change during a wait (rule (d)'s check of a restart dates an attempt by
+// them).
+struct wait_row {
+    int pos = 0;
+    std::uint64_t n = 0;
+    int attempt = 0; // the try the wait comes before
+    quiet_window w;
+    double t_us = 0; // the window's end
+    static std::string header();
+    std::string format() const;
+};
+
 struct run_data {
     sentinel_preflight sp;
     std::vector<std::uint64_t> order; // the lengths begun, in the seed's order
@@ -275,6 +309,12 @@ struct run_data {
     std::vector<std::string> battery; // deviation 5's report, after the last length
     int logical_batches = 0, still_flagged = 0;
     int batch_reruns = 0, round_reruns = 0;
+    int not_run = 0;                 // logical batches deviation 12 left out
+    void_check::written_check first; // the batches of every length's first try
+    std::vector<try_row> tries;      // deviation 13: one per try of a length
+    std::vector<wait_row> waits;
+    int retried = 0, wait_count = 0; // lengths timed again; waits for a quiet Mac
+    double wait_s = 0;               // the waits' time in all
     void_check verdict;
 };
 
@@ -327,11 +367,18 @@ struct hooks {
     std::function<bool(const aa::key_values &)> preflight_out, start_out;
     // Optional, after the start record and before the first timed batch: the launcher's push.
     std::function<bool(std::string &why)> before_timing;
-    // Around one length: its blobs and its ledger files live between the two.
+    // Around one length, its tries and the waits between them included: its blobs and its ledger
+    // files live between the two.
     std::function<void(std::uint64_t n)> length_begin, length_end;
     std::function<void(const micro::ledger_rec &)> ledger; // one row, into n's ledger files
-    std::function<void(const run_data &)> flush;           // between lengths and at the end
-    std::function<void(const std::string &)> say;          // one stdout line
+    // Between lengths, before a wait, after each of its windows and at the end.
+    std::function<void(const run_data &)> flush;
+    // Sleeps (not spins) for the given seconds, while the attempt waits for a quiet Mac. A full
+    // run needs it; smoke never calls it.
+    std::function<void(double seconds)> sleep;
+    // Optional: after each window of a wait, in which no batch ends: the watchdog's sign of life.
+    std::function<void()> alive;
+    std::function<void(const std::string &)> say; // one stdout line
     bench_env env;
     std::function<double(std::uint64_t)> to_ns;
     std::function<factory()> sentinel;
@@ -381,9 +428,12 @@ int open_attempt(const length_table &t, const options &o, const std::string &ref
 // hold_power, create_files, then rng(seed), a spin of kRefWarmS, the sentinel's preflight and the
 // reference guard, preflight_out (also when the preflight fails), start_out, before_timing, the
 // shuffle of the lengths, and per length: a battery read, length_begin, its factories, b2_1's probe
-// (the twin takes its m), run_length (which probes the rest), length_end, its rows and a flush.
-// Then the final battery read, the verdict and a flush. No time from the attempt is said: only
-// progress and flag counts (§3, Blind).
+// (the twin takes its m), run_length (which probes the rest; deviation 12's rule is on),
+// length_end, its rows and a flush. A length lost whole is timed again first, under deviation 13:
+// a flush, wait_quiet, a battery read, a spin of kRetryWarmS, then from b2_1's probe on, with the
+// same factories. Only its last try's cells are kept; the batches of every try count in void rule
+// (b). Then the final battery read, the verdict and a flush. No time from the attempt is said:
+// only progress, flag counts and the waits' lengths (§3, Blind).
 int run_slot(const length_table &t, const options &o, const std::vector<list_row> &rows,
              const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d);
 

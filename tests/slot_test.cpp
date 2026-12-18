@@ -399,6 +399,16 @@ TEST(SlotVoid, MissingForTheGateOrForG)
     EXPECT_FALSE(length_missing(slot_id::e3, {cell_of(n, a, {"audit_05"}, true)}));
 }
 
+std::string value_of(const aa::key_values &kv, const std::string &key)
+{
+    for (const auto &[k, v] : kv) {
+        if (k == key) {
+            return v;
+        }
+    }
+    return "";
+}
+
 TEST(SlotVoid, TheThresholdsAreStrict)
 {
     // 20 lengths, 5 per band, each a train or unlisted length; void_c when more than 2 are
@@ -442,6 +452,46 @@ TEST(SlotVoid, TheThresholdsAreStrict)
     EXPECT_FALSE(judge(slot_id::e1, attempt({0, 0, 0, 0}), 21, 1000, 0, true, false).judged);
     const aa::key_values lines = void_lines(v);
     EXPECT_EQ(lines.back(), (std::pair<std::string, std::string>{"void_b_or_c", "1"}));
+    // (b) and (c) as §3 is written, from the first tries. The batches that did not run could have
+    // gone either way, so (b) can be unknown.
+    using answer = void_check::written_check::answer;
+    auto written = [&](int logical, int flagged, int not_run,
+                       const std::vector<std::uint64_t> &lost, bool complete = true) {
+        const std::vector<cell_row> cells = attempt({0, 0, 0, 0});
+        void_check w = judge(slot_id::e1, cells, 20, 5000, 0, complete, false);
+        std::vector<try_row> tries;
+        for (const std::uint64_t n : lost) {
+            try_row t;
+            t.n = n;
+            t.lost = true;
+            tries.push_back(t);
+            t.attempt = 1;
+            t.lost = false;
+            tries.push_back(t);
+        }
+        void_check::written_check first;
+        first.logical_batches = logical;
+        first.still_flagged = flagged;
+        first.not_run = not_run;
+        judge_as_written(w, slot_id::e1, cells, tries, first);
+        EXPECT_FALSE(w.b || w.c); // the verdict in force stays its own
+        return w;
+    };
+    void_check w = written(900, 50, 100, {ns[0][0], ns[1][0]});
+    EXPECT_EQ(w.written.b, answer::unknown); // 5% if all would have passed, 15% if none
+    EXPECT_DOUBLE_EQ(w.written.share_min, 0.05);
+    EXPECT_DOUBLE_EQ(w.written.share_max, 0.15);
+    EXPECT_EQ(w.written.missing, 2);
+    EXPECT_FALSE(w.written.c);
+    w = written(900, 50, 50, {ns[0][0], ns[0][1]});
+    EXPECT_EQ(w.written.b, answer::unknown);                   // at most 100 of 950, just over 10%
+    EXPECT_TRUE(w.written.c);                                  // 2 of 5 in one band
+    EXPECT_EQ(written(950, 50, 50, {}).written.b, answer::no); // at most exactly 10%
+    EXPECT_EQ(written(900, 101, 100, {}).written.b, answer::yes);
+    EXPECT_EQ(value_of(void_lines(w), "written_void_b"), "unknown");
+    EXPECT_EQ(value_of(void_lines(w), "written_void_c"), "1");
+    EXPECT_EQ(value_of(void_lines(w), "void_b_or_c"), "0");
+    EXPECT_EQ(value_of(void_lines(written(900, 0, 0, {}, false)), "written_void_b"), "NA");
     EXPECT_EQ(band_of(255), 0);
     EXPECT_EQ(band_of(256), 1);
     EXPECT_EQ(band_of(65535), 2);
@@ -657,10 +707,27 @@ struct machine {
     std::vector<std::string> said;
     std::map<std::string, std::uint64_t> first_m; // each key's first batch's m, probes aside
     int flushes = 0;
-    void advance(std::uint64_t ticks)
+    // Spans in which other work fills one core, so a round in one is flagged for host load.
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> busy;
+    int sleeps = 0;
+    int alive = 0;
+    std::string csw_for;               // every batch of this key has a context switch,
+    std::uint64_t csw_until = ~0ULL;   // up to here
+    std::uint64_t make_throws = ~0ULL; // from here on, a blob cannot be read back
+    // The bench thread runs for the time unless it sleeps.
+    void advance(std::uint64_t ticks, bool running = true)
     {
         t += ticks;
-        thread_ns += ticks_to_ns(ticks);
+        thread_ns += running ? ticks_to_ns(ticks) : 0;
+    }
+    // The busy spans' time up to now, in ns.
+    double busy_ns() const
+    {
+        double ns = 0;
+        for (const auto &[from, to] : busy) {
+            ns += t > from ? ticks_to_ns(std::min(t, to) - from) : 0;
+        }
+        return ns;
     }
     int events(const std::string &e) const
     {
@@ -668,12 +735,7 @@ struct machine {
     }
     static std::string value(const aa::key_values &kv, const std::string &key)
     {
-        for (const auto &[k, v] : kv) {
-            if (k == key) {
-                return v;
-            }
-        }
-        return "";
+        return value_of(kv, key);
     }
 };
 
@@ -686,6 +748,9 @@ void fake_run(void *ctx)
 factory fake_factory(machine &m, const std::string &who, double call_s)
 {
     return [&m, who, call_s](ref::SplitMix64 &rng) {
+        if (m.t >= m.make_throws) {
+            throw std::runtime_error("cannot read " + who + ".blob");
+        }
         rng.below(32);
         m.log.push_back("make " + who);
         m.ctxs.push_back(std::make_unique<fake_ctx>(fake_ctx{&m, who, ticks_for(call_s)}));
@@ -789,7 +854,10 @@ hooks fake_hooks(machine &m)
         b.frequency_hz = c->who == "sentinel" ? m.f_sentinel : m.f_plans;
         b.cycles = b.pcycles = 1000 * mm;
         b.instructions = 2000 * mm;
-        b.csw = c->who == "sentinel" && m.sentinel_csw ? 1 : 0;
+        b.csw =
+            (c->who == "sentinel" && m.sentinel_csw) || (c->who == m.csw_for && m.t < m.csw_until)
+                ? 1
+                : 0;
         m.advance(b.ticks);
         return b;
     };
@@ -800,12 +868,17 @@ hooks fake_hooks(machine &m)
         cpu_ticks c;
         c.ncpu = 10;
         c.total = static_cast<std::uint64_t>(10 * elapsed_ns / 1e7);
-        c.busy = static_cast<std::uint64_t>((m.thread_ns + 0.1 * elapsed_ns) / 1e7);
+        c.busy = static_cast<std::uint64_t>((m.thread_ns + 0.1 * elapsed_ns + m.busy_ns()) / 1e7);
         c.thread_ns = static_cast<std::uint64_t>(m.thread_ns);
         c.ok = true;
         return c;
     };
     h.to_ns = [](std::uint64_t x) { return ticks_to_ns(x); };
+    h.sleep = [&m](double secs) {
+        ++m.sleeps;
+        m.advance(ticks_for(secs), false);
+    };
+    h.alive = [&m] { ++m.alive; };
     h.sentinel = [&m] {
         if (m.sentinel_throws) {
             throw std::runtime_error("cannot write sentinel.blob");
@@ -1124,6 +1197,8 @@ TEST(SlotSession, ABlobThatCannotBeWrittenStopsTheAttempt)
     EXPECT_EQ(d.power.back().kind, "final");
     EXPECT_EQ(d.order.size(), 1u);
     EXPECT_EQ(d.lengths_done, 0);
+    ASSERT_EQ(d.tries.size(), 1u);
+    EXPECT_TRUE(d.tries[0].stopped);
     const aa::key_values end = end_record(d, "e", 1.0, 3);
     EXPECT_EQ(machine::value(end, "lengths_begun"), "1");
     EXPECT_EQ(machine::value(end, "lengths_done"), "0");
@@ -1171,6 +1246,260 @@ TEST(SlotSession, AB2WithNoMStopsTheAttempt)
     for (const micro::ledger_rec &r : m.ledger) {
         EXPECT_FALSE(r.r.id == kTwinKey && r.r.round >= 0) << "the twin was timed";
     }
+}
+
+// ---- Deviation 12: a candidate whose cell is missing is not timed again -------------------------
+
+TEST(SlotDeviations, AMissingCandidateIsNotTimedAgain)
+{
+    const std::vector<list_row> rows = two_lengths(false);
+    machine m;
+    run_data plain;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::e1), plain, rows), 0);
+    EXPECT_EQ(machine::value(m.start, "stop_missing"), "1 (deviation 12)");
+    EXPECT_EQ(plain.verdict.not_run, 0);
+    EXPECT_EQ(plain.verdict.written.logical_batches, plain.logical_batches);
+    EXPECT_EQ(plain.verdict.written.b, void_check::written_check::answer::no);
+    // A candidate that is neither b1fit_1, b2_1 nor the twin, so its length stays present for G.
+    const auto it = std::find_if(plain.cells.begin(), plain.cells.end(), [](const cell_row &c) {
+        return c.spec.key != kTwinKey && !length_missing(slot_id::e1, {[&] {
+                                                             cell_row x = c;
+                                                             x.missing = true;
+                                                             return x;
+                                                         }()});
+    });
+    ASSERT_NE(it, plain.cells.end());
+    const std::string key = it->spec.key;
+    machine m2;
+    m2.csw_for = key; // flag 3 on every try
+    run_data d;
+    ASSERT_EQ(drive(m2, rehearsal(slot_id::e1), d, rows), 0);
+    // Round 0's batch and its three re-runs, at each length it is listed for; then nothing.
+    int lengths = 0;
+    for (const cell_row &c : d.cells) {
+        EXPECT_EQ(c.missing, c.spec.key == key) << c.spec.key;
+        EXPECT_EQ(c.ns.size(), c.missing ? 0u : static_cast<std::size_t>(kRounds));
+        lengths += c.spec.key == key ? 1 : 0;
+    }
+    ASSERT_GE(lengths, 1);
+    int batches = 0, sentinels = 0;
+    for (const micro::ledger_rec &r : m2.ledger) {
+        if (r.r.round >= 0 && r.r.id == key) {
+            ++batches;
+            EXPECT_EQ(r.r.round, 0);
+        }
+        sentinels += r.r.round >= 0 && r.r.id == "sentinel" ? 1 : 0;
+    }
+    EXPECT_EQ(batches, 4 * lengths);
+    EXPECT_EQ(sentinels, 2 * kRounds);
+    EXPECT_EQ(d.still_flagged, lengths);
+    EXPECT_EQ(d.not_run, (kRounds - 1) * lengths);
+    EXPECT_EQ(d.logical_batches + d.not_run, plain.logical_batches);
+    EXPECT_EQ(machine::value(void_lines(d.verdict), "batches_not_run"), std::to_string(d.not_run));
+    EXPECT_EQ(d.verdict.not_run, d.not_run);
+    EXPECT_EQ(d.verdict.written.not_run, d.not_run);
+    EXPECT_FALSE(d.verdict.b || d.verdict.c || d.verdict.written.c);
+    // A missing batch is not a length lost whole: nothing waits.
+    EXPECT_EQ(m2.sleeps, 0);
+    EXPECT_EQ(d.tries.size(), 2u);
+}
+
+// ---- Deviation 13: a length lost whole is timed again once the Mac is quiet ---------------------
+
+TEST(SlotDeviations, ALengthLostWholeIsTimedAgainOnceTheMacIsQuiet)
+{
+    const std::vector<list_row> rows = two_lengths(false);
+    machine m;
+    m.busy = {{m.t0, m.t0 + ticks_for(600.0)}};
+    run_data d;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::e1), d, rows), 0);
+    EXPECT_EQ(machine::value(m.start, "length_tries"), "3");
+    EXPECT_EQ(machine::value(m.start, "quiet_max_host_load"), "0.50");
+    EXPECT_EQ(machine::value(m.start, "quiet_wait_total_s"), "28800");
+    ASSERT_EQ(d.tries.size(), 3u);
+    const try_row &lost = d.tries[0], &again = d.tries[1], &next = d.tries[2];
+    EXPECT_TRUE(lost.lost);
+    EXPECT_FALSE(again.lost || next.lost);
+    EXPECT_EQ(again.attempt, 1);
+    EXPECT_EQ(again.n, lost.n);
+    EXPECT_EQ(again.pos, 1);
+    EXPECT_EQ(again.wait_end, "quiet");
+    EXPECT_EQ(next.pos, 2);
+    EXPECT_EQ(next.attempt, 0);
+    EXPECT_EQ(d.order.size(), 2u); // a length's tries are one place in the order
+    // Every window is a row, and the last ten were quiet.
+    ASSERT_EQ(static_cast<int>(d.waits.size()), m.sleeps);
+    ASSERT_GT(m.sleeps, kQuietWindows);
+    EXPECT_EQ(again.windows, m.sleeps);
+    EXPECT_GT(d.waits.front().w.host_load, 0.5);
+    EXPECT_EQ(d.waits.back().w.quiet, kQuietWindows);
+    EXPECT_EQ(d.waits.back().n, lost.n);
+    EXPECT_EQ(d.waits.back().attempt, 1);
+    EXPECT_EQ(wait_row::header(), "pos\tn\tattempt\twindow\tt_us\thost_load\tquiet");
+    EXPECT_GE(m.flushes, m.sleeps); // the files change during the wait
+    EXPECT_EQ(m.alive, m.sleeps);   // and the watchdog hears every window
+    // The length's blobs and ledger files stay for its second try.
+    EXPECT_EQ(m.events("begin " + std::to_string(lost.n)), 1);
+    EXPECT_EQ(m.events("end " + std::to_string(lost.n)), 1);
+    // The second try probes again, b2_1 first, and the twin takes its m. Only its cells are kept.
+    ASSERT_EQ(d.cells.size(), 10u);
+    EXPECT_EQ(d.times.size(), 10u);
+    std::map<std::string, int> probes, kept;
+    double first_row_us = 1e300;
+    int marks = 0;
+    for (const micro::ledger_rec &r : m.ledger) {
+        const std::string who = r.r.id + "@" + std::to_string(r.r.n);
+        probes[who] += r.r.round == kProbeRound && r.r.batch_try == 0 ? 1 : 0;
+        if (r.t_us > again.t_us) {
+            first_row_us = std::min(first_row_us, r.t_us);
+            kept[who] += r.r.round >= 0 && r.r.accepted ? 1 : 0;
+        }
+        if (r.r.id == micro::kRoundId) {
+            ++marks;
+            EXPECT_LT(r.t_us, again.t_us);
+            EXPECT_NE(r.r.b.flags & kFlagHostLoad, 0u);
+        }
+    }
+    EXPECT_EQ(marks, 4);
+    EXPECT_GE(first_row_us, again.t_us + kRetryWarmS * 1e6);
+    for (const cell_row &c : d.cells) {
+        const std::string who = c.spec.key + "@" + std::to_string(c.spec.n);
+        EXPECT_FALSE(c.missing) << who;
+        EXPECT_EQ(c.ns.size(), static_cast<std::size_t>(kRounds)) << who;
+        EXPECT_EQ(kept[who], kRounds) << who;
+        EXPECT_EQ(probes[who], c.spec.key == kTwinKey ? 0 : c.spec.n == lost.n ? 2 : 1) << who;
+    }
+    // Every try's batches count in (b): two lengths of 31 rounds and the lost round's four tries,
+    // each the sentinel and five candidates.
+    EXPECT_EQ(d.logical_batches, 2 * kRounds * 6 + 4 * 6);
+    EXPECT_TRUE(d.verdict.judged);
+    EXPECT_FALSE(d.verdict.b || d.verdict.c);
+    // Without the second try one length of two would be missing, and (c) would hold.
+    EXPECT_EQ(d.verdict.missing, 0);
+    EXPECT_EQ(d.verdict.written.missing, 1);
+    EXPECT_TRUE(d.verdict.written.c);
+    EXPECT_EQ(machine::value(void_lines(d.verdict), "written_void_c"), "1");
+    // Its batches as written are the first tries' alone.
+    EXPECT_EQ(d.verdict.written.logical_batches, kRounds * 6 + 4 * 6);
+    EXPECT_EQ(machine::value(void_lines(d.verdict), "void_b_or_c"), "0");
+    // A battery read before the second try, and the counts in the end record.
+    EXPECT_EQ(std::count_if(d.power.begin(), d.power.end(),
+                            [](const power_row &r) { return r.kind == "length_retry"; }),
+              1);
+    const aa::key_values end = end_record(d, "e", 1.0, 0);
+    EXPECT_EQ(machine::value(end, "lengths_retried"), "1");
+    EXPECT_EQ(machine::value(end, "quiet_waits"), "1");
+    EXPECT_EQ(machine::value(end, "quiet_wait_s"), clockdiag::fmt(again.wait_s, 3));
+    EXPECT_EQ(machine::value(end, "lengths_begun"), "2");
+    // Blind: the wait is said, with no time of a batch.
+    EXPECT_TRUE(std::any_of(m.said.begin(), m.said.end(), [](const std::string &s) {
+        return s.find("waiting for a quiet Mac") != std::string::npos;
+    }));
+    for (const std::string &s : m.said) {
+        for (const cell_row &c : d.cells) {
+            EXPECT_EQ(s.find(clockdiag::fmt(c.T, 1)), std::string::npos) << s;
+        }
+    }
+}
+
+TEST(SlotDeviations, ARetryGivesAStoppedCandidateAFreshStart)
+{
+    // A candidate goes missing in round 0 and stops; then the length is lost whole. Its second try
+    // times every candidate again, the stopped one too, and it is present.
+    const std::vector<list_row> rows = two_lengths(false);
+    machine probe;
+    run_data plain;
+    ASSERT_EQ(drive(probe, rehearsal(slot_id::e1), plain, rows), 0);
+    const std::uint64_t n = plain.order[0];
+    std::string key;
+    for (const cell_row &c : plain.cells) {
+        if (c.spec.n == n && c.spec.key != kTwinKey) {
+            key = c.spec.key; // any candidate of the first length
+        }
+    }
+    double round5_us = 0;
+    for (const micro::ledger_rec &r : probe.ledger) {
+        if (r.r.round == 5 && round5_us == 0) {
+            round5_us = r.t_us;
+        }
+    }
+    ASSERT_GT(round5_us, 0);
+    machine m;
+    m.busy = {{m.t0 + ticks_for(round5_us / 1e6), m.t0 + ticks_for(600.0)}};
+    m.csw_for = key;
+    m.csw_until = m.t0 + ticks_for(600.0);
+    run_data d;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::e1), d, rows), 0);
+    ASSERT_EQ(d.tries.size(), 3u);
+    EXPECT_TRUE(d.tries[0].lost);
+    int before = 0, after = 0;
+    for (const micro::ledger_rec &r : m.ledger) {
+        if (r.r.id == key && r.r.n == n && r.r.round >= 0) {
+            (r.t_us < d.tries[1].t_us ? before : after) += 1;
+        }
+    }
+    EXPECT_EQ(before, 4); // round 0's batch and its re-runs
+    EXPECT_EQ(after, kRounds);
+    for (const cell_row &c : d.cells) {
+        EXPECT_FALSE(c.missing) << c.spec.key;
+    }
+    EXPECT_GT(d.not_run, 0);
+    EXPECT_EQ(d.verdict.written.missing, 1);
+}
+
+TEST(SlotDeviations, ABlobThatCannotBeReadOnARetryStopsTheAttempt)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.busy = {{m.t0, m.t0 + ticks_for(600.0)}};
+    m.make_throws = m.t0 + ticks_for(600.0);
+    run_data d;
+    EXPECT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 3);
+    ASSERT_EQ(d.tries.size(), 2u);
+    EXPECT_TRUE(d.tries[0].lost);
+    EXPECT_TRUE(d.tries[1].stopped);
+    EXPECT_EQ(d.tries[1].attempt, 1);
+    EXPECT_EQ(m.events("end " + std::to_string(d.order[0])), 1);
+    EXPECT_EQ(d.order.size(), 1u);
+    EXPECT_TRUE(d.cells.empty());
+    EXPECT_FALSE(d.verdict.judged);
+    EXPECT_EQ(machine::value(void_lines(d.verdict), "written_void_c"), "NA");
+}
+
+TEST(SlotDeviations, AMacThatIsNeverQuietSpendsTheWaitsAndTheAttemptIsVoid)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    machine m;
+    m.busy = {{m.t0, m.t0 + ticks_for(1e6)}};
+    run_data d;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::s1), d, rows), 0);
+    // Three tries of the first length, then what is left of the 8 hours for the second.
+    ASSERT_EQ(d.tries.size(), 5u);
+    for (const try_row &t : d.tries) {
+        EXPECT_TRUE(t.lost);
+    }
+    EXPECT_EQ(d.tries[4].wait_end, "timeout");
+    EXPECT_EQ(d.wait_count, 3);
+    EXPECT_EQ(d.retried, 2);
+    EXPECT_NEAR(d.wait_s, kQuietWaitTotalS, 1e-3);
+    EXPECT_EQ(m.sleeps, static_cast<int>(kQuietWaitTotalS / kQuietWindowS));
+    EXPECT_EQ(d.lengths_done, 2);
+    for (const cell_row &c : d.cells) {
+        EXPECT_TRUE(c.missing);
+    }
+    EXPECT_TRUE(d.verdict.judged && d.verdict.c);
+    // Smoke times each length once.
+    options o = rehearsal(slot_id::s1);
+    o.smoke = true;
+    o.out = "/tmp/smoke";
+    o.release_native = false;
+    machine ms;
+    ms.busy = m.busy;
+    run_data ds;
+    ASSERT_EQ(drive(ms, o, ds, rows), 0);
+    EXPECT_EQ(machine::value(ms.start, "length_tries"), "1");
+    EXPECT_EQ(ds.tries.size(), 2u);
+    EXPECT_EQ(ms.sleeps, 0);
 }
 
 // ---- E0 and T0 parts (bench/part.hpp) -----------------------------------------------------------

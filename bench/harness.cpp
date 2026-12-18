@@ -326,6 +326,18 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
     };
 
     for (int r = 0; r < cfg.rounds && !res.all_missing; ++r) {
+        // The candidates of this round: all of them, or with stop_missing those whose cell can
+        // still be kept.
+        std::vector<std::size_t> live;
+        for (std::size_t i = 0; i < cands.size(); ++i) {
+            if (!cfg.stop_missing || !cell_missing[i]) {
+                live.push_back(i);
+            }
+        }
+        if (cfg.stop_missing && live.empty()) {
+            res.batches_not_run += (cfg.rounds - r) * static_cast<int>(cands.size());
+            break;
+        }
         bool round_ok = false;
         for (int rt = 0; rt <= cfg.max_reruns && !round_ok; ++rt) {
             if (rt > 0) {
@@ -366,10 +378,7 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                 ++res.sentinel_flagged_after_reruns;
             }
 
-            std::vector<std::size_t> order(cands.size());
-            for (std::size_t i = 0; i < order.size(); ++i) {
-                order[i] = i;
-            }
+            std::vector<std::size_t> order = live;
             shuffle(order, rng);
             std::vector<double> got(cands.size(), 0.0);
             std::vector<bool> got_missing(cands.size(), false);
@@ -393,9 +402,11 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                     ++res.flagged_after_reruns;
                 }
             }
-            // Every round try runs the sentinel and every candidate, so it adds 1 + cands.size()
-            // logical batches to void rule (b)'s count (deviation 4), whether it is kept or not.
-            res.logical_batches += 1 + static_cast<int>(cands.size());
+            // Every round try runs the sentinel and every live candidate, so it adds
+            // 1 + live.size() logical batches to void rule (b)'s count (deviation 4), whether it
+            // is kept or not.
+            res.logical_batches += 1 + static_cast<int>(live.size());
+            res.batches_not_run += static_cast<int>(cands.size() - live.size());
             std::uint64_t t_end = e.now();
             cpu_ticks c_end = e.cpu();
             const sample *w = window_start(t_end, t_start);
@@ -411,7 +422,7 @@ length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candida
                 continue;
             }
             round_ok = true;
-            for (std::size_t k = 0; k < cands.size(); ++k) {
+            for (std::size_t k : live) {
                 if (got_missing[k]) {
                     cell_missing[k] = true;
                 } else {
