@@ -404,8 +404,14 @@ struct machine {
     std::uint64_t t0 = ticks_for(1000.0);
     std::uint64_t t = t0;
     double thread_ns = 0;
+    // The rest of the Mac: busy_load cores until busy_until, then 0.1 core.
+    double other_ns = 0;
+    std::uint64_t busy_until = 0;
+    double busy_load = 2.0;
+    int sleeps = 0;
     double f_sentinel = 4.415e9;
     bool sentinel_csw = false;
+    std::string csw_for; // every batch of this plan has a context switch
     bool files_exist = false, qos_ok = true, config_fails = false;
     std::string throw_for; // make_factory throws for this plan id
     std::vector<check> checks{{"ac_power", true, "AC"},
@@ -415,10 +421,16 @@ struct machine {
     aa::key_values config;
     std::vector<std::string> said;
     int flushes = 0;
-    void advance(std::uint64_t ticks)
+    // The bench thread runs for the time unless it sleeps.
+    void advance(std::uint64_t ticks, bool bench = true)
     {
-        t += ticks;
-        thread_ns += ticks_to_ns(ticks);
+        const std::uint64_t end = t + ticks;
+        const std::uint64_t busy_end = std::clamp(busy_until, t, end);
+        other_ns += busy_load * ticks_to_ns(busy_end - t) + 0.1 * ticks_to_ns(end - busy_end);
+        t = end;
+        if (bench) {
+            thread_ns += ticks_to_ns(ticks);
+        }
     }
     int events(const std::string &e) const
     {
@@ -512,7 +524,7 @@ hooks fake_hooks(machine &m)
         b.frequency_hz = c->who == "sentinel" ? m.f_sentinel : 4.415e9;
         b.cycles = b.pcycles = 1000 * mm;
         b.instructions = 2000 * mm;
-        b.csw = c->who == "sentinel" && m.sentinel_csw ? 1 : 0;
+        b.csw = (c->who == "sentinel" && m.sentinel_csw) || c->who == m.csw_for ? 1 : 0;
         m.advance(b.ticks);
         return b;
     };
@@ -523,7 +535,7 @@ hooks fake_hooks(machine &m)
         cpu_ticks c;
         c.ncpu = 10;
         c.total = static_cast<std::uint64_t>(10 * elapsed_ns / 1e7);
-        c.busy = static_cast<std::uint64_t>((m.thread_ns + 0.1 * elapsed_ns) / 1e7);
+        c.busy = static_cast<std::uint64_t>((m.thread_ns + m.other_ns) / 1e7);
         c.thread_ns = static_cast<std::uint64_t>(m.thread_ns);
         c.ok = true;
         return c;
@@ -532,6 +544,10 @@ hooks fake_hooks(machine &m)
     h.sentinel = [&m] { return fake_factory(m, "sentinel", 1744e-9); };
     h.group_begin = [&m](int g) { m.log.push_back("begin " + std::to_string(g)); };
     h.group_end = [&m](int g) { m.log.push_back("end " + std::to_string(g)); };
+    h.sleep = [&m](double secs) {
+        ++m.sleeps;
+        m.advance(ticks_for(secs), false);
+    };
     h.make_factory = [&m](const plan_spec &p) {
         if (p.id == m.throw_for) {
             throw std::runtime_error("cannot write " + p.id + ".blob");
@@ -698,6 +714,22 @@ TEST(StageBSession, TimesEveryLengthWhole)
     }
     EXPECT_EQ(d.summary.back().text, "# Stage B has no pass or fail");
     EXPECT_GE(m.flushes, 4); // after the preflight, after each length, at the end
+    // One try per length, and no wait.
+    ASSERT_EQ(d.tries.size(), 2u);
+    for (const try_row &tr : d.tries) {
+        EXPECT_EQ(tr.attempt, 0);
+        EXPECT_FALSE(tr.lost);
+        EXPECT_EQ(tr.wait_end, "none");
+    }
+    EXPECT_EQ(d.tries[0].group, d.order[0]);
+    EXPECT_EQ(d.tries[1].pos, 2);
+    EXPECT_EQ(m.sleeps, 0);
+    EXPECT_EQ(m.config_value("length_tries"), "3");
+    EXPECT_EQ(m.config_value("quiet_window_s"), "30");
+    EXPECT_EQ(m.config_value("quiet_windows"), "10");
+    EXPECT_EQ(m.config_value("quiet_max_host_load"), "0.50");
+    EXPECT_EQ(m.config_value("quiet_wait_max_s"), "10800");
+    EXPECT_EQ(m.config_value("quiet_wait_total_s"), "28800");
     // Same seed, same order and the same ledger.
     machine m2;
     run_data d2;
@@ -728,3 +760,148 @@ TEST(StageBSession, ABlobThatCannotBeWrittenStopsTheRun)
 }
 
 } // namespace
+
+// ---- Lengths lost whole, and the wait for a quiet Mac
+// --------------------------------------------
+
+int count_rows(const run_data &d, const std::string &id)
+{
+    int k = 0;
+    for (const micro::ledger_rec &rec : d.ledger) {
+        k += rec.r.id == id && rec.r.round >= 0 ? 1 : 0;
+    }
+    return k;
+}
+
+std::string tail_value(const run_data &d, const std::string &key)
+{
+    for (const auto &[k, v] : config_tail(d, "e", 1.0, 0)) {
+        if (k == key) {
+            return v;
+        }
+    }
+    return "";
+}
+
+TEST(StageBRetry, ALengthLostToHostLoadIsTimedAgainOnceTheMacIsQuiet)
+{
+    const std::vector<plan_spec> plans = few();
+    machine m;
+    m.busy_until = m.t0 + ticks_for(600.0); // busy for the first ten minutes
+    run_data d;
+    ASSERT_EQ(drive(m, full_run(), d, plans), 0);
+    ASSERT_EQ(d.tries.size(), 3u);
+    const try_row &lost = d.tries[0], &again = d.tries[1], &next = d.tries[2];
+    EXPECT_TRUE(lost.lost);
+    EXPECT_EQ(lost.attempt, 0);
+    EXPECT_EQ(lost.wait_end, "none");
+    EXPECT_FALSE(again.lost);
+    EXPECT_EQ(again.attempt, 1);
+    EXPECT_EQ(again.group, lost.group);
+    EXPECT_EQ(again.pos, 1);
+    EXPECT_EQ(again.wait_end, "quiet");
+    // The windows that overlap the busy time, then ten quiet ones in a row.
+    EXPECT_GT(again.windows, kQuietWindows);
+    EXPECT_EQ(again.windows, m.sleeps);
+    EXPECT_NEAR(again.wait_s, again.windows * kQuietWindowS, 1e-6);
+    EXPECT_GT(again.t_us, lost.t_us + again.wait_s * 1e6);
+    EXPECT_EQ(next.attempt, 0);
+    EXPECT_EQ(next.pos, 2);
+    EXPECT_FALSE(next.lost);
+    // Only the last try's cells: every plan once, and present.
+    ASSERT_EQ(d.cells.size(), plans.size());
+    for (const cell_row &r : d.cells) {
+        EXPECT_TRUE(r.timed && !r.missing) << r.spec.id;
+    }
+    // The lost try's rows stay in the ledger: its round 0, tried four times.
+    EXPECT_EQ(count_rows(d, "sentinel"), 2 * kRounds + 4);
+    int host_load_marks = 0;
+    for (const micro::ledger_rec &rec : d.ledger) {
+        if (rec.r.id == micro::kRoundId) {
+            EXPECT_EQ(rec.group, lost.group);
+            EXPECT_LT(rec.t_us, again.t_us);
+            host_load_marks += (rec.r.b.flags & kFlagHostLoad) != 0 ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(host_load_marks, 4);
+    EXPECT_EQ(m.events("begin " + std::to_string(lost.group)), 2);
+    EXPECT_EQ(m.events("end " + std::to_string(lost.group)), 2);
+    int retry_reads = 0;
+    for (const power_row &r : d.power) {
+        retry_reads += r.kind == "length_retry" ? 1 : 0;
+    }
+    EXPECT_EQ(retry_reads, 1);
+    EXPECT_EQ(d.retried, 1);
+    EXPECT_EQ(d.waits, 1);
+    EXPECT_EQ(tail_value(d, "lengths_retried"), "1");
+    EXPECT_EQ(tail_value(d, "quiet_waits"), "1");
+    EXPECT_EQ(tail_value(d, "quiet_wait_s"), clockdiag::fmt(again.wait_s, 3));
+    EXPECT_NE(d.tries[1].format().find("\tquiet\t"), std::string::npos);
+    EXPECT_EQ(try_row::header(),
+              "pos\tgroup\tn\tattempt\twait_end\twait_s\twindows\tt_us\toutcome");
+}
+
+TEST(StageBRetry, AMacThatIsNeverQuietSpendsTheWaitsAndNoMore)
+{
+    const std::vector<plan_spec> plans = few();
+    machine m;
+    m.busy_until = m.t0 + ticks_for(1e6); // busy for the whole run
+    run_data d;
+    ASSERT_EQ(drive(m, full_run(), d, plans), 0);
+    // The first length: three tries, two waits of kQuietWaitMaxS. The second: what is left of
+    // kQuietWaitTotalS, then no wait, so no third try.
+    ASSERT_EQ(d.tries.size(), 5u);
+    const int attempts[] = {0, 1, 2, 0, 1};
+    const char *ends[] = {"none", "timeout", "timeout", "none", "timeout"};
+    const double waits[] = {0, kQuietWaitMaxS, kQuietWaitMaxS, 0,
+                            kQuietWaitTotalS - 2 * kQuietWaitMaxS};
+    for (std::size_t i = 0; i < d.tries.size(); ++i) {
+        EXPECT_TRUE(d.tries[i].lost) << i;
+        EXPECT_EQ(d.tries[i].attempt, attempts[i]) << i;
+        EXPECT_EQ(d.tries[i].wait_end, ends[i]) << i;
+        EXPECT_NEAR(d.tries[i].wait_s, waits[i], 1e-3) << i;
+    }
+    EXPECT_EQ(d.waits, 3);
+    EXPECT_EQ(d.retried, 2);
+    EXPECT_NEAR(d.wait_s, kQuietWaitTotalS, 1e-3);
+    EXPECT_EQ(m.sleeps, static_cast<int>(kQuietWaitTotalS / kQuietWindowS));
+    ASSERT_EQ(d.cells.size(), plans.size());
+    for (const cell_row &r : d.cells) {
+        EXPECT_TRUE(r.timed && r.missing) << r.spec.id;
+    }
+    EXPECT_TRUE(incomplete(d.cells, plans.size()));
+}
+
+TEST(StageBRetry, SmokeAndAPartlyMissingLengthAreTimedOnce)
+{
+    {
+        machine m; // smoke: a lost length stays lost, and nothing sleeps
+        m.busy_until = m.t0 + ticks_for(1e6);
+        options o = full_run();
+        o.smoke = true;
+        o.release_native = false;
+        run_data d;
+        ASSERT_EQ(drive(m, o, d, smoke_plans(few())), 0);
+        EXPECT_EQ(m.config_value("length_tries"), "1");
+        ASSERT_EQ(d.tries.size(), 2u);
+        EXPECT_TRUE(d.tries[0].lost && d.tries[1].lost);
+        EXPECT_EQ(m.sleeps, 0);
+        EXPECT_EQ(d.waits, 0);
+    }
+    {
+        machine m; // one plan's batches all flagged: that cell is missing, not the length
+        const std::vector<plan_spec> plans = few();
+        m.csw_for = plans[0].id;
+        run_data d;
+        ASSERT_EQ(drive(m, full_run(), d, plans), 0);
+        ASSERT_EQ(d.tries.size(), 2u);
+        EXPECT_FALSE(d.tries[0].lost || d.tries[1].lost);
+        EXPECT_EQ(m.sleeps, 0);
+        int missing = 0;
+        for (const cell_row &r : d.cells) {
+            missing += r.missing ? 1 : 0;
+            EXPECT_EQ(r.missing, r.spec.id == plans[0].id && r.spec.group == plans[0].group);
+        }
+        EXPECT_EQ(missing, 1);
+    }
+}

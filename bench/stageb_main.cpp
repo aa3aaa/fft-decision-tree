@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 
 #include <cerrno>
+#include <chrono>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +30,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifndef FCP_STAGEB_BUILD_TYPE
@@ -44,7 +46,8 @@ using namespace fcp;
 using namespace fcp::bench;
 using clockdiag::tsv_file;
 
-const char *kFiles[] = {"config.tsv", "ledger.tsv", "cells.tsv", "power.tsv", "summary.tsv"};
+const char *kFiles[] = {"config.tsv", "ledger.tsv", "cells.tsv",
+                        "power.tsv",  "tries.tsv",  "summary.tsv"};
 
 std::string utc_now()
 {
@@ -145,6 +148,7 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
         files["ledger.tsv"].line(micro::ledger_rec::header());
         files["cells.tsv"].line(stageb::cell_row::header());
         files["power.tsv"].line(power_row::header());
+        files["tries.tsv"].line(stageb::try_row::header());
         files["summary.tsv"].line(stageb::summary_header());
         return true;
     };
@@ -159,6 +163,7 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
         files["ledger.tsv"].rows(d.ledger);
         files["cells.tsv"].rows(d.cells);
         files["power.tsv"].rows(d.power);
+        files["tries.tsv"].rows(d.tries);
         files["summary.tsv"].rows(d.summary);
         for (auto &kv : files) {
             check_file(kv.second);
@@ -176,6 +181,7 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
     };
     h.group_begin = [&](int) { group_blobs = std::make_unique<blob_dir>(); };
     h.group_end = [&](int) { group_blobs.reset(); };
+    h.sleep = [](double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); };
     h.make_factory = [&](const stageb::plan_spec &p) -> factory {
         if (stageb::is_vdsp(p)) {
             return vdsp::vdsp_factory(p.n, stageb::vdsp_entry_of(p));

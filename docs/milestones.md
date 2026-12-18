@@ -139,7 +139,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   Stage B's run 1 timed only 2 784 of the 10 130 plans, so it cannot be fitted
   ([stage-b.md](stage-b.md) §7). Flags 2 and 6 are at 10% from 16 Dec (§8). Run 2, on 18 Dec,
   timed 3 882: two of Spotlight's morning tasks lost 97 lengths to host load, as they had in run
-  1 (§9).
+  1 (§9). From 18 Dec, `fcp_stageb` times a length lost whole again after a wait for a quiet Mac
+  (§10).
 - the gate's analysis, ahead of the rest of PR E ([gate.md](gate.md)): the gate set, r, a, Δ and
   the class-stratified bootstrap of `docs/prereg.md` §5 in `fcp_gate`, a separate stdlib Python
   bootstrap that matches it bit for bit, and the three fixtures of §5 in CI (shared plans fail, a

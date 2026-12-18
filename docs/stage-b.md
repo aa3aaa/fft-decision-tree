@@ -23,6 +23,9 @@ the random plans of [fit.md](fit.md) §4) is decided separately.
   - batches, their flags and re-runs;
   - every blob written to a file and read back before each batch.
 - **11 rounds**, as agreed for Stage B on 7 Dec, not §3's 31.
+- **A length lost whole is timed again** after a wait for a quiet Mac (§3, §10). This is a rule
+  of Stage B's sessions only, from 18 Dec. Each try of a length keeps §3's rules as they are, and
+  `fcp_aa` and the gate's sessions do not have it.
 
 ## 2. The plan list
 
@@ -65,7 +68,28 @@ The steps are `fcp_micro`'s, with lengths in place of its groups:
 6. the lengths in a shuffled order. For each length:
    - a battery read;
    - each plan's probe;
-   - 11 shuffled rounds over its plans, with the sentinel opening each round.
+   - 11 shuffled rounds over its plans, with the sentinel opening each round;
+   - if the length was lost whole, a wait for a quiet Mac and another try (below).
+
+**A length lost whole** is one where a round's four tries all carried a round flag (4, host load,
+or 6, the sentinel), so every plan of the length is missing. In a full run it is timed again,
+from its probes:
+1. The session sleeps in windows of 30 s. Each window's host load is measured as flag 4's is
+   (`bench/harness.hpp`): the busy time of all cores less the bench thread's own, which is about
+   none while it sleeps.
+2. The wait ends quiet once 10 windows in a row (5 minutes) had at most 0.5 of a core busy, flag
+   4's h. It ends by timeout after 3 hours, or when the run's 8 hours of waits are spent. Either
+   way, the length is tried again.
+3. The try opens with a battery read (kind `length_retry`) and a 10 s spin. After a sleep the
+   scheduler puts the thread on an E-core and can take seconds to move it back (the first A/A
+   run, `results/dev/m1-aa-1`), so this spin is longer than the 0.3 s before the sentinel's
+   preflight.
+
+A length gets at most three tries. Only the last try's cells are kept, whether it was timed or
+lost again; every try's batches stay in the ledger. Once less than one window of the 8 hours is
+left, a length lost whole is not timed again. The wait judges nothing: the next try's flags do. A
+length that lost only some plans, such as the large ones lost to flag 3 in run 2, is not timed
+again. Smoke times each length once.
 
 **Smoke** (`--smoke`) times the first plan of each length for three rounds. It needs only the bench
 lock and no fuzz processes, and it reports a failed reference guard instead of stopping. Its
@@ -73,7 +97,9 @@ lock and no fuzz processes, and it reports a failed reference guard instead of s
 
 **Duration.** A batch costs about 0.11 s: its 0.1 s spin, its untimed call and at least 100 µs of
 timed calls. A length with P plans takes about 11 · (P + 1) · 0.11 s, plus its probes. For 160
-lengths of 64 plans that is about 4 hours. The smoke run takes a few minutes.
+lengths of 64 plans that is about 4 hours. Runs 1 and 2 took about 3 s per plan, which is 8.5
+hours for the 10 130 plans. Waits add up to 8 hours more; in runs 1 and 2 the tasks that host
+load came from (§9) ran for about 2 to 2.7 hours. The smoke run takes a few minutes.
 
 ## 4. Output
 
@@ -81,10 +107,11 @@ All files are opened "wx" in `--out`; none is ever overwritten.
 
 | File | What it holds |
 |---|---|
-| `config.tsv` | every value in force, the preflight, the host, the plan list's path; at the end the order of the lengths, the sentinel, the wall time and the exit |
-| `ledger.tsv` | one row per batch, as `fcp_micro` writes it; group is the length's place among the list's lengths, ascending |
-| `cells.tsv` | one row per plan: n, id, group, m, T in ns (the median over the rounds), cycles and instructions per call, status (`timed`, `missing` or `not_run`), and the tree |
-| `power.tsv` | the battery reads: the preflight's, one before each length, and one at the end |
+| `config.tsv` | every value in force (the rule for lost lengths' among them), the preflight, the host, the plan list's path; at the end the order of the lengths, the sentinel, the lengths timed again, the waits and their time, the wall time and the exit |
+| `ledger.tsv` | one row per batch, as `fcp_micro` writes it; group is the length's place among the list's lengths, ascending. A try's rows are those of its group from its start in `tries.tsv` to the next try's |
+| `cells.tsv` | one row per plan, from its length's last try: n, id, group, m, T in ns (the median over the rounds), cycles and instructions per call, status (`timed`, `missing` or `not_run`), and the tree |
+| `power.tsv` | the battery reads: the preflight's, one before each try of a length (`length_start`, or `length_retry` after a wait), and one at the end |
+| `tries.tsv` | one row per try of a length: its place in the order, group, n, the try (0 first), the wait before it (`none`, `quiet` or `timeout`, its seconds and windows), its start in µs, and whether it was `timed` or `lost` |
 | `summary.tsv` | per size band the lengths, plans and missing plans; the logical batches still flagged after their re-runs; whether more than 25% of the plans are missing; and that Stage B has no pass or fail |
 
 `cells.tsv` holds each plan's tree, so it is the fits' input on its own: the features of a plan
@@ -262,3 +289,28 @@ flag 2 or 5 as well. At these lengths a batch's calls take long enough to meet a
 
 Run 2 cannot be fitted either. A run that ends before about 05:15 would miss both tasks: run 2's
 first 1.5 hours, before them, lost no length.
+
+## 10. Timing a lost length again
+
+After run 2 the author chose, on 18 Dec, that `fcp_stageb` should wait out host load rather than
+have each run start at a time picked to miss Spotlight's tasks. §3 has the rule; this is why it
+looks as it does.
+
+- **Why.** Runs 1 and 2 lost 93 and 97 lengths whole, nearly all to host load in round 0, during
+  two tasks that macOS starts at about 05:20 and 07:20 (§9). Outside those spells, run 2 lost no
+  length in its first 1.5 hours. Leaving the run waiting is cheaper than choosing when to start
+  it, and it does not touch Spotlight or any other setting of the Mac, which stay the author's.
+- **What it waits for.** The quiet a round needs, measured the same way: flag 4's 0.5 of a core.
+  The windows are 30 s, as were the waiter's for runs 1 and 2: each holds 3 000 of the counters'
+  10 ms ticks per core. Ten in a row, 5 minutes, so that a lull inside a task does not end the
+  wait.
+- **The limits.** 3 hours per wait is longer than the longest task seen (07:22 to 08:58 in run 1).
+  8 hours in all bounds how long a Mac that is never quiet can hold a run. Three tries: a length
+  lost to a lull costs about a minute, so a third try is cheap.
+- **What it keeps.** Each try is §3's procedure as it was, with all its flags and re-runs, and the
+  probes start again. The order of the lengths is fixed before any is timed, and a try draws from
+  the session's generator, so a run with tries differs from one without only after the first
+  wait. Only lengths lost whole are tried again. Only the last try's cells count, so no plan's
+  times mix two tries.
+- **Not checked yet.** Whether the 5 minutes of quiet that end a wait last through the try. The
+  next run's `tries.tsv` will say: a try lost after a quiet wait means they did not.
