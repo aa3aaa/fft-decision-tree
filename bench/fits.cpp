@@ -16,20 +16,6 @@ namespace {
 
 namespace pm = planner::model;
 
-std::vector<std::string> split_tabs(const std::string &line)
-{
-    std::vector<std::string> out;
-    std::string f;
-    std::istringstream ss(line);
-    while (std::getline(ss, f, '\t')) {
-        out.push_back(f);
-    }
-    if (!line.empty() && line.back() == '\t') {
-        out.emplace_back();
-    }
-    return out;
-}
-
 std::string fmt(const char *format, double v)
 {
     char buf[64];
@@ -59,32 +45,6 @@ double time_of(const cell_line &c)
 }
 
 } // namespace
-
-std::vector<cell_line> parse_cells(std::istream &in)
-{
-    const std::string header = stageb::cell_row::header();
-    const std::size_t columns = split_tabs(header).size();
-    std::string line;
-    if (!std::getline(in, line) || line != header) {
-        throw std::invalid_argument(
-            "cells.tsv: the first line is not the header fcp_stageb writes");
-    }
-    std::vector<cell_line> out;
-    while (std::getline(in, line)) {
-        const std::vector<std::string> f = split_tabs(line);
-        if (f.size() != columns) {
-            throw std::invalid_argument("cells.tsv: a row has " + std::to_string(f.size()) +
-                                        " columns, not " + std::to_string(columns));
-        }
-        if (f[0].empty() || f[0].size() > 9 ||
-            f[0].find_first_not_of("0123456789") != std::string::npos) {
-            throw std::invalid_argument("cells.tsv: a row's n is " + f[0]);
-        }
-        // n, id, group, m, T_ns, cycles, instructions, status, tree.
-        out.push_back({std::stoull(f[0]), f[1], f[4], f[7], f[8]});
-    }
-    return out;
-}
 
 fit_pair fit_seed(const length_table &t, int f, const std::vector<stageb::plan_spec> &plans,
                   const std::vector<cell_line> &cells, const pm::theta &prior,

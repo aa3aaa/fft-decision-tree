@@ -251,3 +251,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - eval mode in `fcp_slot`'s driver, the twelfth piece of PR E ([eval.md](eval.md) §6): S, E and T
   slots, started only by the launcher, on the slot's whole set in full. The tool still refuses it
   until its preflight can check the plans against `accuracy-model-v1.tsv`.
+- Stage B in parts ([stage-b.md](stage-b.md) §3, §11): a run that is stopped, or killed, carries on
+  another night with the lengths left, and `fcp_fit` reads the parts together. `fcp_stageb` and
+  `fcp_slot` now judge the load as they start, before their own check of the plans raises it.
+  Tested on a fake clock; a part has not yet been continued on the Mac.

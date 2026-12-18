@@ -129,6 +129,10 @@ TEST(Fits, CellsAreReadBack)
     EXPECT_EQ(c[1].status, "missing");
     EXPECT_EQ(c[1].t_ns, "NA");
 
+    // A last line without its newline, as a killed run can leave, is dropped.
+    const std::string torn = cells_text(plans, made_up_theta(), {1});
+    EXPECT_EQ(cells_of(torn.substr(0, torn.size() - 1)).size(), 3u);
+
     EXPECT_THROW(cells_of(""), std::invalid_argument);
     EXPECT_THROW(cells_of("n\tid\n"), std::invalid_argument);
     EXPECT_THROW(cells_of(stageb::cell_row::header() + "\n12\tx\t0\n"), std::invalid_argument);

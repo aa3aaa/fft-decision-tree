@@ -33,18 +33,8 @@ namespace fcp::bench::fits {
 inline constexpr std::array<std::uint64_t, 3> kFitSeeds{
     0x4643504649543031ULL, 0x4643504649543032ULL, 0x4643504649543033ULL};
 
-// A row of cells.tsv as the fits read it.
-struct cell_line {
-    std::uint64_t n = 0;
-    std::string id;
-    std::string t_ns;   // the T column as written (NA when missing)
-    std::string status; // timed, missing or not_run
-    std::string tree;
-};
-
-// The rows of a cells.tsv text. Throws std::invalid_argument unless its first line is
-// stageb::cell_row::header() and every other line has that many columns, with a decimal n.
-std::vector<cell_line> parse_cells(std::istream &in);
+using stageb::cell_line;
+using stageb::parse_cells;
 
 struct fit_pair {
     planner::model::theta b2{};

@@ -302,6 +302,32 @@ bool incomplete(const std::vector<cell_row> &rows, std::size_t plans)
            kIncompleteShare * static_cast<double>(plans);
 }
 
+std::vector<cell_line> parse_cells(std::istream &in)
+{
+    const std::string header = cell_row::header();
+    const std::size_t columns = split_tabs(header).size();
+    std::string line;
+    if (!std::getline(in, line) || line != header) {
+        throw std::invalid_argument(
+            "cells.tsv: the first line is not the header fcp_stageb writes");
+    }
+    std::vector<cell_line> out;
+    while (std::getline(in, line) && !in.eof()) { // eof: a last line without its newline
+        const std::vector<std::string> f = split_tabs(line);
+        if (f.size() != columns) {
+            throw std::invalid_argument("cells.tsv: a row has " + std::to_string(f.size()) +
+                                        " columns, not " + std::to_string(columns));
+        }
+        if (f[0].empty() || f[0].size() > 9 ||
+            f[0].find_first_not_of("0123456789") != std::string::npos) {
+            throw std::invalid_argument("cells.tsv: a row's n is " + f[0]);
+        }
+        // n, id, group, m, T_ns, cycles, instructions, status, tree.
+        out.push_back({std::stoull(f[0]), f[1], f[4], f[7], f[8]});
+    }
+    return out;
+}
+
 std::string summary_header()
 {
     return "band\tlengths\tplans\tmissing";
@@ -336,14 +362,195 @@ std::vector<std::string> summary_lines(const std::vector<plan_spec> &plans,
     return out;
 }
 
+// ---- A run in parts -----------------------------------------------------------------------------
+
+namespace {
+
+// config.tsv's lines that are a part's own: the rest are the run's.
+bool of_the_part(const std::string &key)
+{
+    static const std::set<std::string> own{
+        // the head
+        "plan_list", "seed", "max_load15", "part", "continues", "lengths_before", "started_utc",
+        // the tail
+        "group_order", "sentinel_m", "sentinel_ns", "reference_frequency_hz", "lengths_retried",
+        "quiet_waits", "quiet_wait_s", "ended_utc", "wall_s", "exit"};
+    return own.count(key) != 0 || key.rfind("preflight.", 0) == 0;
+}
+
+std::string value_of(const aa::key_values &kv, const std::string &key)
+{
+    for (const auto &[k, v] : kv) {
+        if (k == key) {
+            return v;
+        }
+    }
+    return "";
+}
+
+// Why b's lines are not those of the run that a's are of, or "".
+std::string other_run(const aa::key_values &a, const aa::key_values &b)
+{
+    for (const auto &[key, v] : a) {
+        if (!of_the_part(key) && value_of(b, key) != v) {
+            return key + " is " + value_of(b, key) + ", not " + v;
+        }
+    }
+    return "";
+}
+
+// The lines of a file after its header, split at tabs; a last line without its newline is dropped.
+std::vector<std::vector<std::string>> rows_of(std::istream &in, const std::string &file,
+                                              const std::string &header)
+{
+    std::string line;
+    if (!std::getline(in, line) || line != header) {
+        throw std::invalid_argument(file + ": the first line is not the header fcp_stageb writes");
+    }
+    const std::size_t columns = split_tabs(header).size();
+    std::vector<std::vector<std::string>> out;
+    while (std::getline(in, line) && !in.eof()) {
+        out.push_back(split_tabs(line));
+        if (out.back().size() != columns) {
+            throw std::invalid_argument(file + ": a row has " + std::to_string(out.back().size()) +
+                                        " columns, not " + std::to_string(columns));
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+earlier_part parse_part(const std::string &dir, std::istream &config, std::istream &cells,
+                        std::istream &tries)
+{
+    earlier_part p;
+    p.dir = dir;
+    for (const std::vector<std::string> &f : rows_of(config, "config.tsv", "key\tvalue")) {
+        p.config.emplace_back(f[0], f[1]);
+    }
+    p.cells = parse_cells(cells);
+    for (const std::vector<std::string> &f : rows_of(tries, "tries.tsv", try_row::header())) {
+        if (f[2].empty() || f[2].size() > 9 ||
+            f[2].find_first_not_of("0123456789") != std::string::npos) {
+            throw std::invalid_argument("tries.tsv: a row's n is " + f[2]);
+        }
+        p.tried.insert(std::stoull(f[2])); // pos, group, n, ...
+    }
+    return p;
+}
+
+std::string same_run(const std::vector<earlier_part> &parts)
+{
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const earlier_part &p = parts[i];
+        if (value_of(p.config, "tool") != "fcp_stageb" || value_of(p.config, "mode") != "full") {
+            return p.dir + " is not a full run of fcp_stageb";
+        }
+        const std::string part = value_of(p.config, "part");
+        if ((part.empty() ? "1" : part) != std::to_string(i + 1)) {
+            return p.dir + " is part " + (part.empty() ? "1" : part) + ", not part " +
+                   std::to_string(i + 1) + ": every part is named, in order";
+        }
+        if (const std::string why = other_run(parts[0].config, p.config); !why.empty()) {
+            return p.dir + " is not of the same run as " + parts[0].dir + ": its " + why;
+        }
+    }
+    return "";
+}
+
+std::vector<cell_line> finished_cells(const std::vector<earlier_part> &parts)
+{
+    std::vector<cell_line> out;
+    std::map<std::uint64_t, std::size_t> from; // the part that finished a length
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        for (const cell_line &c : parts[i].cells) {
+            if (parts[i].tried.count(c.n) == 0) {
+                continue;
+            }
+            if (const auto f = from.emplace(c.n, i).first; f->second != i) {
+                throw std::invalid_argument("n = " + std::to_string(c.n) + " is finished in " +
+                                            parts[f->second].dir + " and in " + parts[i].dir);
+            }
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
 // ---- The driver ---------------------------------------------------------------------------------
+
+namespace {
+
+// What the parts before leave to time: their finished cells as rows of this list's plans, and the
+// groups left. Returns "", or why this part cannot carry the run on.
+std::string carry_on(const options &o, const std::vector<plan_spec> &plans,
+                     const std::vector<earlier_part> &before, const micro::host_facts &host,
+                     std::vector<cell_row> &done, std::vector<int> &left)
+{
+    if (o.smoke || before.size() != o.continues.size() || before.size() >= kMaxParts) {
+        return "--continue takes the parts of a full run, at most " + std::to_string(kMaxParts - 1);
+    }
+    if (const std::string why = same_run(before); !why.empty()) {
+        return why;
+    }
+    if (const std::string why = other_run(config_head(o, plans, {}, host, ""), before[0].config);
+        !why.empty()) {
+        return before[0].dir + " is not of this run: its " + why;
+    }
+    std::map<std::pair<std::uint64_t, std::string>, const plan_spec *> of;
+    for (const plan_spec &p : plans) {
+        of[{p.n, p.id}] = &p;
+    }
+    std::vector<cell_line> cells;
+    try {
+        cells = finished_cells(before);
+    } catch (const std::invalid_argument &ex) {
+        return ex.what();
+    }
+    std::map<int, std::size_t> have; // a group's cells
+    std::set<std::pair<std::uint64_t, std::string>> seen;
+    for (const cell_line &c : cells) {
+        const std::string name = std::to_string(c.n) + " " + c.id;
+        const auto it = of.find({c.n, c.id});
+        if (it == of.end() || it->second->tree != c.tree) {
+            return "the earlier parts timed " + name + ", which this plan list does not have";
+        }
+        if (!seen.insert({c.n, c.id}).second) {
+            return "an earlier part has " + name + " twice";
+        }
+        cell_row r;
+        r.spec = *it->second;
+        r.timed = true;
+        r.missing = c.status != "timed";
+        done.push_back(r);
+        ++have[r.spec.group];
+    }
+    const std::vector<std::vector<std::size_t>> groups = groups_of(plans);
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const auto it = have.find(static_cast<int>(g));
+        if (it == have.end()) {
+            left.push_back(static_cast<int>(g));
+        } else if (it->second != groups[g].size()) {
+            return "an earlier part has " + std::to_string(it->second) + " of the " +
+                   std::to_string(groups[g].size()) +
+                   " plans of n = " + std::to_string(plans[groups[g][0]].n);
+        }
+    }
+    return left.empty() ? "the earlier parts have finished every length" : "";
+}
+
+// A person asked the run to stop (hooks::stop_asked).
+struct stop_request {};
+
+} // namespace
 
 command parse_args(const std::vector<std::string> &args, options &o)
 {
     std::set<std::string> seen;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
-        if (!seen.insert(a).second) {
+        if (!seen.insert(a).second && a != "--continue") {
             return command::usage;
         }
         if (a == "--smoke") {
@@ -354,6 +561,11 @@ command parse_args(const std::vector<std::string> &args, options &o)
             o.plans = args[++i];
         } else if (a == "--out") {
             o.out = args[++i];
+        } else if (a == "--continue") {
+            o.continues.push_back(args[++i]);
+            if (o.continues.back().empty()) {
+                return command::usage;
+            }
         } else if (a == "--run") {
             const std::string &v = args[++i];
             if (v.size() != 1 || v[0] < '1' || v[0] > '0' + kMaxRunNumber) {
@@ -386,7 +598,7 @@ session_config session_of(const options &o)
 
 std::uint64_t seed_of(const options &o)
 {
-    return kDefaultSeed + static_cast<std::uint64_t>(o.run) - 1;
+    return kDefaultSeed + static_cast<std::uint64_t>(o.run) - 1 + 256 * o.continues.size();
 }
 
 namespace {
@@ -415,13 +627,20 @@ aa::key_values values_of(const options &o, std::size_t plans)
 
 aa::key_values config_head(const options &o, const std::vector<plan_spec> &plans,
                            const std::vector<check> &checks, const micro::host_facts &host,
-                           const std::string &home)
+                           const std::string &home, std::size_t lengths_before)
 {
+    std::string continues;
+    for (const std::string &dir : o.continues) {
+        continues += (continues.empty() ? "" : ",") + clockdiag::redact_home(dir, home);
+    }
     aa::key_values kv{{"tool", "fcp_stageb"},
                       {"stage", "Stage B, docs/plan.md section 3; docs/stage-b.md"},
                       {"pass_fail", "none"},
                       {"mode", o.smoke ? "smoke" : "full"},
                       {"run", std::to_string(o.run)},
+                      {"part", std::to_string(o.continues.size() + 1)},
+                      {"continues", continues.empty() ? "none" : continues},
+                      {"lengths_before", std::to_string(lengths_before)},
                       {"plan_list", clockdiag::redact_home(o.plans, home)}};
     for (auto &v : values_of(o, plans.size())) {
         kv.push_back(std::move(v));
@@ -466,7 +685,8 @@ aa::key_values config_tail(const run_data &d, const std::string &ended_utc, doub
 }
 
 int run_stageb(const length_table &t, const options &o, const std::vector<plan_spec> &plans,
-               const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d)
+               const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d,
+               const std::vector<earlier_part> &before)
 {
     auto say = [&](const std::string &s) {
         if (h.say) {
@@ -516,6 +736,17 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
     if (!clockdiag::out_dir_ok(mode, o.out, &why)) {
         return stop(2, "refusing --out " + o.out + ": " + why);
     }
+    std::vector<int> left; // the groups this part times
+    if (!before.empty() || !o.continues.empty()) {
+        if (const std::string no = carry_on(o, plans, before, h.host(), d.before, left);
+            !no.empty()) {
+            return stop(2, "refusing to continue: " + no);
+        }
+    } else {
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            left.push_back(static_cast<int>(g));
+        }
+    }
     const std::string resolved = h.resolve ? h.resolve(o.out) : std::string();
     if (!resolved.empty() && !clockdiag::out_dir_ok(mode, resolved, &why)) {
         return stop(2, "refusing --out " + o.out + " (it resolves to " + resolved + "): " + why);
@@ -554,7 +785,7 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
         h.flush(d);
         return stop(exit, what);
     };
-    if (!h.config(config_head(o, plans, checks, h.host(), home))) {
+    if (!h.config(config_head(o, plans, checks, h.host(), home, groups.size() - left.size()))) {
         return stop_untimed(3, "cannot write config.tsv; nothing timed");
     }
     say(aa::values_line(values_of(o, plans.size())));
@@ -582,11 +813,14 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
     }
     h.flush(d);
 
-    d.order.resize(groups.size());
-    for (std::size_t g = 0; g < groups.size(); ++g) {
-        d.order[g] = static_cast<int>(g);
+    if (!before.empty()) {
+        say("part " + std::to_string(before.size() + 1) + " of run " + std::to_string(o.run) +
+            ": " + std::to_string(left.size()) + " of " + std::to_string(groups.size()) +
+            " lengths left");
     }
+    d.order = left;
     shuffle(d.order, rng);
+    auto stop_asked = [&] { return h.stop_asked && h.stop_asked(); };
     int pos = 0;
     int exit = 0;
     const int length_tries = o.smoke ? 1 : kLengthTries;
@@ -594,6 +828,10 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
     for (int g : d.order) {
         const std::vector<std::size_t> &members = groups[static_cast<std::size_t>(g)];
         const std::uint64_t n = plans[members[0]].n;
+        if (stop_asked()) {
+            exit = kStoppedExit;
+            break;
+        }
         ++pos;
         quiet_wait w; // the wait before this try
         for (int attempt = 0;; ++attempt) {
@@ -634,8 +872,18 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
                                                             : n;
                         rows.push_back(out);
                         d.ledger.push_back({g, out, us(h.env.now())});
+                        if (stop_asked()) {
+                            throw stop_request{};
+                        }
                     },
                     h.env);
+            } catch (const stop_request &) {
+                end_group();
+                tr.stopped = true;
+                d.tries.push_back(tr);
+                exit = kStoppedExit;
+                h.flush(d);
+                break;
             } catch (const std::exception &ex) {
                 // A blob that could not be written or read back: the run stops here, with what the
                 // ledger holds so far.
@@ -652,7 +900,8 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
             d.still_flagged += r.flagged_after_reruns + r.sentinel_flagged_after_reruns;
             tr.lost = r.all_missing;
             d.tries.push_back(tr);
-            const std::string head = std::to_string(pos) + " n " + std::to_string(n) +
+            const std::string head = std::to_string(pos) + "/" + std::to_string(d.order.size()) +
+                                     " n " + std::to_string(n) +
                                      (attempt > 0 ? " try " + std::to_string(attempt + 1) : "");
             if (r.all_missing && attempt + 1 < length_tries && wait_left >= kQuietWindowS) {
                 // Lost whole: its cells are not kept, and it is timed again after a wait.
@@ -660,8 +909,17 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
                     std::to_string(r.batch_reruns) + "  round re-runs " +
                     std::to_string(r.round_reruns) + "; waiting for a quiet Mac");
                 h.flush(d);
-                w = wait_quiet(h.env, h.sleep, h.to_ns, std::min(kQuietWaitMaxS, wait_left),
-                               cfg.th.max_host_load);
+                try {
+                    w = wait_quiet(h.env, h.sleep, h.to_ns, std::min(kQuietWaitMaxS, wait_left),
+                                   cfg.th.max_host_load, [&](const quiet_window &) {
+                                       if (stop_asked()) {
+                                           throw stop_request{};
+                                       }
+                                   });
+                } catch (const stop_request &) {
+                    exit = kStoppedExit;
+                    break;
+                }
                 wait_left -= w.seconds;
                 d.retried += attempt == 0 ? 1 : 0;
                 ++d.waits;
@@ -688,11 +946,17 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
     }
 
     read_battery("final", 0, 0);
+    // The run so far: the earlier parts' lengths and this part's.
+    std::vector<cell_row> all = d.before;
+    all.insert(all.end(), d.cells.begin(), d.cells.end());
     if (exit != 0) {
         d.summary.push_back({"# stopped before every length ran: exit " + std::to_string(exit)});
     }
-    for (const std::string &line :
-         summary_lines(plans, d.cells, d.still_flagged, d.logical_batches)) {
+    if (!before.empty()) {
+        d.summary.push_back({"# part " + std::to_string(before.size() + 1) +
+                             ": the bands count every part so far; the batches are this part's"});
+    }
+    for (const std::string &line : summary_lines(plans, all, d.still_flagged, d.logical_batches)) {
         d.summary.push_back({line});
     }
     h.flush(d);
@@ -701,12 +965,20 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
         say(line);
     }
     std::size_t present = 0;
-    for (const cell_row &row : d.cells) {
+    for (const cell_row &row : all) {
         present += row.timed && !row.missing ? 1 : 0;
+    }
+    if (exit == kStoppedExit) {
+        std::set<int> finished;
+        for (const cell_row &row : all) {
+            finished.insert(row.spec.group);
+        }
+        say("fcp_stageb: stopped as asked; " + std::to_string(finished.size()) + " of " +
+            std::to_string(groups.size()) + " lengths are finished; --continue times the rest");
     }
     say("Stage B, no pass or fail: " + std::to_string(present) + " of " +
         std::to_string(plans.size()) + " plans present; incomplete " +
-        (incomplete(d.cells, plans.size()) ? "1" : "0"));
+        (incomplete(all, plans.size()) ? "1" : "0"));
     return exit;
 }
 

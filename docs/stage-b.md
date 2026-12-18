@@ -23,9 +23,11 @@ the random plans of [fit.md](fit.md) §4) is decided separately.
   - batches, their flags and re-runs;
   - every blob written to a file and read back before each batch.
 - **11 rounds**, as agreed for Stage B on 7 Dec, not §3's 31.
-- **A length lost whole is timed again** after a wait for a quiet Mac (§3, §10). This is a rule
-  of Stage B's sessions only, from 18 Dec. Each try of a length keeps §3's rules as they are, and
-  `fcp_aa` and the gate's sessions do not have it.
+- **A length lost whole is timed again** after a wait for a quiet Mac (§3, §10), from 18 Dec. Each
+  try of a length keeps §3's rules as they are. `fcp_slot` has the same rule by deviation 13, and
+  `fcp_aa` does not have it.
+- **A run may be timed in parts**, on different nights (§3, §11), from 19 Dec. No length is split
+  between two parts.
 
 ## 2. The plan list
 
@@ -59,11 +61,15 @@ Before the preflight, the tool refuses the list (exit 2) if any of these holds:
 ## 3. The session
 
 The steps are `fcp_micro`'s, with lengths in place of its groups:
+
+0. the load averages, read as the tool starts. The preflight judges this reading, not one taken
+   after the refusals: checking the sample's 10 130 plans takes about four minutes of one core,
+   which raises the load (§11);
 1. the refusals above, `--out` (an existing directory, never under `results/raw` or
    `results/prereg`), and no output file there already;
 2. the preflight and QoS;
 3. the output files and `config.tsv`'s values in force;
-4. the seed `'FCPSTGB1'` + K − 1 for `--run K`;
+4. the seed `'FCPSTGB1'` + K − 1 for `--run K`, plus 256 for each earlier part;
 5. the sentinel's preflight and the reference guard;
 6. the lengths in a shuffled order. For each length:
    - a battery read;
@@ -91,6 +97,24 @@ left, a length lost whole is not timed again. The wait judges nothing: the next 
 length that lost only some plans, such as the large ones lost to flag 3 in run 2, is not timed
 again. Smoke times each length once.
 
+**A run in parts.** Ctrl-C (or SIGTERM, SIGHUP) stops the run after the batch under way: the tool
+removes that length's blobs, writes its files and exits 9. A second Ctrl-C kills it. Another night,
+`--continue DIR`, once for each earlier part in order, times what is left:
+- A length is finished when its cells are in a part's `cells.tsv` and it has a line in that part's
+  `tries.tsv`. The cells are written first, so a run that was killed can be continued too. A length
+  lost for good is finished. The length under way when a part stopped is timed again, whole.
+- The lengths left are shuffled afresh by the part's own seed. They cannot keep the order the run
+  began with: each retry draws from the session's generator, so the draws after a stop are not
+  those the run would have made.
+- Each part is a session of its own, with its preflight, sentinel and reference, its own three tries
+  per length and its own 8 hours of waits.
+- The tool refuses (exit 2) parts that are not parts 1, 2, … of one run, and any value in
+  `config.tsv` that differs between them and is not a part's own: the Mac's model, its macOS, the
+  build type and every threshold must be the same. It also refuses cells that are not of the list,
+  a length with some of its plans only, and a run with no length left.
+- It does not check that the parts ran the same binary. A rebuilt tool can place the kernels at
+  other addresses, so the tool should not be rebuilt between parts (§11).
+
 **Smoke** (`--smoke`) times the first plan of each length for three rounds. It needs only the bench
 lock and no fuzz processes, and it reports a failed reference guard instead of stopping. Its
 `--out` may not be under `results/`.
@@ -109,12 +133,12 @@ All files are opened "wx" in `--out`; none is ever overwritten.
 
 | File | What it holds |
 |---|---|
-| `config.tsv` | every value in force (the rule for lost lengths' among them), the preflight, the host, the plan list's path; at the end the order of the lengths, the sentinel, the lengths timed again, the waits and their time, the wall time and the exit |
+| `config.tsv` | every value in force (the rule for lost lengths' among them), the preflight, the host, the plan list's path, the part's number, the earlier parts and how many lengths they finished; at the end the order of the lengths, the sentinel, the lengths timed again, the waits and their time, the wall time and the exit |
 | `ledger.tsv` | one row per batch, as `fcp_micro` writes it; group is the length's place among the list's lengths, ascending. A try's rows are those of its group from its start in `tries.tsv` to the next try's |
 | `cells.tsv` | one row per plan, from its length's last try: n, id, group, m, T in ns (the median over the rounds), cycles and instructions per call, status (`timed`, `missing` or `not_run`), and the tree |
 | `power.tsv` | the battery reads: the preflight's, one before each try of a length (`length_start`, or `length_retry` after a wait), and one at the end |
-| `tries.tsv` | one row per try of a length: its place in the order, group, n, the try (0 first), the wait before it (`none`, `quiet` or `timeout`, its seconds and windows), its start in µs, and whether it was `timed`, `lost`, or `stopped` (exit 3, below) |
-| `summary.tsv` | per size band the lengths, plans and missing plans; the logical batches still flagged after their re-runs, over every try of every length; whether more than 25% of the plans are missing; and that Stage B has no pass or fail |
+| `tries.tsv` | one row per try of a length: its place in the order, group, n, the try (0 first), the wait before it (`none`, `quiet` or `timeout`, its seconds and windows), its start in µs, and whether it was `timed`, `lost`, or `stopped` (exit 3 or 9, below) |
+| `summary.tsv` | per size band the lengths, plans and missing plans; the logical batches still flagged after their re-runs, over every try of every length; whether more than 25% of the plans are missing; and that Stage B has no pass or fail. In a later part, the bands and the 25% count every part so far |
 
 `cells.tsv` holds each plan's tree, so it is the fits' input on its own: the features of a plan
 come from lowering its tree, as `fcp_prior` does for Stage A's plan cases.
@@ -130,6 +154,7 @@ come from lowering its tree, as `fcp_prior` does for Stage A's plan cases.
 | 5 | the reference guard failed in a full run |
 | 6 | the preflight or QoS failed |
 | 8 | `--out` missing, an output file already there, or one that cannot be created |
+| 9 | a person stopped the run (§3, A run in parts): the lengths in `cells.tsv` are whole |
 
 Exits 2, 6 and 8 time nothing and leave nothing behind.
 
@@ -138,6 +163,10 @@ Exits 2, 6 and 8 time nothing and leave nothing behind.
 ```
 fcp_fit --cells CELLS_TSV --plans LIST --prior THETA --seed F --out-b2 FILE --out-b1fit FILE
 ```
+
+For a run in parts, `--cells` is given once for each part's file, in order. `fcp_fit` then reads
+the `config.tsv` and `tries.tsv` next to each, refuses files that are not the parts of one run, and
+uses the lengths that each part finished (§3).
 
 `fcp_fit` turns a Stage B run into B2_f and B1′-fit_f, as `docs/prereg.md` §5 defines them, by the
 procedure of [fit.md](fit.md) §3. It times nothing.
@@ -316,3 +345,30 @@ looks as it does.
   times mix two tries.
 - **Not checked yet.** Whether the 5 minutes of quiet that end a wait last through the try. The
   next run's `tries.tsv` will say: a try lost after a quiet wait means they did not.
+
+## 11. Run 3's first part, and timing a run in parts
+
+Run 3 is the first under §10's rule. Its first part, in the author's `results/dev/stage-b-3`, will
+be committed with the others once the run is complete. The waiter was started at 01:39 local time
+on 19 Dec 2026, and the battery was full at 02:34. The author stopped the run at about 09:48 to use
+the Mac, with 23 of the 160 lengths timed: 1 407 of their 1 444 plans, in 1.2 hours of timing.
+
+**Why so little.** `fcp_stageb` refused to start 18 times between 02:37 and 08:33. Each time the
+waiter had read a 15-minute load of 1.41 to 1.48, under the limit of 1.5, and started the tool. The
+tool then checked its 10 130 plans, about four minutes of one core, and only after that read the
+load for its preflight. Each refusal left no file, and its message was not kept, so this cause is
+inferred: a Mac at 1.4 goes over 1.5 after four minutes of one busy core. The start that passed,
+from 1.43, read 1.49. From 19 Dec the preflight judges the load as the tool started (§3), and
+`fcp_slot` does the same ([slot.md](slot.md) §3). The limit has not changed.
+
+**Why parts.** A whole run takes about 8 hours and needs the Mac to itself. The author uses the Mac
+by day, and chose on 19 Dec that a stopped run carries on another night instead of starting again.
+- **What stays the same.** A length's plans are compared with each other, so each length is timed
+  whole in one part, under the rules of §3. The fits were already reading lengths timed hours apart.
+- **What differs.** The lengths after a stop are in a new random order, and each part has its own
+  reference frequency and sentinel.
+- **The binary.** `fcp_stageb` had to be rebuilt after the first part to gain `--continue`. In a
+  build of this change the kernels' code has the sizes it had before, but their addresses moved by
+  28 to 112 bytes modulo 128. A plan's time can depend on that. How much is not measured, and it
+  would be a difference between run 3's first 23 lengths and its other 137, not between two plans
+  of one length. The first part's binary has the SHA-256 that begins `ccc3d7b82c99`.

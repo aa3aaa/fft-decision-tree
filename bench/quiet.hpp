@@ -69,9 +69,11 @@ struct try_row {
     std::string wait_end = "none";
     double wait_s = 0;
     int windows = 0;
-    double t_us = 0;      // the try's start, before its battery read
-    bool lost = false;    // every candidate missing, by a round flag
-    bool stopped = false; // a blob could not be written or read back: the run's exit 3
+    double t_us = 0;   // the try's start, before its battery read
+    bool lost = false; // every candidate missing, by a round flag
+    // The try was cut short: a blob could not be written or read back (exit 3), or a person stopped
+    // fcp_stageb (its exit 9).
+    bool stopped = false;
     static std::string header();
     std::string format() const;
 };

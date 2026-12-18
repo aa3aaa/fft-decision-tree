@@ -226,6 +226,8 @@ class length_ledger {
     std::uint64_t largest_ = 0;
 };
 
+load_reading load_at_start; // read first thing in main
+
 // What an attempt's system hooks and output files share.
 struct attempt_io {
     attempt_io(const slot::options &opts, file_list list) : o(opts), names(std::move(list))
@@ -233,6 +235,7 @@ struct attempt_io {
         const char *home_env = std::getenv("HOME");
         home = home_env != nullptr ? home_env : "";
         popt.max_load15 = o.max_load15;
+        popt.load_at_start = load_at_start;
         popt.lock_path = (home.empty() ? std::string("/tmp") : home) + "/.fcp-bench.lock";
     }
     attempt_io(const attempt_io &) = delete;
@@ -740,6 +743,7 @@ int run_part_attempt(const slot::options &o, const std::map<std::string, theta_f
 int main(int argc, char **argv)
 {
     const std::uint64_t t_main = now_ticks();
+    load_at_start = read_load(); // before the list's plans are checked, which takes minutes
     slot::options o;
     o.release_native = std::strcmp(FCP_SLOT_BUILD_TYPE, "Release") == 0 && FCP_SLOT_NATIVE;
     o.build = FCP_SLOT_BUILD;

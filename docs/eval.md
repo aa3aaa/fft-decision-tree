@@ -164,7 +164,7 @@ real, which is a piece of its own.
 
 ## 8. Readings for the author
 
-Readings 1 to 11 were agreed by the author on 18 Dec 2026, as written here:
+Readings 1 to 14 were agreed by the author on 18 Dec 2026, as written here:
 1. **No slot is skipped.** §3 times the slots "in this order", and also says that a slot that is not
    run is reported with the reason. The launcher has no way to skip one: a slot starts only when
    every earlier one has finished.
@@ -185,9 +185,6 @@ Readings 1 to 11 were agreed by the author on 18 Dec 2026, as written here:
     it is the merge, not the commit on the branch.
 11. **A slot's duration is blind too.** §3 names times and ratios, and a slot's length would tell
     something of both.
-
-Not yet agreed:
-
 12. **"The slot's full candidate set" is the list of §6.** A list that lacks one of them is refused,
     so that a planner cannot drop out of a session unseen. Only `b3m` and `b4` may be absent without
     a word from the accuracy file.

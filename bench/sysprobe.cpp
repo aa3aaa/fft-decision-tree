@@ -231,22 +231,6 @@ check no_fuzz_processes()
     return c;
 }
 
-check load_average(double max15)
-{
-    check c{"load_average", false, ""};
-    double la[3] = {};
-    if (getloadavg(la, 3) != 3) {
-        c.detail = "getloadavg failed";
-        return c;
-    }
-    c.ok = la[2] < max15;
-    char buf[96];
-    std::snprintf(buf, sizeof buf, "1/5/15 min %.2f %.2f %.2f (15-min limit %.2f)", la[0], la[1],
-                  la[2], max15);
-    c.detail = buf;
-    return c;
-}
-
 check bench_lock(const std::string &path)
 {
     check c{"bench_lock", false, ""};
@@ -270,6 +254,35 @@ check bench_lock(const std::string &path)
 
 } // namespace
 
+load_reading read_load()
+{
+    double la[3] = {};
+    if (getloadavg(la, 3) != 3) {
+        return {};
+    }
+    return {la[0], la[1], la[2], true};
+}
+
+check load_check(const load_reading &start, const load_reading &now, double max15)
+{
+    check c{"load_average", false, ""};
+    const load_reading &judged = start.ok ? start : now;
+    if (!judged.ok) {
+        c.detail = "getloadavg failed";
+        return c;
+    }
+    c.ok = judged.fifteen < max15;
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "1/5/15 min %.2f %.2f %.2f%s (15-min limit %.2f)", judged.one,
+                  judged.five, judged.fifteen, start.ok ? " as the tool started" : "", max15);
+    c.detail = buf;
+    if (start.ok && now.ok) {
+        std::snprintf(buf, sizeof buf, "; %.2f %.2f %.2f now", now.one, now.five, now.fifteen);
+        c.detail += buf;
+    }
+    return c;
+}
+
 std::vector<check> preflight(const preflight_options &opt, power_sample *battery)
 {
     std::vector<check> out;
@@ -284,7 +297,7 @@ std::vector<check> preflight(const preflight_options &opt, power_sample *battery
     out.push_back(low_power_mode_off());
     out.push_back(thermal_nominal());
     out.push_back(no_fuzz_processes());
-    out.push_back(load_average(opt.max_load15));
+    out.push_back(load_check(opt.load_at_start, read_load(), opt.max_load15));
     out.push_back(bench_lock(opt.lock_path));
     out.push_back(no_pageouts(opt.pageout_window_s));
     return out;
