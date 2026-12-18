@@ -1,0 +1,108 @@
+# The ledger reader
+
+Status: **the seventh piece of PR E of M4**. `fcp_read` turns a slot's attempts into the tables
+that `fcp_gate` ([gate.md](gate.md) §1) and `fcp_outcomes` ([outcomes.md](outcomes.md) §1) read.
+It first works each attempt out again from its ledger, and refuses one whose own files say
+anything else. It times nothing.
+
+- Code: `bench/reader.*` (the replay, the checks, the tables) and the tool `bench/reader_main.cpp`.
+- Tests: `tests/reader_test.cpp`, on attempts that `fcp_slot`'s code makes on a fake machine
+  (`tests/slot_fake.hpp`).
+
+**Rehearsals only, for now.** `docs/prereg.md` §3 (Blind) keeps a slot's times unread until its
+sessions have ended and are pushed. Nothing checks that yet, so `fcp_read` refuses any attempt
+whose start record is not a rehearsal's.
+
+## 1. The command
+
+```
+fcp_read --check --list FILE DIR...
+fcp_read --tables --list FILE [--b2_1 THETA] --out OUT DIR1 DIR2 DIR3
+fcp_read --parts --out OUT DIR...
+```
+
+- `DIR` is one attempt's directory, as [slot.md](slot.md) §5 lists it. `--list` is the plan list
+  it ran on, whose SHA-256 must be the one in each start record.
+- `--check` takes any attempts of S, E and T slots, smoke runs among them, and writes nothing.
+- `--tables` takes a slot's three attempts in order. `--b2_1` is B2_1's θ file, needed for E and T
+  slots; its SHA-256 must be the one the list's comments give.
+- `--parts` takes parts of E0 or T0.
+- `OUT` must not exist. No table is written unless every attempt reads back.
+- It prints counts and verdicts, never a time.
+
+Exit status: 0 done; 1 an attempt's files do not agree with its ledger, or cannot give what was
+asked; 2 a usage error or an unreadable input; 3 `OUT` cannot be written.
+
+## 2. Checking an attempt
+
+The replay goes by the ledger's lines, the plan list and the start record's thresholds. It is
+written apart from `run_length`, so a slip in one shows as a disagreement between them.
+
+1. **Each line** must read back to itself: every field, with ns per call worked out again from m
+   and the ticks.
+2. **The tries** of a length are told apart by their starts in `tries.tsv`.
+3. **The probes** come first, one per candidate but the twin, each doubling m up to the first batch
+   of 100 µs.
+4. **Each batch's flags** 1, 2, 3 and 5 are worked out again from its counters, and flag 6 from the
+   sentinel's time. A batch must be re-run while it is flagged, up to 3 times, and kept when it is
+   not.
+5. **Each round** must hold the sentinel and every candidate still being timed, once each, at its
+   probe's m. A candidate that has stopped (deviation 12) may not come back within the try.
+6. **A round** with a round flag must be run again, up to 3 times, and one without is kept.
+7. **The cells, the tables and (b) and (c)** follow from the kept batches. `cells.tsv`,
+   `times.tsv`, `gate-times.tsv` and `void.tsv` must be byte for byte what they give, and
+   `tries.tsv`, `waits.tsv` and `end.tsv` must agree with them.
+
+**What the ledger cannot show:**
+- **Flag 4's load.** The ledger holds a marker for each round that failed, not the load of each
+  round. The reader takes the marker's word.
+- **A counter that could not be read** gives flag 1 and has no column. So flag 1 may stand without
+  a visible cause; it may not be absent with one.
+- **Rounding.** The start record and the ledger hold frequencies to 1 Hz and the sentinel's
+  reference to 0.001 ns. A batch that close to a threshold could get the other flag here. The
+  reader would then refuse the attempt, not change a number.
+
+An attempt with no end record is refused: the launcher settles those under rule (d)
+([launch.md](launch.md) §3).
+
+## 3. The tables
+
+All three attempts must be valid: complete, not a smoke run, and not void.
+
+| File | What |
+|---|---|
+| `sessions.tsv` | each session's attempt, its counts for (b) and (c), the same as §3 is written, and whether its outcomes as written can be computed |
+| `gate-times.tsv` | S slots: the gate's times table |
+| `excluded.tsv` | S slots: the lengths where a gate planner has no plan, with the planner |
+| `times.tsv` | E and T slots: the 31 rounds of every candidate |
+| `plans.tsv` | E and T slots: each planner's plan and the audit plans, by SHA-256, their order by bytes, and B2_1's predictions |
+| `gate-times-written.tsv` or `times-written.tsv` | the times table as §3 is written |
+
+- **As written.** Without deviation 13, a length whose first try was lost is missing. The
+  `-written` table has it so. It is written only when all three sessions stand under §3 as written.
+  Otherwise `sessions.tsv` says "not computed" and why: (b) or (c) would have voided a session, or
+  whether (b) would have depends on batches that deviation 12 left out.
+- **Deviation 12 has no table of its own.** A cell it stops is missing either way. Only (b)'s
+  count can differ.
+- **The order of the plans** compares their first 4096 bytes, and whole plans only where those
+  agree, since a plan can be hundreds of MB.
+- **Each table is read back** by the analysis code that will use it before any is written.
+
+## 4. E0's and T0's parts
+
+| File | What |
+|---|---|
+| `planning.tsv` | every part's planning times in ascending n, as measured, and less 0.1 s per spin (deviation 4's second report) |
+| `piece-frequency.tsv` | per part and over all of them: how many of B3m's batches ran more than 2% from the part's preflight reference, first tries and re-runs apart (deviation 9's report) |
+
+- The spins are counted again from the ledger, one for each whole plan's probe and one before each
+  of its batch tries, and must be `planning.tsv`'s.
+- Pieces are counted in `piece` rows. Trees that B3m timed whole, at the root, have rows of their
+  own (`root`). Rehearsed batches have no frequency and are left out.
+
+## 5. Not yet
+
+- **Eval mode**, with the check that a slot's sessions have ended and are pushed, and the accuracy
+  failures of `accuracy-model-v1.tsv` in `excluded.tsv`.
+- **Break-even calls** (§6). §6 names them without a formula, so they need a reading first.
+- **The statistics of void attempts**, which §3 asks to report beside the sessions.

@@ -209,11 +209,7 @@ sentinel's reference frequency is preflight output, which the start record holds
 - The watchdog's time, fixed at `model-v1` from the rehearsals' longest waits. The watchdog itself
   is the launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that
   hangs inside one call among them (§9, reading 5).
-- The ledger reader: the times and plans tables from `results/raw/`, with (b) and (c) computed
-  again from the files; the same tables as §3 is written, with every length whose first try was
-  lost missing (`tries.tsv`), for the outcomes deviation 13 reports first; for a part, the share of
-  piece batches more than 2% from its preflight reference, and deviation 4's planning time less the
-  spins.
+- The ledger reader for eval mode. For rehearsals it is built ([reader.md](reader.md)).
 
 ## 7. Readings for the author
 
@@ -238,6 +234,13 @@ sentinel's reference frequency is preflight output, which the start record holds
 `fcp_aa` and `fcp_stageb` never held one. If it left a thread in the process, that thread's wakes
 inside a batch would show as flags 1 and 3. `power.tsv`'s `threads` column was 2 in all six rows,
 as in every session since deviation 5: the assertion adds no thread.
+
+**Checked in a smoke of deviation 12 (18 Dec 2026).** Two train lengths, three rounds each, on
+battery and with the Mac busy (1-minute load 18 at the preflight).
+- At n = 555179, 21 of 27 candidates were still flagged after round 1's re-runs, every one of them
+  for context switches. Rounds 2 and 3 timed the other 6 alone, and `batches_not_run` was 42.
+- No length was lost whole, so deviation 13's retry has still not run on the Mac.
+- `fcp_read --check` worked the attempt out again from its ledger and agreed with every file.
 
 ## 8. Making a list: `fcp_slotlist`
 

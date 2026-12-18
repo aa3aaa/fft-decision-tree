@@ -1,0 +1,148 @@
+// fcp_read's logic (bench/reader_main.cpp, docs/reader.md): the ledger reader of docs/slot.md §6.
+// It works an attempt out again from its ledger, holds the attempt's own files to the result, and
+// writes the tables that fcp_gate (docs/gate.md §1) and fcp_outcomes (docs/outcomes.md §1) read,
+// both under deviations 12 and 13 and as docs/prereg.md §3 is written.
+//
+// The replay is separate from run_length: it takes the flags, the rounds, the re-runs and the
+// cells from the ledger's lines alone, and refuses a ledger that fcp_slot could not have written.
+// What it shares with fcp_slot is the plan list, the candidates, the rows' text and the void rules'
+// thresholds.
+//
+// It reads rehearsals only, for now: docs/prereg.md §3 (Blind) lets no program but the harness read
+// a slot's times before its sessions have ended and are pushed, and eval mode's check of that is
+// not built. Nothing here times anything.
+#pragma once
+
+#include "harness.hpp"
+#include "quiet.hpp"
+#include "slot.hpp"
+
+#include "features.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace fcp::bench::reader {
+
+// One attempt's directory: a file's text by its name, or nothing when it has no such file. The
+// ledger of one length is asked for at a time.
+using file_source = std::function<std::optional<std::string>(const std::string &name)>;
+
+// ---- The replay ---------------------------------------------------------------------------------
+
+// The values in force, from the start record.
+struct rules {
+    int rounds = 0;
+    int max_reruns = 0;
+    bool stop_missing = false; // deviation 12
+    double probe_min_ns = 0;
+    thresholds th;
+    reference ref; // the preflight's: flags 2 and 6, and the sentinel's m
+};
+
+// A ledger line as fcp_slot writes one (micro::ledger_rec). Throws std::invalid_argument for
+// anything that does not print back to the same text.
+micro::ledger_rec parse_ledger_line(const std::string &line);
+
+struct replayed {
+    std::vector<cell> cells; // in the order of the candidates
+    bool all_missing = false;
+    // Void rule (b)'s counts, as length_result has them, the sentinel included.
+    int logical_batches = 0, still_flagged = 0, not_run = 0;
+};
+
+// One try of a length, from its ledger lines in order. Throws std::invalid_argument for lines that
+// are not one whole try under r: flags 1, 2, 3, 5 or 6 that the line's own counters do not give, a
+// batch re-run or kept against its flags, a candidate timed twice in a round, left out of one, or
+// timed after it stopped, a round re-run or kept against its flags, or lines left over.
+replayed replay(const std::vector<micro::ledger_rec> &lines,
+                const std::vector<slot::candidate_spec> &specs, const rules &r);
+
+// ---- An attempt ---------------------------------------------------------------------------------
+
+struct attempt {
+    slot::slot_id slot = slot::slot_id::s1;
+    int number = 0;
+    bool smoke = false;
+    bool complete = false; // every length of the list ran
+    std::vector<slot::cell_row> cells;
+    std::vector<try_row> tries;
+    slot::void_check verdict;
+    std::size_t ledger_lines = 0;
+    std::string outcome, why; // the launcher's reading of its files (bench/launch.hpp, judge)
+};
+
+// An S, E or T attempt from its files and its plan list, whose bytes have list_sha256. Throws
+// std::invalid_argument, naming the file, when:
+// - the start record is not a rehearsal's, or names another list;
+// - there is no end record: the attempt was cut off, and rule (d) is the launcher's to settle;
+// - the ledger cannot be replayed;
+// - cells.tsv, times.tsv, gate-times.tsv or void.tsv is not, byte for byte, what the ledger gives,
+//   or tries.tsv or waits.tsv disagrees with it.
+attempt read_attempt(const file_source &f, const std::vector<slot::list_row> &rows,
+                     const std::string &list_sha256);
+
+// Why an attempt's outcomes as docs/prereg.md §3 is written cannot be computed (deviation 13):
+// "" when they can.
+std::string written_refusal(const attempt &a);
+
+// ---- The tables ---------------------------------------------------------------------------------
+
+// plans.tsv (docs/outcomes.md §1): for each n of the list, a row for each of the twelve planners
+// ("-" when it has no line) and for each audit plan listed, with the plan's place among n's plans
+// by their bytes, and B2_1's prediction for its own plan and the audit plans. Each plan is lowered
+// once and only its first head_bytes are kept, since a blob can be hundreds of MB: plans that agree
+// there are lowered again and compared whole. Throws std::invalid_argument when a plan's bytes are
+// not the listed ones.
+std::string plans_table(const std::vector<slot::list_row> &rows, const planner::model::theta &b2_1,
+                        std::size_t head_bytes = 4096);
+
+// The tables of a slot's three sessions, by file name, from their valid attempts in order (S1 to
+// S3, E1 to E3 or T1 to T3) on one list:
+// - sessions.tsv: each session's attempt, void rules (b) and (c), the same as written, and whether
+//   the outcomes as written can be computed;
+// - S slots: gate-times.tsv and excluded.tsv (a gate planner with no plan at n);
+// - E and T slots: times.tsv and plans.tsv;
+// - and gate-times-written.tsv or times-written.tsv, in which a length whose first try was lost is
+//   missing, when all three sessions' outcomes as written can be computed.
+// b2_1 is B2_1's θ, for E and T slots. Each table is read back by the analysis before it is
+// returned. Throws std::invalid_argument for other sessions, a smoke run, or an attempt that is not
+// valid.
+std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
+                                             const std::vector<slot::list_row> &rows,
+                                             const planner::model::theta *b2_1);
+
+// The SHA-256 the list's comments give for B2_1's θ file; "" when they give none.
+std::string theta_sha_in(const std::string &list_text);
+
+// ---- E0's and T0's parts ------------------------------------------------------------------------
+
+// B3m's batches in one part (deviation 9's report): how many, and how many were more than 2% from
+// the part's preflight reference frequency, first tries and re-runs apart.
+struct frequency_count {
+    int first = 0, first_off = 0, rerun = 0, rerun_off = 0;
+};
+
+struct part {
+    std::uint64_t n = 0;
+    int number = 0;
+    // planning.tsv's rows, each with the time less 0.1 s per spin (deviation 4's second report).
+    std::vector<std::string> planning;
+    frequency_count pieces, roots; // B3m's pieces, and its trees timed whole as pieces
+};
+
+// A part of E0 or T0 that ran to its end. Throws std::invalid_argument for another slot's files, a
+// part that stopped, or spins in planning.tsv that the ledger does not give.
+part read_part(const file_source &f);
+
+// planning.tsv and piece-frequency.tsv over the parts, in ascending n. Throws
+// std::invalid_argument for two parts of one n.
+std::map<std::string, std::string> part_tables(std::vector<part> parts);
+
+} // namespace fcp::bench::reader
