@@ -9,6 +9,7 @@
 #include "lengths.hpp"
 #include "plan_instance.hpp"
 #include "power.hpp"
+#include "sysprobe.hpp"
 
 #include <gtest/gtest.h>
 
@@ -1527,6 +1528,27 @@ TEST(BatteryRule, ReportLines)
                   "battery: 0 reads, 0 distinct updates, 0 in condition, share NA "
                   "(information; no threshold applies)",
               }));
+}
+
+// The load check judges the reading a tool took as it started, so that the tool's own work before
+// the preflight (four minutes of checking plans, for Stage B's list) cannot refuse its start.
+TEST(Preflight, TheLoadIsJudgedAsTheToolStarted)
+{
+    const load_reading low{1.2, 1.3, 1.43, true}, high{2.0, 1.7, 1.55, true}, none;
+    const check c = load_check(low, high, 1.5);
+    EXPECT_TRUE(c.ok);
+    EXPECT_EQ(c.name, "load_average");
+    EXPECT_EQ(c.detail, "1/5/15 min 1.20 1.30 1.43 as the tool started (15-min limit 1.50); "
+                        "2.00 1.70 1.55 now");
+    EXPECT_FALSE(load_check(high, low, 1.5).ok); // a Mac that was busy is not let in later
+    EXPECT_TRUE(load_check(low, none, 1.5).ok);
+    // A tool that took no reading is judged on the preflight's, as before.
+    EXPECT_TRUE(load_check(none, low, 1.5).ok);
+    EXPECT_FALSE(load_check(none, high, 1.5).ok);
+    EXPECT_EQ(load_check(none, high, 1.5).detail, "1/5/15 min 2.00 1.70 1.55 (15-min limit 1.50)");
+    EXPECT_FALSE(load_check({1, 1, 1.5, true}, low, 1.5).ok); // below the limit, not at it
+    EXPECT_FALSE(load_check(none, none, 1.5).ok);
+    EXPECT_TRUE(read_load().ok);
 }
 
 } // namespace fcp::bench

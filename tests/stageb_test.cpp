@@ -365,6 +365,14 @@ TEST(StageBArgs, TheListAndTheOutputAreRequired)
     EXPECT_DOUBLE_EQ(r.max_load15, 0.8);
     EXPECT_EQ(seed_of(r), kDefaultSeed + 2);
     EXPECT_EQ(session_of(r).rounds, kRounds);
+    EXPECT_TRUE(r.continues.empty());
+    options c;
+    EXPECT_EQ(
+        parse_args_of(
+            {"--plans", "p", "--out", "d", "--run", "3", "--continue", "a", "--continue", "b"}, c),
+        command::run);
+    EXPECT_EQ(c.continues, (std::vector<std::string>{"a", "b"}));
+    EXPECT_EQ(seed_of(c), 0x4643505354474433ULL); // 'FCPSTGD3': part 3 of run 3
     options s;
     EXPECT_EQ(parse_args_of({"--smoke", "--plans", "p", "--out", "d"}, s), command::run);
     EXPECT_TRUE(s.smoke);
@@ -379,6 +387,9 @@ TEST(StageBArgs, TheListAndTheOutputAreRequired)
              {"--plans", "p", "--out", "d", "--max-load15", "-1"},
              {"--plans", "p", "--out", "d", "--out", "e"},
              {"--smoke", "--plans", "p", "--out", "d", "--run", "2"},
+             {"--smoke", "--plans", "p", "--out", "d", "--continue", "a"},
+             {"--plans", "p", "--out", "d", "--continue"},
+             {"--plans", "p", "--out", "d", "--continue", ""},
              {"--plans", "p", "--out", "d", "--lengths", "12"}}) {
         options x;
         EXPECT_EQ(parse_args_of(bad, x), command::usage) << bad.size();
@@ -415,7 +426,10 @@ struct machine {
     std::string csw_for; // every batch of this plan has a context switch
     bool files_exist = false, qos_ok = true, config_fails = false;
     std::string throw_for; // make_factory throws for this plan id
-    int throw_skip = 0;    // after this many calls for it
+    // A person asks the run to stop in this batch, in this sleep, or as this length ends.
+    int stop_in_batch = 0, batches = 0, stop_in_sleep = 0, stop_as_length_ends = 0, ended = 0;
+    bool stop = false;
+    int throw_skip = 0; // after this many calls for it
     std::vector<check> checks{{"ac_power", true, "AC"},
                               {"bench_lock", true, "/Users/someone/.fcp-bench.lock held"},
                               {"no_fuzz_processes", true, "none"}};
@@ -523,6 +537,7 @@ hooks fake_hooks(machine &m)
     h.say = [&m](const std::string &s) { m.said.push_back(s); };
     h.env.time = [&m](const instance &inst, std::uint64_t mm) {
         const auto *c = static_cast<const fake_ctx *>(inst.ctx);
+        m.stop = m.stop || ++m.batches == m.stop_in_batch;
         batch b;
         b.m = mm;
         b.ticks = c->call_ticks * mm;
@@ -548,9 +563,13 @@ hooks fake_hooks(machine &m)
     h.to_ns = [](std::uint64_t x) { return ticks_to_ns(x); };
     h.sentinel = [&m] { return fake_factory(m, "sentinel", 1744e-9); };
     h.group_begin = [&m](int g) { m.log.push_back("begin " + std::to_string(g)); };
-    h.group_end = [&m](int g) { m.log.push_back("end " + std::to_string(g)); };
+    h.group_end = [&m](int g) {
+        m.log.push_back("end " + std::to_string(g));
+        m.stop = m.stop || ++m.ended == m.stop_as_length_ends;
+    };
+    h.stop_asked = [&m] { return m.stop; };
     h.sleep = [&m](double secs) {
-        ++m.sleeps;
+        m.stop = m.stop || ++m.sleeps == m.stop_in_sleep;
         m.advance(ticks_for(secs + m.oversleep_s), false);
     };
     h.make_factory = [&m](const plan_spec &p) {
@@ -571,9 +590,10 @@ options full_run()
     return o;
 }
 
-int drive(machine &m, const options &o, run_data &d, const std::vector<plan_spec> &plans = few())
+int drive(machine &m, const options &o, run_data &d, const std::vector<plan_spec> &plans = few(),
+          const std::vector<earlier_part> &before = {})
 {
-    return run_stageb(table(), o, plans, "/Users/someone", m.t0, fake_hooks(m), d);
+    return run_stageb(table(), o, plans, "/Users/someone", m.t0, fake_hooks(m), d, before);
 }
 
 TEST(StageBSession, RefusesBeforeAnyHook)
@@ -763,6 +783,368 @@ TEST(StageBSession, ABlobThatCannotBeWrittenStopsTheRun)
     }
     EXPECT_EQ(d.summary.front().text, "# stopped before every length ran: exit 3");
     EXPECT_GE(m.events("end 1"), 1);
+}
+
+// ---- A run in parts -----------------------------------------------------------------------------
+
+// Two plans of each of five small train lengths.
+std::vector<plan_spec> five()
+{
+    std::vector<std::string> lines;
+    for (const std::uint64_t n : train_from(10, 5)) {
+        for (const std::string &l : lines_of(n, 2)) {
+            lines.push_back(l);
+        }
+    }
+    return parse(lines);
+}
+
+// The three files of a part, as fcp_stageb's main writes them.
+struct part_text {
+    std::string config = "key\tvalue\n", cells = cell_row::header() + "\n",
+                tries = try_row::header() + "\n";
+};
+part_text text_of(const machine &m, const run_data &d)
+{
+    part_text t;
+    for (const auto &[k, v] : m.config) {
+        t.config += k + "\t" + v + "\n";
+    }
+    for (const cell_row &c : d.cells) {
+        t.cells += c.format() + "\n";
+    }
+    for (const try_row &r : d.tries) {
+        t.tries += r.format() + "\n";
+    }
+    return t;
+}
+earlier_part read_back(const std::string &dir, const part_text &t)
+{
+    std::istringstream config(t.config), cells(t.cells), tries(t.tries);
+    return parse_part(dir, config, cells, tries);
+}
+
+options run_3(std::vector<std::string> continues = {})
+{
+    options o = full_run();
+    o.run = 3;
+    o.out = "out-" + std::to_string(continues.size() + 1);
+    o.continues = std::move(continues);
+    return o;
+}
+
+// Part 1 of run 3 over five(), stopped once two lengths have ended.
+part_text two_of_five()
+{
+    machine m;
+    m.stop_as_length_ends = 2;
+    run_data d;
+    EXPECT_EQ(drive(m, run_3(), d, five()), kStoppedExit);
+    EXPECT_EQ(d.cells.size(), 4u);
+    return text_of(m, d);
+}
+
+std::string refusal(const options &o, const std::vector<earlier_part> &before,
+                    const std::vector<plan_spec> &plans = five())
+{
+    machine m;
+    run_data d;
+    EXPECT_EQ(drive(m, o, d, plans, before), 2);
+    EXPECT_TRUE(m.log.empty()); // before the preflight: nothing made or timed
+    return m.said.empty() ? "" : m.said.back();
+}
+
+TEST(StageBParts, AStoppedRunCarriesOnWithTheLengthsLeft)
+{
+    const std::vector<plan_spec> plans = five();
+    // Part 1 stops in a batch of its third length, part 2 as its first length ends.
+    machine m1;
+    run_data d1;
+    {
+        machine whole;
+        run_data d;
+        ASSERT_EQ(drive(whole, run_3(), d, plans), 0);
+        EXPECT_EQ(whole.config_value("part"), "1");
+        EXPECT_EQ(whole.config_value("continues"), "none");
+        EXPECT_EQ(whole.config_value("lengths_before"), "0");
+        m1.stop_in_batch = whole.batches / 2;
+    }
+    ASSERT_EQ(drive(m1, run_3(), d1, plans), kStoppedExit);
+    ASSERT_EQ(d1.tries.size(), 3u);
+    EXPECT_NE(d1.tries[2].format().find("\tstopped"), std::string::npos);
+    EXPECT_EQ(d1.cells.size(), 4u);
+    EXPECT_EQ(m1.events("begin " + std::to_string(d1.order[2])), 1);
+    EXPECT_EQ(m1.events("end " + std::to_string(d1.order[2])), 1); // its blobs are gone
+    EXPECT_EQ(m1.batches, m1.stop_in_batch);                       // no batch after the one
+    EXPECT_EQ(d1.summary[0].text, "# stopped before every length ran: exit 9");
+    EXPECT_EQ(d1.power.back().kind, "final");
+    EXPECT_EQ(m1.said.back().substr(0, 12), "Stage B, no ");
+
+    const std::vector<earlier_part> one{read_back("part-1", text_of(m1, d1))};
+    EXPECT_EQ(one[0].tried.size(), 3u);
+    machine m2;
+    m2.stop_as_length_ends = 1;
+    run_data d2;
+    ASSERT_EQ(drive(m2, run_3({"part-1"}), d2, plans, one), kStoppedExit);
+    EXPECT_EQ(m2.config_value("part"), "2");
+    EXPECT_EQ(m2.config_value("continues"), "part-1");
+    EXPECT_EQ(m2.config_value("lengths_before"), "2");
+    EXPECT_EQ(m2.config_value("seed"), "0x4643505354474333"); // 'FCPSTGC3'
+    EXPECT_EQ(m1.config_value("seed"), "0x4643505354474233"); // 'FCPSTGB3'
+    EXPECT_EQ(d2.before.size(), 4u);
+    EXPECT_EQ(d2.cells.size(), 2u);
+
+    const std::vector<earlier_part> two{one[0], read_back("part-2", text_of(m2, d2))};
+    machine m3;
+    run_data d3;
+    ASSERT_EQ(drive(m3, run_3({"part-1", "part-2"}), d3, plans, two), 0);
+    EXPECT_EQ(m3.config_value("part"), "3");
+    EXPECT_EQ(m3.config_value("continues"), "part-1,part-2");
+    EXPECT_EQ(m3.config_value("lengths_before"), "3");
+    EXPECT_EQ(d3.order.size(), 2u);
+
+    // Every plan once, each length whole in one part, and only once begun after it was finished.
+    std::set<std::string> cells;
+    std::map<int, std::set<int>> part_of_group;
+    int part = 0;
+    for (const run_data *d : {&d1, &d2, &d3}) {
+        ++part;
+        for (const cell_row &c : d->cells) {
+            EXPECT_TRUE(c.timed && !c.missing);
+            EXPECT_TRUE(cells.insert(std::to_string(c.spec.n) + " " + c.spec.id).second);
+            part_of_group[c.spec.group].insert(part);
+        }
+    }
+    EXPECT_EQ(cells.size(), plans.size());
+    ASSERT_EQ(part_of_group.size(), 5u);
+    for (const auto &[g, parts] : part_of_group) {
+        ASSERT_EQ(parts.size(), 1u);
+        const std::string begin = "begin " + std::to_string(g);
+        EXPECT_EQ(*parts.begin() < 2 ? m2.events(begin) : 0, 0);
+        EXPECT_EQ(*parts.begin() < 3 ? m3.events(begin) : 0, 0);
+    }
+    // The last part's summary counts the whole run.
+    std::string summary;
+    for (const micro::text_row &l : d3.summary) {
+        summary += l.text + "\n";
+    }
+    EXPECT_NE(summary.find("\t5\t10\t0\n"), std::string::npos) << summary;
+    EXPECT_NE(summary.find("# incomplete\t0"), std::string::npos) << summary;
+    EXPECT_NE(summary.find("# part 3"), std::string::npos) << summary;
+    EXPECT_NE(m3.said.back().find("10 of 10 plans present; incomplete 0"), std::string::npos);
+
+    // What the fits read: the same cells, from the three parts' files.
+    const std::vector<earlier_part> three{two[0], two[1], read_back("part-3", text_of(m3, d3))};
+    EXPECT_EQ(same_run(three), "");
+    EXPECT_EQ(finished_cells(three).size(), plans.size());
+    EXPECT_EQ(finished_cells(two).size(), 6u);
+}
+
+TEST(StageBParts, AStopIsHeardBeforeALengthAndInAWait)
+{
+    // Asked before the first length: the files say that nothing was timed, and it can go on.
+    machine m;
+    m.stop = true;
+    run_data d;
+    ASSERT_EQ(drive(m, run_3(), d, five()), kStoppedExit);
+    EXPECT_TRUE(d.tries.empty());
+    EXPECT_TRUE(d.cells.empty());
+    EXPECT_EQ(m.events("begin 0"), 0);
+    machine next;
+    run_data dn;
+    ASSERT_EQ(drive(next, run_3({"a"}), dn, five(), {read_back("a", text_of(m, d))}), 0);
+    EXPECT_EQ(dn.cells.size(), 10u);
+
+    // In the third window of the first length's wait: that length is not finished.
+    machine w;
+    w.busy = {{w.t0, w.t0 + ticks_for(86400.0)}};
+    w.stop_in_sleep = 3;
+    run_data dw;
+    ASSERT_EQ(drive(w, run_3(), dw, five()), kStoppedExit);
+    EXPECT_EQ(w.sleeps, 3);
+    ASSERT_EQ(dw.tries.size(), 1u);
+    EXPECT_TRUE(dw.tries[0].lost);
+    EXPECT_TRUE(dw.cells.empty());
+    const earlier_part p = read_back("a", text_of(w, dw));
+    EXPECT_EQ(p.tried.count(dw.tries[0].n), 1u);
+    EXPECT_TRUE(finished_cells({p}).empty());
+    machine w2;
+    run_data dw2;
+    ASSERT_EQ(drive(w2, run_3({"a"}), dw2, five(), {p}), 0);
+    EXPECT_EQ(dw2.cells.size(), 10u);
+}
+
+TEST(StageBParts, ALengthLostForGoodIsFinished)
+{
+    machine m;
+    m.busy = {{m.t0, m.t0 + ticks_for(40 * 3600.0)}}; // longer than the eight hours of waits
+    m.stop_as_length_ends = 4;                        // three tries of one length, one of the next
+    run_data d;
+    ASSERT_EQ(drive(m, run_3(), d, five()), kStoppedExit);
+    ASSERT_EQ(d.cells.size(), 2u);
+    EXPECT_TRUE(d.cells[0].missing);
+    machine m2;
+    run_data d2;
+    ASSERT_EQ(drive(m2, run_3({"a"}), d2, five(), {read_back("a", text_of(m, d))}), 0);
+    EXPECT_EQ(m2.events("begin " + std::to_string(d.order[0])), 0);
+    EXPECT_EQ(d2.cells.size(), 8u);
+    EXPECT_NE(m2.said.back().find("8 of 10 plans present"), std::string::npos) << m2.said.back();
+}
+
+TEST(StageBParts, AKilledRunsTornLinesAreTimedAgain)
+{
+    const part_text whole = two_of_five();
+    const earlier_part p = read_back("a", whole);
+    ASSERT_EQ(p.cells.size(), 4u);
+    const std::uint64_t last = p.cells[3].n;
+    // Killed as it wrote the second length's cells: one whole row, half of the next, no try. And
+    // killed between its cells and its try.
+    for (const bool half : {true, false}) {
+        part_text t = whole;
+        if (half) {
+            t.cells.resize(t.cells.size() - 5);
+        }
+        t.tries.erase(t.tries.rfind('\n', t.tries.size() - 2) + 1);
+        const earlier_part torn = read_back("a", t);
+        EXPECT_EQ(torn.cells.size(), half ? 3u : 4u);
+        EXPECT_EQ(finished_cells({torn}).size(), 2u);
+        machine m;
+        run_data d;
+        ASSERT_EQ(drive(m, run_3({"a"}), d, five(), {torn}), 0);
+        EXPECT_EQ(d.cells.size(), 8u);
+        EXPECT_EQ(std::count_if(d.cells.begin(), d.cells.end(),
+                                [&](const cell_row &c) { return c.spec.n == last; }),
+                  2);
+        // The fits take that length from the part that finished it.
+        EXPECT_EQ(finished_cells({torn, read_back("b", text_of(m, d))}).size(), 10u);
+    }
+    // A torn try: its line is dropped, so the length is timed again.
+    part_text t = whole;
+    t.tries.resize(t.tries.size() - 3);
+    EXPECT_EQ(finished_cells({read_back("a", t)}).size(), 2u);
+    // A torn config keeps its whole lines; a run killed before its settings were written has none.
+    t = whole;
+    t.config += "group_or";
+    EXPECT_EQ(same_run({read_back("a", t)}), "");
+}
+
+TEST(StageBParts, OnlyTheSameRunCarriesOn)
+{
+    const part_text good = two_of_five();
+    const earlier_part one = read_back("part-1", good);
+    auto has = [](const std::string &got, const std::string &want) {
+        EXPECT_NE(got.find(want), std::string::npos) << "wanted: " << want << "\ngot: " << got;
+    };
+    auto with = [&](const std::string &from, const std::string &to) {
+        part_text t = good;
+        const std::size_t at = t.config.find(from);
+        EXPECT_NE(at, std::string::npos) << from;
+        t.config.replace(at, from.size(), to);
+        return read_back("part-1", t);
+    };
+    // Another run number, Mac, macOS, threshold or kind of build; a smoke run; another tool.
+    options o = run_3({"part-1"});
+    o.run = 2;
+    has(refusal(o, {one}), "its run is 3, not 2");
+    o = run_3({"part-1"});
+    has(refusal(o, {with("hw_model\tMac16,12", "hw_model\tMac16,13")}), "hw_model");
+    has(refusal(o, {with("macos_build\t25F71", "macos_build\t25F72")}), "macos_build");
+    has(refusal(o, {with("rounds\t11", "rounds\t12")}), "its rounds is 12, not 11");
+    has(refusal(o, {with("max_reruns\t3\n", "")}), "max_reruns");
+    has(refusal(o, {with("mode\tfull", "mode\tsmoke")}), "not a full run");
+    has(refusal(o, {with("tool\tfcp_stageb", "tool\tfcp_micro")}), "not a full run");
+    // A part's own lines may differ: the list's path, the load limit and the preflight's.
+    {
+        machine m;
+        run_data d;
+        EXPECT_EQ(drive(m, o, d, five(), {with("plan_list\tplans.tsv", "plan_list\tq.tsv")}), 0);
+        options other = o;
+        other.max_load15 = 1.5;
+        machine m2;
+        run_data d2;
+        EXPECT_EQ(drive(m2, other, d2, five(), {with("preflight.ac_power\tok AC", "x\ty")}), 0);
+    }
+    // Run 3's first part was timed before a config named its part.
+    {
+        part_text t = good;
+        for (const std::string line : {"part\t1\n", "continues\tnone\n", "lengths_before\t0\n"}) {
+            const std::size_t at = t.config.find(line);
+            ASSERT_NE(at, std::string::npos) << line;
+            t.config.erase(at, line.size());
+        }
+        machine m;
+        run_data d;
+        EXPECT_EQ(drive(m, o, d, five(), {read_back("part-1", t)}), 0);
+    }
+    // Every earlier part, in order, and each once.
+    machine m2;
+    m2.stop_as_length_ends = 1;
+    run_data d2;
+    ASSERT_EQ(drive(m2, o, d2, five(), {one}), kStoppedExit);
+    const earlier_part two = read_back("part-2", text_of(m2, d2));
+    EXPECT_EQ(same_run({with("preflight.ac_power\tok AC", "preflight.ac_power\tok 17 W"), two}),
+              "");
+    EXPECT_NE(same_run({with("rounds\t11", "rounds\t12"), two}), "");
+    has(refusal(run_3({"part-2"}), {two}), "part-2 is part 2, not part 1");
+    has(refusal(run_3({"part-2", "part-1"}), {two, one}), "not part 1");
+    has(refusal(run_3({"part-1", "part-1"}), {one, one}), "not part 2");
+    has(refusal(run_3({"part-1", "part-2"}), {one}), "--continue takes");
+    has(refusal(run_3({"part-1"}), {}), "--continue takes");
+    has(refusal(run_3(), {one}), "--continue takes");
+    has(refusal(run_3(std::vector<std::string>(kMaxParts, "a")),
+                std::vector<earlier_part>(kMaxParts, one)),
+        "at most 19");
+    // Cells that are not this list's, or not whole.
+    std::vector<plan_spec> list = five();
+    earlier_part p = one;
+    p.cells[0].tree += " ";
+    has(refusal(o, {p}), "which this plan list does not have");
+    p = one;
+    p.cells[0].id = "other";
+    has(refusal(o, {p}), "which this plan list does not have");
+    p = one;
+    p.cells.pop_back();
+    has(refusal(o, {p}), "has 1 of the 2 plans of n = ");
+    p = one;
+    p.cells[1] = p.cells[0];
+    has(refusal(o, {p}), "twice");
+    p = two;
+    p.cells.insert(p.cells.end(), one.cells.begin(), one.cells.end());
+    p.tried.insert(one.tried.begin(), one.tried.end());
+    has(refusal(run_3({"part-1", "part-2"}), {one, p}), "is finished in part-1 and in part-2");
+    EXPECT_THROW(finished_cells({one, p}), std::invalid_argument);
+    // A run with nothing left.
+    machine all;
+    run_data da;
+    ASSERT_EQ(drive(all, run_3(), da, five()), 0);
+    has(refusal(o, {read_back("part-1", text_of(all, da))}), "finished every length");
+    options smoke = o;
+    smoke.smoke = true;
+    smoke.out = "/tmp/x";
+    has(refusal(smoke, {one}), "--continue takes the parts of a full run");
+}
+
+TEST(StageBParts, FilesThatTheToolDidNotWriteAreRefused)
+{
+    const part_text good = two_of_five();
+    part_text t = good;
+    t.config = "n\tid\n";
+    EXPECT_THROW(read_back("a", t), std::invalid_argument);
+    t = good;
+    t.config += "one column\n";
+    EXPECT_THROW(read_back("a", t), std::invalid_argument);
+    t = good;
+    t.cells = "";
+    EXPECT_THROW(read_back("a", t), std::invalid_argument);
+    t = good;
+    t.tries = cell_row::header() + "\n";
+    EXPECT_THROW(read_back("a", t), std::invalid_argument);
+    t = good;
+    t.tries += "1\t0\tx\t0\tnone\t0\t0\t0\ttimed\n";
+    EXPECT_THROW(read_back("a", t), std::invalid_argument);
+    t = good;
+    t.config = "key\tvalue\n";
+    EXPECT_NE(same_run({read_back("a", t)}).find("not a full run"), std::string::npos);
 }
 
 } // namespace

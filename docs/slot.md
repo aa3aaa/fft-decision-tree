@@ -95,7 +95,9 @@ probed by `run_length`, before round 1.
 2. **Then:**
    - the empty output directory (exit 8 if it is missing or not empty);
    - the system preflight, printed with its UTC time: `docs/plan.md` §4's checks, the battery's
-     idle gate, the 15-minute load average below `--max-load15`, and the bench lock;
+     idle gate, the 15-minute load average below `--max-load15`, and the bench lock. The load
+     is the one read as the tool started, before its own check of the list's plans raised it
+     ([stage-b.md](stage-b.md) §11);
    - `QOS_CLASS_USER_INTERACTIVE`;
    - the power assertion (`IOPMAssertionCreateWithName`, held until the process exits; §3, Void).
 

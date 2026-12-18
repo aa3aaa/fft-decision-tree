@@ -1,13 +1,17 @@
 // fcp_stageb: Stage B of the cost model, whole plans timed on train lengths (docs/stage-b.md,
 // bench/stageb.hpp). It has no pass or fail.
 //
-//     fcp_stageb --plans FILE --out DIR [--run K] [--max-load15 X]
+//     fcp_stageb --plans FILE --out DIR [--run K] [--max-load15 X] [--continue DIR]...
 //     fcp_stageb --smoke --plans FILE --out DIR   (the first plan of each length, three rounds;
 //                                                  never under results/)
 //
 // The plan list names every length and plan it times; each must be a train length. A run does the
 // preflight itself and holds the bench lock until it exits. It opens each file "wx" in an existing
 // directory and never overwrites one. The exit codes are run_stageb's (bench/stageb.hpp).
+//
+// Once the files are there, SIGINT (Ctrl-C), SIGTERM or SIGHUP ends the run after the batch under
+// way, with its files whole; a second one kills it. --continue times the lengths that a stopped or
+// killed run left: it names each earlier part's directory, in order, and reads them only.
 #include "clockdiag.hpp"
 #include "clockdiag_sys.hpp"
 #include "fcp/planner.hpp"
@@ -19,9 +23,12 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <climits>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -49,6 +56,29 @@ using clockdiag::tsv_file;
 const char *kFiles[] = {"config.tsv", "ledger.tsv", "cells.tsv",
                         "power.tsv",  "tries.tsv",  "summary.tsv"};
 
+std::atomic<bool> asked_to_stop{false};
+static_assert(std::atomic<bool>::is_always_lock_free); // a signal handler writes it
+
+extern "C" void on_stop_signal(int)
+{
+    asked_to_stop = true;
+}
+
+// The first signal asks run_stageb to stop; SA_RESETHAND leaves the second its default, a kill. A
+// closed terminal (SIGHUP) also ends what reads the output, which must not kill the run before its
+// files are whole: SIGPIPE is ignored.
+void listen_for_stop()
+{
+    struct sigaction sa{};
+    sa.sa_handler = on_stop_signal;
+    sa.sa_flags = static_cast<int>(SA_RESETHAND);
+    sigemptyset(&sa.sa_mask);
+    for (const int s : {SIGINT, SIGTERM, SIGHUP}) {
+        sigaction(s, &sa, nullptr);
+    }
+    std::signal(SIGPIPE, SIG_IGN);
+}
+
 std::string utc_now()
 {
     const std::time_t t = std::time(nullptr);
@@ -65,13 +95,35 @@ std::string real_path(const std::string &p)
     return realpath(p.c_str(), buf) != nullptr ? std::string(buf) : std::string();
 }
 
-int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &list)
+// The parts that --continue names. Throws std::invalid_argument for one that cannot be read.
+std::vector<stageb::earlier_part> read_parts(const std::vector<std::string> &dirs)
+{
+    std::vector<stageb::earlier_part> out;
+    for (const std::string &dir : dirs) {
+        std::ifstream config(dir + "/config.tsv"), cells(dir + "/cells.tsv"),
+            tries(dir + "/tries.tsv");
+        if (!config || !cells || !tries) {
+            throw std::invalid_argument("cannot read config.tsv, cells.tsv and tries.tsv in " +
+                                        dir);
+        }
+        try {
+            out.push_back(stageb::parse_part(dir, config, cells, tries));
+        } catch (const std::invalid_argument &ex) {
+            throw std::invalid_argument(dir + ": " + ex.what());
+        }
+    }
+    return out;
+}
+
+int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &list,
+                const std::vector<stageb::earlier_part> &before, const load_reading &load_at_start)
 {
     const std::uint64_t t_start = now_ticks();
     const char *home_env = std::getenv("HOME");
     const std::string home = home_env != nullptr ? home_env : "";
     preflight_options popt;
     popt.max_load15 = o.max_load15;
+    popt.load_at_start = load_at_start;
     popt.lock_path = (home.empty() ? std::string("/tmp") : home) + "/.fcp-bench.lock";
 
     auto path = [&](const std::string &f) { return o.out + "/" + f; };
@@ -150,6 +202,7 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
         files["power.tsv"].line(power_row::header());
         files["tries.tsv"].line(try_row::header());
         files["summary.tsv"].line(stageb::summary_header());
+        listen_for_stop();
         return true;
     };
     h.host = [] {
@@ -181,7 +234,19 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
     };
     h.group_begin = [&](int) { group_blobs = std::make_unique<blob_dir>(); };
     h.group_end = [&](int) { group_blobs.reset(); };
-    h.sleep = [](double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); };
+    // In steps of a second, so that a stop does not wait for the window's end: the signal may reach
+    // another thread than the one asleep.
+    h.sleep = [](double s) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(s);
+        while (!asked_to_stop) {
+            const std::chrono::duration<double> left = end - std::chrono::steady_clock::now();
+            if (left.count() <= 0) {
+                return;
+            }
+            std::this_thread::sleep_for(std::min(left, std::chrono::duration<double>(1)));
+        }
+    };
+    h.stop_asked = [] { return asked_to_stop.load(); };
     h.make_factory = [&](const stageb::plan_spec &p) -> factory {
         if (stageb::is_vdsp(p)) {
             return vdsp::vdsp_factory(p.n, stageb::vdsp_entry_of(p));
@@ -196,7 +261,7 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
     const std::vector<stageb::plan_spec> plans = o.smoke ? stageb::smoke_plans(list) : list;
     int session = 0;
     try {
-        session = stageb::run_stageb(t, o, plans, home, t_start, h, d);
+        session = stageb::run_stageb(t, o, plans, home, t_start, h, d, before);
     } catch (const std::exception &ex) {
         // The sentinel's blob, written before the preflight's batches: nothing was timed.
         std::fprintf(stderr, "fcp_stageb: %s\n", ex.what());
@@ -228,15 +293,18 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
 
 int main(int argc, char **argv)
 {
+    const load_reading load_at_start = read_load(); // before the list's plans are checked
     stageb::options o;
     o.release_native = std::strcmp(FCP_STAGEB_BUILD_TYPE, "Release") == 0 && FCP_STAGEB_NATIVE;
     if (stageb::parse_args(std::vector<std::string>(argv + 1, argv + argc), o) !=
         stageb::command::run) {
-        std::fprintf(stderr, "usage: fcp_stageb --plans FILE --out DIR [--run K] [--max-load15 X]\n"
+        std::fprintf(stderr, "usage: fcp_stageb --plans FILE --out DIR [--run K] [--max-load15 X] "
+                             "[--continue DIR]...\n"
                              "       fcp_stageb --smoke --plans FILE --out DIR\n");
         return 2;
     }
     std::vector<stageb::plan_spec> list;
+    std::vector<stageb::earlier_part> before;
     try {
         std::ifstream in(o.plans);
         if (!in) {
@@ -244,11 +312,12 @@ int main(int argc, char **argv)
             return 2;
         }
         list = stageb::read_plans(in);
+        before = read_parts(o.continues);
     } catch (const std::exception &ex) {
         std::fprintf(stderr, "fcp_stageb: %s\n", ex.what());
         return 2;
     }
     std::printf("fcp_stageb: Stage B (docs/stage-b.md), no pass or fail\n");
     std::fflush(stdout);
-    return run_session(o, list);
+    return run_session(o, list, before, load_at_start);
 }

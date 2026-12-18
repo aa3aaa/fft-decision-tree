@@ -43,8 +43,23 @@ struct check {
     std::string detail;
 };
 
+// The 1, 5 and 15 minute load averages (getloadavg).
+struct load_reading {
+    double one = 0, five = 0, fifteen = 0;
+    bool ok = false;
+};
+load_reading read_load();
+
+// The preflight's load average check: the 15-minute value of `start` is below max15. `start` is the
+// reading a tool took as it started when it took one, for its own work before the preflight raises
+// the load: fcp_stageb's check of a list of 10 130 plans keeps a core busy for four minutes, and on
+// 19 Dec it pushed 18 starts of Stage B's run 3 over the limit (docs/stage-b.md §11). Without one
+// (start.ok is false) `now` decides. The detail gives both.
+check load_check(const load_reading &start, const load_reading &now, double max15);
+
 struct preflight_options {
     double max_load15 = 1.0;       // 15-minute load average; the final value is fixed at model-v1
+    load_reading load_at_start;    // read_load() as the tool started, if it works before preflight
     double pageout_window_s = 2.0; // no pageouts may happen in this window
     std::string lock_path;         // bench lock file that the fuzz launcher respects
 };
