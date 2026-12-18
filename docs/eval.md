@@ -1,9 +1,10 @@
 # Eval mode
 
-Status: **the ninth to eleventh pieces of PR E of M4, the first three of eval mode**. Eval mode is
+Status: **the ninth to twelfth pieces of PR E of M4, the first four of eval mode**. Eval mode is
 the only mode that times test lengths, and it starts only through the launcher (`docs/prereg.md`
 §2). The ninth piece holds its rules for starting a slot, as functions of what GitHub and the Mac
-say. The tenth reads that from GitHub (§4). With the eleventh the launcher runs a slot (§5):
+say. The tenth reads that from GitHub (§4). With the eleventh the launcher runs a slot (§5), and
+with the twelfth `fcp_slot`'s driver does (§6):
 
 ```
 fcp_launch --eval --status [--remote NAME]
@@ -15,17 +16,18 @@ fcp_launch --eval --push-record DIR [--remote NAME]
 whether it may start. It starts nothing, and exits with 0, or with 2 when something cannot be read
 or does not fit.
 
-**No test length can be timed yet:** there is no `model-v1` tag, so no slot may start, and
-`fcp_slot` still refuses eval mode.
+**No test length can be timed yet:** there is no `model-v1` tag, so no slot may start, and the tool
+`fcp_slot` refuses eval mode until its preflight can check the plans (§6).
 
 - Code, in the launcher's library: `bench/eval_rules.hpp` and `bench/eval_rules.cpp` (the rules),
   `bench/eval_world.hpp` and `bench/eval_world.cpp` (what is read), `bench/eval_start.hpp` and
   `bench/eval_start.cpp` (what a slot runs with). The run itself is the rehearsals', in
-  `bench/launch.cpp`.
+  `bench/launch.cpp` and `bench/slot.cpp`.
 - Tests, in `fcp_launch_tests`: `tests/eval_rules_test.cpp`, on made-up records;
   `tests/eval_world_test.cpp`, on a bare repository in a temporary directory that stands in for
   GitHub; and `tests/launch_test.cpp`, which runs slots on a fake `fcp_slot`. They run no real
-  slot, reach no network and time nothing.
+  slot, reach no network and time nothing. `tests/slot_test.cpp` (`fcp_slot_tests`) runs
+  `fcp_slot`'s eval mode on a fake clock, with a made-up table that calls two train lengths test-A.
 
 ## 1. When a slot may start
 
@@ -123,19 +125,46 @@ The run is a rehearsal's ([launch.md](launch.md) §3), with these differences:
 A person should leave it running: an attempt that a person stops ends its slot with no session
 (§3, Attempts). The launcher says so when it starts.
 
-## 6. Not yet
+## 6. `fcp_slot` in eval mode
 
-- `fcp_slot` and `fcp_read` in eval mode, and the preflight's check of every plan against
-  `accuracy-model-v1.tsv`.
+S1 to S3, E1 to E3 and T1 to T3 run as a rehearsal does ([slot.md](slot.md) §4): the same rounds,
+flags, retries, ledger and void rules. The differences come before anything is timed, and each
+refusal leaves no file:
+
+- **Only the launcher starts it.** `--eval` needs the handshake, the launcher's commit and SHA-256,
+  the heartbeat and the watchdog's time. There is no smoke in eval mode.
+- **Every plan is checked against `accuracy-model-v1.tsv`** (§3, Attempts). The driver takes this
+  check from the tool, and refuses without it. The tool does not have it yet, so `fcp_slot` refuses
+  every eval slot.
+- **The list is the slot's whole set** (§3, Attempts): every test-A length for S and E slots, every
+  test-B length for T slots, and no other. Each length has:
+  - S slots: `b1fit_1..3` and `b2_1..3`;
+  - E and T slots: also `b0`, `b1`, `b1prime`, `b2minus`, the 64 audit plans and, where vDSP has an
+    entry point for the length, `vdsp`;
+  - `b3m` and `b4` where they have a plan. A length with no valid E0 or T0 part has none (§3,
+    Slots).
+- **What the accuracy file leaves out must not be listed**, and is not missed: a planner or an audit
+  place with no plan at the length, or with a plan that failed §4, which is never timed. About one
+  audit plan in ten has no plan ([audit.md](planners/audit.md) §1), so the file must name those
+  places too.
+
+The records say `mode eval`. E0's and T0's parts are refused: there B3m and B4 time test lengths for
+real, which is a piece of its own.
+
+## 7. Not yet
+
+- The preflight's check of every plan against `accuracy-model-v1.tsv`, and that file's form.
+- E0's and T0's parts in eval mode.
+- `fcp_read` in eval mode.
 - `eval-args.tsv`, `builds.tsv` and the slots' plan lists themselves, at the model freeze.
 - A fix of the launcher or the preflight, run from a commit on `post-freeze` (§2).
 - How a person settles an unresolved attempt. Today any later change to its files would also count
   as a late push.
 - The exploratory test-A runs after `freeze-end`.
 
-## 7. Readings for the author
+## 8. Readings for the author
 
-Readings 1 to 8 were agreed by the author on 18 Dec 2026, as written here:
+Readings 1 to 11 were agreed by the author on 18 Dec 2026, as written here:
 1. **No slot is skipped.** §3 times the slots "in this order", and also says that a slot that is not
    run is reported with the reason. The launcher has no way to skip one: a slot starts only when
    every earlier one has finished.
@@ -150,12 +179,19 @@ Readings 1 to 8 were agreed by the author on 18 Dec 2026, as written here:
    The 24 hours and S3's, E3's and T3's later date go by that time.
 8. **A record branch that was forced or deleted stops eval mode.** Its records can no longer be
    trusted to be all of them, so a person has to look.
-
-Not yet agreed:
-
 9. **Every option comes from `eval-args.tsv`**, frozen by `model-v1` with the rest of
    `results/prereg/`. §2 asks for this of files; this does the same for the limits.
 10. **"The first commit on `main`" follows `main` itself**: when a pull request brings T0's lists,
     it is the merge, not the commit on the branch.
 11. **A slot's duration is blind too.** §3 names times and ratios, and a slot's length would tell
     something of both.
+
+Not yet agreed:
+
+12. **"The slot's full candidate set" is the list of §6.** A list that lacks one of them is refused,
+    so that a planner cannot drop out of a session unseen. Only `b3m` and `b4` may be absent without
+    a word from the accuracy file.
+13. **A plan that failed §4 leaves every slot**, S slots too, and its length stays with the plans
+    that passed. The gate drops that length later (§4).
+14. **The accuracy file names every audit place with no plan**, as it names a planner with no plan.
+    The prereg says only that such a place "leaves the sample and is reported".

@@ -247,5 +247,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   `builds.tsv`, the attempts on record and when GitHub received them. `fcp_launch --eval --status`
   shows what may start
 - eval mode in the launcher, the eleventh piece of PR E ([eval.md](eval.md) §5): it runs a slot with
-  every option and file from the tagged commits, and pushes its records to `raw/<slot>`. No slot
-  can start yet: `fcp_slot` still refuses eval mode.
+  every option and file from the tagged commits, and pushes its records to `raw/<slot>`
+- eval mode in `fcp_slot`'s driver, the twelfth piece of PR E ([eval.md](eval.md) §6): S, E and T
+  slots, started only by the launcher, on the slot's whole set in full. The tool still refuses it
+  until its preflight can check the plans against `accuracy-model-v1.tsv`.
