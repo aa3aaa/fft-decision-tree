@@ -218,3 +218,47 @@ this stays within the clause, as deviation 4's change did, and needs no entry.
   10%, and check that a batch at 0.916 of the reference is not flagged.
 - **What is unchanged.** Flag 4 and its h of 0.5 cores, which lost run 1's 93 lengths, stay as
   they are: that load came from outside the run.
+
+## 9. Run 2
+
+Run 2 is `results/dev/stage-b-2`. The files are as `fcp_stageb` wrote them, with the log of the
+script that waited for a quiet Mac (`wait-log.txt`). The binary was the Release build, with
+`FCP_NATIVE`, of `a843853`, which holds §8's limits; the list was run 1's, and the seed
+`'FCPSTGB2'` (`--run 2`). `fcp_stageb` has not changed since.
+
+The waiter's checks were run 1's. It launched the run at 03:35 local time on 18 Dec 2026. The run
+went from 2026-12-17 16:39:59 UTC to 21:27:35 UTC (17 498 s) and exited 0. The battery read 0 mA
+with the adapter connected (14 mA twice), at 29.8 to 30.9 °C and thermal level 0. The reference
+guard read 4.4147 GHz.
+
+**3 882 of the 10 130 plans were timed and 6 248 are missing (62%)**, so `summary.tsv` again says
+`incomplete 1`, and `fcp_fit` refuses every seed: 61.4% of each seed's 5 120 plans are missing.
+§8's limits did what they were for: 1 103 of the 72 015 logical batches were still flagged after
+their re-runs, against 28 906 of 78 060 in run 1, and flag 2 marked 477 of the 77 993 batch tries.
+
+**Host load (flag 4) lost 97 lengths whole**, 6 125 of the missing plans; 95 of them failed in
+round 0. Of the lengths that started in the run's first 1.5 hours, none was lost. From 1.5 to 3.0
+hours in, 24 of 35 were lost; from 3.0 to 3.5 hours, 1 of 18; from 3.5 hours to the end, 72 of
+76. Most host-load flags fell from about 06:00 to 06:20 and from 07:20 to the run's end at 08:27,
+local time.
+
+**What it was.** macOS's scheduler of background tasks (`dasd`) logs each task it starts and
+completes. Two Spotlight tasks match the spells, in both runs, and nothing else ran for more than
+3 minutes then except a storage task (`nand_task_scheduler`, 07:31 to 08:13 in run 2):
+
+| Task (local time) | Run 1, 16 Dec | Run 2, 18 Dec |
+|---|---|---|
+| `com.apple.corespotlight.knowledge` | 05:20 to 06:23 | 05:20 to 06:23 |
+| `com.apple.corespotlight.knowledge.inference` | 07:22 to 08:58 | 07:22 to 08:28 |
+
+Run 2's second task completed a minute after the run ended. Run 1's spells (§7: about 05:30 to
+06:30 and 07:30 to 09:00) are the same tasks. macOS starts such tasks when the Mac is idle on
+power, and these two started at the same minutes on both mornings. While they ran, the rest of the
+Mac used more than flag 4's 0.5 of a core.
+
+**The rest.** 123 plans at 8 lengths from N = 144 949 up are missing. Each had a round whose four
+tries were all flagged, every one for flag 3 (a context switch in a batch, with c = 0), some with
+flag 2 or 5 as well. At these lengths a batch's calls take long enough to meet a switch.
+
+Run 2 cannot be fitted either. A run that ends before about 05:15 would miss both tasks: run 2's
+first 1.5 hours, before them, lost no length.
