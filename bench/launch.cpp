@@ -59,6 +59,16 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             o.eval = true;
         } else if (a == "--status") {
             status = true;
+        } else if (a == "--parts") {
+            std::uint64_t k = 0;
+            if (!value(v)) {
+                return command::usage;
+            }
+            if (!parse_n(v, k) || k < 1 || k > 999) {
+                why = "--parts " + v + " is not 1 to 999";
+                return command::usage;
+            }
+            o.parts = static_cast<int>(k);
         } else if (a == "--series") {
             if (!value(o.series)) {
                 return command::usage;
@@ -147,9 +157,12 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         why = "one of --rehearsal and --eval is required";
         return command::usage;
     }
-    if (o.eval != status) {
-        why = o.eval ? "--eval takes only --status so far: it starts no slot yet"
-                     : "--status is eval mode's";
+    if (status && !o.eval) {
+        why = "--status is eval mode's";
+        return command::usage;
+    }
+    if (o.parts != 0 && (!o.eval || !o.slot_set || !slot::is_part(o.slot))) {
+        why = "--parts is for E0 and T0 in eval mode";
         return command::usage;
     }
     if (o.remote.empty() || o.remote.find_first_of(" \t\n:/") != std::string::npos ||
@@ -158,13 +171,20 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         return command::usage;
     }
     if (o.eval) {
-        if (!o.series.empty() || o.slot_set || !o.list.empty() || !o.lengths.empty() ||
-            !o.pass.empty() || o.smoke || !o.records.empty() || !o.push_record.empty() ||
-            !o.fcp_slot.empty() || watchdog_set) {
-            why = "--eval --status takes --remote, and nothing else";
+        // Eval mode's slots take their lists, options and limits from the tagged commits.
+        if (!o.series.empty() || !o.list.empty() || !o.lengths.empty() || !o.pass.empty() ||
+            o.smoke || watchdog_set) {
+            why = "eval mode takes --status, or --slot and --records, or --push-record; with "
+                  "--remote, --fcp-slot and --parts, and nothing else";
             return command::usage;
         }
-        return command::status;
+        const bool runs = o.slot_set || !o.records.empty() || !o.fcp_slot.empty();
+        if (int{status} + int{runs} + int{!o.push_record.empty()} != 1 ||
+            (runs && (!o.slot_set || o.records.empty()))) {
+            why = "--eval takes one of --status, --slot with --records, and --push-record";
+            return command::usage;
+        }
+        return status ? command::status : runs ? command::run : command::push_record;
     }
     if (!o.series.empty() && !series_ok(o.series)) {
         why = "--series " + o.series + " is not 1 to 16 of a-z, 0-9 and '-', not first '-'";
@@ -216,6 +236,9 @@ bool series_ok(const std::string &s)
 
 std::string branch_of(const options &o)
 {
+    if (o.eval) {
+        return std::string(kRawPrefix) + "/" + slot::name_of(o.slot);
+    }
     return std::string(kRehearsalPrefix) + "/" + o.series + "/" + slot::name_of(o.slot);
 }
 
@@ -223,6 +246,12 @@ std::string repo_dir_of(const std::string &series, slot::slot_id s, int attempt)
 {
     return std::string(kRehearsalRoot) + "/" + series + "/" + slot::name_of(s) + "-" +
            std::to_string(attempt);
+}
+
+std::string repo_dir_of(const options &o, slot::slot_id s, int attempt)
+{
+    return o.eval ? std::string(kRawRoot) + "/" + slot::name_of(s) + "-" + std::to_string(attempt)
+                  : repo_dir_of(o.series, s, attempt);
 }
 
 // ---- Records ---------------------------------------------------------------------------------
@@ -546,11 +575,27 @@ bool push_with_retries(const hooks &h, const std::function<void(const std::strin
     return false;
 }
 
+// launch.tsv's series: eval mode and smoke have none.
+std::string series_in(const options &o)
+{
+    return o.series.empty() ? "-" : o.series;
+}
+
 struct runner {
     const options &o;
     const hooks &h;
     std::string commit;
     std::vector<ran> done;
+    eval_plan plan; // eval mode's
+
+    std::string mode() const
+    {
+        return o.eval ? "eval" : "rehearsal";
+    }
+    double watchdog_s() const
+    {
+        return o.eval ? plan.watchdog_s : o.watchdog_s;
+    }
 
     void say(const std::string &s) const
     {
@@ -600,19 +645,19 @@ struct runner {
                 " under " + o.records);
             return 2;
         }
-        const std::string repo = o.smoke ? "-" : repo_dir_of(o.series, o.slot, k);
+        const std::string repo = o.smoke ? "-" : repo_dir_of(o, o.slot, k);
         const std::string name = slot::name_of(o.slot) + "-" + std::to_string(k);
         // From here until its files are pushed, Ctrl-C stops fcp_slot and not the launcher.
         const held_interrupts hold{h};
         std::vector<std::string> argv{
-            slot_path(), "--rehearsal",     "--slot", slot::name_of(o.slot),
+            slot_path(), "--" + mode(),     "--slot", slot::name_of(o.slot),
             "--attempt", std::to_string(k), "--out",  r.dir};
         if (slot::is_part(o.slot)) {
             argv.insert(argv.end(), {"--n", std::to_string(n)});
             if (following) {
                 argv.emplace_back("--following-part");
             }
-        } else {
+        } else if (!o.eval) {
             argv.insert(argv.end(), {"--list", o.list});
         }
         if (!commit.empty()) {
@@ -623,8 +668,9 @@ struct runner {
         }
         argv.emplace_back("--handshake");
         argv.insert(argv.end(), {"--heartbeat-fd", std::to_string(kHeartbeatFd), "--watchdog-s",
-                                 seconds(o.watchdog_s)});
-        argv.insert(argv.end(), o.pass.begin(), o.pass.end());
+                                 seconds(watchdog_s())});
+        const std::vector<std::string> &more = o.eval ? plan.args : o.pass;
+        argv.insert(argv.end(), more.begin(), more.end());
 
         say("fcp_launch: attempt " + name + (n != 0 ? ", n " + std::to_string(n) : "") +
             (following ? ", a following part" : "") + ": fcp_slot starts");
@@ -648,7 +694,7 @@ struct runner {
                 const double t0 = h.clock_s ? h.clock_s() : 0;
                 std::string pushed;
                 const bool ok = push_with_retries(
-                    r.dir, repo, "fcp_launch: rehearsal " + name + ", start record", pushed,
+                    r.dir, repo, "fcp_launch: " + mode() + " " + name + ", start record", pushed,
                     start_why);
                 start_push_s = h.clock_s ? h.clock_s() - t0 : -1;
                 if (!ok) {
@@ -661,17 +707,17 @@ struct runner {
                 say("fcp_launch: start record pushed to " + branch_of(o) + " (" + pushed + ")");
                 return slot::kPushedReply;
             },
-            o.watchdog_s);
+            watchdog_s());
         const std::string exit_text =
             c.signal != 0 ? "signal " + std::to_string(c.signal) : std::to_string(c.exit);
         if (c.watchdog_fired) {
             say("fcp_launch: the watchdog stopped fcp_slot: no batch ended in " +
-                seconds(o.watchdog_s) + " s");
+                seconds(watchdog_s()) + " s");
         }
         aa::key_values launch{
             {"tool", "fcp_launch"},
-            {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
-            {"series", o.series.empty() ? "-" : o.series},
+            {"mode", o.smoke ? "rehearsal smoke" : mode()},
+            {"series", series_in(o)},
             {"branch", o.smoke ? "-" : branch_of(o)},
             {"record_dir", repo},
             {"slot", slot::name_of(o.slot)},
@@ -686,12 +732,13 @@ struct runner {
             {"start_push_s", start_push_s >= 0 ? seconds(start_push_s) : "NA"},
             {"fcp_slot_exit", exit_text},
             {"fcp_slot_pid", c.pid > 0 ? std::to_string(c.pid) : "NA"},
-            {"watchdog_s", seconds(o.watchdog_s)},
+            {"watchdog_s", seconds(watchdog_s())},
             {"watchdog", c.watchdog_fired ? "fired" : "no"},
             {"largest_heartbeat_gap_s", c.largest_gap_s >= 0 ? seconds(c.largest_gap_s) : "NA"},
             {"heartbeats", std::to_string(c.beats)},
             {"started_utc", started_utc},
             {"ended_utc", h.utc_now ? h.utc_now() : "NA"}};
+        launch.insert(launch.end(), plan.inputs.begin(), plan.inputs.end());
         const aa::key_values end_now = h.read_kv(r.dir + "/end.tsv");
         if (c.ready && c.signal != 0 && c.signal != SIGINT && c.signal != SIGQUIT &&
             !c.watchdog_fired && value_of(end_now, "exit").empty()) {
@@ -742,12 +789,13 @@ struct runner {
             r.pushed = true;
         } else {
             std::string pushed;
-            if (!push_with_retries(r.dir, repo, "fcp_launch: rehearsal " + name + ", its files",
-                                   pushed, why)) {
+            if (!push_with_retries(r.dir, repo,
+                                   "fcp_launch: " + mode() + " " + name + ", its files", pushed,
+                                   why)) {
                 say("fcp_launch: the files of attempt " + name +
-                    " are not pushed: push them within 24 hours with fcp_launch --rehearsal "
-                    "--series " +
-                    o.series + " --push-record " + r.dir);
+                    " are not pushed: push them within 24 hours with fcp_launch " +
+                    (o.eval ? "--eval" : "--rehearsal --series " + o.series) + " --push-record " +
+                    r.dir);
                 return 4;
             }
             r.pushed = true;
@@ -766,6 +814,18 @@ struct runner {
     {
         if (done.empty()) {
             say("fcp_launch: the run made no attempt");
+            return;
+        }
+        if (o.eval) {
+            // Blind (§3): outcomes only. No duration, as it would tell of the plans' speed.
+            say("fcp_launch: the run's attempts (their times stay blind, docs/eval.md §3):");
+            for (const ran &r : done) {
+                say("  " + slot::name_of(o.slot) + "-" + std::to_string(r.attempt) +
+                    (r.n != 0 ? " n " + std::to_string(r.n) : "") + ": " +
+                    (!r.started  ? "did not start"
+                     : !r.pushed ? "its files are not pushed"
+                                 : name_of(r.j.what)));
+            }
             return;
         }
         say("fcp_launch: the run's attempts (duration, peak memory, largest ledger file, longest "
@@ -797,7 +857,7 @@ struct runner {
 
 int run_launch(const options &o, const hooks &h)
 {
-    runner run{o, h, "", {}};
+    runner run{o, h, "", {}, {}};
     if (!h.exists(o.records)) {
         run.say("fcp_launch: refusing to start: --records " + o.records + " is not a directory");
         return 2;
@@ -811,11 +871,16 @@ int run_launch(const options &o, const hooks &h)
             return 2;
         }
         std::vector<record_dir> records;
-        if (!h.records(records, why)) {
+        if (o.eval) {
+            if (!h.plan_eval || !h.plan_eval(o, run.commit, run.plan, why)) {
+                run.say("fcp_launch: refusing to start: " + why);
+                return 2;
+            }
+        } else if (!h.records(records, why)) {
             run.say("fcp_launch: refusing to start: cannot read the records: " + why);
             return 2;
         }
-        next = next_attempt(records);
+        next = o.eval ? run.plan.next : next_attempt(records);
         const std::string slot_name = slot::name_of(o.slot);
         for (const record_dir &r : records) {
             judged j;
@@ -828,19 +893,33 @@ int run_launch(const options &o, const hooks &h)
             }
             on_branch.push_back(j);
         }
-        run.say("fcp_launch: " + std::to_string(records.size()) +
-                " rehearsal attempts on record, " + std::to_string(on_branch.size()) + " of them " +
-                slot_name + "'s in series " + o.series + "; the next is " + std::to_string(next));
+        if (o.eval) {
+            on_branch = run.plan.on_record;
+            run.say("fcp_launch: " + std::to_string(next - 1) + " attempts on record, " +
+                    std::to_string(on_branch.size()) + " of them " + slot_name +
+                    "'s; the next is " + std::to_string(next));
+            run.say("fcp_launch: leave it running: an attempt that a person stops ends " +
+                    slot_name + " with no session (docs/prereg.md §3, Attempts)");
+        } else {
+            run.say("fcp_launch: " + std::to_string(records.size()) +
+                    " rehearsal attempts on record, " + std::to_string(on_branch.size()) +
+                    " of them " + slot_name + "'s in series " + o.series + "; the next is " +
+                    std::to_string(next));
+        }
     }
 
     int stop = -1;
     if (slot::is_part(o.slot)) {
-        const part_plan p = plan_parts(o.slot, o.lengths, on_branch);
+        const part_plan p = plan_parts(o.slot, o.eval ? run.plan.lengths : o.lengths, on_branch);
         if (!p.refusal.empty()) {
             run.say("fcp_launch: refusing to start: " + p.refusal);
             return 2;
         }
-        for (const std::uint64_t n : p.done) {
+        if (o.eval) {
+            run.say("fcp_launch: " + std::to_string(p.done.size()) + " of " +
+                    std::to_string(run.plan.lengths.size()) + " lengths have their part on record");
+        }
+        for (const std::uint64_t n : o.eval ? std::vector<std::uint64_t>{} : p.done) {
             run.say("fcp_launch: n " + std::to_string(n) + " has its part on record");
         }
         for (const std::uint64_t n : p.exhausted) {
@@ -848,7 +927,13 @@ int run_launch(const options &o, const hooks &h)
                     std::to_string(kMaxAttempts) + " attempts: no B3m or B4 plan there");
         }
         bool following = false;
+        int lengths_run = 0;
         for (const auto &[n, before] : p.todo) {
+            if (o.parts != 0 && lengths_run++ == o.parts) {
+                run.say("fcp_launch: stopping after " + std::to_string(o.parts) +
+                        " lengths, as --parts asks");
+                break;
+            }
             for (int a = before; a < kMaxAttempts && stop < 0; ++a) {
                 ran r;
                 stop = run.attempt(next, n, following, r);
@@ -903,6 +988,11 @@ int run_push_record(const options &o, const hooks &h)
         return 2;
     }
     const int k = std::atoi(attempt_text.c_str());
+    if ((value_of(start, "mode") == "eval") != o.eval) {
+        say("fcp_launch: refusing: " + o.push_record + "'s start record is " +
+            (o.eval ? "not eval mode's" : "eval mode's: push it with --eval"));
+        return 2;
+    }
     if (h.running) {
         if (const std::string busy = h.running(start); !busy.empty()) {
             say("fcp_launch: refusing: " + busy);
@@ -914,15 +1004,15 @@ int run_push_record(const options &o, const hooks &h)
     with.slot_set = true;
     const aa::key_values launch = h.read_kv(o.push_record + "/" + kLaunchFile);
     if (!launch.empty()) {
-        if (value_of(launch, "mode") != "rehearsal") {
+        if (value_of(launch, "mode") != (o.eval ? "eval" : "rehearsal")) {
             say("fcp_launch: refusing: " + o.push_record + " is a " + value_of(launch, "mode") +
-                " run's, which pushes nothing");
+                " run's, which this does not push");
             return 2;
         }
-        if (value_of(launch, "series") != o.series ||
+        if (value_of(launch, "series") != series_in(o) ||
             value_of(launch, "branch") != branch_of(with)) {
             say("fcp_launch: refusing: " + o.push_record + "'s launch.tsv names series " +
-                value_of(launch, "series") + ", not " + o.series);
+                value_of(launch, "series") + ", not " + series_in(o));
             return 2;
         }
     }
@@ -939,10 +1029,10 @@ int run_push_record(const options &o, const hooks &h)
     }
     if (launch.empty()) {
         aa::key_values written{{"tool", "fcp_launch"},
-                               {"mode", "rehearsal"},
-                               {"series", o.series},
+                               {"mode", o.eval ? "eval" : "rehearsal"},
+                               {"series", series_in(o)},
                                {"branch", branch_of(with)},
-                               {"record_dir", repo_dir_of(o.series, s, k)},
+                               {"record_dir", repo_dir_of(with, s, k)},
                                {"slot", slot::name_of(s)},
                                {"attempt", attempt_text},
                                {"pushed_by", "--push-record: the run's launcher did not "
@@ -981,8 +1071,9 @@ int run_push_record(const options &o, const hooks &h)
         }
     }
     std::string pushed;
-    if (!push_with_retries(h, say, branch_of(with), o.push_record, repo_dir_of(o.series, s, k),
-                           "fcp_launch: rehearsal " + slot::name_of(s) + "-" + attempt_text +
+    if (!push_with_retries(h, say, branch_of(with), o.push_record, repo_dir_of(with, s, k),
+                           std::string("fcp_launch: ") + (o.eval ? "eval " : "rehearsal ") +
+                               slot::name_of(s) + "-" + attempt_text +
                                ", its files (--push-record)",
                            pushed, why)) {
         say("fcp_launch: the push failed: " + why);

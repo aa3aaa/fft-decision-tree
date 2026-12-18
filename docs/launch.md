@@ -9,8 +9,8 @@ Status: **the fourth and fifth pieces of PR E of M4**. `fcp_launch` runs `fcp_sl
 - its watchdog stops an attempt in which no batch ends for a set time, and rule (d)'s check
   judges an attempt with no end record from the system's reports (§3; the fifth piece).
 
-For now it runs **rehearsals only** (§2, Rehearsals), on train lengths, as `fcp_slot` does. Eval
-mode only shows what it may start so far, with `fcp_launch --eval --status` ([eval.md](eval.md)).
+This describes its **rehearsals** (§2, Rehearsals), on train lengths, the only mode `fcp_slot` has.
+[eval.md](eval.md) has eval mode, where the launcher is ready and `fcp_slot` is not.
 
 - Code: `bench/launch.hpp` and `bench/launch.cpp` (the logic, on injected hooks),
   `bench/launch_git.hpp` and `bench/launch_git.cpp` (the real hooks: `posix_spawn`, git's
@@ -303,10 +303,7 @@ show, and when, waits for eval mode.
 
 ## 8. Not yet
 
-- Eval mode, beyond what [eval.md](eval.md) has:
-  - running a slot, with its records pushed to `raw/<slot>`;
-  - every file the binary reads taken from the tagged commit;
-  - what is shown when, under §3's blind rule.
+- Eval mode: see [eval.md](eval.md) §6.
 - The watchdog's time for eval mode, fixed at `model-v1` from the rehearsals' longest waits, and at
   least 120 s.
 - A way past an unresolved attempt other than a person's reading: eval mode's handling of one.

@@ -1,23 +1,31 @@
 # Eval mode
 
-Status: **the ninth and tenth pieces of PR E of M4, the first two of eval mode**. Eval mode is the
-only mode that times test lengths, and it starts only through the launcher (`docs/prereg.md` §2).
-The ninth piece holds its rules for starting a slot, as functions of what GitHub and the Mac say.
-The tenth reads that from GitHub (§4), and shows it:
+Status: **the ninth to eleventh pieces of PR E of M4, the first three of eval mode**. Eval mode is
+the only mode that times test lengths, and it starts only through the launcher (`docs/prereg.md`
+§2). The ninth piece holds its rules for starting a slot, as functions of what GitHub and the Mac
+say. The tenth reads that from GitHub (§4). With the eleventh the launcher runs a slot (§5):
 
 ```
 fcp_launch --eval --status [--remote NAME]
+fcp_launch --eval --slot SLOT --records DIR [--parts K] [--fcp-slot PATH] [--remote NAME]
+fcp_launch --eval --push-record DIR [--remote NAME]
 ```
 
-It prints the four tags, the two builds, and for each slot its state, its attempts and whether it
-may start. **It starts no slot yet:** `fcp_launch` and `fcp_slot` still run rehearsals only, on
-train lengths. It exits with 0, or with 2 when something cannot be read or does not fit.
+`--status` prints the four tags, the two builds, and for each slot its state, its attempts and
+whether it may start. It starts nothing, and exits with 0, or with 2 when something cannot be read
+or does not fit.
+
+**No test length can be timed yet:** there is no `model-v1` tag, so no slot may start, and
+`fcp_slot` still refuses eval mode.
 
 - Code, in the launcher's library: `bench/eval_rules.hpp` and `bench/eval_rules.cpp` (the rules),
-  `bench/eval_world.hpp` and `bench/eval_world.cpp` (what is read).
-- Tests, in `fcp_launch_tests`: `tests/eval_rules_test.cpp`, on made-up records, and
+  `bench/eval_world.hpp` and `bench/eval_world.cpp` (what is read), `bench/eval_start.hpp` and
+  `bench/eval_start.cpp` (what a slot runs with). The run itself is the rehearsals', in
+  `bench/launch.cpp`.
+- Tests, in `fcp_launch_tests`: `tests/eval_rules_test.cpp`, on made-up records;
   `tests/eval_world_test.cpp`, on a bare repository in a temporary directory that stands in for
-  GitHub. They run no slot, reach no network and time nothing.
+  GitHub; and `tests/launch_test.cpp`, which runs slots on a fake `fcp_slot`. They run no real
+  slot, reach no network and time nothing.
 
 ## 1. When a slot may start
 
@@ -81,23 +89,53 @@ files were last written counts instead (`rule-d.tsv`).
 
 The Mac gives two things: when it last started, and its local date.
 
-## 5. Not yet
+## 5. Running a slot
 
-- The launcher running a slot in eval mode: the start record and its push to `raw/<slot>`, and
-  `build_refusal` on the `fcp_slot` it is given.
-- Every file the binary reads taken from the tagged commit, with its SHA-256 in the start record.
-- The launcher and the preflight run from the `model-v1` tree, or from a fix on `post-freeze` (§2).
-- E1 to E3's plan lists from `eval-v1`, and T1 to T3's from the first commit on `main` that holds
-  T0's.
-- The preflight's check of every plan against `accuracy-model-v1.tsv`.
-- `fcp_slot` and `fcp_read` in eval mode.
+The run is a rehearsal's ([launch.md](launch.md) §3), with these differences:
+
+- **It starts only when it may.** The checkout must be at `model-v1`'s commit with no tracked file
+  changed, the slot free to start (§1), and `fcp_slot` the binary that `builds.tsv` lists for the
+  slot's build.
+- **No option is typed.** `results/prereg/eval-args.tsv`, as `model-v1` has it, gives every option
+  of `fcp_slot` for each slot, with the columns `slot`, `option`, `kind` and `value`. A `file` is a
+  path under `results/`; a `value` is passed as it is.
+  - Every slot has `--watchdog-s`, and may have `--max-load15`.
+  - S1 to S3, E1 to E3 and T1 to T3 have `--list`.
+  - E0 and T0 have `--estimate`, the six fits, `--vdsp` and `--time-limit-s`. None may be left out,
+    so every planner plans.
+- **Every input file comes from a commit**, and is written to a new directory,
+  `<records>/inputs-<slot>-<k>/`. `launch.tsv` names each file's path, commit and SHA-256.
+
+  | Slots | Commit |
+  | --- | --- |
+  | S1 to S3, E0, T0 | `model-v1`'s |
+  | E1 to E3 | `eval-v1`'s |
+  | T1 to T3 | the first on `main` that holds the list |
+
+- **Its records** go to `raw/<slot>`, in `results/raw/<slot>-<k>/`.
+- **E0 and T0 run every length of theirs**, from where they stopped. `--parts K` stops after K
+  lengths, so that they can run over several nights.
+- **An attempt that was never pushed stops the next one.** If `--records` holds an attempt with the
+  next number, GitHub does not have it, and it must be pushed first.
+- **It stays blind.** At the end it lists outcomes only, not the durations that a rehearsal's report
+  shows.
+
+A person should leave it running: an attempt that a person stops ends its slot with no session
+(§3, Attempts). The launcher says so when it starts.
+
+## 6. Not yet
+
+- `fcp_slot` and `fcp_read` in eval mode, and the preflight's check of every plan against
+  `accuracy-model-v1.tsv`.
+- `eval-args.tsv`, `builds.tsv` and the slots' plan lists themselves, at the model freeze.
+- A fix of the launcher or the preflight, run from a commit on `post-freeze` (§2).
 - How a person settles an unresolved attempt. Today any later change to its files would also count
   as a late push.
 - The exploratory test-A runs after `freeze-end`.
 
-## 6. Readings for the author
+## 7. Readings for the author
 
-Readings 1 to 6 were agreed by the author on 18 Dec 2026, as written here:
+Readings 1 to 8 were agreed by the author on 18 Dec 2026, as written here:
 1. **No slot is skipped.** §3 times the slots "in this order", and also says that a slot that is not
    run is reported with the reason. The launcher has no way to skip one: a slot starts only when
    every earlier one has finished.
@@ -108,10 +146,16 @@ Readings 1 to 6 were agreed by the author on 18 Dec 2026, as written here:
 5. **Finished includes ended without a session.** After S1's three void attempts, S2 still runs, as
    slots run "whatever the gate result".
 6. **`builds.tsv` has two rows,** with the columns of §1, and its two SHA-256 must differ.
-
-Not yet agreed:
-
 7. **An attempt lost with its launcher ended when its files were last written**, by the Mac's clock.
    The 24 hours and S3's, E3's and T3's later date go by that time.
 8. **A record branch that was forced or deleted stops eval mode.** Its records can no longer be
    trusted to be all of them, so a person has to look.
+
+Not yet agreed:
+
+9. **Every option comes from `eval-args.tsv`**, frozen by `model-v1` with the rest of
+   `results/prereg/`. §2 asks for this of files; this does the same for the limits.
+10. **"The first commit on `main`" follows `main` itself**: when a pull request brings T0's lists,
+    it is the merge, not the commit on the branch.
+11. **A slot's duration is blind too.** §3 names times and ratios, and a slot's length would tell
+    something of both.

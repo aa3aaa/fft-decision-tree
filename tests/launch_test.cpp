@@ -92,7 +92,7 @@ TEST(LaunchArgs, ParsesTheRunsItTakes)
     EXPECT_EQ(push.push_record, "rec/E0-3");
 }
 
-TEST(LaunchArgs, EvalModeOnlyShowsItsStatus)
+TEST(LaunchArgs, EvalModeTakesNoOptionOfTheSlots)
 {
     options o;
     std::string why;
@@ -101,12 +101,38 @@ TEST(LaunchArgs, EvalModeOnlyShowsItsStatus)
     o = {};
     EXPECT_EQ(parse({"--status", "--remote", "up", "--eval"}, o, why), command::status);
     EXPECT_EQ(o.remote, "up");
+    o = {};
+    EXPECT_EQ(parse({"--eval", "--slot", "S2", "--records", "r", "--fcp-slot", "f"}, o, why),
+              command::run);
+    EXPECT_EQ(branch_of(o), "raw/S2");
+    EXPECT_EQ(repo_dir_of(o, slot_id::s2, 7), "results/raw/S2-7");
+    o = {};
+    EXPECT_EQ(parse({"--eval", "--slot", "E0", "--records", "r", "--parts", "20"}, o, why),
+              command::run);
+    EXPECT_EQ(o.parts, 20);
+    o = {};
+    EXPECT_EQ(parse({"--eval", "--push-record", "r"}, o, why), command::push_record);
     for (const std::vector<std::string> &args : std::vector<std::vector<std::string>>{
              {"--eval"},
              {"--status"},
              {"--rehearsal", "--status"},
              {"--rehearsal", "--eval", "--status"},
-             {"--eval", "--slot", "S1", "--list", "l", "--records", "r"},
+             {"--eval", "--slot", "S1"},
+             {"--eval", "--records", "r"},
+             {"--eval", "--slot", "S1", "--records", "r", "--list", "l"},
+             {"--eval", "--slot", "E0", "--records", "r", "--n", "64"},
+             {"--eval", "--slot", "E0", "--records", "r", "--estimate", "t"},
+             {"--eval", "--slot", "E0", "--records", "r", "--partial"},
+             {"--eval", "--slot", "S1", "--records", "r", "--max-load15", "9"},
+             {"--eval", "--slot", "S1", "--records", "r", "--watchdog-s", "600"},
+             {"--eval", "--slot", "S1", "--records", "r", "--smoke"},
+             {"--eval", "--slot", "S1", "--records", "r", "--series", "r1"},
+             {"--eval", "--slot", "S1", "--records", "r", "--parts", "2"},
+             {"--eval", "--slot", "E0", "--records", "r", "--parts", "0"},
+             {"--eval", "--slot", "S1", "--records", "r", "--push-record", "r"},
+             {"--eval", "--push-record", "r", "--fcp-slot", "f"},
+             {"--rehearsal", "--series", "r1", "--slot", "E0", "--n", "64", "--records", "r",
+              "--estimate", "t", "--parts", "2"},
              {"--eval", "--status", "--slot", "S1"},
              {"--eval", "--status", "--list", "l"},
              {"--eval", "--status", "--n", "64"},
@@ -439,6 +465,8 @@ struct fake_world {
     int loss_checks = 0;
     std::vector<std::string> loss_dirs;
     std::string still_runs; // what the running hook says
+    eval_plan plan;         // eval mode's, and why it refuses ("" when it does not)
+    std::string plan_refusal;
 
     static std::string arg(const std::vector<std::string> &argv, const std::string &key)
     {
@@ -457,6 +485,15 @@ struct fake_world {
             commit = kCommit;
             why = "the checkout's tracked files have changes";
             return checkout_ok;
+        };
+        h.plan_eval = [this](const options &o, const std::string &commit, eval_plan &out,
+                             std::string &why) {
+            EXPECT_TRUE(o.eval);
+            EXPECT_EQ(commit, kCommit);
+            events.push_back("plan " + slot::name_of(o.slot));
+            out = plan;
+            why = plan_refusal;
+            return plan_refusal.empty();
         };
         h.records = [this](std::vector<record_dir> &out, std::string &) {
             EXPECT_FALSE(git_forbidden) << "records in smoke";
@@ -510,6 +547,11 @@ struct fake_world {
             }
             files[dir]["start.tsv"] = {
                 {"slot", slot}, {"attempt", arg(argv, "--attempt")}, {"n", n.empty() ? "NA" : n}};
+            for (const char *mode : {"eval", "rehearsal"}) {
+                if (std::find(argv.begin(), argv.end(), std::string("--") + mode) != argv.end()) {
+                    files[dir]["start.tsv"].emplace_back("mode", mode);
+                }
+            }
             const std::string reply = ready();
             replies.push_back(reply);
             events.push_back("reply " + reply);
@@ -974,6 +1016,164 @@ TEST(LaunchRun, AnSSlotRunsOneAttemptAndCountsItsAttempts)
     last.remote = w.remote;
     EXPECT_EQ(run_launch(o, last.make()), 2);
     EXPECT_TRUE(last.argvs.empty());
+}
+
+// ---- Eval mode ---------------------------------------------------------------------------------
+
+options eval_options(slot_id s)
+{
+    options o;
+    o.eval = true;
+    o.slot_set = true;
+    o.slot = s;
+    o.records = "/rec";
+    o.fcp_slot = "/build/fcp_slot";
+    return o;
+}
+
+std::string all_said(const fake_world &w)
+{
+    std::string all;
+    for (const std::string &s : w.said) {
+        all += s + "\n";
+    }
+    return all;
+}
+
+TEST(LaunchEval, RunsASlotWithWhatTheTagsSay)
+{
+    fake_world w;
+    w.plans = {{"valid"}};
+    w.plan.next = 4;
+    w.plan.args = {"--list", "/rec/inputs-S1-4/list", "--max-load15", "1.5"};
+    w.plan.watchdog_s = 600;
+    w.plan.inputs = {{"input_list", "results/prereg/s.tsv at " + kCommit + ", SHA-256 " + kSha}};
+    ASSERT_EQ(run_launch(eval_options(slot_id::s1), w.make()), 0) << all_said(w);
+    ASSERT_EQ(w.argvs.size(), 1u);
+    const std::vector<std::string> &argv = w.argvs[0];
+    EXPECT_TRUE(has(argv, "--eval"));
+    EXPECT_FALSE(has(argv, "--rehearsal"));
+    EXPECT_EQ(std::count(argv.begin(), argv.end(), "--list"), 1);
+    EXPECT_EQ(fake_world::arg(argv, "--list"), "/rec/inputs-S1-4/list");
+    EXPECT_EQ(fake_world::arg(argv, "--max-load15"), "1.5");
+    EXPECT_EQ(fake_world::arg(argv, "--attempt"), "4");
+    EXPECT_EQ(fake_world::arg(argv, "--commit"), kCommit);
+    EXPECT_EQ(fake_world::arg(argv, "--watchdog-s"), "600.000");
+    EXPECT_EQ(w.watchdogs, std::vector<double>{600});
+    // The checkout, then what may run, then the start record's push before the timing.
+    const std::size_t checkout = index_of(w.events, "checkout", 0),
+                      plan = index_of(w.events, "plan S1", 0), run = index_of(w.events, "run 4", 0),
+                      start = index_of(w.events,
+                                       "push raw/S1 results/raw/S1-4 fcp_launch: eval S1-4, start "
+                                       "record",
+                                       0),
+                      reply = index_of(w.events, "reply pushed", 0),
+                      files = index_of(w.events,
+                                       "push raw/S1 results/raw/S1-4 fcp_launch: eval S1-4, its "
+                                       "files",
+                                       0);
+    EXPECT_LT(checkout, plan);
+    EXPECT_LT(plan, run);
+    EXPECT_LT(run, start);
+    EXPECT_LT(start, reply);
+    EXPECT_LT(reply, files);
+    ASSERT_LT(files, w.events.size());
+    const aa::key_values launch = w.files["/rec/S1-4"][kLaunchFile];
+    EXPECT_EQ(value_of(launch, "mode"), "eval");
+    EXPECT_EQ(value_of(launch, "series"), "-");
+    EXPECT_EQ(value_of(launch, "branch"), "raw/S1");
+    EXPECT_EQ(value_of(launch, "record_dir"), "results/raw/S1-4");
+    EXPECT_EQ(value_of(launch, "watchdog_s"), "600.000");
+    EXPECT_EQ(value_of(launch, "input_list"), w.plan.inputs[0].second);
+    EXPECT_NE(all_said(w).find("a person stops ends S1 with no session"), std::string::npos);
+    // Blind: the outcome, and no duration.
+    EXPECT_NE(all_said(w).find("S1-4: valid"), std::string::npos);
+    EXPECT_EQ(all_said(w).find("wall_s"), std::string::npos);
+    EXPECT_EQ(all_said(w).find("12.5"), std::string::npos);
+}
+
+TEST(LaunchEval, PartsGoOnWhereTheyStoppedAndStopWhenAsked)
+{
+    fake_world w;
+    w.plans = {{"void"}, {"valid"}, {"valid"}, {"valid"}};
+    w.plan.next = 3;
+    w.plan.lengths = {100, 200, 300, 400};
+    w.plan.on_record = {{slot_id::e0, 1, 100, outcome::valid, ""},
+                        {slot_id::e0, 2, 200, outcome::void_d, "why"}};
+    w.plan.watchdog_s = 600;
+    options o = eval_options(slot_id::e0);
+    o.parts = 2;
+    ASSERT_EQ(run_launch(o, w.make()), 0) << all_said(w);
+    // n 200's second attempt is void and its third runs; n 300 is the second length, the last.
+    std::vector<std::string> ran;
+    for (const std::vector<std::string> &argv : w.argvs) {
+        ran.push_back(fake_world::arg(argv, "--attempt") + ":" + fake_world::arg(argv, "--n"));
+    }
+    EXPECT_EQ(ran, (std::vector<std::string>{"3:200", "4:200", "5:300"}));
+    EXPECT_FALSE(has(w.argvs[0], "--following-part"));
+    EXPECT_TRUE(has(w.argvs[1], "--following-part"));
+    EXPECT_NE(all_said(w).find("1 of 4 lengths have their part on record"), std::string::npos);
+    EXPECT_NE(all_said(w).find("stopping after 2 lengths"), std::string::npos);
+    EXPECT_EQ(all_said(w).find("wall_s"), std::string::npos);
+}
+
+TEST(LaunchEval, StartsNothingWhenItsPlanRefuses)
+{
+    fake_world w;
+    w.plan_refusal = "S1 comes after something";
+    EXPECT_EQ(run_launch(eval_options(slot_id::s1), w.make()), 2);
+    EXPECT_NE(all_said(w).find("refusing to start: S1 comes after something"), std::string::npos);
+    EXPECT_TRUE(w.argvs.empty());
+    EXPECT_TRUE(w.remote.empty());
+    fake_world c;
+    c.checkout_ok = false;
+    EXPECT_EQ(run_launch(eval_options(slot_id::s1), c.make()), 2);
+    EXPECT_TRUE(c.argvs.empty());
+    hooks none = c.make();
+    c.checkout_ok = true;
+    none.plan_eval = nullptr;
+    EXPECT_EQ(run_launch(eval_options(slot_id::s1), none), 2);
+    EXPECT_TRUE(c.argvs.empty());
+}
+
+TEST(LaunchEval, PushRecordKeepsTheModesApart)
+{
+    fake_world w;
+    w.plans = {{"valid"}};
+    w.plan.next = 1;
+    w.plan.watchdog_s = 600;
+    hooks h = w.make();
+    const auto push = h.push;
+    int pushes = 0;
+    h.push = [&](const std::string &b, const std::string &l, const std::string &r,
+                 const std::string &m, std::string &c, std::string &why) {
+        why = "network down";
+        return ++pushes == 1 && push(b, l, r, m, c, why); // the start record's alone
+    };
+    ASSERT_EQ(run_launch(eval_options(slot_id::s1), h), 4);
+    EXPECT_NE(all_said(w).find("fcp_launch --eval --push-record /rec/S1-1"), std::string::npos);
+    EXPECT_NE(all_said(w).find("S1-1: its files are not pushed"), std::string::npos);
+
+    options o;
+    o.push_record = "/rec/S1-1";
+    o.rehearsal = true;
+    o.series = "r1";
+    EXPECT_EQ(run_push_record(o, w.make()), 2);
+    EXPECT_NE(all_said(w).find("eval mode's: push it with --eval"), std::string::npos);
+    o = {};
+    o.push_record = "/rec/S1-1";
+    o.eval = true;
+    w.events.clear();
+    EXPECT_EQ(run_push_record(o, w.make()), 0) << all_said(w);
+    EXPECT_LT(index_of(w.events,
+                       "push raw/S1 results/raw/S1-1 fcp_launch: eval S1-1, its files "
+                       "(--push-record)",
+                       0),
+              w.events.size());
+    // A rehearsal's attempt does not go to eval mode's branches.
+    w.files["/rec/S1-1"]["start.tsv"] = {{"mode", "rehearsal"}, {"slot", "S1"}, {"attempt", "1"}};
+    EXPECT_EQ(run_push_record(o, w.make()), 2);
+    EXPECT_NE(all_said(w).find("not eval mode's"), std::string::npos);
 }
 
 TEST(LaunchRun, SmokeTouchesNoGit)

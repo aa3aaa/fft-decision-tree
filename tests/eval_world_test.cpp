@@ -1,16 +1,24 @@
-// Eval mode's view of GitHub (bench/eval_world.hpp): its activity list, the records' checks, and
+// Eval mode's view of GitHub (bench/eval_world.hpp) and what it runs a slot with
+// (bench/eval_start.hpp): GitHub's activity list, the records' checks, the file of options, and
 // the whole of it read from a bare repository in a temporary directory that stands in for GitHub,
 // with made-up push times. Nothing here reaches GitHub, runs a slot or times anything. E0's parts
 // name test lengths only as labels of made-up records.
-#include "eval_world.hpp"
+#include "digest.hpp"
+#include "eval_start.hpp"
 #include "launch_temp.hpp"
 #include "lengths.hpp"
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <sys/stat.h>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -424,6 +432,279 @@ TEST(EvalWorld, RefusesAFreezeWithoutItsBuilds)
     ASSERT_EQ(sh("git tag model-v1 && git push -q origin model-v1", g.work).exit, 0);
     EXPECT_FALSE(eval::read_world(g.from, v, why));
     refused(why, "git show failed");
+}
+
+// ---- What a slot runs with ----------------------------------------------------------------------
+
+// A whole eval-args.tsv, made up; change(slot, option) may give another row, or none.
+std::string args_text(const std::function<std::string(const std::string &row)> &change = {})
+{
+    std::string out = eval::args_header() + "\n";
+    for (const slot_id s : eval::kOrder) {
+        const std::string name = slot::name_of(s);
+        std::vector<std::string> rows{"--watchdog-s\tvalue\t900", "--max-load15\tvalue\t1.5"};
+        if (slot::is_part(s)) {
+            rows.insert(rows.end(), {"--estimate\tfile\tresults/prereg/theta0.txt",
+                                     "--vdsp\tvalue\tfft-else-dft", "--time-limit-s\tvalue\t3600"});
+            for (const std::string fit :
+                 {"b2_1", "b2_2", "b2_3", "b1fit_1", "b1fit_2", "b1fit_3"}) {
+                rows.push_back("--" + fit + "\tfile\tresults/prereg/" + fit + ".txt");
+            }
+        } else {
+            rows.push_back(std::string("--list\tfile\tresults/") + (name[0] == 'S' ? "prereg/s.tsv"
+                                                                    : name[0] == 'E'
+                                                                        ? "eval/e.tsv"
+                                                                        : "eval/t.tsv"));
+        }
+        for (const std::string &row : rows) {
+            const std::string line = name + "\t" + row;
+            out += change ? change(line) : line + "\n";
+        }
+    }
+    return out;
+}
+
+TEST(EvalStart, ReadsEverySlotsOptions)
+{
+    const std::vector<eval::slot_arg> a = eval::parse_args_file(args_text());
+    EXPECT_EQ(a.size(), 9u * 3u + 2u * 11u);
+    // --max-load15 may be left out; nothing else may.
+    const std::vector<std::string> whole{
+        "S1\t--list",       "S2\t--watchdog-s", "E3\t--list", "E0\t--estimate",
+        "T0\t--b2_2",       "E0\t--b1fit_3",    "T0\t--vdsp", "E0\t--time-limit-s",
+        "T3\t--watchdog-s", "S1\t--max-load15"};
+    for (const std::string &row : whole) {
+        const std::string text = args_text([&](const std::string &line) {
+            return line.rfind(row + "\t", 0) == 0 ? "" : line + "\n";
+        });
+        if (row == "S1\t--max-load15") {
+            EXPECT_NO_THROW(eval::parse_args_file(text));
+        } else {
+            refused(thrown([&] { eval::parse_args_file(text); }),
+                    row.substr(0, 2) + " has no " + row.substr(3));
+        }
+    }
+    // One row changed, or added.
+    const std::string s1 = "S1\t--list\tfile\tresults/prereg/s.tsv";
+    for (const std::string bad :
+         {"S1\t--list\tvalue\tresults/prereg/s.tsv", "S1\t--list\tfile\t/etc/passwd",
+          "S1\t--list\tfile\tresults/../secret", "S1\t--list\tfile\tresults/a b",
+          "S1\t--list\tfile\tresults/", "S1\t--list\tfile\tbench/launch.cpp", "S1\t--list\tfile",
+          "S1\t--list\tfile\tresults/prereg/s.tsv\tmore", "S9\t--list\tfile\tresults/prereg/s.tsv",
+          "S1\t--out\tvalue\tresults/x"}) {
+        EXPECT_THROW(eval::parse_args_file(args_text([&](const std::string &line) {
+                         return (line == s1 ? bad : line) + "\n";
+                     })),
+                     std::invalid_argument)
+            << bad;
+    }
+    for (const std::string more :
+         {"S1\t--list\tfile\tresults/prereg/s.tsv", "S1\t--estimate\tfile\tresults/prereg/t",
+          "E0\t--list\tfile\tresults/prereg/s.tsv", "S1\t--partial\tvalue\t1"}) {
+        EXPECT_THROW(eval::parse_args_file(args_text() + more + "\n"), std::invalid_argument)
+            << more;
+    }
+    for (const auto &[option, value] : {std::pair<std::string, std::string>{"E0\t--vdsp", "none"},
+                                        {"S1\t--watchdog-s", "119"},
+                                        {"S1\t--watchdog-s", "86401"},
+                                        {"E0\t--time-limit-s", "0"},
+                                        {"E0\t--time-limit-s", "-5"},
+                                        {"E0\t--time-limit-s", "1e9"},
+                                        {"S1\t--max-load15", "nan"},
+                                        {"S1\t--max-load15", ""}}) {
+        EXPECT_THROW(eval::parse_args_file(args_text([&](const std::string &line) {
+                         return (line.rfind(option + "\t", 0) == 0 ? option + "\tvalue\t" + value
+                                                                   : line) +
+                                "\n";
+                     })),
+                     std::invalid_argument)
+            << option << " " << value;
+    }
+    EXPECT_THROW(eval::parse_args_file(""), std::invalid_argument);
+    const std::string cut = args_text();
+    EXPECT_THROW(eval::parse_args_file(cut.substr(0, cut.size() - 1)), std::invalid_argument);
+}
+
+std::string file_text(const std::string &path)
+{
+    std::ifstream f(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+
+std::string sha_of(const std::string &s)
+{
+    return sha256_hex(std::span(reinterpret_cast<const std::uint8_t *>(s.data()), s.size()));
+}
+
+// The stand-in frozen with a whole set of inputs: s.tsv, theta0.txt and the fits.
+void freeze(stand_in &g, const std::string &args)
+{
+    ASSERT_EQ(sh("mkdir -p results/prereg && echo plans-of-S > results/prereg/s.tsv && "
+                 "for f in theta0 b2_1 b2_2 b2_3 b1fit_1 b1fit_2 b1fit_3; do "
+                 "echo $f-frozen > results/prereg/$f.txt; done",
+                 g.work)
+                  .exit,
+              0);
+    write_file(g.work + "/results/prereg/eval-args.tsv", args);
+    write_file(g.work + "/results/prereg/builds.tsv", kBuilds);
+    ASSERT_EQ(sh("git add -A && git commit -q -m freeze && git tag -a model-v1 -m frozen && "
+                 "git push -q origin main model-v1",
+                 g.work)
+                  .exit,
+              0);
+}
+
+TEST(EvalStart, TakesASlotsInputsFromTheTag)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    stand_in g;
+    freeze(g, args_text());
+    const std::string frozen = sh("git rev-parse HEAD", g.work).out.substr(0, 40);
+    const std::string records = g.t.path + "/records";
+    ASSERT_EQ(mkdir(records.c_str(), 0755), 0);
+    options o;
+    o.eval = true;
+    o.slot_set = true;
+    o.slot = slot_id::s1;
+    o.records = records;
+    const std::string build1(64, '1'), build2(64, '2');
+    eval_plan p;
+    std::string why;
+    // The checkout's own copies do not count.
+    write_file(g.work + "/results/prereg/s.tsv", "changed\n");
+    write_file(g.work + "/results/prereg/eval-args.tsv", "changed\n");
+    ASSERT_TRUE(eval::plan_slot(g.from, o, frozen, build1, p, why)) << why;
+    EXPECT_EQ(p.next, 1);
+    EXPECT_TRUE(p.on_record.empty());
+    EXPECT_TRUE(p.lengths.empty());
+    EXPECT_EQ(p.watchdog_s, 900);
+    const std::string list = records + "/inputs-S1-1/list";
+    EXPECT_EQ(p.args, (std::vector<std::string>{"--max-load15", "1.5", "--list", list}));
+    EXPECT_EQ(file_text(list), "plans-of-S\n");
+    EXPECT_EQ(value_of(p.inputs, "input_list"),
+              "results/prereg/s.tsv at " + frozen + ", SHA-256 " + sha_of("plans-of-S\n"));
+    EXPECT_EQ(value_of(p.inputs, "input_max-load15"), "1.5");
+    // Again (a preflight that failed): a new directory, and the first one is left alone.
+    ASSERT_TRUE(eval::plan_slot(g.from, o, frozen, build1, p, why)) << why;
+    EXPECT_EQ(p.args.back(), records + "/inputs-S1-1.2/list");
+
+    const auto refuses = [&](const options &with, const std::string &commit, const std::string &sha,
+                             const std::string &want) {
+        why.clear();
+        EXPECT_FALSE(eval::plan_slot(g.from, with, commit, sha, p, why)) << want;
+        refused(why, want);
+    };
+    refuses(o, kA, build1, "runs from model-v1's tree");
+    refuses(o, frozen, build2, "S1 runs build 1");
+    options s2 = o;
+    s2.slot = slot_id::s2;
+    refuses(s2, frozen, build2, "S2 comes after S1");
+
+    // An attempt that ran here and is not on GitHub: its number is not given away.
+    ASSERT_EQ(sh("mkdir S1-1 S1-1.2 && echo x > S1-1.2/start.tsv", records).exit, 0);
+    refuses(o, frozen, build1, "S1-1.2 holds an attempt that is not on GitHub");
+    ASSERT_EQ(sh("rm -r S1-1 S1-1.2", records).exit, 0);
+
+    // Once S1 has its session, S2 runs as attempt 2, on build 2.
+    ASSERT_EQ(sh("git checkout -q -- .", g.work).exit, 0);
+    const long long day1 = at("2027-01-01T10:00:00Z");
+    g.attempt("S1", 1, "2027-01-01T11:00:00Z", day1, day1 + 4000);
+    refuses(o, frozen, build1, "S1 has its session");
+    refuses(s2, frozen, build1, "S2 runs build 2");
+    ASSERT_TRUE(eval::plan_slot(g.from, s2, frozen, build2, p, why)) << why;
+    EXPECT_EQ(p.next, 2);
+    EXPECT_TRUE(p.on_record.empty());
+    EXPECT_EQ(p.args.back(), records + "/inputs-S2-2/list");
+}
+
+TEST(EvalStart, RefusesAFreezeWithoutItsOptionsOrFiles)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    for (const auto &[args, want] :
+         {std::pair<std::string, std::string>{"changed\n", "does not open with its header"},
+          {args_text([](const std::string &line) {
+               return line == "S1\t--list\tfile\tresults/prereg/s.tsv"
+                          ? "S1\t--list\tfile\tresults/prereg/gone.tsv\n"
+                          : line + "\n";
+           }),
+           "results/prereg/gone.tsv is not in the commit"}}) {
+        stand_in g;
+        freeze(g, args);
+        options o;
+        o.eval = true;
+        o.slot = slot_id::s1;
+        o.records = g.t.path;
+        eval_plan p;
+        std::string why;
+        EXPECT_FALSE(eval::plan_slot(g.from, o, sh("git rev-parse HEAD", g.work).out.substr(0, 40),
+                                     std::string(64, '1'), p, why));
+        refused(why, want);
+    }
+}
+
+TEST(EvalStart, EachSlotReadsItsOwnCommit)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    stand_in g;
+    freeze(g, args_text());
+    const auto head = [&] { return sh("git rev-parse HEAD", g.work).out.substr(0, 40); };
+    const std::string model = head();
+    const std::vector<eval::slot_arg> args = eval::parse_args_file(args_text());
+    eval::view v;
+    std::string why;
+    ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+    const std::string t = "results/eval/t.tsv";
+    EXPECT_EQ(eval::source_commit(g.from.git, v.w, slot_id::t1, t, why), "");
+    refused(why, "is not on main yet");
+
+    // eval-v1 holds E0's plans. T0's reach main through a merge, and main changes them later.
+    ASSERT_EQ(sh("mkdir results/eval && echo plans-of-E > results/eval/e.tsv && git add -A && "
+                 "git commit -q -m e && git tag -a eval-v1 -m e && git push -q origin main eval-v1",
+                 g.work)
+                  .exit,
+              0);
+    const std::string e = head();
+    ASSERT_EQ(sh("git checkout -q -b t0 && echo plans-of-T > results/eval/t.tsv && git add -A && "
+                 "git commit -q -m t && git checkout -q main && echo x > other && git add -A && "
+                 "git commit -q -m other && git merge -q --no-ff -m merged t0",
+                 g.work)
+                  .exit,
+              0);
+    const std::string merged = head();
+    ASSERT_EQ(sh("echo changed > results/eval/t.tsv && echo changed > results/eval/e.tsv && "
+                 "git commit -qam later && git push -q origin main",
+                 g.work)
+                  .exit,
+              0);
+    ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+    for (const auto &[s, commit, text] :
+         {std::tuple<slot_id, std::string, std::string>{slot_id::s3, model, "plans-of-S\n"},
+          {slot_id::e1, e, "plans-of-E\n"},
+          {slot_id::e3, e, "plans-of-E\n"},
+          {slot_id::t1, merged, "plans-of-T\n"},
+          {slot_id::t3, merged, "plans-of-T\n"}}) {
+        eval_plan p;
+        const std::string dir = g.t.path + "/in-" + slot::name_of(s);
+        ASSERT_TRUE(eval::write_inputs(g.from.git, v.w, s, args, dir, p, why)) << why;
+        EXPECT_EQ(file_text(dir + "/list"), text) << slot::name_of(s);
+        refused(value_of(p.inputs, "input_list"), " at " + commit + ", SHA-256 ");
+        // Never over a directory that is there.
+        EXPECT_FALSE(eval::write_inputs(g.from.git, v.w, s, args, dir, p, why));
+    }
+    for (const slot_id s : {slot_id::e0, slot_id::t0}) {
+        eval_plan p;
+        const std::string dir = g.t.path + "/in-" + slot::name_of(s);
+        ASSERT_TRUE(eval::write_inputs(g.from.git, v.w, s, args, dir, p, why)) << why;
+        EXPECT_EQ(p.args.size(), 2u * 10u); // all but --watchdog-s, which is the launcher's
+        EXPECT_EQ(file_text(dir + "/b1fit_3"), "b1fit_3-frozen\n");
+        EXPECT_EQ(p.watchdog_s, 900);
+    }
 }
 
 } // namespace

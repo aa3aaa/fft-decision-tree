@@ -1,8 +1,8 @@
 // fcp_launch, the launcher (docs/launch.md; docs/prereg.md §2 and §3). It numbers attempts from
 // the records pushed so far, runs fcp_slot for each one, pushes each attempt's start record before
 // its timing starts and the rest of its files when it ends, and runs E0's and T0's parts in
-// ascending N, a void part again up to 3 attempts. It runs rehearsals only so far; of eval mode
-// it has the rules for starting a slot and --status (bench/eval_rules.hpp, bench/eval_world.hpp).
+// ascending N, a void part again up to 3 attempts. In eval mode (docs/eval.md), what may start and
+// with what comes from GitHub (bench/eval_start.hpp).
 //
 // Everything that touches git, the child process, files or the clock comes through hooks, so the
 // tests run the launcher on fakes; bench/launch_git.hpp holds the real ones.
@@ -47,8 +47,9 @@ inline constexpr double kMinWatchdogS = 4 * kQuietWindowS;
 inline constexpr double kWatchdogGraceS = 10;
 
 struct options {
-    bool rehearsal = false; // --rehearsal, the only mode that runs slots so far
-    bool eval = false;      // --eval, which takes only --status so far (docs/eval.md)
+    bool rehearsal = false; // --rehearsal
+    bool eval = false;      // --eval (docs/eval.md): --status, a slot, or --push-record
+    int parts = 0;          // --parts: at most this many of E0's or T0's lengths; 0 for all
     std::string series;     // --series: names a rehearsal's record branches
     bool slot_set = false;
     slot::slot_id slot = slot::slot_id::s1;
@@ -69,10 +70,12 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
 
 // A series name: 1 to 16 of a-z, 0-9 and '-', not starting with '-'.
 bool series_ok(const std::string &s);
-// The record branch of a slot: rehearsal/<series>/<slot>.
+// The record branch of a slot: rehearsal/<series>/<slot>, or eval mode's raw/<slot>.
 std::string branch_of(const options &o);
 // An attempt's directory in the repository: results/prereg/rehearsal/<series>/<slot>-<attempt>.
 std::string repo_dir_of(const std::string &series, slot::slot_id s, int attempt);
+// The same in o's mode: eval mode's is results/raw/<slot>-<attempt>.
+std::string repo_dir_of(const options &o, slot::slot_id s, int attempt);
 
 // ---- Records -----------------------------------------------------------------------------------
 
@@ -151,10 +154,26 @@ struct child_end {
     std::uint64_t beats = 0;     // heartbeat bytes read
 };
 
+// What eval mode runs a slot with (bench/eval_start.hpp): all of it comes from GitHub and the
+// tagged commits, and nothing from the command line.
+struct eval_plan {
+    int next = 1;                       // the next attempt's number, over all slots
+    std::vector<judged> on_record;      // the slot's own attempts
+    std::vector<std::uint64_t> lengths; // E0 and T0: every length of the slot
+    std::vector<std::string> args;      // fcp_slot's options, its input files written out
+    double watchdog_s = 0;
+    aa::key_values inputs; // for launch.tsv: each input file, its commit and its SHA-256
+};
+
 struct hooks {
     // The checkout the launcher runs from: its tracked files unchanged, a GitHub noreply identity,
     // the remote known. false, with why, else. Not called in smoke.
     std::function<bool(std::string &commit, std::string &why)> checkout;
+    // Eval mode: what o's slot runs with, from the checkout's commit. false, with why, when the
+    // slot may not start or something cannot be read.
+    std::function<bool(const options &o, const std::string &commit, eval_plan &out,
+                       std::string &why)>
+        plan_eval;
     // Every attempt directory on the mode's record branches. Not called in smoke.
     std::function<bool(std::vector<record_dir> &out, std::string &why)> records;
     // Commits a local directory's record files into repo_dir on branch and pushes it,
@@ -215,9 +234,10 @@ inline constexpr double kPushRetryPauseS = 30;
 int run_launch(const options &o, const hooks &h);
 
 // --push-record: pushes one attempt's directory as it is, for an attempt whose launcher did not
-// push its files. Its slot and attempt come from its start.tsv; its series, when it has a
-// launch.tsv, must be --series. With no launch.tsv and no end record, the launcher ended with the
-// attempt: rule (d)'s loss check runs first, and its verdict goes into launch.tsv and rule-d.tsv.
+// push its files. Its slot and attempt come from its start.tsv, whose mode must be o's; its series,
+// when it has a launch.tsv, must be --series (eval mode has none). With no launch.tsv and no end
+// record, the launcher ended with the attempt: rule (d)'s loss check runs first, and its verdict
+// goes into launch.tsv and rule-d.tsv.
 int run_push_record(const options &o, const hooks &h);
 
 } // namespace fcp::bench::launch
