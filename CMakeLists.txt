@@ -20,6 +20,7 @@ endif()
 option(FCP_BUILD_TESTS "Build the GoogleTest suite (downloads GoogleTest)" ON)
 option(FCP_WERROR "Treat warnings as errors" ON)
 option(FCP_NATIVE "Tune for the Apple M4 (-mcpu=apple-m4); headline benchmarks use this" OFF)
+option(FCP_BUILD_2 "Build 2 of fcp_slot: its objects linked in reverse, functions aligned to 64 bytes" OFF)
 option(FCP_SANITIZE "AddressSanitizer + UndefinedBehaviorSanitizer on everything" OFF)
 option(FCP_MSAN "MemorySanitizer on the C core and its C driver (Linux only)" OFF)
 option(FCP_FUZZ "libFuzzer targets with ASan + UBSan (macOS: Apple clang ASan + LLVM's libFuzzer archive)" OFF)
@@ -134,6 +135,15 @@ if(FCP_NATIVE)
     message(FATAL_ERROR "FCP_NATIVE: this compiler does not accept -mcpu=apple-m4")
   endif()
   add_compile_options(-mcpu=apple-m4)
+endif()
+
+# Build 2 of the headline binary (docs/prereg.md section 3, Seeds and builds). bench/CMakeLists.txt
+# reverses the link; nothing else differs from build 1.
+if(FCP_BUILD_2)
+  if(CMAKE_VERSION VERSION_LESS 3.27)
+    message(FATAL_ERROR "FCP_BUILD_2 needs CMake 3.27 or later ($<LIST:REVERSE>)")
+  endif()
+  add_compile_options(-falign-functions=64)
 endif()
 
 enable_testing()

@@ -148,15 +148,34 @@ if(TARGET fcp_planner)
                                             fcp_in_context_lib)
   target_include_directories(fcp_slot_lib PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slot_lib PRIVATE ${FCP_WARNINGS})
-  add_executable(fcp_slot slot_main.cpp clockdiag_sys.cpp)
-  target_link_libraries(fcp_slot PRIVATE fcp_slot_lib)
-  target_include_directories(fcp_slot PRIVATE ${PROJECT_SOURCE_DIR}/planner
-                                              ${PROJECT_SOURCE_DIR}/tests)
-  target_compile_options(fcp_slot PRIVATE ${FCP_WARNINGS})
-  target_compile_definitions(fcp_slot PRIVATE
+  add_library(fcp_slot_main OBJECT slot_main.cpp clockdiag_sys.cpp)
+  target_link_libraries(fcp_slot_main PRIVATE fcp_slot_lib)
+  target_include_directories(fcp_slot_main PRIVATE ${PROJECT_SOURCE_DIR}/planner
+                                                   ${PROJECT_SOURCE_DIR}/tests)
+  target_compile_options(fcp_slot_main PRIVATE ${FCP_WARNINGS})
+  target_compile_definitions(fcp_slot_main PRIVATE
     FCP_SLOT_BUILD_TYPE="$<CONFIG>"
     FCP_SLOT_NATIVE=$<BOOL:${FCP_NATIVE}>
-    FCP_SLOT_BUILD=1)
+    FCP_SLOT_BUILD=$<IF:$<BOOL:${FCP_BUILD_2}>,2,1>)
+  # fcp_slot is the headline binary, so its link order is part of the experiment: build 2 links
+  # the object files in the reverse of build 1's order (docs/prereg.md section 3). Both therefore
+  # name every object file themselves and link no archive, from which the linker would take members
+  # in an order of its own. A library missing here fails the link. tools/compare_builds.py checks
+  # the two builds, from the link maps among other things.
+  set(_fcp_slot_objects "")
+  foreach(_lib IN ITEMS fcp_slot_main fcp_slot_lib fcp_micro_lib fcp_clockdiag2_lib
+                        fcp_clockdiag_lib fcp_vdsp_lib fcp_in_context_lib fcp_planner fcp_bench
+                        fcp_ref fcp_core)
+    list(APPEND _fcp_slot_objects "$<TARGET_OBJECTS:${_lib}>")
+  endforeach()
+  if(FCP_BUILD_2)
+    set(_fcp_slot_objects "$<LIST:REVERSE,${_fcp_slot_objects}>")
+  endif()
+  add_executable(fcp_slot "${_fcp_slot_objects}")
+  set_target_properties(fcp_slot PROPERTIES LINKER_LANGUAGE CXX)
+  target_link_libraries(fcp_slot PRIVATE "-framework Accelerate" "-framework CoreFoundation"
+                                         "-framework IOKit")
+  target_link_options(fcp_slot PRIVATE "LINKER:-map,$<TARGET_FILE:fcp_slot>.map")
   # The launcher (docs/launch.md): fcp_slot's attempts, their start records pushed before timing
   # and their files after, E0's and T0's parts in ascending N. Rehearsal mode so far. Its logic
   # runs on injected hooks; launch_git.cpp holds the real ones (posix_spawn and git's plumbing).
