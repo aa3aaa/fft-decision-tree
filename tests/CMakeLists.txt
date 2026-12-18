@@ -358,6 +358,12 @@ if(APPLE)
     PRIVATE FCP_PROVENANCE_SCRIPT="${PROJECT_SOURCE_DIR}/tools/check_provenance.sh")
   target_compile_options(fcp_launch_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_launch_tests DISCOVERY_MODE PRE_TEST)
+  # The ledger reader on attempts that run_slot makes on the fake machine, and on files changed by
+  # hand. It lowers small train plans, and times nothing.
+  add_executable(fcp_reader_tests reader_test.cpp)
+  target_link_libraries(fcp_reader_tests PRIVATE fcp_reader_lib GTest::gtest_main)
+  target_compile_options(fcp_reader_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_reader_tests DISCOVERY_MODE PRE_TEST)
   # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.
   # B3m's and B4's in-context timer with a fake clock: it runs piece plans, and times nothing.
   add_executable(fcp_in_context_tests in_context_test.cpp)

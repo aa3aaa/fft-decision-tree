@@ -230,5 +230,10 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   [slot.md](slot.md) §4): `fcp_slot` stops timing a candidate once its cell is missing, and times a
   length lost whole to round flags again once the Mac is quiet, as `fcp_stageb` does. By a model
   from Stage B's two ledgers, an E session falls from about 31 hours to about 14. `void.tsv` also
-  gives (b) and (c) as the prereg is written. Both are tested on a fake clock; neither has run on
-  the Mac yet.
+  gives (b) and (c) as the prereg is written. Both are tested on a fake clock. The first ran on the
+  Mac in a smoke on 18 Dec 2026; the second has not yet.
+- the ledger reader, the seventh piece of PR E ([reader.md](reader.md)): `fcp_read` works an
+  attempt out again from its ledger, refuses one whose own files differ, and writes the tables
+  `fcp_gate` and `fcp_outcomes` read, under deviations 12 and 13 and as the prereg is written. It
+  also gathers E0's and T0's planning times. Rehearsals only. It is tested on attempts made on a
+  fake machine, and on files changed by hand.

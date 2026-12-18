@@ -172,6 +172,16 @@ if(TARGET fcp_planner)
   target_include_directories(fcp_slotlist PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slotlist PRIVATE ${FCP_WARNINGS})
 
+  # The ledger reader (docs/reader.md): an attempt worked out again from its ledger, and the tables
+  # of fcp_gate and fcp_outcomes. It times nothing.
+  add_library(fcp_reader_lib STATIC reader.cpp)
+  target_link_libraries(fcp_reader_lib PUBLIC fcp_launch_lib fcp_analysis)
+  target_include_directories(fcp_reader_lib PUBLIC ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_reader_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_read reader_main.cpp)
+  target_link_libraries(fcp_read PRIVATE fcp_reader_lib)
+  target_compile_options(fcp_read PRIVATE ${FCP_WARNINGS})
+
   # B3m's and B4's in-context timer (docs/planners/b3m.md section 7), behind injected hooks so its
   # tests time nothing.
   add_library(fcp_in_context_lib STATIC in_context.cpp)

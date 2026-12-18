@@ -1,15 +1,16 @@
 # The secondary outcomes: the analysis of E1 to E3 and T1 to T3
 
 Status: **a piece of PR E of M4**, built early because it depends on nothing else. It computes the
-outcomes of `docs/prereg.md` §6 from two tables. Reading the slot ledgers into those tables comes
-with the launcher and its ledger format (PR E).
+outcomes of `docs/prereg.md` §6 from two tables. `fcp_read` makes those tables from the slot
+ledgers ([reader.md](reader.md)).
 
 - Code: `analysis/outcomes.*` and `fcp_outcomes`. `analysis/table.*` holds what it shares with the
   gate ([gate.md](gate.md)): the table reader, the classes and §5's class-stratified bootstrap.
 - Tests: `tests/outcomes_test.cpp`.
 
 Everything under `analysis/` is frozen at `model-v1` (`docs/prereg.md` §2). Planning time and
-break-even calls (from E0) are not here; they come with the launcher.
+break-even calls (from E0) are not here: [reader.md](reader.md) §4 has the planning times, and
+break-even calls are still to come.
 
 ## 1. Input
 

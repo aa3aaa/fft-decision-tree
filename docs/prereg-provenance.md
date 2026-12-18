@@ -36,6 +36,7 @@ is given from the activity log beside it.
 | deviations 9–11 pushed (branch `m4/deviations-9-11`, created at `01fcf16`) | — | `1f86c8cd769e7439dc1d805b250c1f2ade9d6809`, `0c957a9ae1c5b96b046c17d69f52eb6c7d39056d`, `01fcf1676925ca64771b5a45c201997805bc6adc` | 2026-12-10T01:17:59Z | activity log (branch creation) |
 | deviations 9–11 merged into `main` | merge `a7f196474e03d7320272b5b29bef2f89f2bec293` | `01fcf1676925ca64771b5a45c201997805bc6adc` | 2026-12-10T01:33:54Z | activity log (PR merge) |
 | deviations 12 and 13 pushed (branch `m4/session-rules`, created at `a9f4fdf`) | — | `832074f624636827e835cee0852612afdd765cb7`, `f785b02f2cbbfdd44b70034532d8efe84d6e4445` | 2026-12-18T05:15:26Z | activity log (branch creation) |
+| deviations 12 and 13 merged into `main` | merge `114698daa3c82e9224c9ca247d339c31beb62783` | `8d96ecf15537c4dc991650533c4c3179294c52fa` | 2026-12-18T05:51:36Z | activity log (PR merge) |
 
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
