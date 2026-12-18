@@ -674,6 +674,7 @@ bool git_store::records(std::vector<record_dir> &out, std::string &why) const
         why = "git for-each-ref failed";
         return false;
     }
+    const std::string layout = by_series ? "<series>/<slot>-<attempt>" : "<slot>-<attempt>";
     struct source {
         std::string ref, branch, only; // only: the directories' names it is read for ("" all)
     };
@@ -716,10 +717,11 @@ bool git_store::records(std::vector<record_dir> &out, std::string &why) const
         while (std::getline(ps, path)) {
             const std::string rest_path = path.substr(root.size() + 1);
             const std::size_t a = rest_path.find('/');
-            const std::size_t b = a == std::string::npos ? a : rest_path.find('/', a + 1);
+            const std::size_t b =
+                a == std::string::npos || !by_series ? a : rest_path.find('/', a + 1);
             if (b == std::string::npos || rest_path.find('/', b + 1) != std::string::npos) {
-                why = src.branch + " holds " + path +
-                      ", which is in no attempt's directory (<series>/<slot>-<attempt>/)";
+                why = src.branch + " holds " + path + ", which is in no attempt's directory (" +
+                      layout + "/)";
                 return false;
             }
             found[rest_path.substr(0, b)].push_back(rest_path.substr(b + 1));
@@ -737,14 +739,14 @@ bool git_store::records(std::vector<record_dir> &out, std::string &why) const
             if (seen.count(key) != 0 || key.compare(0, src.only.size(), src.only) != 0) {
                 continue;
             }
-            const std::size_t slash = key.find('/');
-            const std::string series = key.substr(0, slash), dir = key.substr(slash + 1);
+            const std::size_t slash = by_series ? key.find('/') : std::string::npos;
+            const std::string series = by_series ? key.substr(0, slash) : "";
+            const std::string dir = by_series ? key.substr(slash + 1) : key;
             const std::size_t dash = dir.rfind('-');
             const std::string k = dash == std::string::npos ? "" : dir.substr(dash + 1);
-            if (!series_ok(series) || k.empty() || k.size() > 3 ||
+            if ((by_series && !series_ok(series)) || k.empty() || k.size() > 3 ||
                 k.find_first_not_of("0123456789") != std::string::npos) {
-                why = src.branch + " holds " + root + "/" + key +
-                      ", which is not <series>/<slot>-<attempt>";
+                why = src.branch + " holds " + root + "/" + key + ", which is not " + layout;
                 return false;
             }
             seen.insert(key);
@@ -766,8 +768,18 @@ bool git_store::records(std::vector<record_dir> &out, std::string &why) const
                 return true;
             };
             if (!read("start.tsv", r.start) || !read("end.tsv", r.end) ||
-                !read("void.tsv", r.voids) || !read(kLaunchFile, r.launch)) {
+                !read("void.tsv", r.voids) || !read(kLaunchFile, r.launch) ||
+                !read(kRuleDFile, r.rule_d)) {
                 return false;
+            }
+            if (!by_series) {
+                const proc_result last =
+                    git({"log", "-1", "--format=%H", src.ref, "--", root + "/" + key});
+                r.commit = trimmed(last.out);
+                if (last.exit != 0 || !is_hex(r.commit, 40)) {
+                    why = "git log of " + key + " failed";
+                    return false;
+                }
             }
             out.push_back(std::move(r));
         }

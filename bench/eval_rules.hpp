@@ -1,6 +1,6 @@
 // Eval mode's rules for starting a slot (docs/eval.md; docs/prereg.md §2, Eval mode and the
 // launcher, and §3, Slots and Attempts), as functions of what GitHub and the Mac say. They read,
-// run and time nothing: fcp_launch does not use them yet.
+// run and time nothing; bench/eval_world.hpp reads what they judge.
 #pragma once
 
 #include "launch.hpp"

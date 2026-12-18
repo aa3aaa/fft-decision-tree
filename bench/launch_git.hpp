@@ -56,9 +56,12 @@ struct git_store {
     std::string remote = "origin";
     std::string prefix = kRehearsalPrefix; // the record branches: <prefix>/...
     std::string root = kRehearsalRoot;     // their attempts' directories
-    std::string provenance;                // default: <top level>/tools/check_provenance.sh
-    env_list env;     // added to every git call (the tests: an empty global config)
-    std::string head; // the commit run from, once checked
+    // Rehearsals: <prefix>/<series>/<slot> holds <root>/<series>/<slot>-<k>/. false, for eval
+    // mode: <prefix>/<slot> holds <root>/<slot>-<k>/, and records() gives each one's commit.
+    bool by_series = true;
+    std::string provenance; // default: <top level>/tools/check_provenance.sh
+    env_list env;           // added to every git call (the tests: an empty global config)
+    std::string head;       // the commit run from, once checked
     // Per branch, the last commit whose push git called failed (it may have reached the remote).
     mutable std::map<std::string, std::string> tried;
 

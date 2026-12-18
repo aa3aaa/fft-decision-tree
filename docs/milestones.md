@@ -242,4 +242,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   `tools/compare_builds.py` checks that nothing else differs. It has not run on the Mac yet.
 - eval mode's rules for starting a slot, the ninth piece of PR E ([eval.md](eval.md)): the tags,
   the order of the slots, the restart before S3, E3 and T3, `builds.tsv`, the attempts a slot may
-  have, and when its times may be read. The launcher does not use them yet.
+  have, and when its times may be read
+- eval mode's view of GitHub, the tenth piece of PR E ([eval.md](eval.md) §4): the tags,
+  `builds.tsv`, the attempts on record and when GitHub received them. `fcp_launch --eval --status`
+  shows what may start. It starts no slot yet.

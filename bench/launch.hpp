@@ -1,8 +1,8 @@
 // fcp_launch, the launcher (docs/launch.md; docs/prereg.md §2 and §3). It numbers attempts from
 // the records pushed so far, runs fcp_slot for each one, pushes each attempt's start record before
 // its timing starts and the rest of its files when it ends, and runs E0's and T0's parts in
-// ascending N, a void part again up to 3 attempts. Rehearsal mode only so far: eval mode, its tags
-// and builds.tsv come later.
+// ascending N, a void part again up to 3 attempts. It runs rehearsals only so far; of eval mode
+// it has the rules for starting a slot and --status (bench/eval_rules.hpp, bench/eval_world.hpp).
 //
 // Everything that touches git, the child process, files or the clock comes through hooks, so the
 // tests run the launcher on fakes; bench/launch_git.hpp holds the real ones.
@@ -23,6 +23,10 @@ inline constexpr int kMaxAttempts = 3; // per slot, and per length for parts (§
 // Where a rehearsal's records go: its branches, and their files' directory in the repository.
 inline constexpr const char *kRehearsalPrefix = "rehearsal";
 inline constexpr const char *kRehearsalRoot = "results/prereg/rehearsal";
+// Where eval mode's records go: raw/<slot>, with each attempt in results/raw/<slot>-<k>/ (§3,
+// Ledger).
+inline constexpr const char *kRawPrefix = "raw";
+inline constexpr const char *kRawRoot = "results/raw";
 // The launcher's own files in each attempt's directory, written when the attempt has ended: its
 // record, and every line fcp_slot printed (a failed preflight's log among them, §3 Attempts).
 inline constexpr const char *kLaunchFile = "launch.tsv";
@@ -43,7 +47,8 @@ inline constexpr double kMinWatchdogS = 4 * kQuietWindowS;
 inline constexpr double kWatchdogGraceS = 10;
 
 struct options {
-    bool rehearsal = false; // --rehearsal, the only mode so far
+    bool rehearsal = false; // --rehearsal, the only mode that runs slots so far
+    bool eval = false;      // --eval, which takes only --status so far (docs/eval.md)
     std::string series;     // --series: names a rehearsal's record branches
     bool slot_set = false;
     slot::slot_id slot = slot::slot_id::s1;
@@ -58,7 +63,7 @@ struct options {
     double watchdog_s = kRehearsalWatchdogS; // --watchdog-s
 };
 
-enum class command : std::uint8_t { usage, run, push_record };
+enum class command : std::uint8_t { usage, run, push_record, status };
 // The command line without the program's name.
 command parse_args(const std::vector<std::string> &args, options &o, std::string &why);
 
@@ -79,7 +84,9 @@ struct record_dir {
     int attempt = 0;
     aa::key_values start, end, voids;
     std::string series;
-    aa::key_values launch; // launch.tsv
+    aa::key_values launch;      // launch.tsv
+    aa::key_values rule_d = {}; // rule-d.tsv
+    std::string commit = "";    // eval mode's records: the last commit that changed its files
 };
 
 enum class outcome : std::uint8_t {
