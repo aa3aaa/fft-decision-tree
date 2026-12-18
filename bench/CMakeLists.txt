@@ -180,7 +180,7 @@ if(TARGET fcp_planner)
   # and their files after, E0's and T0's parts in ascending N. Rehearsal mode so far. Its logic
   # runs on injected hooks; launch_git.cpp holds the real ones (posix_spawn and git's plumbing).
   add_library(fcp_launch_lib STATIC launch.cpp launch_git.cpp rule_d.cpp eval_rules.cpp
-    eval_world.cpp)
+    eval_world.cpp eval_start.cpp)
   target_link_libraries(fcp_launch_lib PUBLIC fcp_slot_lib)
   target_compile_options(fcp_launch_lib PRIVATE ${FCP_WARNINGS})
   add_executable(fcp_launch launch_main.cpp)

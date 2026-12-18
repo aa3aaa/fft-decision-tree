@@ -18,7 +18,7 @@
 // results/prereg/rehearsal/NAME/<slot>-<k>/. --records must be outside the checkout.
 // The exit codes are run_launch's (bench/launch.hpp).
 #include "digest.hpp"
-#include "eval_world.hpp"
+#include "eval_start.hpp"
 #include "launch.hpp"
 #include "launch_git.hpp"
 
@@ -41,15 +41,19 @@ using namespace fcp::bench::launch;
 
 int usage(const std::string &why)
 {
-    std::fprintf(stderr,
-                 "fcp_launch: %s\n"
-                 "usage: fcp_launch --rehearsal --series NAME --slot SLOT --records DIR\n"
-                 "                  (--list FILE | --n N[,N...] --estimate THETA0 ...)\n"
-                 "                  [--remote NAME] [--fcp-slot PATH] [--watchdog-s S] [--smoke]\n"
-                 "                  [fcp_slot's options]\n"
-                 "       fcp_launch --rehearsal --series NAME --push-record DIR [--remote NAME]\n"
-                 "       fcp_launch --eval --status [--remote NAME]\n",
-                 why.c_str());
+    std::fprintf(
+        stderr,
+        "fcp_launch: %s\n"
+        "usage: fcp_launch --rehearsal --series NAME --slot SLOT --records DIR\n"
+        "                  (--list FILE | --n N[,N...] --estimate THETA0 ...)\n"
+        "                  [--remote NAME] [--fcp-slot PATH] [--watchdog-s S] [--smoke]\n"
+        "                  [fcp_slot's options]\n"
+        "       fcp_launch --rehearsal --series NAME --push-record DIR [--remote NAME]\n"
+        "       fcp_launch --eval --status [--remote NAME]\n"
+        "       fcp_launch --eval --slot SLOT --records DIR [--parts K] [--fcp-slot PATH]\n"
+        "                  [--remote NAME]\n"
+        "       fcp_launch --eval --push-record DIR [--remote NAME]\n",
+        why.c_str());
     return 2;
 }
 
@@ -80,11 +84,11 @@ int main(int argc, char **argv)
         return usage(why);
     }
 
+    eval::sources from;
+    from.git.remote = o.remote;
+    from.activity = eval::gh_activity;
+    from.boot = real_system().boot;
     if (cmd == command::status) {
-        eval::sources from;
-        from.git.remote = o.remote;
-        from.activity = eval::gh_activity;
-        from.boot = real_system().boot;
         eval::view v;
         if (!eval::read_world(from, v, why)) {
             std::fprintf(stderr, "fcp_launch: cannot say what eval mode may start: %s\n",
@@ -129,6 +133,17 @@ int main(int argc, char **argv)
 
     git_store g;
     g.remote = o.remote;
+    if (o.eval) {
+        g.prefix = kRawPrefix;
+        g.root = kRawRoot;
+        g.by_series = false;
+    }
+    h.plan_eval = [&from](const options &with, const std::string &commit, eval_plan &out,
+                          std::string &w) {
+        std::string sha;
+        return sha256_file(with.fcp_slot, sha, w) &&
+               eval::plan_slot(from, with, commit, sha, out, w);
+    };
     h.checkout = [&g, &o](std::string &commit, std::string &w) {
         if (!g.checkout(commit, w)) {
             return false;

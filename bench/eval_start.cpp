@@ -1,0 +1,274 @@
+// What eval mode runs a slot with (bench/eval_start.hpp).
+#include "eval_start.hpp"
+
+#include "digest.hpp"
+
+#include <cerrno>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <set>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <sys/stat.h>
+
+namespace fcp::bench::launch::eval {
+
+namespace {
+
+using slot::slot_id;
+
+[[noreturn]] void refuse(const std::string &what)
+{
+    throw std::invalid_argument(std::string(kArgsFile) + ": " + what);
+}
+
+enum class kind { file, number, vdsp };
+const std::map<std::string, kind> kOptions{
+    {"--list", kind::file},           {"--estimate", kind::file},
+    {"--b2_1", kind::file},           {"--b2_2", kind::file},
+    {"--b2_3", kind::file},           {"--b1fit_1", kind::file},
+    {"--b1fit_2", kind::file},        {"--b1fit_3", kind::file},
+    {"--vdsp", kind::vdsp},           {"--max-load15", kind::number},
+    {"--time-limit-s", kind::number}, {"--watchdog-s", kind::number}};
+
+std::set<std::string> required(slot_id s)
+{
+    if (!slot::is_part(s)) {
+        return {"--list", "--watchdog-s"};
+    }
+    return {"--estimate", "--b2_1",    "--b2_2", "--b2_3",         "--b1fit_1",
+            "--b1fit_2",  "--b1fit_3", "--vdsp", "--time-limit-s", "--watchdog-s"};
+}
+
+// A path in the repository under results/, with no step up and nothing a shell or git would read
+// as more than a name.
+bool path_ok(const std::string &p)
+{
+    return p.rfind("results/", 0) == 0 && p.back() != '/' && p.find("..") == std::string::npos &&
+           p.find("//") == std::string::npos &&
+           p.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                               "0123456789-_./") == std::string::npos;
+}
+
+bool number_of(const std::string &s, double &x)
+{
+    char *end = nullptr;
+    x = std::strtod(s.c_str(), &end);
+    return !s.empty() && s.find_first_not_of("0123456789.") == std::string::npos &&
+           end == s.c_str() + s.size() && std::isfinite(x) && x > 0;
+}
+
+std::string first_line(const std::string &s)
+{
+    return s.substr(0, s.find('\n'));
+}
+
+bool is_there(const std::string &path)
+{
+    struct stat st{};
+    return lstat(path.c_str(), &st) == 0;
+}
+
+} // namespace
+
+std::string args_header()
+{
+    return "slot\toption\tkind\tvalue";
+}
+
+std::vector<slot_arg> parse_args_file(const std::string &text)
+{
+    std::istringstream in(text);
+    std::string line;
+    if (text.empty() || text.back() != '\n' || !std::getline(in, line) || line != args_header()) {
+        refuse("it does not open with its header, or is cut off");
+    }
+    std::vector<slot_arg> out;
+    std::map<slot_id, std::set<std::string>> have;
+    while (std::getline(in, line)) {
+        std::istringstream f(line);
+        slot_arg a;
+        std::string name, what, more;
+        if (!std::getline(f, name, '\t') || !std::getline(f, a.option, '\t') ||
+            !std::getline(f, what, '\t') || !std::getline(f, a.value, '\t') ||
+            std::getline(f, more, '\t') || !slot::parse_slot(name, a.slot)) {
+            refuse("not a row of it: " + line);
+        }
+        const auto o = kOptions.find(a.option);
+        if (o == kOptions.end() ||
+            (required(a.slot).count(a.option) == 0 && a.option != "--max-load15")) {
+            refuse(name + " does not take " + a.option);
+        }
+        a.file = o->second == kind::file;
+        double x = 0;
+        const bool ok = a.file                    ? path_ok(a.value)
+                        : o->second == kind::vdsp ? a.value == "dft" || a.value == "fft-else-dft"
+                                                  : number_of(a.value, x);
+        if (what != (a.file ? "file" : "value") || !ok) {
+            refuse("not a " + std::string(a.file ? "file" : "value") + " for " + a.option + ": " +
+                   line);
+        }
+        if (a.option == "--watchdog-s" && (x < kMinWatchdogS || x > 86400)) {
+            refuse(name + "'s --watchdog-s is not from 120 to 86400");
+        }
+        if (!have[a.slot].insert(a.option).second) {
+            refuse(name + " has " + a.option + " twice");
+        }
+        out.push_back(a);
+    }
+    for (const slot_id s : kOrder) {
+        for (const std::string &option : required(s)) {
+            if (have[s].count(option) == 0) {
+                refuse(slot::name_of(s) + " has no " + option);
+            }
+        }
+    }
+    return out;
+}
+
+std::string source_commit(const git_store &g, const world &w, slot_id s, const std::string &path,
+                          std::string &why)
+{
+    const std::string name = slot::name_of(s);
+    if (name[0] == 'S' || slot::is_part(s)) {
+        return w.on_github.model_v1;
+    }
+    if (name[0] == 'E') {
+        return w.on_github.eval_v1;
+    }
+    const std::string main = "refs/fcp/" + g.remote + "/main";
+    const proc_result f =
+        g.git({"fetch", "--quiet", "--no-tags", g.remote, "+refs/heads/main:" + main});
+    const proc_result l = g.git({"log", "--first-parent", "--diff-merges=first-parent", "--reverse",
+                                 "--format=%H", main, "--", path});
+    if (f.exit != 0 || l.exit != 0) {
+        why = "git cannot read main's history of " + path;
+        return "";
+    }
+    if (l.out.empty()) {
+        why = path + " is not on main yet";
+    }
+    return first_line(l.out);
+}
+
+bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vector<slot_arg> &args,
+                  const std::string &dir, eval_plan &out, std::string &why)
+{
+    if (mkdir(dir.c_str(), 0755) != 0) {
+        why = "cannot make " + dir + ": " + std::strerror(errno);
+        return false;
+    }
+    for (const slot_arg &a : args) {
+        if (a.slot != s) {
+            continue;
+        }
+        if (a.option == "--watchdog-s") {
+            out.watchdog_s = std::strtod(a.value.c_str(), nullptr);
+            continue;
+        }
+        std::string value = a.value;
+        if (a.file) {
+            const std::string commit = source_commit(g, w, s, a.value, why);
+            if (commit.empty()) {
+                return false;
+            }
+            const proc_result b = g.git({"show", commit + ":" + a.value});
+            if (b.exit != 0) {
+                why = a.value + " is not in the commit " + commit;
+                return false;
+            }
+            const std::string option = a.option.substr(2);
+            value = dir + "/" + option;
+            std::ofstream file(value, std::ios::binary);
+            file << b.out;
+            file.close();
+            if (!file) {
+                why = "cannot write " + value;
+                return false;
+            }
+            const auto *bytes = reinterpret_cast<const std::uint8_t *>(b.out.data());
+            out.inputs.emplace_back("input_" + option,
+                                    a.value + " at " + commit + ", SHA-256 " +
+                                        sha256_hex(std::span(bytes, b.out.size())));
+        } else {
+            out.inputs.emplace_back("input_" + a.option.substr(2), a.value);
+        }
+        out.args.insert(out.args.end(), {a.option, value});
+    }
+    return true;
+}
+
+bool plan_slot(const sources &from, const options &o, const std::string &commit,
+               const std::string &fcp_slot_sha256, eval_plan &out, std::string &why)
+{
+    out = {};
+    view v;
+    if (!read_world(from, v, why)) {
+        return false;
+    }
+    why = start_refusal(o.slot, v.w);
+    if (why.empty()) {
+        why = build_refusal(v.builds, o.slot, fcp_slot_sha256);
+    }
+    if (why.empty() && commit != v.w.on_github.model_v1) {
+        why = "the launcher runs from model-v1's tree, and the checkout is at " + commit;
+    }
+    if (!why.empty()) {
+        return false;
+    }
+    out.next = static_cast<int>(v.w.attempts.size()) + 1;
+    for (const attempt &a : v.w.attempts) {
+        if (a.result.slot == o.slot) {
+            out.on_record.push_back(a.result);
+        }
+    }
+    if (slot::is_part(o.slot)) {
+        out.lengths = o.slot == slot_id::e0 ? v.w.test_a : v.w.test_b;
+    }
+    // An attempt starts at its start record. One with this number here is not on GitHub, so it was
+    // never pushed, and a new one would take its number.
+    const std::string k = std::to_string(out.next);
+    for (const slot_id s : kOrder) {
+        const std::string base = o.records + "/" + slot::name_of(s) + "-" + k;
+        for (int t = 1; t <= 99; ++t) {
+            const std::string dir = t == 1 ? base : base + "." + std::to_string(t);
+            if (is_there(dir + "/start.tsv")) {
+                why = dir + " holds an attempt that is not on GitHub: push it first (--eval "
+                            "--push-record)";
+                return false;
+            }
+            if (!is_there(dir)) {
+                break;
+            }
+        }
+    }
+    git_store g = from.git;
+    const proc_result text = g.git({"show", v.w.on_github.model_v1 + ":" + kArgsFile});
+    if (text.exit != 0) {
+        why = std::string("model-v1 has no ") + kArgsFile;
+        return false;
+    }
+    std::vector<slot_arg> args;
+    try {
+        args = parse_args_file(text.out);
+    } catch (const std::invalid_argument &e) {
+        why = e.what();
+        return false;
+    }
+    for (int t = 1; t <= 99; ++t) {
+        const std::string dir = o.records + "/inputs-" + slot::name_of(o.slot) + "-" + k +
+                                (t == 1 ? "" : "." + std::to_string(t));
+        if (!is_there(dir)) {
+            return write_inputs(g, v.w, o.slot, args, dir, out, why);
+        }
+    }
+    why = "no free directory for the input files under " + o.records;
+    return false;
+}
+
+} // namespace fcp::bench::launch::eval

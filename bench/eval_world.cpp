@@ -248,17 +248,26 @@ bool read_world(const sources &from, view &out, std::string &why)
         }
         world &w = out.w;
         w.on_github = parse_tags(text);
-        if (!w.on_github.model_v1.empty()) {
-            const std::string local = "refs/fcp/" + g.remote + "/tags/model-v1";
-            if (!run({"fetch", "--quiet", "--no-tags", g.remote, "+refs/tags/model-v1:" + local},
-                     text) ||
+        // The commits that files are read from.
+        for (const auto &[name, commit] :
+             {std::pair<std::string, std::string>{"model-v1", w.on_github.model_v1},
+              {"eval-v1", w.on_github.eval_v1}}) {
+            const std::string local = "refs/fcp/" + g.remote + "/tags/" + name;
+            if (commit.empty()) {
+                continue;
+            }
+            if (!run(
+                    {"fetch", "--quiet", "--no-tags", g.remote, "+refs/tags/" + name + ":" + local},
+                    text) ||
                 !run({"rev-parse", "--verify", local + "^{commit}"}, text)) {
                 return false;
             }
-            if (line_of(text) != w.on_github.model_v1) {
-                why = "the tag model-v1 moved while it was read";
+            if (line_of(text) != commit) {
+                why = "the tag " + name + " moved while it was read";
                 return false;
             }
+        }
+        if (!w.on_github.model_v1.empty()) {
             if (!run({"show", w.on_github.model_v1 + ":results/prereg/builds.tsv"}, text)) {
                 return false;
             }
