@@ -111,8 +111,8 @@ All files are opened "wx" in `--out`; none is ever overwritten.
 | `ledger.tsv` | one row per batch, as `fcp_micro` writes it; group is the length's place among the list's lengths, ascending. A try's rows are those of its group from its start in `tries.tsv` to the next try's |
 | `cells.tsv` | one row per plan, from its length's last try: n, id, group, m, T in ns (the median over the rounds), cycles and instructions per call, status (`timed`, `missing` or `not_run`), and the tree |
 | `power.tsv` | the battery reads: the preflight's, one before each try of a length (`length_start`, or `length_retry` after a wait), and one at the end |
-| `tries.tsv` | one row per try of a length: its place in the order, group, n, the try (0 first), the wait before it (`none`, `quiet` or `timeout`, its seconds and windows), its start in µs, and whether it was `timed` or `lost` |
-| `summary.tsv` | per size band the lengths, plans and missing plans; the logical batches still flagged after their re-runs; whether more than 25% of the plans are missing; and that Stage B has no pass or fail |
+| `tries.tsv` | one row per try of a length: its place in the order, group, n, the try (0 first), the wait before it (`none`, `quiet` or `timeout`, its seconds and windows), its start in µs, and whether it was `timed`, `lost`, or `stopped` (exit 3, below) |
+| `summary.tsv` | per size band the lengths, plans and missing plans; the logical batches still flagged after their re-runs, over every try of every length; whether more than 25% of the plans are missing; and that Stage B has no pass or fail |
 
 `cells.tsv` holds each plan's tree, so it is the fits' input on its own: the features of a plan
 come from lowering its tree, as `fcp_prior` does for Stage A's plan cases.

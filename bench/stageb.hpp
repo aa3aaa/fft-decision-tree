@@ -134,6 +134,7 @@ struct try_row {
     int windows = 0;
     double t_us = micro::kNaN; // the try's start, before its battery read
     bool lost = false;         // every plan missing
+    bool stopped = false;      // a blob could not be written or read back: the run's exit 3
     static std::string header();
     std::string format() const;
 };
@@ -209,7 +210,8 @@ struct hooks {
     // Optional: before a length's factories are made, and after its run_length (or the exception
     // that stopped it); the blobs of a length live between the two.
     std::function<void(int group)> group_begin, group_end;
-    // Sleeps (not spins) for the given seconds, while the session waits for a quiet Mac.
+    // Sleeps (not spins) for the given seconds, while the session waits for a quiet Mac. A full
+    // run needs it; smoke never calls it.
     std::function<void(double seconds)> sleep;
     // A plan's factory: its blob (plan_of) is written to a file of its length and read back before
     // each batch; a vDSP line's is vdsp::vdsp_factory. Throws when a blob cannot be written.
@@ -229,7 +231,7 @@ struct hooks {
 // preflight, the reference guard, the shuffle of the lengths, and per length a battery read,
 // group_begin, its factories, run_length (which probes each plan first), group_end and its rows.
 // A length lost whole is followed by a wait for a quiet Mac, a battery read (kind length_retry), a
-// spin of kRefWarmS and another try from group_begin, as kLengthTries and the waits allow; its
+// spin of kRetryWarmS and another try from group_begin, as kLengthTries and the waits allow; its
 // rows are the last try's.
 int run_stageb(const length_table &t, const options &o, const std::vector<plan_spec> &plans,
                const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d);

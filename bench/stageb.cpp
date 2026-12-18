@@ -285,7 +285,10 @@ std::string try_row::format() const
 {
     return std::to_string(pos) + "\t" + std::to_string(group) + "\t" + std::to_string(n) + "\t" +
            std::to_string(attempt) + "\t" + wait_end + "\t" + fmt(wait_s, 3) + "\t" +
-           std::to_string(windows) + "\t" + real(t_us, 3) + "\t" + (lost ? "lost" : "timed");
+           std::to_string(windows) + "\t" + real(t_us, 3) + "\t" +
+           (stopped ? "stopped"
+            : lost  ? "lost"
+                    : "timed");
 }
 
 cell_row measured_row(const plan_spec &s, const cell &c, const std::vector<ledger_row> &rows)
@@ -636,7 +639,7 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
     shuffle(d.order, rng);
     int pos = 0;
     int exit = 0;
-    const int length_tries = o.smoke || !h.sleep ? 1 : kLengthTries;
+    const int length_tries = o.smoke ? 1 : kLengthTries;
     double wait_left = kQuietWaitTotalS;
     for (int g : d.order) {
         const std::vector<std::size_t> &members = groups[static_cast<std::size_t>(g)];
@@ -688,6 +691,8 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
                 // ledger holds so far.
                 end_group();
                 say("fcp_stageb: n = " + std::to_string(n) + ": " + ex.what());
+                tr.stopped = true;
+                d.tries.push_back(tr);
                 exit = 3;
                 h.flush(d);
                 break;
