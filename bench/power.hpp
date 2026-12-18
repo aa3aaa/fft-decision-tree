@@ -48,7 +48,7 @@ double read_thermal_level();
 // final one, as power.tsv records them.
 struct power_row {
     int sample = 0;
-    std::string kind; // gate, length_start or final
+    std::string kind; // gate, length_start, length_retry (fcp_stageb) or final
     int pos = 0;      // the length about to run; 0 for gate and final
     std::uint64_t n = 0;
     double t_us = kUnread;
