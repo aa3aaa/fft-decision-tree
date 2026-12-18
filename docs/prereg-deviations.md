@@ -863,3 +863,60 @@ the audit sample's place and the test sets' counts of lengths:
 - **Rehearsals**, whose durations and longest waits the watchdog's time comes from.
 
 E0 and T0 have no rounds, and are not affected. No test length has been timed.
+
+## 13. A length lost to round flags is timed again once the Mac is quiet
+
+**What changed.** §3 says that "If every re-run of a round is flagged, every cell of that N in that
+session is missing". From this entry, in S1 to S3, E1 to E3 and T1 to T3 and their rehearsals, such
+an N is timed again within the same attempt:
+- **The wait.** The harness sleeps in windows of 30 s. Each window's host load is measured as flag
+  4's is. The wait ends once 10 windows in a row were at or under h, or after 3 hours. The waits of
+  one attempt end after 8 hours in all.
+- **The next try.** It opens with a battery read and a 10 s spin. Then N is timed as §3 says, from
+  its probes, with the attempt's generator going on from where it was. Every candidate starts
+  afresh, those that entry 12 had stopped in the lost try included.
+- **The limits.** N gets at most three tries. Once less than one window of the 8 hours is left, a
+  lost N is not timed again.
+- **What counts.** Only the last try's cells count. If it is lost too, every cell of N is missing,
+  as §3 says, and (c) counts N as missing.
+- **What decides.** The round flags alone, inside the harness. No candidate's time is read to decide
+  it, and none is shown.
+- **The record.** Every try's batches are in the ledger and count in void rule (b). `tries.tsv` has
+  one row per try, and `waits.tsv` one per window, with its host load.
+- **The watchdog.** No batch ends during a wait, so each window that ends counts as a batch ending
+  for rule (d)'s watchdog, whose time is never under 120 s.
+
+The length of a window, the number of windows, the limits and the number of tries are fixed at
+`model-v1`, like c and h. An N that kept its rounds is not timed again, even if some of its
+candidates went missing.
+
+**Why.** Stage B's runs 1 and 2 lost 93 and 97 of 160 train lengths this way. Nearly all fell
+while two of macOS's Spotlight tasks ran, from 05:20 to 06:23 and from 07:22 to 08:58 at the latest,
+at the same times on both mornings (`docs/stage-b.md` §7, §9). An E session takes about 14 hours
+(entry 12), so most would run through both tasks. Void rule (c) allows 10% of the lengths to be
+missing, so most attempts would be void, and a slot has three. Turning Spotlight's tasks off would
+change the author's Mac for the sake of the result. `fcp_stageb` has had this rule since
+18 December, with the same numbers.
+
+**Results it can affect.**
+- **Which N are present**, and so every outcome of §5 and §6 from S, E and T slots. More N are
+  present, and fewer attempts are void under (c).
+- **Which cells of N are present.** A candidate that went missing in a lost try can be present in the
+  next.
+- **The times at an N that was timed again.** They are taken later in the attempt, after a wait in
+  which the harness slept for 5 minutes to 3 hours, so the Mac may be cooler or warmer than at other
+  N. Every candidate of that N, the twin included, is timed after the same wait, so comparisons
+  within N are made as at any other. The report lists each N timed again, with its tries.
+- **Void rule (b)** also counts the batches of the later tries.
+- **No planner is favoured by the choice to try again.** Flag 4 looks at other programs, and flag 6
+  at the sentinel, which is a fixed plan of a train length.
+- **As written.** An N whose first try was lost is missing. `void.tsv` gives (b) and (c) as written,
+  from the first tries alone.
+  - If either would have voided the attempt, the slot would have been run again as written, and it
+    was not. Every outcome as written that needs the slot is then reported as not computed, with
+    this reason. The same holds if (b) as written is unknown.
+  - Otherwise every outcome is reported first with those N missing, computed from the same files,
+    and then under this entry. Entry 12 applies to both.
+- **Rehearsals**, as for entry 12.
+
+E0 and T0 have no rounds, and are not affected. No test length has been timed.
