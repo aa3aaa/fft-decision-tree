@@ -9,8 +9,7 @@ through the in-context timer, checks their plans against §4, and times every pl
 For now it runs in **rehearsal mode only**: every length must be a train length (§2, Rehearsals).
 The launcher, `fcp_launch` ([launch.md](launch.md)), runs its attempts in rehearsal mode: it
 pushes each start record before the timing starts. Eval mode starts only through the launcher
-(§2) and is not built yet, so `fcp_slot` refuses it before anything runs. Eval mode's tags and
-build 2 are still to come (§6 below).
+(§2) and is not built yet, so `fcp_slot` refuses it before anything runs (§6 below).
 
 - Code: `bench/slot.hpp`, `bench/slot.cpp`, the tool `bench/slot_main.cpp`, and
   `bench/digest.hpp` (SHA-256 through CommonCrypto). E0's and T0's parts (§9): `bench/part.hpp`
@@ -30,8 +29,7 @@ fcp_slot --rehearsal --smoke --slot S1 --attempt K --list FILE --out DIR
 E0's and T0's parts take another command (§9).
 
 - `--slot` is S1 to S3, E1 to E3 or T1 to T3. The slot fixes the build (§3, Seeds and builds:
-  build 2 for S2, E2 and T2). The binary refuses a slot of the other build. Only build 1 exists so
-  far.
+  build 2 for S2, E2 and T2). The binary refuses a slot of the other build (§10).
 - `--attempt K` (1 to 999) sets the seed: SplitMix64 from `0x4643505345535331` ('FCPSESS1') plus
   K. The seed orders the lengths, shuffles the rounds and draws the buffer offsets.
 - `--out` must be an existing, empty directory. A rehearsal may not write under `results/raw/`,
@@ -204,8 +202,7 @@ sentinel's reference frequency is preflight output, which the start record holds
     ([launch.md](launch.md) §2).
 - The preflight's check of every plan against `accuracy-model-v1.tsv`, and eval lists. The
   planning half of that step is `fcp_slotlist` (§8).
-- Build 2: the `release-b2` preset with `-falign-functions=64`, and the link in the reverse of
-  build 1's load order (E3).
+- Both builds' SHA-256 in `builds.tsv`, at the model freeze.
 - The watchdog's time, fixed at `model-v1` from the rehearsals' longest waits. The watchdog itself
   is the launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that
   hangs inside one call among them (§9, reading 5).
@@ -387,3 +384,43 @@ duration, peak memory and largest ledger file. The longest part sets the time li
 8. **B3m's and B4's planning times include the tool's own work** inside them: each plan's blob
    written to its file (§3, Memory), the ledger written as it goes, and the limit's checks. The
    planners' own times (reading 1) include none of it.
+
+## 10. The two builds
+
+§3 (Seeds and builds) runs the middle session of each set on a second binary, so that one layout
+of the code cannot decide an outcome. Build 2 links the object files in the reverse of build 1's
+order and adds `-falign-functions=64`. Nothing else differs.
+
+| Build | Preset | Binary | Slots |
+|---|---|---|---|
+| 1 | `release` | `build/release/bench/fcp_slot` | S1, S3, E1, E3, T1, T3, E0, T0 |
+| 2 | `release-b2` | `build/release-b2/bench/fcp_slot` | S2, E2, T2 |
+
+```
+cmake --preset release-b2 && cmake --build --preset release-b2 --target fcp_slot
+fcp_launch --rehearsal --slot S2 --fcp-slot build/release-b2/bench/fcp_slot ...
+```
+
+**The link.** `fcp_slot` names all its object files on its link line, in both builds, and no
+archive. From an archive the linker takes only the members it needs, in an order of its own, so
+"build 1's order" would not be written down anywhere. The change adds five unused object files to
+build 1. The linker writes a map beside each binary (`fcp_slot.map`).
+
+**The check.** `tools/compare_builds.py` reads both build directories and fails unless:
+- both come from the same code;
+- every object's compile command is the same but for the flag and the build's own number;
+- the link commands are the same but for the order of the objects, which is reversed;
+- each binary's code lies in the order of its objects;
+- both hold the same functions, and those that come from the same object have the same size up to
+  padding;
+- every function of build 2 starts at a multiple of 64 bytes.
+
+Two things follow from the design and are counted, not refused:
+- **Inline copies.** Several objects can hold a copy of one inline function or template instance,
+  and the linker keeps the first. Reversing the order takes about 220 of them from another object.
+  The C core has none: its functions come from the same files in both.
+- **Pieces split off a function.** Clang does not align the cold pieces and shared pieces it splits
+  off. Build 2 has about 150.
+
+`tools/check_builds.sh` checks each build on its own: two clean builds in different directories give
+the same SHA-256, and hold neither the path nor the commit (§2, the model freeze, step 3).

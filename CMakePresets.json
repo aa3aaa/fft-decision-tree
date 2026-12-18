@@ -79,6 +79,15 @@
       }
     },
     {
+      "name": "release-b2",
+      "displayName": "Build 2 of fcp_slot: release with the link reversed and functions aligned to 64 bytes",
+      "inherits": "release",
+      "cacheVariables": {
+        "FCP_BUILD_2": "ON",
+        "FCP_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "asan",
       "displayName": "Apple clang, ASan + UBSan",
       "inherits": "apple-clang",
@@ -170,6 +179,11 @@
     {
       "name": "release",
       "configurePreset": "release",
+      "jobs": 7
+    },
+    {
+      "name": "release-b2",
+      "configurePreset": "release-b2",
       "jobs": 7
     },
     {

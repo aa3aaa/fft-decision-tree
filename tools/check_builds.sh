@@ -11,7 +11,8 @@
 #
 # builds.tsv's "build" is the headline build, 1 or 2 (docs/prereg.md section 3, Seeds and builds),
 # not the copy: each is checked on its own, by its preset. PRESET picks it; the default, release
-# (Apple clang, Release, -mcpu=apple-m4), is build 1. Build 2 has no preset yet.
+# (Apple clang, Release, -mcpu=apple-m4), is build 1, and release-b2 is build 2.
+# tools/compare_builds.py checks that the two differ as section 3 says and in nothing else.
 #
 # It builds; it runs and times nothing. macOS only (the release preset needs Apple clang).
 #

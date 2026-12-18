@@ -32,7 +32,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=265
+expected=266
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -932,6 +932,11 @@ else setup_failed "gen_codelets --selftest: a multiply outside the invocation lo
 if gc_tree && gc_sub core/codelets/codelets.c '    if \(xs == 1 && ys == 1\) \{\n.*?        return;\n    \}\n' ''; then
     expect fail "gen_codelets --selftest: a function with one invocation loop too few" gc_selftest
 else setup_failed "gen_codelets --selftest: a function with one invocation loop too few"; fi
+
+# ---- compare_builds.py: build 2 of fcp_slot differs from build 1 as the prereg says -------------
+# Its own self-test makes two builds' commands and link maps, and changes them one way at a time.
+cb_selftest() { python3 -I "$root/tools/compare_builds.py" --selftest; }
+expect pass "compare_builds --selftest: two builds pass, and each planted difference fails" cb_selftest
 
 # ---- check_golden.sh: the golden files only grow once format v1 is frozen ----------------
 G="$tmp/golden"

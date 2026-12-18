@@ -105,6 +105,7 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev
 |---|---|---|
 | `dev` | Apple clang | Debug, every test |
 | `release` | Apple clang | Release with `-mcpu=apple-m4`; headline benchmarks use this |
+| `release-b2` | Apple clang | `release` with the link order of `fcp_slot` reversed and functions aligned to 64 bytes: the benchmarks' second build |
 | `asan` | Apple clang | ASan + UBSan on everything, with canaries |
 | `bounds-safety` | Apple clang | the C core with `-fbounds-safety`, the C driver and a trap canary |
 | `fuzz` | Apple clang + LLVM libFuzzer | libFuzzer targets with ASan + UBSan |

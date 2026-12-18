@@ -237,3 +237,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   `fcp_gate` and `fcp_outcomes` read, under deviations 12 and 13 and as the prereg is written. It
   also gathers E0's and T0's planning times. Rehearsals only. It is tested on attempts made on a
   fake machine, and on files changed by hand.
+- build 2, the eighth piece of PR E ([slot.md](slot.md) §10): the preset `release-b2` links
+  `fcp_slot`'s object files in the reverse of build 1's order and aligns functions to 64 bytes.
+  `tools/compare_builds.py` checks that nothing else differs. It has not run on the Mac yet.
