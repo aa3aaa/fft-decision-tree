@@ -276,21 +276,6 @@ std::string cell_row::format() const
            "\t" + status + "\t" + spec.tree;
 }
 
-std::string try_row::header()
-{
-    return "pos\tgroup\tn\tattempt\twait_end\twait_s\twindows\tt_us\toutcome";
-}
-
-std::string try_row::format() const
-{
-    return std::to_string(pos) + "\t" + std::to_string(group) + "\t" + std::to_string(n) + "\t" +
-           std::to_string(attempt) + "\t" + wait_end + "\t" + fmt(wait_s, 3) + "\t" +
-           std::to_string(windows) + "\t" + real(t_us, 3) + "\t" +
-           (stopped ? "stopped"
-            : lost  ? "lost"
-                    : "timed");
-}
-
 cell_row measured_row(const plan_spec &s, const cell &c, const std::vector<ledger_row> &rows)
 {
     cell_row r;
@@ -426,37 +411,6 @@ aa::key_values values_of(const options &o, std::size_t plans)
     return out;
 }
 
-struct quiet_wait {
-    std::string end = "none";
-    double seconds = 0;
-    int windows = 0;
-};
-
-// Sleeps in windows of kQuietWindowS until kQuietWindows in a row had host load at most max_load,
-// or until it has lasted max_s; a window that ends past max_s still counts.
-quiet_wait wait_quiet(const hooks &h, double max_s, double max_load)
-{
-    quiet_wait w;
-    const std::uint64_t t0 = h.env.now();
-    int quiet = 0;
-    for (;;) {
-        const cpu_ticks c0 = h.env.cpu();
-        h.sleep(kQuietWindowS);
-        const cpu_ticks c1 = h.env.cpu();
-        ++w.windows;
-        quiet = host_load(c0, c1) <= max_load ? quiet + 1 : 0;
-        w.seconds = h.to_ns(h.env.now() - t0) / 1e9;
-        if (quiet >= kQuietWindows) {
-            w.end = "quiet";
-            return w;
-        }
-        if (w.seconds >= max_s) {
-            w.end = "timeout";
-            return w;
-        }
-    }
-}
-
 } // namespace
 
 aa::key_values config_head(const options &o, const std::vector<plan_spec> &plans,
@@ -476,13 +430,9 @@ aa::key_values config_head(const options &o, const std::vector<plan_spec> &plans
     kv.emplace_back("group_max", std::to_string(kGroupMax));
     kv.emplace_back("placement", "forward, out of place");
     kv.emplace_back("length_rule", "a train length of results/prereg/lengths.tsv");
-    kv.emplace_back("length_tries", std::to_string(o.smoke ? 1 : kLengthTries));
-    kv.emplace_back("quiet_window_s", fmt(kQuietWindowS, 0));
-    kv.emplace_back("quiet_windows", std::to_string(kQuietWindows));
-    kv.emplace_back("quiet_max_host_load", fmt(session_of(o).th.max_host_load, 2));
-    kv.emplace_back("quiet_wait_max_s", fmt(kQuietWaitMaxS, 0));
-    kv.emplace_back("quiet_wait_total_s", fmt(kQuietWaitTotalS, 0));
-    kv.emplace_back("retry_warm_s", fmt(kRetryWarmS, 1));
+    for (auto &v : retry_lines(o.smoke ? 1 : kLengthTries, session_of(o).th.max_host_load)) {
+        kv.push_back(std::move(v));
+    }
     for (const check &c : checks) {
         kv.emplace_back("preflight." + c.name,
                         clockdiag::redact_home((c.ok ? "ok " : "FAIL ") + c.detail, home));
@@ -710,7 +660,8 @@ int run_stageb(const length_table &t, const options &o, const std::vector<plan_s
                     std::to_string(r.batch_reruns) + "  round re-runs " +
                     std::to_string(r.round_reruns) + "; waiting for a quiet Mac");
                 h.flush(d);
-                w = wait_quiet(h, std::min(kQuietWaitMaxS, wait_left), cfg.th.max_host_load);
+                w = wait_quiet(h.env, h.sleep, h.to_ns, std::min(kQuietWaitMaxS, wait_left),
+                               cfg.th.max_host_load);
                 wait_left -= w.seconds;
                 d.retried += attempt == 0 ? 1 : 0;
                 ++d.waits;

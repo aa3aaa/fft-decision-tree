@@ -42,6 +42,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <chrono>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -53,6 +54,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifndef FCP_SLOT_BUILD_TYPE
@@ -82,6 +84,8 @@ file_list slot_files()
             {"cells.tsv", slot::cell_row::header()},
             {"times.tsv", slot::times_header()},
             {"gate-times.tsv", slot::gate_times_header()},
+            {"tries.tsv", try_row::header()},
+            {"waits.tsv", slot::wait_row::header()},
             {"void.tsv", "key\tvalue"},
             {"end.tsv", "key\tvalue"}};
 }
@@ -179,6 +183,15 @@ class length_ledger {
         }
         return ok_;
     }
+    // What is written so far, to the file: before a wait, so that a stop in it loses none.
+    bool flush()
+    {
+        if (f_ != nullptr && std::fflush(f_) != 0 && ok_) {
+            ok_ = false;
+            error_ = "flushing " + slot::ledger_name(n_, part_) + " failed";
+        }
+        return ok_;
+    }
     bool ok() const
     {
         return ok_;
@@ -262,23 +275,35 @@ struct attempt_io {
     void ledger_closed(length_ledger &l)
     {
         largest_ledger = std::max(largest_ledger, l.largest());
-        if (!l.close() && !ledger_failed) {
+        if (!l.close()) {
+            ledger_error(l);
+        }
+    }
+    void ledger_line(length_ledger *l, const std::string &text)
+    {
+        if (l != nullptr && !l->line(text)) {
+            ledger_error(*l);
+        }
+        beat();
+    }
+    void ledger_flush(length_ledger *l)
+    {
+        if (l != nullptr && !l->flush()) {
+            ledger_error(*l);
+        }
+    }
+    // Said once: the run goes on, and its exit is 3.
+    void ledger_error(const length_ledger &l)
+    {
+        if (!ledger_failed) {
             ledger_failed = true;
             std::fprintf(stderr, "fcp_slot: %s; the output is incomplete\n",
                          clockdiag::redact_home(l.error(), home).c_str());
         }
     }
-    void ledger_line(length_ledger *l, const std::string &text)
-    {
-        if (l != nullptr && !l->line(text) && !ledger_failed) {
-            ledger_failed = true;
-            std::fprintf(stderr, "fcp_slot: %s; the output is incomplete\n",
-                         clockdiag::redact_home(l->error(), home).c_str());
-        }
-        beat();
-    }
     // The launcher's watchdog hears that batches still end: one byte on --heartbeat-fd, at most
-    // once a second, after a ledger line (every batch writes one; a part's line holds three).
+    // once a second, after a ledger line (every batch writes one; a part's line holds three), and
+    // after each window of a wait for a quiet Mac, when none runs (deviation 13).
     // The descriptor does not block: a full pipe drops the byte rather than stall the timing.
     void beat()
     {
@@ -489,14 +514,19 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         ledger.reset();
     };
     h.ledger = [&](const micro::ledger_rec &rec) { io.ledger_line(ledger.get(), rec.format()); };
-    h.flush = [&io](const slot::run_data &d) {
+    h.sleep = [](double s) { std::this_thread::sleep_for(std::chrono::duration<double>(s)); };
+    h.alive = [&io] { io.beat(); };
+    h.flush = [&](const slot::run_data &d) {
         if (io.files.empty()) {
             return;
         }
+        io.ledger_flush(ledger.get());
         io.files["power.tsv"].rows(d.power);
         io.files["cells.tsv"].rows(d.cells);
         io.files["times.tsv"].rows(d.times);
         io.files["gate-times.tsv"].rows(d.gate_times);
+        io.files["tries.tsv"].rows(d.tries);
+        io.files["waits.tsv"].rows(d.waits);
         for (auto &kv : io.files) {
             io.check_file(kv.second);
         }

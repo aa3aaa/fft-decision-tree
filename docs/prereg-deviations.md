@@ -819,3 +819,104 @@ its own.
   That changes the rehearsal's duration, and through it the time limit of one E0 or T0 part.
 
 None of this has been computed: B4 does not exist yet, and no test length has been timed.
+
+## 12. A candidate that has gone missing is not timed again
+
+**What changed.** §3 says "In each round, every candidate of N runs once", and that a batch whose
+re-runs are all flagged leaves the cell (session, N, candidate) missing. A missing cell stays
+missing whatever its later rounds give, yet as written it is still timed in every one of them. From
+this entry, in S1 to S3, E1 to E3 and T1 to T3 and their rehearsals:
+- Once a kept round leaves a candidate's batch flagged after its three re-runs, that candidate is
+  not timed in the rounds of N that follow. The others go on, shuffled among themselves.
+- A round that is re-run whole, for flag 4 or 6, stops no candidate: only a round that is kept
+  makes a cell missing.
+- If every candidate of N has gone missing, N ends there.
+- Void rule (b) counts the batches that ran.
+
+**Why.** Most of an E session would be spent on cells that are already missing. c has been 0 in every
+run so far, so one context switch flags a batch. In the ledgers of Stage B's runs 1 and 2 (train lengths), 88% of the
+12 569 batches whose calls took 0.2 s or more had a switch, against 2.7% of the 224 807 that took
+under 0.1 s. A plan that slow loses a round early, and would then be run up to four times in each
+round left. The next figures are modelled from those two ledgers, with Stage B's random plans in
+the audit sample's place and the test sets' counts of lengths:
+- 42% of the random plans above N = 131 072 would go missing in 31 rounds, and 8% of all random
+  plans.
+- An E session would take about 31 hours as written and about 14 under this entry. A T session
+  would take about 17 and about 7. Nearly all of the difference is at N above 131 072.
+
+**Results it can affect.**
+- **Which cells are missing** is decided by the same flags and the same rule as before, at the
+  moment the cell goes missing. No outcome of §5 or §6 uses a time of a missing cell, so none loses
+  a time it would have used.
+- **The other candidates' times.** Later rounds are shorter, so flag 4's window is shorter too,
+  though never under 1 s, and the shuffles and buffer offsets drawn after a candidate stops are
+  other draws of the same generator. The rule is the same for every planner's plan and looks at
+  flags alone.
+- **Void rule (b).** In the model, the share of an E session's batches still flagged falls from 2.9%
+  to 0.2%, because the batches left out were mostly flagged ones. The limit is 10%, so (b) is a
+  little less likely to void an attempt. `void.tsv` also bounds (b) as written: the share if every
+  batch left out had passed, and if none had (5.6% in the model). Where the limit lies between the
+  two, (b) as written is reported as unknown.
+- **As written.** The rounds without the missing cells are the only ones run, so no outcome can be
+  computed exactly as written. The report says so first, for every outcome of these slots, and then
+  gives the outcome under this entry.
+- **Rehearsals**, whose durations and longest waits the watchdog's time comes from.
+
+E0 and T0 have no rounds, and are not affected. No test length has been timed.
+
+## 13. A length lost to round flags is timed again once the Mac is quiet
+
+**What changed.** §3 says that "If every re-run of a round is flagged, every cell of that N in that
+session is missing". From this entry, in S1 to S3, E1 to E3 and T1 to T3 and their rehearsals, such
+an N is timed again within the same attempt:
+- **The wait.** The harness sleeps in windows of 30 s. Each window's host load is measured as flag
+  4's is. The wait ends once 10 windows in a row were at or under h, or after 3 hours. The waits of
+  one attempt end after 8 hours in all.
+- **The next try.** It opens with a battery read and a 10 s spin. Then N is timed as §3 says, from
+  its probes, with the attempt's generator going on from where it was. Every candidate starts
+  afresh, those that entry 12 had stopped in the lost try included.
+- **The limits.** N gets at most three tries. Once less than one window of the 8 hours is left, a
+  lost N is not timed again.
+- **What counts.** Only the last try's cells count. If it is lost too, every cell of N is missing,
+  as §3 says, and (c) counts N as missing.
+- **What decides.** The round flags alone, inside the harness. No candidate's time is read to decide
+  it, and none is shown.
+- **The record.** Every try's batches are in the ledger and count in void rule (b). `tries.tsv` has
+  one row per try, and `waits.tsv` one per window, with its host load.
+- **The watchdog.** No batch ends during a wait, so each window that ends counts as a batch ending
+  for rule (d)'s watchdog, whose time is never under 120 s.
+
+The length of a window, the number of windows, the limits and the number of tries are fixed at
+`model-v1`, like c and h. An N that kept its rounds is not timed again, even if some of its
+candidates went missing.
+
+**Why.** Stage B's runs 1 and 2 lost 93 and 97 of 160 train lengths this way. Nearly all fell
+while two of macOS's Spotlight tasks ran, from 05:20 to 06:23 and from 07:22 to 08:58 at the latest,
+at the same times on both mornings (`docs/stage-b.md` §7, §9). An E session takes about 14 hours
+(entry 12), so most would run through both tasks. Void rule (c) allows 10% of the lengths to be
+missing, so most attempts would be void, and a slot has three. Turning Spotlight's tasks off would
+change the author's Mac for the sake of the result. `fcp_stageb` has had this rule since
+18 December, with the same numbers.
+
+**Results it can affect.**
+- **Which N are present**, and so every outcome of §5 and §6 from S, E and T slots. More N are
+  present, and fewer attempts are void under (c).
+- **Which cells of N are present.** A candidate that went missing in a lost try can be present in the
+  next.
+- **The times at an N that was timed again.** They are taken later in the attempt, after a wait in
+  which the harness slept for 5 minutes to 3 hours, so the Mac may be cooler or warmer than at other
+  N. Every candidate of that N, the twin included, is timed after the same wait, so comparisons
+  within N are made as at any other. The report lists each N timed again, with its tries.
+- **Void rule (b)** also counts the batches of the later tries.
+- **No planner is favoured by the choice to try again.** Flag 4 looks at other programs, and flag 6
+  at the sentinel, which is a fixed plan of a train length.
+- **As written.** An N whose first try was lost is missing. `void.tsv` gives (b) and (c) as written,
+  from the first tries alone.
+  - If either would have voided the attempt, the slot would have been run again as written, and it
+    was not. Every outcome as written that needs the slot is then reported as not computed, with
+    this reason. The same holds if (b) as written is unknown.
+  - Otherwise every outcome is reported first with those N missing, computed from the same files,
+    and then under this entry. Entry 12 applies to both.
+- **Rehearsals**, as for entry 12.
+
+E0 and T0 have no rounds, and are not affected. No test length has been timed.

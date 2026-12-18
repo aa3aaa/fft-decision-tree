@@ -17,6 +17,7 @@
 #include "lengths.hpp"
 #include "micro.hpp"
 #include "power.hpp"
+#include "quiet.hpp"
 #include "vdsp.hpp"
 
 #include <cstddef>
@@ -39,24 +40,8 @@ inline constexpr int kSmokeRounds = 3;
 inline constexpr std::size_t kGroupMax = 64;
 inline constexpr double kIncompleteShare = 0.25;
 
-// A length lost whole (a round whose tries all carried a round flag, 4 or 6: every plan of it
-// missing) is timed again, from its probes, after a wait for a quiet Mac: the session sleeps in
-// windows of kQuietWindowS until kQuietWindows of them in a row had host load at most flag 4's h,
-// or until the wait has lasted kQuietWaitMaxS, then spins kRetryWarmS and times the length again.
-// Runs 1 and 2 lost most of their lengths to two of Spotlight's tasks (docs/stage-b.md §9). A
-// length is timed at most kLengthTries times. A wait ends after the window that reaches its limit,
-// the lesser of kQuietWaitMaxS and what is left of kQuietWaitTotalS for the run; once less than a
-// window of that is left, a lost length is not timed again. Only the last try's cells count. The
-// wait decides nothing: the flags of the next try do. Smoke times each length once.
-inline constexpr int kLengthTries = 3;
-inline constexpr double kQuietWindowS = 30;
-inline constexpr int kQuietWindows = 10;
-inline constexpr double kQuietWaitMaxS = 3 * 3600.0;
-inline constexpr double kQuietWaitTotalS = 8 * 3600.0;
-// After a sleep the scheduler puts the thread on an E-core and can take seconds to move it back
-// (bench/harness.hpp, round_pause_s), so a try after a wait opens with a longer spin than
-// fcp_aa's kRefWarmS.
-inline constexpr double kRetryWarmS = 10;
+// A length lost whole is timed again after a wait for a quiet Mac: bench/quiet.hpp has the rule and
+// its values.
 
 // ---- The plan list ------------------------------------------------------------------------------
 
@@ -120,24 +105,6 @@ struct cell_row {
 
 // The row of a plan from its length's run_length result (cell k) and ledger rows.
 cell_row measured_row(const plan_spec &s, const cell &c, const std::vector<ledger_row> &rows);
-
-// tries.tsv's row: one per try of a length. The wait is the one before the try: none before a
-// length's first try, else quiet (kQuietWindows quiet windows in a row) or timeout
-// (kQuietWaitMaxS, or what was left of kQuietWaitTotalS). A try's ledger rows are those of its
-// group from its t_us to the next try's.
-struct try_row {
-    int pos = 0, group = -1;
-    std::uint64_t n = 0;
-    int attempt = 0; // 0 is the length's first try
-    std::string wait_end = "none";
-    double wait_s = 0;
-    int windows = 0;
-    double t_us = micro::kNaN; // the try's start, before its battery read
-    bool lost = false;         // every plan missing
-    bool stopped = false;      // a blob could not be written or read back: the run's exit 3
-    static std::string header();
-    std::string format() const;
-};
 
 // Whether more than kIncompleteShare of the plans are missing; a plan whose length never ran
 // counts as missing.

@@ -73,7 +73,7 @@ The steps are `fcp_micro`'s, with lengths in place of its groups:
 
 **A length lost whole** is one where a round's four tries all carried a round flag (4, host load,
 or 6, the sentinel), so every plan of the length is missing. In a full run it is timed again,
-from its probes:
+from its probes (`bench/quiet.hpp`, which `fcp_slot` shares under deviation 13):
 1. The session sleeps in windows of 30 s. Each window's host load is measured as flag 4's is
    (`bench/harness.hpp`): the busy time of all cores less the bench thread's own, which is about
    none while it sleeps.
@@ -97,9 +97,11 @@ lock and no fuzz processes, and it reports a failed reference guard instead of s
 
 **Duration.** A batch costs about 0.11 s: its 0.1 s spin, its untimed call and at least 100 µs of
 timed calls. A length with P plans takes about 11 · (P + 1) · 0.11 s, plus its probes. For 160
-lengths of 64 plans that is about 4 hours. Runs 1 and 2 took about 3 s per plan, which is 8.5
-hours for the 10 130 plans. Waits add up to 8 hours more; in runs 1 and 2 the tasks that host
-load came from (§9) ran for about 2 to 2.7 hours. The smoke run takes a few minutes.
+lengths of 64 plans that is about 4 hours. The large lengths take longer: a plan whose call takes
+over 0.2 s is nearly always flagged and re-run. From both runs' ledgers, scaled to the lengths that
+run 2 kept, a run that loses no length takes about 7 hours. Waits add up to 8 hours more; in runs 1
+and 2 the tasks that host load came from (§9) ran for about 2 to 2.7 hours. The smoke run takes a
+few minutes.
 
 ## 4. Output
 

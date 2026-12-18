@@ -226,3 +226,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   memory-kill and panic reports, the kernel's memory-kill lines, the boot and shutdown records
   and `install.log`, and the evidence is pushed with it. It is tested on fakes, on shell
   children and on made-up reports.
+- two rules for the long sessions, the sixth piece of PR E (deviations 12 and 13,
+  [slot.md](slot.md) §4): `fcp_slot` stops timing a candidate once its cell is missing, and times a
+  length lost whole to round flags again once the Mac is quiet, as `fcp_stageb` does. By a model
+  from Stage B's two ledgers, an E session falls from about 31 hours to about 14. `void.tsv` also
+  gives (b) and (c) as the prereg is written. Both are tested on a fake clock; neither has run on
+  the Mac yet.

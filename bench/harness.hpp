@@ -130,6 +130,10 @@ struct session_config {
     double batch_pause_s = 0.1;
     double probe_pause_s = 0.1;
     double probe_min_ns = 100e3; // §3: the smallest batch a probe accepts
+    // Deviation 12, set by fcp_slot only: a candidate whose cell is already missing (a kept round
+    // left it flagged after its re-runs) is not timed again at this length. Off, every candidate
+    // runs in every round, as §3 says.
+    bool stop_missing = false;
 };
 
 struct cell {
@@ -153,6 +157,10 @@ struct length_result {
     // when its last try carries flag 1, 2, 3 or 5. The probes are not counted.
     int logical_batches = 0;
     int sentinel_flagged_after_reruns = 0; // opening sentinels; flagged_after_reruns has the rest
+    // With session_config::stop_missing, the candidates' logical batches that did not run: one per
+    // round try and stopped candidate, and one per candidate of each round left once all have
+    // stopped. They are in none of the counts above.
+    int batches_not_run = 0;
 };
 
 // What the harness's runners call for timing, spinning, the clock and the CPU counters, so that
@@ -205,7 +213,8 @@ sentinel_preflight run_sentinel_preflight(candidate &sentinel, ref::SplitMix64 &
 
 // Times every candidate of one length over cfg.rounds shuffled rounds (prereg §3). Each batch is
 // built by build_and_time. Candidates whose m is 0 are probed first, and their probes' batches go
-// to the ledger as probe_row gives them.
+// to the ledger as probe_row gives them. With cfg.stop_missing a candidate whose cell is missing
+// leaves the rounds that follow, and the length ends once every candidate has.
 length_result run_length(std::uint64_t n, std::vector<candidate> &cands, candidate &sentinel,
                          const reference &ref, const session_config &cfg, ref::SplitMix64 &rng,
                          const std::function<void(const ledger_row &)> &ledger);

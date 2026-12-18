@@ -536,6 +536,78 @@ TEST(Harness, EveryBatchOfARoundIsPaused)
                                         "spin 0.1", "time plan 64"}));
 }
 
+// Deviation 12's rule (session_config::stop_missing), which fcp_slot alone turns on.
+TEST(Harness, AMissingCandidateLeavesTheRoundsThatFollow)
+{
+    auto timed = [](const length_fixture &x, const std::string &id) {
+        return std::count_if(x.rows.begin(), x.rows.end(),
+                             [&](const ledger_row &r) { return r.id == id && r.round >= 0; });
+    };
+    // The plan's second round is flagged four times (its batches 1 to 4).
+    auto second_round = [](const std::string &id, int k, batch &b) {
+        b.csw = id == "plan" && k >= 1 && k <= 4 ? 1 : b.csw;
+    };
+    length_fixture off;
+    off.cfg.rounds = 5;
+    off.r.script = second_round;
+    const length_result a = off.run();
+    EXPECT_EQ(timed(off, "plan"), 1 + 4 + 3); // as prereg §3 has it: timed in every round
+    EXPECT_EQ(a.logical_batches, 5 * 3);
+    EXPECT_EQ(a.batches_not_run, 0);
+    length_fixture on;
+    on.cfg.rounds = 5;
+    on.cfg.stop_missing = true;
+    on.r.script = second_round;
+    const length_result b = on.run();
+    EXPECT_EQ(timed(on, "plan"), 1 + 4);
+    EXPECT_EQ(timed(on, "twin"), 5);
+    EXPECT_EQ(timed(on, "sentinel"), 5);
+    EXPECT_EQ(b.logical_batches, 5 * 3 - 3);
+    EXPECT_EQ(b.batches_not_run, 3);
+    // The same cells are missing either way.
+    for (const length_result *r : {&a, &b}) {
+        EXPECT_TRUE(r->cells[0].missing);
+        EXPECT_FALSE(r->cells[1].missing);
+        EXPECT_EQ(r->cells[1].ns.size(), 5u);
+        EXPECT_EQ(r->flagged_after_reruns, 1);
+        EXPECT_FALSE(r->all_missing);
+    }
+    EXPECT_EQ(b.cells[0].ns.size(), 1u);
+}
+
+TEST(Harness, ARoundThatIsNotKeptStopsNoCandidate)
+{
+    length_fixture x;
+    x.cfg.rounds = 2;
+    x.cfg.stop_missing = true;
+    x.r.script = [](const std::string &id, int k, batch &b) {
+        if (id == "sentinel" && k == 0) {
+            set_ns_per_call(b, 1110); // flag 6: round 0's first try is run again whole
+        }
+        b.csw = id == "plan" && k <= 3 ? 1 : b.csw; // the plan stays flagged in that try
+    };
+    const length_result res = x.run();
+    EXPECT_EQ(res.round_reruns, 1);
+    EXPECT_EQ(res.batches_not_run, 0);
+    EXPECT_EQ(res.logical_batches, 3 * 3);
+    EXPECT_FALSE(res.cells[0].missing);
+    EXPECT_EQ(res.cells[0].ns.size(), 2u);
+}
+
+TEST(Harness, ALengthEndsOnceEveryCandidateIsMissing)
+{
+    length_fixture x;
+    x.cfg.rounds = 4;
+    x.cfg.stop_missing = true;
+    x.r.script = [](const std::string &id, int, batch &b) { b.csw = id == "sentinel" ? 0 : 1; };
+    const length_result res = x.run();
+    EXPECT_FALSE(res.all_missing); // no round was lost: nothing to time again
+    EXPECT_TRUE(res.cells[0].missing && res.cells[1].missing);
+    EXPECT_EQ(res.logical_batches, 3);
+    EXPECT_EQ(res.batches_not_run, 3 * 2);
+    EXPECT_EQ(count_of(x.r.events(), "make sentinel"), 1);
+}
+
 TEST(Harness, RoundRerunSpinsThenPausesEachBatch)
 {
     length_fixture x;

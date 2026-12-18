@@ -37,6 +37,9 @@ inline constexpr const char *kRuleDFile = "rule-d.tsv";
 // gap, from which model-v1 fixes the value (docs/launch.md §3).
 inline constexpr int kHeartbeatFd = 3;
 inline constexpr double kRehearsalWatchdogS = 3600;
+// The least --watchdog-s: four windows of a wait for a quiet Mac (bench/quiet.hpp), in which no
+// batch ends and fcp_slot beats once a window.
+inline constexpr double kMinWatchdogS = 4 * kQuietWindowS;
 inline constexpr double kWatchdogGraceS = 10;
 
 struct options {
