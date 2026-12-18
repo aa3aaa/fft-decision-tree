@@ -816,8 +816,8 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "fcp_slot: %s\n", ex.what());
         return 2;
     }
-    std::printf("fcp_slot: %s, attempt %d, rehearsal mode (train lengths only)\n",
-                slot::name_of(o.slot).c_str(), o.attempt);
+    std::printf("fcp_slot: %s, attempt %d, %s\n", slot::name_of(o.slot).c_str(), o.attempt,
+                o.eval ? "eval mode" : "rehearsal mode (train lengths only)");
     std::fflush(stdout);
     return run_attempt(o, list, list_sha);
 }

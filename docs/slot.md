@@ -7,9 +7,10 @@ length of a plan list in 31 shuffled rounds, writes the attempt's ledger, and co
 through the in-context timer, checks their plans against §4, and times every planner's planning.
 
 For now it runs in **rehearsal mode only**: every length must be a train length (§2, Rehearsals).
-The launcher, `fcp_launch` ([launch.md](launch.md)), runs its attempts in rehearsal mode: it
-pushes each start record before the timing starts. Eval mode starts only through the launcher
-(§2) and is not built yet, so `fcp_slot` refuses it before anything runs (§6 below).
+The launcher, `fcp_launch` ([launch.md](launch.md)), runs its attempts: it pushes each start
+record before the timing starts. The driver also has eval mode for S1 to S3, E1 to E3 and T1 to T3
+([eval.md](eval.md) §6). **The tool still refuses it** before anything runs: its preflight cannot
+check the plans against `accuracy-model-v1.tsv` yet (§6 below).
 
 - Code: `bench/slot.hpp`, `bench/slot.cpp`, the tool `bench/slot_main.cpp`, and
   `bench/digest.hpp` (SHA-256 through CommonCrypto). E0's and T0's parts (§9): `bench/part.hpp`
@@ -59,7 +60,8 @@ which the tool rebuilds and checks.
   line has `-`.
 
 Before anything runs, the tool refuses the list unless all of these hold:
-- every n is a train length;
+- every n is a train length; in eval mode, a test length of the slot's set, with every length of it
+  listed in full ([eval.md](eval.md) §6);
 - every (n, role) appears once;
 - an S slot names only `b1fit_1..3` and `b2_1..3`;
 - a vDSP line is not in an S slot, and vDSP takes its entry point at n;
@@ -194,13 +196,8 @@ sentinel's reference frequency is preflight output, which the start record holds
 
 ## 6. Not yet
 
-- Eval mode:
-  - the launcher's tags from GitHub and `builds.tsv`;
-  - the refusals of §2 (the binary's SHA-256, `eval-v1`, `analysis-frozen`, S3 after a reboot on a
-    later date, the plan lists against the tagged ones);
-  - its pushes to a branch `raw/<slot>` (E2). Rehearsals push already, to their own branches
-    ([launch.md](launch.md) §2).
-- The preflight's check of every plan against `accuracy-model-v1.tsv`, and eval lists. The
+- The preflight's check of every plan against `accuracy-model-v1.tsv`, and eval lists. Until that
+  check is there, `fcp_slot` refuses eval mode. E0's and T0's parts have no eval mode yet. The
   planning half of that step is `fcp_slotlist` (§8).
 - Both builds' SHA-256 in `builds.tsv`, at the model freeze.
 - The watchdog's time, fixed at `model-v1` from the rehearsals' longest waits. The watchdog itself

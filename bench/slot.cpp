@@ -177,7 +177,32 @@ std::vector<std::uint8_t> blob_of(const list_row &r)
     return format::serialize(planner::lower(t, false, false));
 }
 
-std::string check_list(const length_table &t, slot_id s, mode m, const std::vector<list_row> &rows)
+namespace {
+
+// The largest length lengths.tsv may hold (range=[8, 1048576]).
+constexpr std::uint64_t kMaxListedN = std::uint64_t{1} << 20;
+
+// The roles an eval slot must time at n (check_list).
+std::vector<std::string> full_roles(slot_id s, std::uint64_t n)
+{
+    std::vector<std::string> out{"b1fit_1", "b1fit_2", "b1fit_3", "b2_1", "b2_2", "b2_3"};
+    if (is_gate(s)) {
+        return out;
+    }
+    out.insert(out.end(), {"b0", "b1", "b1prime", "b2minus"});
+    for (std::size_t k = 0; k < kAuditPlans; ++k) {
+        out.push_back(std::string("audit_") + (k < 10 ? "0" : "") + std::to_string(k));
+    }
+    if (vdsp::accepts(n, vdsp::entry::dft) || vdsp::accepts(n, vdsp::entry::fft)) {
+        out.emplace_back("vdsp");
+    }
+    return out;
+}
+
+} // namespace
+
+std::string check_list(const length_table &t, slot_id s, mode m, const std::vector<list_row> &rows,
+                       const drop_set &drops)
 {
     if (!t.ok()) {
         return "the lengths table does not parse";
@@ -188,13 +213,18 @@ std::string check_list(const length_table &t, slot_id s, mode m, const std::vect
     if (rows.empty()) {
         return "the plan list is empty";
     }
-    if (m != mode::rehearsal) {
-        return "eval mode starts only through the launcher, which is not built yet";
-    }
-    std::set<std::pair<std::uint64_t, std::string>> seen;
+    const bool eval = m == mode::eval;
+    const split want = !eval ? split::train : name_of(s)[0] == 'T' ? split::test_b : split::test_a;
+    const char *what = !eval                   ? "a train length (rehearsal mode)"
+                       : want == split::test_b ? "a test-B length (eval mode)"
+                                               : "a test-A length (eval mode)";
+    drop_set seen;
     for (const list_row &r : rows) {
-        if (t.of(r.n) != split::train) {
-            return "n = " + std::to_string(r.n) + " is not a train length (rehearsal mode)";
+        if (t.of(r.n) != want) {
+            return "n = " + std::to_string(r.n) + " is not " + what;
+        }
+        if (eval && drops.count({r.n, r.role}) != 0) {
+            return at(r) + " is listed, but accuracy-model-v1.tsv leaves it out";
         }
         if (!seen.emplace(r.n, r.role).second) {
             return at(r) + " is listed twice";
@@ -231,6 +261,21 @@ std::string check_list(const length_table &t, slot_id s, mode m, const std::vect
         }
         if (sha != r.sha256) {
             return at(r) + ": its blob's SHA-256 is " + sha + ", not the listed " + r.sha256;
+        }
+    }
+    if (!eval) {
+        return "";
+    }
+    // §3, Attempts: every length of the set, with the slot's full candidate set.
+    for (std::uint64_t n = 1; n <= kMaxListedN; ++n) {
+        if (t.of(n) != want) {
+            continue;
+        }
+        for (const std::string &role : full_roles(s, n)) {
+            if (seen.count({n, role}) == 0 && drops.count({n, role}) == 0) {
+                return "n = " + std::to_string(n) + " has no " + role +
+                       ": an eval slot times every length of its set with every candidate";
+            }
         }
     }
     return "";
@@ -603,8 +648,7 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         } else if (a == "--rehearsal") {
             o.rehearsal = true;
         } else if (a == "--eval") {
-            why = "eval mode starts only through the launcher, which is not built yet";
-            return command::usage;
+            o.eval = true;
         } else if (a == "--smoke") {
             o.smoke = true;
         } else if (a == "--n") {
@@ -719,11 +763,39 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         why = name_of(o.slot) + " takes --list, and none of the E0 and T0 parts' options";
         return command::usage;
     }
-    if (!o.rehearsal) {
-        why = "--rehearsal is required: it is the only mode so far";
-        return command::usage;
+    why = mode_refusal(o);
+    return why.empty() ? command::run : command::usage;
+}
+
+mode mode_of(const options &o)
+{
+    return o.eval ? mode::eval : mode::rehearsal;
+}
+
+std::string mode_name(const options &o)
+{
+    return o.eval ? "eval" : o.smoke ? "rehearsal smoke" : "rehearsal";
+}
+
+std::string mode_refusal(const options &o)
+{
+    if (o.eval == o.rehearsal) {
+        return "one of --rehearsal and --eval is required";
     }
-    return command::run;
+    if (!o.eval) {
+        return "";
+    }
+    if (o.smoke) {
+        return "there is no smoke in eval mode: smoke tests use train lengths (§3, Attempts)";
+    }
+    if (is_part(o.slot)) {
+        return name_of(o.slot) + "'s parts in eval mode are not built yet";
+    }
+    if (!o.handshake || o.commit.empty() || o.launcher_sha256.empty() || o.heartbeat_fd < 0 ||
+        !(o.watchdog_s > 0)) {
+        return "eval mode starts only through the launcher (fcp_launch --eval)";
+    }
+    return "";
 }
 
 session_config session_of(const options &o)
@@ -784,7 +856,7 @@ aa::key_values preflight_record(const options &o, const std::vector<check> &chec
                                 const std::string &utc, const std::string &error)
 {
     aa::key_values kv{{"tool", "fcp_slot"},
-                      {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
+                      {"mode", mode_name(o)},
                       {"slot", name_of(o.slot)},
                       {"attempt", std::to_string(o.attempt)},
                       {"preflight_utc", utc}};
@@ -836,7 +908,7 @@ aa::key_values record_head(const options &o, const binary_facts &bin, const std:
 {
     return {{"tool", "fcp_slot"},
             {"record", "start record, docs/prereg.md section 3 (Attempts); docs/slot.md"},
-            {"mode", o.smoke ? "rehearsal smoke" : "rehearsal"},
+            {"mode", mode_name(o)},
             {"slot", name_of(o.slot)},
             {"attempt", std::to_string(o.attempt)},
             {"build", std::to_string(o.build)},
@@ -910,7 +982,10 @@ aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
     kv.emplace_back("plans", std::to_string(rows.size()));
     kv.emplace_back("candidates", std::to_string(candidates));
     kv.emplace_back("placement", "forward, out of place");
-    kv.emplace_back("length_rule", "a train length of results/prereg/lengths.tsv (rehearsal)");
+    kv.emplace_back("length_rule",
+                    !o.eval ? "a train length of results/prereg/lengths.tsv (rehearsal)"
+                            : std::string("every test-") + (name_of(o.slot)[0] == 'T' ? "B" : "A") +
+                                  " length of results/prereg/lengths.tsv (eval)");
     kv.emplace_back("void_b_share", fmt(kVoidFlaggedShare, 2));
     kv.emplace_back("void_c_share", fmt(kVoidMissingShare, 2));
     kv.emplace_back("void_c_band_share", fmt(kVoidBandMissingShare, 2));
@@ -1014,8 +1089,8 @@ int open_attempt(const length_table &t, const options &o, const std::string &ref
         }
     } const w{v, op};
     // The refusals that need nothing but the arguments and the caller's own check.
-    if (!o.rehearsal) {
-        return w.stop(2, "refusing to start: eval mode starts only through the launcher");
+    if (const std::string why = mode_refusal(o); !why.empty()) {
+        return w.stop(2, "refusing to start: " + why);
     }
     if (!refusal.empty()) {
         return w.stop(2, "refusing to start: " + refusal);
@@ -1167,9 +1242,19 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
         kv = start_record(o, rows, list_sha, h.binary(), h.host(), d, got.checks, home);
         return true;
     };
-    if (const int exit = open_attempt(t, o, check_list(t, o.slot, mode::rehearsal, rows), home, h,
-                                      d, rng, op, start);
-        exit != 0) {
+    // Eval mode checks every plan against the model freeze before anything else (§3, Attempts).
+    std::string refusal;
+    drop_set drops;
+    if (o.eval && !h.accuracy) {
+        refusal = "eval mode needs the preflight's check of every plan against "
+                  "accuracy-model-v1.tsv, which is not built yet";
+    } else if (o.eval && !h.accuracy(rows, drops, refusal) && refusal.empty()) {
+        refusal = "the check against accuracy-model-v1.tsv failed";
+    }
+    if (refusal.empty()) {
+        refusal = check_list(t, o.slot, mode_of(o), rows, drops);
+    }
+    if (const int exit = open_attempt(t, o, refusal, home, h, d, rng, op, start); exit != 0) {
         return exit;
     }
     const session_config cfg = session_of(o);

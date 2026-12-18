@@ -31,7 +31,9 @@
 #include <functional>
 #include <istream>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fcp::bench::slot {
@@ -108,10 +110,20 @@ std::vector<list_row> read_list(std::istream &in);
 // line.
 std::vector<std::uint8_t> blob_of(const list_row &r);
 
+// The (n, role) pairs that accuracy-model-v1.tsv leaves out: no plan, or one that failed §4. About
+// one audit plan in ten has no plan (docs/planners/audit.md §1), so most lengths have some.
+using drop_set = std::set<std::pair<std::uint64_t, std::string>>;
+
 // "" when slot s may time the list in mode m, else why not:
 // - the length table parses and the list is not empty;
 // - s is not E0 or T0, whose parts plan rather than read a list;
-// - mode m is rehearsal, and every n is a train length of t;
+// - every n is a train length of t (rehearsal), or one of the slot's test lengths (eval: test-A
+//   for S and E slots, test-B for T slots);
+// - in eval mode, every one of those lengths has the slot's full candidate set (§3, Attempts), but
+//   for the lines of `drops`: an S slot's six gate roles; else the ten model-v1 planners, the 64
+//   audit plans and, where vDSP has an entry point for the
+//   length, vdsp. b3m and b4 may be left out: a length with no valid E0 or T0 part has no plan of
+//   theirs (§3, Slots);
 // - every (n, role) once;
 // - an S slot's roles are gate roles; other slots may name any role;
 // - vdsp only outside S slots, at most once per n, with "vdsp:dft" or "vdsp:fft", "-" for its
@@ -119,7 +131,8 @@ std::vector<std::uint8_t> blob_of(const list_row &r);
 // - every other line's tree is one of n, lowers forward and out of place, and its blob's SHA-256
 //   is the line's.
 // It lowers one plan at a time: an audit plan's blob can be hundreds of MB.
-std::string check_list(const length_table &t, slot_id s, mode m, const std::vector<list_row> &rows);
+std::string check_list(const length_table &t, slot_id s, mode m, const std::vector<list_row> &rows,
+                       const drop_set &drops = {});
 
 // The list's rows by length, ascending.
 std::map<std::uint64_t, std::vector<list_row>> by_length(const std::vector<list_row> &rows);
@@ -246,7 +259,8 @@ std::string ledger_name(std::uint64_t n, int part);
 struct options {
     bool slot_set = false;
     slot_id slot = slot_id::s1;
-    bool rehearsal = false; // --rehearsal, the only mode so far
+    bool rehearsal = false; // --rehearsal
+    bool eval = false;      // --eval (docs/eval.md): the launcher's, for S, E and T slots
     int attempt = 0;
     std::string list; // the plan list's path (not for E0 and T0)
     std::string out;
@@ -273,6 +287,14 @@ struct options {
     // rule (d)'s check of an attempt whose launcher ended with it.
     long pid = 0, ppid = 0;
 };
+
+mode mode_of(const options &o);
+// The records' word for it: "eval", "rehearsal" or "rehearsal smoke".
+std::string mode_name(const options &o);
+// "" when o's mode may run at all: one of the two; and eval mode only as the launcher starts it
+// (the handshake, the commit, the launcher's SHA-256, the heartbeat and the watchdog's time),
+// whole, and not for E0 or T0, whose eval mode is not built yet.
+std::string mode_refusal(const options &o);
 
 enum class command : std::uint8_t { usage, run };
 // The command line without the program's name; o gets what it sets, why says what is wrong.
@@ -363,6 +385,10 @@ struct hooks {
     std::function<std::string()> utc; // the time now, for the preflight's log
     std::function<binary_facts()> binary;
     std::function<bool(const std::string &path, std::string &hex, std::string &why)> file_sha256;
+    // Eval mode: the preflight's check of every plan against accuracy-model-v1.tsv (§3, Attempts),
+    // and the lines that file leaves out. Without it, eval mode refuses to start.
+    std::function<bool(const std::vector<list_row> &rows, drop_set &drops, std::string &why)>
+        accuracy;
     // preflight.tsv and start.tsv: each written once, whole, and closed; false when not.
     std::function<bool(const aa::key_values &)> preflight_out, start_out;
     // Optional, after the start record and before the first timed batch: the launcher's push.

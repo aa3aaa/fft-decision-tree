@@ -9,6 +9,7 @@
 #include "plan_accuracy.hpp"
 #include "slot_fake.hpp"
 #include "slot_list.hpp"
+#include "vdsp.hpp"
 
 #include "digest.hpp"
 #include "plan_space.hpp"
@@ -150,7 +151,7 @@ TEST(SlotList, ChecksEveryLineBeforeAnything)
         return check_list(table(), s, m, v);
     };
     EXPECT_NE(why(slot_id::e1, {}), "");
-    EXPECT_NE(why(slot_id::e1, good, mode::eval).find("launcher"), std::string::npos);
+    EXPECT_NE(why(slot_id::e1, good, mode::eval).find("not a test-A length"), std::string::npos);
 
     std::vector<list_row> v = good;
     v[3].sha256 = std::string(64, '0');
@@ -181,6 +182,110 @@ TEST(SlotList, ChecksEveryLineBeforeAnything)
     v = good;
     v[0].sha256 = "-";
     EXPECT_NE(why(slot_id::e1, v).find("needs its blob"), std::string::npos);
+}
+
+// A made-up table for eval mode's tests: the two lengths of two_lengths are its test-A lengths, the
+// next train length its one test-B length, and the sentinel its only train length. No test length
+// of lengths.tsv is named, planned or timed here.
+const length_table &made_up()
+{
+    static const length_table t = [] {
+        const std::vector<std::uint64_t> n = train_from(10, 3);
+        std::string text = "n\tclass\tsplit\toctave\n";
+        for (std::size_t i = 0; i < 3; ++i) {
+            text += std::to_string(n[i]) + "\tsmooth\t" + (i < 2 ? "testA" : "testB") + "\t3\n";
+        }
+        text += std::to_string(aa::kSentinelN) + "\tpow2\ttrain\t10\n";
+        return length_table::parse(text);
+    }();
+    return t;
+}
+
+// Every candidate of an E or T slot at n but b3m and b4, which may be left out.
+std::vector<list_row> full_rows(std::uint64_t n)
+{
+    std::vector<list_row> v = gate_rows(n);
+    for (const char *role : {"b0", "b1", "b1prime", "b2minus"}) {
+        v.push_back(row_of(role, plan_k(n, 0)));
+    }
+    for (int k = 0; k < 64; ++k) {
+        v.push_back(row_of((k < 10 ? "audit_0" : "audit_") + std::to_string(k), plan_k(n, 1)));
+    }
+    if (vdsp::accepts(n, vdsp::entry::dft)) {
+        v.push_back({n, "vdsp", "vdsp:dft", "-"});
+    }
+    return v;
+}
+
+TEST(SlotList, AnEvalSlotTimesEveryLengthOfItsSetInFull)
+{
+    ASSERT_TRUE(made_up().ok());
+    const std::vector<std::uint64_t> n = train_from(10, 3);
+    auto why = [](slot_id s, const std::vector<list_row> &v, const drop_set &drops = {}) {
+        return check_list(made_up(), s, mode::eval, v, drops);
+    };
+    auto has = [](const std::string &got, const std::string &want) {
+        EXPECT_NE(got.find(want), std::string::npos) << "wanted: " << want << "\ngot: " << got;
+    };
+    auto without = [](std::vector<list_row> v, std::uint64_t at_n, const std::string &role) {
+        std::erase_if(
+            v, [&](const list_row &x) { return x.n == at_n && (role.empty() || x.role == role); });
+        return v;
+    };
+    const std::vector<list_row> gate = two_lengths(true);
+    for (const slot_id s : {slot_id::s1, slot_id::s2, slot_id::s3}) {
+        EXPECT_EQ(why(s, gate), "");
+    }
+    // The other way round: a rehearsal does not take them, and T's length is not S's or E's.
+    has(check_list(made_up(), slot_id::s1, mode::rehearsal, gate), "not a train length");
+    has(why(slot_id::s1, gate_rows(n[2])), "not a test-A length");
+    has(why(slot_id::s1, {row_of("b2_1", plan_k(aa::kSentinelN, 0))}), "not a test-A length");
+    // Every role of every length, but for what the accuracy file leaves out.
+    for (const char *role : {"b1fit_1", "b1fit_2", "b1fit_3", "b2_1", "b2_2", "b2_3"}) {
+        const std::vector<list_row> v = without(gate, n[1], role);
+        has(why(slot_id::s1, v), "n = " + std::to_string(n[1]) + " has no " + role);
+        EXPECT_EQ(why(slot_id::s1, v, {{n[1], role}}), "");
+        has(why(slot_id::s1, v, {{n[0], role}}), "leaves it out"); // n[0]'s line is still listed
+    }
+    has(why(slot_id::s1, without(gate, n[0], "")), "n = " + std::to_string(n[0]) + " has no");
+
+    std::vector<list_row> e = full_rows(n[0]);
+    for (const list_row &x : full_rows(n[1])) {
+        e.push_back(x);
+    }
+    EXPECT_EQ(why(slot_id::e1, e), "");
+    for (const char *role : {"b0", "b1", "b1prime", "b2minus", "b2_3", "audit_00", "audit_63"}) {
+        has(why(slot_id::e3, without(e, n[0], role)), std::string("has no ") + role);
+    }
+    e.push_back(row_of("b3m", plan_k(n[0], 2))); // where E0 had a valid part
+    EXPECT_EQ(why(slot_id::e1, e), "");
+    const std::vector<list_row> t = full_rows(n[2]);
+    for (const slot_id s : {slot_id::t1, slot_id::t2, slot_id::t3}) {
+        EXPECT_EQ(why(s, t), "");
+        has(why(s, e), "not a test-B length");
+    }
+    has(why(slot_id::e1, t), "not a test-A length");
+}
+
+TEST(SlotList, AnEvalSlotNeedsVdspWhereItHasAnEntryPoint)
+{
+    // A length vDSP takes, as the only test-A length of a table of its own.
+    std::uint64_t n = 0;
+    for (const std::uint64_t x : train_from(16, 60)) {
+        if (vdsp::accepts(x, vdsp::entry::dft)) {
+            n = x;
+            break;
+        }
+    }
+    ASSERT_NE(n, 0u);
+    const length_table t = length_table::parse("n\tclass\tsplit\toctave\n" + std::to_string(n) +
+                                               "\tsmooth\ttestA\t5\n");
+    ASSERT_TRUE(t.ok());
+    std::vector<list_row> v = full_rows(n);
+    ASSERT_EQ(v.back().role, "vdsp");
+    EXPECT_EQ(check_list(t, slot_id::e1, mode::eval, v), "");
+    v.pop_back();
+    EXPECT_NE(check_list(t, slot_id::e1, mode::eval, v).find("has no vdsp"), std::string::npos);
 }
 
 TEST(SlotList, VdspLinesOutsideTheGateOnly)
@@ -444,7 +549,8 @@ TEST(SlotArgs, ParsesAndRefuses)
         v.insert(v.end(), extra.begin(), extra.end());
         return v;
     };
-    refused(with({"--rehearsal", "--eval"}), "launcher");
+    refused(with({"--rehearsal", "--eval"}), "one of --rehearsal and --eval");
+    refused(with({"--eval"}), "only through the launcher");
     refused({"--rehearsal", "--slot", "E0", "--attempt", "1", "--list", "l", "--out", "o"}, "E0");
     refused({"--rehearsal", "--slot", "S1", "--attempt", "0", "--list", "l", "--out", "o"}, "1 to");
     refused({"--rehearsal", "--slot", "S1", "--list", "l", "--out", "o"}, "required");
@@ -557,6 +663,54 @@ TEST(SlotArgs, TheHandshakeWaitsForThePush)
     EXPECT_EQ(why, "the launcher gave no reply to the start record");
 }
 
+TEST(SlotArgs, EvalModeIsTheLaunchers)
+{
+    const std::vector<std::string> good{"--eval",
+                                        "--slot",
+                                        "T2",
+                                        "--attempt",
+                                        "9",
+                                        "--list",
+                                        "l",
+                                        "--out",
+                                        "o",
+                                        "--handshake",
+                                        "--commit",
+                                        std::string(40, 'a'),
+                                        "--launcher-sha256",
+                                        std::string(64, 'd'),
+                                        "--heartbeat-fd",
+                                        "3",
+                                        "--watchdog-s",
+                                        "900"};
+    options o;
+    std::string why;
+    ASSERT_EQ(parse_args(good, o, why), command::run) << why;
+    EXPECT_TRUE(o.eval);
+    EXPECT_EQ(mode_of(o), mode::eval);
+    EXPECT_EQ(mode_name(o), "eval");
+    for (const std::string key :
+         {"--handshake", "--commit", "--launcher-sha256", "--heartbeat-fd", "--watchdog-s"}) {
+        std::vector<std::string> v = good;
+        const auto it = std::find(v.begin(), v.end(), key);
+        v.erase(it, it + (key == "--handshake" ? 1 : 2));
+        options x;
+        EXPECT_EQ(parse_args(v, x, why), command::usage) << key;
+        EXPECT_NE(why.find("only through the launcher"), std::string::npos) << key << ": " << why;
+    }
+    std::vector<std::string> v = good;
+    v.push_back("--smoke");
+    options x;
+    EXPECT_EQ(parse_args(v, x, why), command::usage);
+    EXPECT_NE(why.find("no smoke in eval mode"), std::string::npos) << why;
+    // E0 and T0 plan with B3m and B4, which time test lengths there: not built yet.
+    v = {"--eval", "--slot", "E0", "--attempt", "1", "--n", "64", "--estimate", "t", "--out", "o"};
+    v.insert(v.end(), good.begin() + 9, good.end());
+    options y;
+    EXPECT_EQ(parse_args(v, y, why), command::usage);
+    EXPECT_NE(why.find("not built yet"), std::string::npos) << why;
+}
+
 TEST(SlotArgs, WhereOutputMayGo)
 {
     options o;
@@ -603,6 +757,96 @@ TEST(SlotSession, RefusesBeforeAnyHook)
     EXPECT_EQ(refused(o, rows), 2);
     EXPECT_EQ(refused(rehearsal(slot_id::s1), two_lengths(false)), 2); // b1prime in S1
     EXPECT_EQ(refused(rehearsal(slot_id::e1), {}), 2);
+}
+
+// An S slot as the launcher starts it in eval mode.
+options eval_slot(slot_id s)
+{
+    options o = rehearsal(s);
+    o.rehearsal = false;
+    o.eval = true;
+    o.out = "/records/" + name_of(s) + "-3";
+    o.handshake = true;
+    o.commit = std::string(40, 'a');
+    o.launcher_sha256 = std::string(64, 'd');
+    o.heartbeat_fd = 3;
+    o.watchdog_s = 900;
+    return o;
+}
+
+TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
+{
+    const std::vector<list_row> rows = two_lengths(true);
+    auto run =
+        [&](machine &m, const options &o, const std::vector<list_row> &list, run_data &d,
+            const std::function<bool(const std::vector<list_row> &, drop_set &, std::string &)>
+                &accuracy) {
+            hooks h = fake_hooks(m);
+            h.accuracy = accuracy;
+            return run_slot(made_up(), o, list, "/Users/someone", m.t0, h, d);
+        };
+    const auto passes = [](const std::vector<list_row> &, drop_set &, std::string &) {
+        return true;
+    };
+    auto refused = [&](const options &o, const std::vector<list_row> &list, const auto &accuracy) {
+        machine m;
+        run_data d;
+        EXPECT_EQ(run(m, o, list, d, accuracy), 2);
+        EXPECT_TRUE(m.log.empty()); // before any hook: nothing made, pushed or timed
+        EXPECT_TRUE(m.ledger.empty());
+    };
+    const options good = eval_slot(slot_id::s1);
+    // With no check against accuracy-model-v1.tsv, as in fcp_slot so far, and with one that fails.
+    refused(good, rows, nullptr);
+    refused(good, rows, [](const std::vector<list_row> &, drop_set &, std::string &why) {
+        why = "b2_1's plan of 10 is not the frozen one";
+        return false;
+    });
+    refused(good, rows,
+            [](const std::vector<list_row> &, drop_set &, std::string &) { return false; });
+    // Not as the launcher starts it.
+    for (int k = 0; k < 8; ++k) {
+        options o = good;
+        o.handshake = k != 0;
+        o.commit = k == 1 ? "" : o.commit;
+        o.launcher_sha256 = k == 2 ? "" : o.launcher_sha256;
+        o.heartbeat_fd = k == 3 ? -1 : o.heartbeat_fd;
+        o.watchdog_s = k == 4 ? 0 : o.watchdog_s;
+        o.smoke = k == 5;
+        o.rehearsal = k == 6;
+        o.build = k == 7 ? 2 : o.build;
+        refused(o, rows, passes);
+    }
+    // Not whole.
+    std::vector<list_row> less = rows;
+    less.pop_back();
+    refused(good, less, passes);
+
+    machine m;
+    run_data d;
+    ASSERT_EQ(run(m, good, rows, d, passes), 0);
+    EXPECT_EQ(d.order.size(), 2u);
+    EXPECT_EQ(machine::value(m.start, "mode"), "eval");
+    EXPECT_EQ(machine::value(m.preflight, "mode"), "eval");
+    EXPECT_EQ(machine::value(m.start, "slot"), "S1");
+    EXPECT_EQ(machine::value(m.start, "length_rule"),
+              "every test-A length of results/prereg/lengths.tsv (eval)");
+    EXPECT_EQ(machine::value(m.start, "commit"), good.commit);
+    EXPECT_TRUE(d.verdict.judged);
+    for (const std::string &line : m.said) { // blind (§3): counts, and no time
+        EXPECT_EQ(line.find(" ns"), std::string::npos) << line;
+        EXPECT_EQ(line.find(" us"), std::string::npos) << line;
+    }
+    // A line the accuracy file leaves out is not missed, and the slot runs without it.
+    machine m2;
+    run_data d2;
+    const list_row gone = rows.back();
+    EXPECT_EQ(run(m2, good, less, d2,
+                  [&](const std::vector<list_row> &, drop_set &drops, std::string &) {
+                      drops.insert({gone.n, gone.role});
+                      return true;
+                  }),
+              0);
 }
 
 TEST(SlotSession, StopsAtTheGatesWithNoAttempt)
