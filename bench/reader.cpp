@@ -401,19 +401,22 @@ rules rules_of(const aa::key_values &start)
     return r;
 }
 
-// The start record of a rehearsal of fcp_slot, and its slot and attempt.
-aa::key_values start_of(const file_source &f, slot::slot_id &slot, int &number, bool &smoke)
+// The start record of fcp_slot's in the mode read, and its slot and attempt.
+aa::key_values start_of(const file_source &f, reading as, slot::slot_id &slot, int &number,
+                        bool &smoke)
 {
     const aa::key_values start = launch::parse_kv(need(f, "start.tsv"));
     if (launch::value_of(start, "tool") != "fcp_slot") {
         refuse("start.tsv is not fcp_slot's");
     }
     const std::string mode = value(start, "mode", "start.tsv");
-    if (mode != "rehearsal" && mode != "rehearsal smoke") {
+    if (as == reading::eval && mode != "eval") {
+        refuse("mode \"" + mode + "\", not eval mode's");
+    }
+    if (as == reading::rehearsal && mode != "rehearsal" && mode != "rehearsal smoke") {
         refuse("mode \"" + mode +
-               "\": only rehearsals are read so far. A slot's times are blind "
-               "until its sessions have ended and are pushed (docs/prereg.md "
-               "section 3), and nothing checks that yet");
+               "\", not a rehearsal's. A slot's times are blind until its sessions have ended and "
+               "are pushed (docs/prereg.md section 3): --eval checks that and reads them");
     }
     smoke = mode == "rehearsal smoke";
     if (!slot::parse_slot(value(start, "slot", "start.tsv"), slot)) {
@@ -533,10 +536,10 @@ void same(const std::string &name, const std::string &has, const std::string &gi
 } // namespace
 
 attempt read_attempt(const file_source &f, const std::vector<list_row> &rows,
-                     const std::string &list_sha256)
+                     const std::string &list_sha256, reading as)
 {
     attempt a;
-    const aa::key_values start = start_of(f, a.slot, a.number, a.smoke);
+    const aa::key_values start = start_of(f, as, a.slot, a.number, a.smoke);
     if (slot::is_part(a.slot)) {
         refuse("a part of " + slot::name_of(a.slot) + ": read it with --parts");
     }
@@ -803,7 +806,8 @@ std::string plans_table(const std::vector<list_row> &rows, const planner::model:
 
 std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                                              const std::vector<list_row> &rows,
-                                             const planner::model::theta *b2_1)
+                                             const planner::model::theta *b2_1,
+                                             const frozen_accuracy *accuracy)
 {
     const std::string set = slot::name_of(a[0].slot).substr(0, 1);
     const bool gate = slot::is_gate(a[0].slot);
@@ -868,6 +872,27 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
 
     std::map<std::string, std::string> out;
     out["sessions.tsv"] = sessions;
+    // What the accuracy file leaves out at the slot's lengths, by (n, role).
+    std::map<std::pair<std::uint64_t, std::string>, std::string> left_out;
+    if (accuracy != nullptr) {
+        const std::set<std::uint64_t> of(accuracy->lengths.begin(), accuracy->lengths.end());
+        std::set<std::uint64_t> listed;
+        for (const list_row &r : rows) {
+            listed.insert(r.n);
+        }
+        if (listed != of) {
+            refuse("the plan list does not have the slot's " + std::to_string(of.size()) +
+                   " lengths");
+        }
+        std::string text = "n\trole\tverdict\n";
+        for (const slot::accuracy_line &l : accuracy->lines) {
+            if (of.count(l.n) != 0 && l.verdict != "pass") {
+                left_out[{l.n, l.role}] = l.verdict;
+                text += std::to_string(l.n) + "\t" + l.role + "\t" + l.verdict + "\n";
+            }
+        }
+        out["accuracy.tsv"] = text;
+    }
     const std::string name = gate ? "gate-times" : "times";
     out[name + ".tsv"] = table(false);
     if (written) {
@@ -877,15 +902,27 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
     if (gate) {
         std::string excluded = "n\treason\n";
         for (const auto &[n, of_n] : slot::by_length(rows)) {
-            std::string none;
+            std::string none, failed;
             for (const std::string_view c : analysis::kCandidateNames) {
-                const bool listed = c == analysis::kCandidateNames[analysis::twin] ||
-                                    std::any_of(of_n.begin(), of_n.end(),
-                                                [&](const list_row &r) { return r.role == c; });
-                none += listed ? "" : (none.empty() ? "" : ", ") + std::string(c);
+                if (c == analysis::kCandidateNames[analysis::twin] ||
+                    std::any_of(of_n.begin(), of_n.end(),
+                                [&](const list_row &r) { return r.role == c; })) {
+                    continue;
+                }
+                const auto why = left_out.find({n, std::string(c)});
+                if (accuracy != nullptr && why == left_out.end()) {
+                    refuse("the plan list lacks " + std::string(c) + " at n " + std::to_string(n) +
+                           ", and the accuracy file passes its plan");
+                }
+                std::string &to =
+                    accuracy != nullptr && why->second.rfind("no plan", 0) != 0 ? failed : none;
+                to += (to.empty() ? "" : ", ") + std::string(c);
             }
-            if (!none.empty()) {
-                excluded += std::to_string(n) + "\tno plan: " + none + "\n";
+            if (!none.empty() || !failed.empty()) {
+                excluded += std::to_string(n) + "\t" +
+                            (failed.empty() ? "" : "accuracy: " + failed) +
+                            (failed.empty() || none.empty() ? "" : "; ") +
+                            (none.empty() ? "" : "no plan: " + none) + "\n";
             }
         }
         out["excluded.tsv"] = excluded;
@@ -920,6 +957,8 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
 namespace {
 
 constexpr const char *kPlanningHeader = "n\trole\tsha256\tmedian_ns\tns\tspins\tnote";
+constexpr const char *kChecksHeader = "n\trole\trank\tsha256\tL\tbound\terror\tverdict";
+constexpr const char *kPlansHeader = "n\trole\ttree\tsha256";
 
 struct in_context_try {
     bool untimed = false, rerun = false;
@@ -956,12 +995,12 @@ std::vector<in_context_try> tries_in(const std::string &s)
 
 } // namespace
 
-part read_part(const file_source &f)
+part read_part(const file_source &f, reading as)
 {
     part p;
     slot::slot_id slot{};
     bool smoke = false;
-    const aa::key_values start = start_of(f, slot, p.number, smoke);
+    const aa::key_values start = start_of(f, as, slot, p.number, smoke);
     if (!slot::is_part(slot)) {
         refuse(slot::name_of(slot) + " has no parts: read it with --check or --tables");
     }
@@ -972,6 +1011,12 @@ part read_part(const file_source &f)
     if (j.what != launch::outcome::valid) {
         refuse(who + " (n " + std::to_string(p.n) + ") has no session: " + launch::name_of(j.what) +
                (j.why.empty() ? "" : " (" + j.why + ")"));
+    }
+    p.left_out = std::to_string(p.n);
+    for (const char *k :
+         {"b3m_pieces", "b3m_no_time", "b4_timed_plans", "b4_no_time", "b4_no_plan"}) {
+        p.left_out +=
+            "\t" + std::to_string(whole(value(end, k, "end.tsv"), std::string("end.tsv: ") + k));
     }
     const double pause_ns =
         real(value(start, "batch_pause_s", "start.tsv"), "batch_pause_s", true) * 1e9;
@@ -998,6 +1043,9 @@ part read_part(const file_source &f)
                 refuse(file + ": a line of kind " + what);
             }
             const bool rehearsed = c[9] != "-";
+            if (rehearsed && as == reading::eval) {
+                refuse(file + ": a rehearsed line, and eval mode rehearses none");
+            }
             const std::vector<in_context_try> tries = tries_in(c[14]);
             for (const in_context_try &t : tries) {
                 if (t.untimed != rehearsed) {
@@ -1039,6 +1087,41 @@ part read_part(const file_source &f)
         spins_of_role["b4_own"] != spins) {
         refuse("planning.tsv: B4's spins are not the ledger's " + std::to_string(spins));
     }
+
+    // B3m's choice (rank 0) and B4's plans in time order up to the first that passes, and the two
+    // choices that did.
+    std::map<std::string, std::string> passed; // by role, the SHA-256
+    for (const std::string &line : lines_of("checks.tsv", need(f, "checks.tsv"), kChecksHeader)) {
+        const std::vector<std::string> c = split(line, '\t');
+        if (c.size() != 8 || whole(c[0], "checks.tsv: n") != p.n ||
+            (c[1] != "b3m" && c[1] != "b4") || passed.count(c[1]) != 0) {
+            refuse("checks.tsv: a line that is not the part's");
+        }
+        if (c[7] == "pass") {
+            passed[c[1]] = c[3];
+        } else {
+            p.failed.push_back(line);
+        }
+    }
+    std::vector<std::string> plans = split(need(f, "plans.tsv"), '\n');
+    std::erase_if(plans, [](const std::string &l) { return l.empty() || l[0] == '#'; });
+    if (plans.empty() || plans.front() != kPlansHeader) {
+        refuse("plans.tsv does not open with its header");
+    }
+    plans.erase(plans.begin());
+    for (const std::string &line : plans) {
+        const std::vector<std::string> c = split(line, '\t');
+        const auto it = c.size() == 4 ? passed.find(c[1]) : passed.end();
+        if (it == passed.end() || whole(c[0], "plans.tsv: n") != p.n || it->second != c[3]) {
+            refuse("plans.tsv: a plan that checks.tsv does not pass");
+        }
+        passed.erase(it);
+        p.choices.push_back(line);
+    }
+    if (!passed.empty()) {
+        refuse("plans.tsv lacks " + passed.begin()->first +
+               "'s choice, which passes in checks.tsv");
+    }
     return p;
 }
 
@@ -1057,6 +1140,9 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
                 std::to_string(c.rerun) + "\t" + std::to_string(c.rerun_off) + "\t" +
                 share(c.rerun_off, c.rerun) + "\n";
     };
+    std::string choices = std::string(kPlansHeader) + "\n",
+                failed = std::string(kChecksHeader) + "\n",
+                left_out = "n\tb3m_pieces\tb3m_no_time\tb4_timed_plans\tb4_no_time\tb4_no_plan\n";
     frequency_count pieces, roots;
     const auto add = [](frequency_count &to, const frequency_count &c) {
         to.first += c.first;
@@ -1072,6 +1158,13 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
         for (const std::string &l : p.planning) {
             planning += l + "\n";
         }
+        left_out += p.left_out + "\n";
+        for (const std::string &l : p.choices) {
+            choices += l + "\n";
+        }
+        for (const std::string &l : p.failed) {
+            failed += l + "\n";
+        }
         line(std::to_string(p.n), "piece", p.pieces);
         line(std::to_string(p.n), "root", p.roots);
         add(pieces, p.pieces);
@@ -1079,7 +1172,11 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
     }
     line("all", "piece", pieces);
     line("all", "root", roots);
-    return {{"planning.tsv", planning}, {"piece-frequency.tsv", freq}};
+    return {{"planning.tsv", planning},
+            {"piece-frequency.tsv", freq},
+            {"choices.tsv", choices},
+            {"failed-checks.tsv", failed},
+            {"left-out.tsv", left_out}};
 }
 
 } // namespace fcp::bench::reader

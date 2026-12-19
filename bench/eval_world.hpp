@@ -5,6 +5,7 @@
 
 #include "eval_rules.hpp"
 #include "launch_git.hpp"
+#include "lengths.hpp"
 
 #include <functional>
 #include <string>
@@ -58,7 +59,8 @@ struct sources {
                        std::string &why)>
         activity;
     std::function<std::string(const std::string &url)> repo_of = github_repo;
-    std::function<long long()> boot; // when the Mac started
+    std::function<long long()> boot;                      // when the Mac started
+    const length_table *table = &length_table::builtin(); // E0's and T0's lengths; tests give one
 };
 // The activity list through GitHub's own command line, gh.
 bool gh_activity(const std::string &repo, const std::string &ref, std::string &out,

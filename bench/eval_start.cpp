@@ -29,20 +29,23 @@ using slot::slot_id;
 
 enum class kind { file, number, vdsp };
 const std::map<std::string, kind> kOptions{
-    {"--list", kind::file},           {"--estimate", kind::file},
-    {"--b2_1", kind::file},           {"--b2_2", kind::file},
-    {"--b2_3", kind::file},           {"--b1fit_1", kind::file},
-    {"--b1fit_2", kind::file},        {"--b1fit_3", kind::file},
+    {"--list", kind::file},           {"--b2_1", kind::file},
+    {"--b2_2", kind::file},           {"--b2_3", kind::file},
+    {"--b1fit_1", kind::file},        {"--b1fit_2", kind::file},
+    {"--b1fit_3", kind::file},        {"--accuracy", kind::file},
     {"--vdsp", kind::vdsp},           {"--max-load15", kind::number},
     {"--time-limit-s", kind::number}, {"--watchdog-s", kind::number}};
 
 std::set<std::string> required(slot_id s)
 {
-    if (!slot::is_part(s)) {
-        return {"--list", "--watchdog-s"};
+    std::set<std::string> out{"--b2_1",    "--b2_2",    "--b2_3",     "--b1fit_1",
+                              "--b1fit_2", "--b1fit_3", "--accuracy", "--watchdog-s"};
+    if (slot::is_part(s)) {
+        out.insert({"--vdsp", "--time-limit-s"});
+    } else {
+        out.insert("--list");
     }
-    return {"--estimate", "--b2_1",    "--b2_2", "--b2_3",         "--b1fit_1",
-            "--b1fit_2",  "--b1fit_3", "--vdsp", "--time-limit-s", "--watchdog-s"};
+    return out;
 }
 
 // A path in the repository under results/, with no step up and nothing a shell or git would read
@@ -156,6 +159,40 @@ std::string source_commit(const git_store &g, const world &w, slot_id s, const s
     return first_line(l.out);
 }
 
+bool read_args(const git_store &g, const world &w, std::vector<slot_arg> &out, std::string &why)
+{
+    const proc_result text = g.git({"show", w.on_github.model_v1 + ":" + kArgsFile});
+    if (text.exit != 0) {
+        why = std::string("model-v1 has no ") + kArgsFile;
+        return false;
+    }
+    try {
+        out = parse_args_file(text.out);
+    } catch (const std::invalid_argument &e) {
+        why = e.what();
+        return false;
+    }
+    return true;
+}
+
+bool input_of(const git_store &g, const world &w, const slot_arg &a, std::string &commit,
+              std::string &text, std::string &why)
+{
+    // The plan list has its slot's commit; everything else is model-v1's.
+    commit =
+        a.option == "--list" ? source_commit(g, w, a.slot, a.value, why) : w.on_github.model_v1;
+    if (commit.empty()) {
+        return false;
+    }
+    proc_result b = g.git({"show", commit + ":" + a.value});
+    if (b.exit != 0) {
+        why = a.value + " is not in the commit " + commit;
+        return false;
+    }
+    text = std::move(b.out);
+    return true;
+}
+
 bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vector<slot_arg> &args,
                   const std::string &dir, eval_plan &out, std::string &why)
 {
@@ -173,28 +210,23 @@ bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vect
         }
         std::string value = a.value;
         if (a.file) {
-            const std::string commit = source_commit(g, w, s, a.value, why);
-            if (commit.empty()) {
-                return false;
-            }
-            const proc_result b = g.git({"show", commit + ":" + a.value});
-            if (b.exit != 0) {
-                why = a.value + " is not in the commit " + commit;
+            std::string commit, text;
+            if (!input_of(g, w, a, commit, text, why)) {
                 return false;
             }
             const std::string option = a.option.substr(2);
             value = dir + "/" + option;
             std::ofstream file(value, std::ios::binary);
-            file << b.out;
+            file << text;
             file.close();
             if (!file) {
                 why = "cannot write " + value;
                 return false;
             }
-            const auto *bytes = reinterpret_cast<const std::uint8_t *>(b.out.data());
+            const auto *bytes = reinterpret_cast<const std::uint8_t *>(text.data());
             out.inputs.emplace_back("input_" + option,
                                     a.value + " at " + commit + ", SHA-256 " +
-                                        sha256_hex(std::span(bytes, b.out.size())));
+                                        sha256_hex(std::span(bytes, text.size())));
         } else {
             out.inputs.emplace_back("input_" + a.option.substr(2), a.value);
         }
@@ -247,24 +279,15 @@ bool plan_slot(const sources &from, const options &o, const std::string &commit,
             }
         }
     }
-    git_store g = from.git;
-    const proc_result text = g.git({"show", v.w.on_github.model_v1 + ":" + kArgsFile});
-    if (text.exit != 0) {
-        why = std::string("model-v1 has no ") + kArgsFile;
-        return false;
-    }
     std::vector<slot_arg> args;
-    try {
-        args = parse_args_file(text.out);
-    } catch (const std::invalid_argument &e) {
-        why = e.what();
+    if (!read_args(from.git, v.w, args, why)) {
         return false;
     }
     for (int t = 1; t <= 99; ++t) {
         const std::string dir = o.records + "/inputs-" + slot::name_of(o.slot) + "-" + k +
                                 (t == 1 ? "" : "." + std::to_string(t));
         if (!is_there(dir)) {
-            return write_inputs(g, v.w, o.slot, args, dir, out, why);
+            return write_inputs(from.git, v.w, o.slot, args, dir, out, why);
         }
     }
     why = "no free directory for the input files under " + o.records;

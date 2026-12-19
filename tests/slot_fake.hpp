@@ -4,6 +4,7 @@
 #pragma once
 
 #include "slot.hpp"
+#include "vdsp.hpp"
 
 #include "plan_space.hpp"
 #include "sha256.hpp"
@@ -374,6 +375,57 @@ inline options rehearsal(slot_id s)
 inline int drive(machine &m, const options &o, run_data &d, const std::vector<list_row> &rows)
 {
     return run_slot(table(), o, rows, "/Users/someone", m.t0, fake_hooks(m), d);
+}
+
+// A made-up table for eval mode's tests: the two lengths of two_lengths are its test-A lengths, the
+// next train length its one test-B length, and the sentinel its only train length. No test length
+// of lengths.tsv is named, planned or timed here.
+inline const length_table &made_up()
+{
+    static const length_table t = [] {
+        const std::vector<std::uint64_t> n = train_from(10, 3);
+        std::string text = "n\tclass\tsplit\toctave\n";
+        for (std::size_t i = 0; i < 3; ++i) {
+            text += std::to_string(n[i]) + "\tsmooth\t" + (i < 2 ? "testA" : "testB") + "\t3\n";
+        }
+        text += std::to_string(aa::kSentinelN) + "\tpow2\ttrain\t10\n";
+        return length_table::parse(text);
+    }();
+    return t;
+}
+
+// Every candidate of an E or T slot at n but b3m and b4, which may be left out.
+inline std::vector<list_row> full_rows(std::uint64_t n)
+{
+    std::vector<list_row> v = gate_rows(n);
+    for (const char *role : {"b0", "b1", "b1prime", "b2minus"}) {
+        v.push_back(row_of(role, plan_k(n, 0)));
+    }
+    for (int k = 0; k < 64; ++k) {
+        v.push_back(row_of((k < 10 ? "audit_0" : "audit_") + std::to_string(k), plan_k(n, 1)));
+    }
+    if (vdsp::accepts(n, vdsp::entry::dft)) {
+        v.push_back({n, "vdsp", "vdsp:dft", "-"});
+    }
+    return v;
+}
+
+// An S, E or T slot as the launcher starts it in eval mode.
+inline options eval_slot(slot_id s)
+{
+    options o = rehearsal(s);
+    o.rehearsal = false;
+    o.eval = true;
+    o.out = "/records/" + name_of(s) + "-3";
+    o.handshake = true;
+    o.commit = std::string(40, 'a');
+    o.launcher_sha256 = std::string(64, 'd');
+    o.heartbeat_fd = 3;
+    o.watchdog_s = 900;
+    o.b2 = {"b2_1.txt", "b2_2.txt", "b2_3.txt"};
+    o.b1fit = {"b1fit_1.txt", "b1fit_2.txt", "b1fit_3.txt"};
+    o.accuracy = "/Users/someone/accuracy.tsv";
+    return o;
 }
 
 } // namespace fcp::test::slot_fake

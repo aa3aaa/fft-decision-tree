@@ -5,13 +5,14 @@ that `fcp_gate` ([gate.md](gate.md) §1) and `fcp_outcomes` ([outcomes.md](outco
 It first works each attempt out again from its ledger, and refuses one whose own files say
 anything else. It times nothing.
 
-- Code: `bench/reader.*` (the replay, the checks, the tables) and the tool `bench/reader_main.cpp`.
+- Code: `bench/reader.*` (the replay, the checks, the tables), `bench/eval_read.*` (a set from
+  GitHub) and the tool `bench/reader_main.cpp`.
 - Tests: `tests/reader_test.cpp`, on attempts that `fcp_slot`'s code makes on a fake machine
-  (`tests/slot_fake.hpp`).
+  (`tests/slot_fake.hpp`); eval mode's on a bare repository in a temporary directory.
 
-**Rehearsals only, for now.** `docs/prereg.md` §3 (Blind) keeps a slot's times unread until its
-sessions have ended and are pushed. Nothing checks that yet, so `fcp_read` refuses any attempt
-whose start record is not a rehearsal's.
+**Eval attempts are read one way only.** `docs/prereg.md` §3 (Blind) keeps a slot's times unread
+until its sessions have ended and are pushed. `--eval` checks that (§5). The other commands read
+rehearsals, and refuse an eval attempt wherever its files are.
 
 ## 1. The command
 
@@ -19,6 +20,7 @@ whose start record is not a rehearsal's.
 fcp_read --check --list FILE DIR...
 fcp_read --tables --list FILE [--b2_1 THETA] --out OUT DIR1 DIR2 DIR3
 fcp_read --parts --out OUT DIR...
+fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 ```
 
 - `DIR` is one attempt's directory, as [slot.md](slot.md) §5 lists it. `--list` is the plan list
@@ -31,7 +33,8 @@ fcp_read --parts --out OUT DIR...
 - It prints counts and verdicts, never a time.
 
 Exit status: 0 done; 1 an attempt's files do not agree with its ledger, or cannot give what was
-asked; 2 a usage error or an unreadable input; 3 `OUT` cannot be written.
+asked, or an eval set cannot be read yet; 2 a usage error or an unreadable input; 3 `OUT` cannot be
+written.
 
 ## 2. Checking an attempt
 
@@ -73,7 +76,8 @@ All three attempts must be valid: complete, not a smoke run, and not void.
 |---|---|
 | `sessions.tsv` | each session's attempt, its counts for (b) and (c), the same as §3 is written, and whether its outcomes as written can be computed |
 | `gate-times.tsv` | S slots: the gate's times table |
-| `excluded.tsv` | S slots: the lengths where a gate planner has no plan, with the planner |
+| `excluded.tsv` | S slots: the lengths the gate drops, with the reason: a gate planner has no plan there (`no plan: ...`), or in eval mode one whose plan failed §4 (`accuracy: ...`) |
+| `accuracy.tsv` | eval mode: each line of `accuracy-model-v1.tsv` at the slot's lengths that is not a pass, with its verdict. Its plan is never timed there, and §4 asks to report it |
 | `times.tsv` | E and T slots: the 31 rounds of every candidate |
 | `plans.tsv` | E and T slots: each planner's plan and the audit plans, by SHA-256, their order by bytes, and B2_1's predictions |
 | `gate-times-written.tsv` or `times-written.tsv` | the times table as §3 is written |
@@ -94,15 +98,37 @@ All three attempts must be valid: complete, not a smoke run, and not void.
 |---|---|
 | `planning.tsv` | every part's planning times in ascending n, as measured, and less 0.1 s per spin (deviation 4's second report) |
 | `piece-frequency.tsv` | per part and over all of them: how many of B3m's batches ran more than 2% from the part's preflight reference, first tries and re-runs apart (deviation 9's report) |
+| `choices.tsv` | B3m's and B4's choices that passed §4, as plan list lines: for E1's (T1's) list |
+| `failed-checks.tsv` | the choices that did not pass, with their error and bound |
+| `left-out.tsv` | per part: the pieces B3m asked about and the plans B4 timed, and what each left out for want of a time or of a plan (deviations 6 and 9) |
+| `parts.tsv` | eval mode: each length of the slot with its valid part's attempt, or why it has none |
 
 - The spins are counted again from the ledger, one for each whole plan's probe and one before each
   of its batch tries, and must be `planning.tsv`'s.
 - Pieces are counted in `piece` rows. Trees that B3m timed whole, at the root, have rows of their
   own (`root`). Rehearsed batches have no frequency and are left out.
 
-## 5. Not yet
+## 5. Eval mode
 
-- **Eval mode**, with the check that a slot's sessions have ended and are pushed, and the accuracy
-  failures of `accuracy-model-v1.tsv` in `excluded.tsv`.
-- **Break-even calls** (§6). §6 names them without a formula, so they need a reading first.
+`fcp_read --eval SET` finds everything itself, and takes no directory or file. In this order:
+1. **GitHub**: the tags, the records and their push times, as the launcher reads them
+   ([eval.md](eval.md) §4).
+2. **Blind.** The set's times are read only when its last slot has finished and every attempt is
+   pushed ([eval.md](eval.md) §3). Until then the command stops, and has opened only the records
+   that the launcher itself reads to judge an attempt.
+3. **The sessions**: each slot's valid attempt, or every valid part of E0 or T0, from its record
+   branch as GitHub has it. A slot of S, E or T that ended without one stops the command with the
+   reason, since every table of the set needs all three sessions. So does E0 or T0 when it ended
+   early: §3 then has every outcome that uses its plans or its planning times "not computed".
+4. **The inputs**: the plan list, B2_1's θ, the accuracy file and `builds.tsv`, each from the commit
+   that a slot reads it from ([eval.md](eval.md) §5). Each start record must name the same SHA-256
+   for them and for the binary, and the three sessions must share one plan list.
+5. **The checks of §2 and the tables of §3 or §4.** A length that the plan list lacks, or a gate
+   planner it lacks at a length where the accuracy file passes its plan, is refused.
+
+It prints counts and verdicts, never a time, and writes nothing unless everything fits. A message
+that names a line of a file does so by its number.
+
+## 6. Not yet
+
 - **The statistics of void attempts**, which §3 asks to report beside the sessions.

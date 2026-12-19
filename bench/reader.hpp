@@ -8,11 +8,12 @@
 // What it shares with fcp_slot is the plan list, the candidates, the rows' text and the void rules'
 // thresholds.
 //
-// It reads rehearsals only, for now: docs/prereg.md §3 (Blind) lets no program but the harness read
-// a slot's times before its sessions have ended and are pushed, and eval mode's check of that is
-// not built. Nothing here times anything.
+// docs/prereg.md §3 (Blind) lets no program but the harness read a slot's times before its sessions
+// have ended and are pushed. So an eval attempt is read only when the caller says it has checked
+// that: bench/eval_read.hpp does, and fcp_read reads one no other way. Nothing here times anything.
 #pragma once
 
+#include "accuracy_file.hpp"
 #include "harness.hpp"
 #include "quiet.hpp"
 #include "slot.hpp"
@@ -78,15 +79,18 @@ struct attempt {
     std::string outcome, why; // the launcher's reading of its files (bench/launch.hpp, judge)
 };
 
+// Whose attempts may be read: a rehearsal's, or eval mode's, whose set's times are no longer blind.
+enum class reading : std::uint8_t { rehearsal, eval };
+
 // An S, E or T attempt from its files and its plan list, whose bytes have list_sha256. Throws
 // std::invalid_argument, naming the file, when:
-// - the start record is not a rehearsal's, or names another list;
+// - the start record is not `as`'s, or names another list;
 // - there is no end record: the attempt was cut off, and rule (d) is the launcher's to settle;
 // - the ledger cannot be replayed;
 // - cells.tsv, times.tsv, gate-times.tsv or void.tsv is not, byte for byte, what the ledger gives,
 //   or tries.tsv or waits.tsv disagrees with it.
 attempt read_attempt(const file_source &f, const std::vector<slot::list_row> &rows,
-                     const std::string &list_sha256);
+                     const std::string &list_sha256, reading as = reading::rehearsal);
 
 // Why an attempt's outcomes as docs/prereg.md §3 is written cannot be computed (deviation 13):
 // "" when they can.
@@ -107,16 +111,26 @@ std::string plans_table(const std::vector<slot::list_row> &rows, const planner::
 // S3, E1 to E3 or T1 to T3) on one list:
 // - sessions.tsv: each session's attempt, void rules (b) and (c), the same as written, and whether
 //   the outcomes as written can be computed;
-// - S slots: gate-times.tsv and excluded.tsv (a gate planner with no plan at n);
+// - S slots: gate-times.tsv and excluded.tsv (the lengths dropped for the gate: a gate planner has
+//   no plan there, or in eval mode one that failed §4);
 // - E and T slots: times.tsv and plans.tsv;
 // - and gate-times-written.tsv or times-written.tsv, in which a length whose first try was lost is
-//   missing, when all three sessions' outcomes as written can be computed.
+//   missing, when all three sessions' outcomes as written can be computed;
+// - with `accuracy`, accuracy.tsv: each of its lines at its lengths that is no pass, a planner or
+// an
+//   audit place that is never timed there (§4: it is reported).
 // b2_1 is B2_1's θ, for E and T slots. Each table is read back by the analysis before it is
 // returned. Throws std::invalid_argument for other sessions, a smoke run, or an attempt that is not
-// valid.
+// valid; and with `accuracy`, for a list that lacks a length of it, or a gate planner's line that
+// it does not say why.
+struct frozen_accuracy {
+    std::vector<std::uint64_t> lengths; // the slot's
+    std::vector<slot::accuracy_line> lines;
+};
 std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                                              const std::vector<slot::list_row> &rows,
-                                             const planner::model::theta *b2_1);
+                                             const planner::model::theta *b2_1,
+                                             const frozen_accuracy *accuracy = nullptr);
 
 // The SHA-256 the list's comments give for B2_1's θ file; "" when they give none.
 std::string theta_sha_in(const std::string &list_text);
@@ -134,14 +148,19 @@ struct part {
     int number = 0;
     // planning.tsv's rows, each with the time less 0.1 s per spin (deviation 4's second report).
     std::vector<std::string> planning;
-    frequency_count pieces, roots; // B3m's pieces, and its trees timed whole as pieces
+    frequency_count pieces, roots;    // B3m's pieces, and its trees timed whole as pieces
+    std::vector<std::string> choices; // plans.tsv's rows: B3m's and B4's choices that passed §4
+    std::vector<std::string> failed;  // checks.tsv's rows that did not
+    std::string left_out;             // left-out.tsv's row
 };
 
 // A part of E0 or T0 that ran to its end. Throws std::invalid_argument for another slot's files, a
-// part that stopped, or spins in planning.tsv that the ledger does not give.
-part read_part(const file_source &f);
+// part that stopped, spins in planning.tsv that the ledger does not give, a plan in plans.tsv that
+// checks.tsv does not pass, or in eval mode a rehearsed ledger line.
+part read_part(const file_source &f, reading as = reading::rehearsal);
 
-// planning.tsv and piece-frequency.tsv over the parts, in ascending n. Throws
+// planning.tsv and piece-frequency.tsv over the parts, in ascending n; choices.tsv, B3m's and B4's
+// lines of E1's (T1's) plan list; and failed-checks.tsv, the plans of theirs that failed §4. Throws
 // std::invalid_argument for two parts of one n.
 std::map<std::string, std::string> part_tables(std::vector<part> parts);
 

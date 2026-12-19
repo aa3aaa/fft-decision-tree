@@ -1,23 +1,24 @@
 # Eval mode
 
-Status: **the ninth to twelfth pieces of PR E of M4, the first four of eval mode**. Eval mode is
+Status: **the ninth to thirteenth pieces of PR E of M4, all of eval mode**. Eval mode is
 the only mode that times test lengths, and it starts only through the launcher (`docs/prereg.md`
 §2). The ninth piece holds its rules for starting a slot, as functions of what GitHub and the Mac
 say. The tenth reads that from GitHub (§4). With the eleventh the launcher runs a slot (§5), and
-with the twelfth `fcp_slot`'s driver does (§6):
+with the twelfth `fcp_slot`'s driver does (§6). The thirteenth adds the check of every plan against
+the frozen accuracy file, E0's and T0's parts (§6), and the reader (§7):
 
 ```
 fcp_launch --eval --status [--remote NAME]
 fcp_launch --eval --slot SLOT --records DIR [--parts K] [--fcp-slot PATH] [--remote NAME]
 fcp_launch --eval --push-record DIR [--remote NAME]
+fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 ```
 
 `--status` prints the four tags, the two builds, and for each slot its state, its attempts and
 whether it may start. It starts nothing, and exits with 0, or with 2 when something cannot be read
 or does not fit.
 
-**No test length can be timed yet:** there is no `model-v1` tag, so no slot may start, and the tool
-`fcp_slot` refuses eval mode until its preflight can check the plans (§6).
+**No test length can be timed yet:** there is no `model-v1` tag, so no slot may start.
 
 - Code, in the launcher's library: `bench/eval_rules.hpp` and `bench/eval_rules.cpp` (the rules),
   `bench/eval_world.hpp` and `bench/eval_world.cpp` (what is read), `bench/eval_start.hpp` and
@@ -101,18 +102,19 @@ The run is a rehearsal's ([launch.md](launch.md) §3), with these differences:
 - **No option is typed.** `results/prereg/eval-args.tsv`, as `model-v1` has it, gives every option
   of `fcp_slot` for each slot, with the columns `slot`, `option`, `kind` and `value`. A `file` is a
   path under `results/`; a `value` is passed as it is.
-  - Every slot has `--watchdog-s`, and may have `--max-load15`.
-  - S1 to S3, E1 to E3 and T1 to T3 have `--list`.
-  - E0 and T0 have `--estimate`, the six fits, `--vdsp` and `--time-limit-s`. None may be left out,
-    so every planner plans.
+  - Every slot has `--watchdog-s`, the six fits and `--accuracy`, and may have `--max-load15`.
+  - S1 to S3, E1 to E3 and T1 to T3 also have `--list`.
+  - E0 and T0 also have `--vdsp` and `--time-limit-s`. None may be left out, so every planner plans.
+    They have no `--estimate`, which serves rehearsed plans only.
 - **Every input file comes from a commit**, and is written to a new directory,
   `<records>/inputs-<slot>-<k>/`. `launch.tsv` names each file's path, commit and SHA-256.
 
-  | Slots | Commit |
+  | File | Commit |
   | --- | --- |
-  | S1 to S3, E0, T0 | `model-v1`'s |
-  | E1 to E3 | `eval-v1`'s |
-  | T1 to T3 | the first on `main` that holds the list |
+  | the plan list of S1 to S3 | `model-v1`'s |
+  | the plan list of E1 to E3 | `eval-v1`'s |
+  | the plan list of T1 to T3 | the first on `main` that holds it |
+  | every other file, for every slot | `model-v1`'s |
 
 - **Its records** go to `raw/<slot>`, in `results/raw/<slot>-<k>/`.
 - **E0 and T0 run every length of theirs**, from where they stopped. `--parts K` stops after K
@@ -133,9 +135,11 @@ refusal leaves no file:
 
 - **Only the launcher starts it.** `--eval` needs the handshake, the launcher's commit and SHA-256,
   the heartbeat and the watchdog's time. There is no smoke in eval mode.
-- **Every plan is checked against `accuracy-model-v1.tsv`** (§3, Attempts). The driver takes this
-  check from the tool, and refuses without it. The tool does not have it yet, so `fcp_slot` refuses
-  every eval slot.
+- **Every plan is checked against `accuracy-model-v1.tsv`** (§3, Attempts), as
+  [accuracy.md](accuracy.md) §5 describes: all ten planners plan every length of the attempt again,
+  and the list's plans must be ones that passed.
+- **The start record** names the accuracy file and the six fits, each with the SHA-256 of the bytes
+  that were read.
 - **The list is the slot's whole set** (§3, Attempts): every test-A length for S and E slots, every
   test-B length for T slots, and no other. Each length has:
   - S slots: `b1fit_1..3` and `b2_1..3`;
@@ -148,21 +152,32 @@ refusal leaves no file:
   audit plan in ten has no plan ([audit.md](planners/audit.md) §1), so the file must name those
   places too.
 
-The records say `mode eval`. E0's and T0's parts are refused: there B3m and B4 time test lengths for
-real, which is a piece of its own.
+The records say `mode eval`.
 
-## 7. Not yet
+**E0's and T0's parts** run as a rehearsal's do ([slot.md](slot.md) §9), with the same check first
+and these differences:
+- **The length** is a test-A length for E0 and a test-B length for T0.
+- **B3m and B4 time every plan.** Nothing is rehearsed, whatever test length a piece holds.
+- **Every planner plans**, so the six fits and `--vdsp` must be there, and the time limit with them.
+- **A planner whose plan failed §4** at the length still has its planning timed. Its row is in
+  `planning.tsv`, and the outcomes leave it out, since the plan is never timed.
 
-- The preflight's check of every plan against `accuracy-model-v1.tsv`, and that file's form.
-- E0's and T0's parts in eval mode.
-- `fcp_read` in eval mode.
-- `eval-args.tsv`, `builds.tsv` and the slots' plan lists themselves, at the model freeze.
+## 7. Reading a set
+
+`fcp_read --eval` writes the tables of a set from GitHub, once its times may be read
+([reader.md](reader.md) §5).
+
+## 8. Not yet
+
+- `eval-args.tsv`, `builds.tsv`, `accuracy-model-v1.tsv` and the slots' plan lists themselves, at
+  the model freeze, and test lengths in `fcp_slotlist`.
+- E1's (T1's) list from S1's planners and E0's (T0's) choices.
 - A fix of the launcher or the preflight, run from a commit on `post-freeze` (§2).
 - How a person settles an unresolved attempt. Today any later change to its files would also count
   as a late push.
 - The exploratory test-A runs after `freeze-end`.
 
-## 8. Readings for the author
+## 9. Readings
 
 Readings 1 to 14 were agreed by the author on 18 Dec 2026, as written here:
 1. **No slot is skipped.** §3 times the slots "in this order", and also says that a slot that is not
@@ -192,3 +207,22 @@ Readings 1 to 14 were agreed by the author on 18 Dec 2026, as written here:
     that passed. The gate drops that length later (§4).
 14. **The accuracy file names every audit place with no plan**, as it names a planner with no plan.
     The prereg says only that such a place "leaves the sample and is reported".
+
+Readings 15 to 22 were settled on 19 Dec 2026, by the review that [outcomes.md](outcomes.md) §9
+describes:
+15. **The accuracy file has no line for vDSP, B3m or B4.** §2 asks for "every model-v1 planner's
+    plan". vDSP has no plan bytes, and §5 and §6 have B3m's and B4's plans checked in E0 and T0.
+16. **An audit place past a short length's last plan** is named "no plan", as one whose tree format
+    v1 refuses (reading 14). Only n = 8 has fewer than 64 plans.
+17. **A plan the loader rejects counts as failed.** It should never happen, and its length leaves
+    the comparisons like any other failure, rather than stopping the slot.
+18. **S slots check all ten planners**, though they time six: §3 says "the chosen plan of every
+    model-v1 planner". A part checks its own length only, the one it plans.
+19. **E0 and T0 take no θ0.** Its prediction sets only how often a rehearsed plan runs, and eval
+    mode rehearses none.
+20. **A failed plan's planning is timed all the same** (§6).
+21. **Every file but the plan list comes from `model-v1`**, in every slot. §2 freezes them there, so
+    a later commit on `main` cannot change what a slot reads.
+22. **A part's time limit includes this check**, since it counts from the process's start
+    ([slot.md](slot.md) §9, reading 5), and E0's rehearsal does not make it. So the limit fixed at
+    `model-v1` must add the check's own duration to the rehearsal's longest part.

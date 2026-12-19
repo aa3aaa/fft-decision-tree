@@ -148,12 +148,11 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the audit sample of `docs/prereg.md` §6, ahead of the rest of PR D
   ([planners/audit.md](planners/audit.md)): 64 trees per length by stratum, drawn from the plan
   space, and `fcp_audit`. On the train lengths 9.6% of the drawn trees have no plan in format v1,
-  and leave the sample as deviation 6 says. Its reading of "without replacement" is for the author
-  to confirm.
+  and leave the sample as deviation 6 says.
 - the outcomes of `docs/prereg.md` §6, ahead of the rest of PR E ([outcomes.md](outcomes.md)): G
   with its held-out best, interval and guard, test-B's confirmation, regret, τ_b, the prediction
   error, the sign tests with Holm and their calibration on the twin, and the breakdowns, in
-  `fcp_outcomes`. Seven readings of the prereg are for the author to confirm (outcomes.md §8).
+  `fcp_outcomes`. From 19 Dec also planning time and break-even calls, from E0's table.
 - the accuracy check of `docs/prereg.md` §4, ahead of the rest of PR F ([accuracy.md](accuracy.md)):
   a tree is lowered, its blob hashed, loaded and run on the four inputs of §4, and its largest error
   held to 8·u·L, in `fcp_accuracy`. Step 2 of the freeze will run it to write
@@ -167,8 +166,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   entry points as harness instances, placed and filled as plans are. On the train lengths the DFT
   routine takes 10 lengths and the FFT routine the 8 powers of two among them; the two give the same
   bits there, with errors at most 4.7·10⁻¹⁶. `fcp_stageb` times both entry points on the 8 train
-  powers of two (`bench/vdsp_rule_plans.tsv`), the run that fixes the rule between them; it has
-  not run, and the rule's form is for the author (vdsp.md §4).
+  powers of two (`bench/vdsp_rule_plans.tsv`), the run that applies the rule between them
+  (vdsp.md §4); it has not run.
 - two of the freeze's checks, ahead of the rest of PR F: `tools/check_builds.sh` builds the named
   targets twice from clean trees in different directories and compares their SHA-256 (`fcp_stageb`
   and `fcp_fit` come out the same and hold no path; `fcp_audit`, which compiles in its source path,
@@ -249,8 +248,16 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - eval mode in the launcher, the eleventh piece of PR E ([eval.md](eval.md) §5): it runs a slot with
   every option and file from the tagged commits, and pushes its records to `raw/<slot>`
 - eval mode in `fcp_slot`'s driver, the twelfth piece of PR E ([eval.md](eval.md) §6): S, E and T
-  slots, started only by the launcher, on the slot's whole set in full. The tool still refuses it
-  until its preflight can check the plans against `accuracy-model-v1.tsv`.
+  slots, started only by the launcher, on the slot's whole set in full.
+- the rest of eval mode, the thirteenth piece of PR E: the preflight's check of every plan against
+  `accuracy-model-v1.tsv` ([accuracy.md](accuracy.md) §5), E0's and T0's parts, where B3m and B4
+  time every plan ([eval.md](eval.md) §6), and `fcp_read --eval`, which writes a set's tables from
+  GitHub once its times may be read ([reader.md](reader.md) §5). Tested on fakes and on a bare
+  repository in a temporary directory; nothing has run on a test length.
+- the readings of the prereg that were still open, settled on 19 Dec by an adversarial review the
+  author asked for ([outcomes.md](outcomes.md) §9): the outcomes' eight, the null control's nine
+  conditions, the vDSP rule, the audit draw, the accuracy check's placement, and those of B3m, B4
+  and the slot runner. Two depart from the deviation log and wait for an entry there.
 - Stage B in parts ([stage-b.md](stage-b.md) §3, §11): a run that is stopped, or killed, carries on
   another night with the lengths left, and `fcp_fit` reads the parts together. `fcp_stageb` and
   `fcp_slot` now judge the load as they start, before their own check of the plans raises it.

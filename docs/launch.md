@@ -9,8 +9,8 @@ Status: **the fourth and fifth pieces of PR E of M4**. `fcp_launch` runs `fcp_sl
 - its watchdog stops an attempt in which no batch ends for a set time, and rule (d)'s check
   judges an attempt with no end record from the system's reports (§3; the fifth piece).
 
-This describes its **rehearsals** (§2, Rehearsals), on train lengths, the only mode `fcp_slot` runs
-so far. [eval.md](eval.md) has eval mode, which `fcp_slot` still refuses.
+This describes its **rehearsals** (§2, Rehearsals), on train lengths. [eval.md](eval.md) has eval
+mode, which cannot start before the freeze's tags are on GitHub.
 
 - Code: `bench/launch.hpp` and `bench/launch.cpp` (the logic, on injected hooks),
   `bench/launch_git.hpp` and `bench/launch_git.cpp` (the real hooks: `posix_spawn`, git's
@@ -288,8 +288,8 @@ The launcher shows `fcp_slot`'s lines, which hold progress and counts only, and 
 attempt numbers, outcomes and pushes. Once every attempt of the run is pushed, it prints the
 rehearsal's report (§2, Rehearsals): each attempt's wall time (with its start push's share),
 peak memory, largest ledger file and longest wait for a heartbeat, from its `end.tsv` and
-`launch.tsv`. It prints nothing from an attempt whose files were not pushed. What eval mode may
-show, and when, waits for eval mode.
+`launch.tsv`. It prints nothing from an attempt whose files were not pushed. Eval mode shows less
+([eval.md](eval.md) §5).
 
 ## 7. Exit codes
 
@@ -303,12 +303,10 @@ show, and when, waits for eval mode.
 
 ## 8. Not yet
 
-- Eval mode: see [eval.md](eval.md) §7.
+- Eval mode: see [eval.md](eval.md) §8.
 - The watchdog's time for eval mode, fixed at `model-v1` from the rehearsals' longest waits, and at
   least 120 s.
 - A way past an unresolved attempt other than a person's reading: eval mode's handling of one.
-- The report after a run that stopped: for rehearsals it shows every pushed part; eval mode must
-  keep E0 blind until its last part (§3, Slots).
 
 ## 9. Readings for the author
 

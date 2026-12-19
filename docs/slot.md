@@ -6,11 +6,12 @@ length of a plan list in 31 shuffled rounds, writes the attempt's ledger, and co
 (b) and (c). It also runs one part of E0 or T0 (§9), which plans one length with B3m and B4
 through the in-context timer, checks their plans against §4, and times every planner's planning.
 
-For now it runs in **rehearsal mode only**: every length must be a train length (§2, Rehearsals).
-The launcher, `fcp_launch` ([launch.md](launch.md)), runs its attempts: it pushes each start
-record before the timing starts. The driver also has eval mode for S1 to S3, E1 to E3 and T1 to T3
-([eval.md](eval.md) §6). **The tool still refuses it** before anything runs: its preflight cannot
-check the plans against `accuracy-model-v1.tsv` yet (§6 below).
+It runs in **rehearsal mode**, where every length must be a train length (§2, Rehearsals), and in
+**eval mode** ([eval.md](eval.md) §6), on test lengths. The launcher, `fcp_launch`
+([launch.md](launch.md)), runs its attempts: it pushes each start record before the timing starts.
+Only the launcher starts eval mode, and only once the tags of the freeze are on GitHub, which they
+are not yet. This page describes rehearsals; where eval mode differs, it says so or points to
+eval.md.
 
 - Code: `bench/slot.hpp`, `bench/slot.cpp`, the tool `bench/slot_main.cpp`, and
   `bench/digest.hpp` (SHA-256 through CommonCrypto). E0's and T0's parts (§9): `bench/part.hpp`
@@ -27,7 +28,8 @@ fcp_slot --rehearsal --slot S1 --attempt K --list FILE --out DIR [--max-load15 X
 fcp_slot --rehearsal --smoke --slot S1 --attempt K --list FILE --out DIR
 ```
 
-E0's and T0's parts take another command (§9).
+E0's and T0's parts take another command (§9), and eval mode's is the launcher's
+([eval.md](eval.md) §6).
 
 - `--slot` is S1 to S3, E1 to E3 or T1 to T3. The slot fixes the build (§3, Seeds and builds:
   build 2 for S2, E2 and T2). The binary refuses a slot of the other build (§10).
@@ -198,16 +200,18 @@ sentinel's reference frequency is preflight output, which the start record holds
 
 ## 6. Not yet
 
-- The preflight's check of every plan against `accuracy-model-v1.tsv`, and eval lists. Until that
-  check is there, `fcp_slot` refuses eval mode. E0's and T0's parts have no eval mode yet. The
-  planning half of that step is `fcp_slotlist` (§8).
+- Eval lists: `fcp_slotlist` (§8) still takes train lengths only.
 - Both builds' SHA-256 in `builds.tsv`, at the model freeze.
 - The watchdog's time, fixed at `model-v1` from the rehearsals' longest waits. The watchdog itself
   is the launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that
   hangs inside one call among them (§9, reading 5).
-- The ledger reader for eval mode. For rehearsals it is built ([reader.md](reader.md)).
+- A session for the null control of `docs/prereg.md` §5, in which a second copy of each B2_f's plan
+  is timed ([gate.md](gate.md) §5). Only B2_1 has its twin.
 
-## 7. Readings for the author
+## 7. Readings
+
+Settled on 19 Dec 2026, by the review that [outcomes.md](outcomes.md) §9 describes. All seven stay
+as they were.
 
 1. **"Below 50 MB"** is read as below 50 000 000 bytes, the smaller of the two readings.
 2. **A planner with no line at n** (no plan, or a failed accuracy check) is never timed, and does
@@ -243,16 +247,21 @@ battery and with the Mac busy (1-minute load 18 at the preflight).
 `fcp_slotlist` plans every length of a slot with every planner the slot times, and writes the
 slot's list (§2). It plans and lowers; it times nothing, so it may run at any load. It is the
 planning half of the launcher's preflight step (`docs/prereg.md` §2, the model freeze: "the chosen
-plan of every model-v1 planner, and every audit plan"). The other half, the check against
-`accuracy-model-v1.tsv`, needs `model-v1`.
+plan of every model-v1 planner, and every audit plan"). The other half is the check against
+`accuracy-model-v1.tsv` ([accuracy.md](accuracy.md) §5).
 
 ```
 fcp_slotlist --slot SLOT --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
              [--b2_1 THETA] [--b2_2 THETA] [--b2_3 THETA]
              [--b1fit_1 THETA] [--b1fit_2 THETA] [--b1fit_3 THETA]
              [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]
+fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
+             --b2_1 THETA ... --b1fit_3 THETA
 ```
 
+- **`--for-accuracy`** writes `fcp_accuracy`'s input in place of a slot's list: at each length the
+  ten planners' trees and the 64 audit places, a place with no plan among them
+  ([accuracy.md](accuracy.md) §5).
 - **Lengths:** every one must be a train length, checked before any planner runs: no fitted
   planner (B2, B2⁻, B1′-fit, Stage A's prior) runs on a test length before step 1 of §2.
   `--lengths` reads one per line, with `#` comments.
@@ -298,8 +307,9 @@ fcp_slot --rehearsal --slot E0 --attempt K --n N --estimate THETA0 --out DIR
 ```
 
 - **`--n`** must be a train length of at most 2^20: before `model-v1`, B3m and B4 plan train
-  lengths only, in rehearsal mode (§2). E0 and T0 run build 1. A part takes no list. The part's
-  own refusals (the length, the θ files given) come before any θ file is read.
+  lengths only, in rehearsal mode (§2). Eval mode takes a test-A length for E0 and a test-B length
+  for T0, and times every plan ([eval.md](eval.md) §6). E0 and T0 run build 1. A part takes no
+  list. The part's own refusals (the length, the θ files given) come before any θ file is read.
 - **θ files:** `--b2_f` and `--b1fit_f` are the fitted planners' θ, as `fcp_slotlist` reads them.
   `--estimate` is θ0 (`results/dev/stage-a-prior/theta0.txt`), whose prediction gives a rehearsed
   plan its calls per batch (`docs/planners/b3m.md` §9). A full part needs all six fitted θ and a
@@ -340,8 +350,9 @@ A part's `void.tsv` holds (d) alone: whether the part stopped on an error or at 
 and why. A part whose opening stopped after its files were made (exit 1, 3, 4 or 5 before the
 start record's push) says "no attempt started" there, with the reason: it is not an attempt.
 Its `end.tsv` holds n, whether the attempt started and whether every step ran, why it stopped,
-the counts (planners, B3m's pieces, B4's timed plans and checks, the rank of B4's choice, ledger
-lines, timed and rehearsed plans, spins, batch re-runs), the end time, the wall time, the exit,
+the counts (planners, B3m's pieces, B4's timed plans and checks, the rank of B4's choice, the pieces
+and trees with no time in each of the two, B4's choices with no plan, ledger lines, timed and
+rehearsed plans, spins, batch re-runs), the end time, the wall time, the exit,
 the peak memory, the largest ledger file and the battery report. A part that stopped keeps the
 rows of the steps it finished, and its timer's counts.
 

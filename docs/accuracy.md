@@ -90,10 +90,51 @@ plan's work area can be many times N.
 986 of the 10 240 plans (9.6%) have no plan in format v1, 879 of them above N = 4096. Each one's tree
 would need more than the 64 tables the format takes. §4 below keeps them as "no plan".
 
-## 4. For the author
+## 4. Two readings
 
-- **Placement.** §4 names the direction (forward) but not the placement. The freeze should check
-  each plan in the placement its sessions time it in. The audit sample is drawn out of place here,
-  which is what `fcp_audit` assumes unless given `--in-place`.
-- **Unlowerable audit trees** leave the sample before this check, as deviation 6 says; this check
+- **Placement.** §4 of the prereg names the direction, forward, and not the placement. Every plan is
+  checked out of place, as every session times it: `fcp_slot`, `fcp_slotlist` and E0's own checks
+  lower no other way, and `fcp_audit` draws out of place unless given `--in-place`. Settled on
+  19 Dec 2026, by the review that [outcomes.md](outcomes.md) §9 describes.
+- **Unlowerable audit trees** leave the sample before this check, as deviation 6 says. The check
   reports them as `no plan` rather than dropping them silently, so the count is in the file.
+
+## 5. The frozen file, and the preflight's check against it
+
+Step 2 of the model freeze writes `accuracy-model-v1.tsv` with two commands, one after the other:
+
+```
+fcp_slotlist --for-accuracy --out PLANS --lengths FILE --b2_1 THETA ... --b1fit_3 THETA
+fcp_accuracy --plans PLANS --out results/prereg/accuracy-model-v1.tsv
+```
+
+For now `fcp_slotlist` also needs `--rehearsal`, and takes train lengths only
+([slot.md](slot.md) §8).
+
+**What the file holds.** For each length, 74 lines: the ten planners that have plan bytes (`b0`,
+`b1`, `b1prime`, `b1fit_1..3`, `b2_1..3`, `b2minus`) and `audit_00` to `audit_63`.
+- **A place with no plan keeps its line**, as `no plan: <why>`: a tree that format v1 refuses, and,
+  at n = 8 alone among the test lengths, an audit place left empty because the length has fewer than
+  64 plans (34).
+- **vDSP, B3m and B4 have none.** vDSP has no plan bytes. B3m's and B4's plans exist only once E0 or
+  T0 has run, and are checked there ([slot.md](slot.md) §9).
+
+**Reading it** (`bench/accuracy_file.*`) is strict. Anything `fcp_accuracy` would not have written
+is refused: another first line, a length or a place out of order or twice, a verdict that the
+printed error and bound contradict, or two verdicts for one plan.
+
+**The preflight's check** (`docs/prereg.md` §3, Attempts), before any file of an eval attempt is
+made and before anything is timed:
+1. The file must hold every length that the attempt covers, with all 74 lines: the slot's whole
+   set, or for a part of E0 or T0 its one length.
+2. Each of the ten planners plans each of those lengths again, and must give the listed plan, or
+   none where the file says so. §3 asks this of every model-v1 planner, so S slots check all ten,
+   though they time six.
+3. Every plan of the slot's list, B3m's, B4's and vDSP's aside, must be one that passed, with the
+   same SHA-256.
+4. A planner or audit place without a pass is dropped at that length ([eval.md](eval.md) §6).
+
+A slot's whole set takes minutes to plan, so the tool sends the launcher's watchdog a heartbeat
+after each length.
+
+Tests: `tests/accuracy_file_test.cpp`, on files that `fcp_accuracy`'s own code writes.

@@ -215,7 +215,8 @@ untimed calls running the plans in the core.
 ## 8. Rehearsal mode
 
 Before `model-v1`, B3m and B4 plan train lengths only, in rehearsal mode (`docs/prereg.md` §2); the
-timer refuses any other length, and eval mode is not built yet. A plan is **rehearsed** when one of
+timer refuses any other length. In eval mode it is the reverse: it plans test lengths only, and
+rehearses nothing. In a rehearsal, a plan is **rehearsed** when one of
 these is a test length (test-A or test-B):
 - **its node** (entry 9): the piece's context length; for a kernel pass also its Rader node's q, and
   for a Rader or Bluestein piece also its convolution's M, whose ops the piece runs;
@@ -260,16 +261,22 @@ out of place. Running the parts of E0's rehearsal in order is the launcher's
 
 B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
 
-## 10. Readings for the author
+## 10. Readings
+
+Settled on 19 Dec 2026, by the review that [../outcomes.md](../outcomes.md) §9 describes. All ten
+stay as they were. Readings 1 and 3 depart from what entries 6 and 9 of the deviation log say, so
+they also need an entry of their own there. It is drafted, and waits for the author.
 
 1. **Ties at the root** (§2). Between the root's families and the trees timed whole, the smaller
    plan bytes; inside a family built from pieces, B2's order. Comparing every tied root candidate
    by bytes would need each of them built and lowered, and with measured times in ps an exact tie
-   inside a family is rare.
+   inside a family is rare: in 2 200 made-up runs with times on the clock's 24 MHz tick, 10 had a
+   tie, and each of them went to the smaller bytes anyway.
 2. **"The smaller plan bytes"** is the lexicographic order of the serialized plan, as §6 says for
    the held-out best.
 3. **Listing what a piece with no time leaves out** (§4): the piece, once, and not each candidate
-   that holds it.
+   that holds it. A part's `end.tsv` counts the pieces and trees with no time, and B4's choices that
+   have no plan ([../slot.md](../slot.md) §9).
 4. **"The first parent reaching this state"** (D2 (a); §6). The DP fills a context's categories
    when a parent first asks for each, so different categories can be filled under different
    parents. B3m takes the maps of the parent that reached the context first for all of them.

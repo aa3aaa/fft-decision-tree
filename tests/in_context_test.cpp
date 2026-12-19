@@ -426,7 +426,15 @@ timer_options options(bool inverse = false)
     return o;
 }
 
-TEST(InContext, TheTimerPlansTrainLengthsInRehearsalOnly)
+// A table that calls the train length n test-A, and 8 still test-B: what eval mode plans, on train
+// lengths.
+length_table calls_test(std::uint64_t n)
+{
+    return length_table::parse("n\tclass\tsplit\toctave\n8\tpow2\ttestB\t3\n" + std::to_string(n) +
+                               "\tsmooth\ttestA\t3\n");
+}
+
+TEST(InContext, RehearsalPlansTrainLengthsAndEvalModeTestLengths)
 {
     rig g;
     EXPECT_THROW(timer(8, options(), g.hooks(), g.rng), std::invalid_argument);
@@ -434,6 +442,16 @@ TEST(InContext, TheTimerPlansTrainLengthsInRehearsalOnly)
     eval.rehearsal = false;
     const std::uint64_t n = train(10, 100).front();
     EXPECT_THROW(timer(n, eval, g.hooks(), g.rng), std::invalid_argument);
+    const length_table t = calls_test(n);
+    ASSERT_TRUE(t.ok());
+    eval.table = &t;
+    timer_hooks no_estimate = g.hooks();
+    no_estimate.estimate_ns = nullptr; // nothing is rehearsed, so nothing is estimated
+    EXPECT_NO_THROW(timer(n, eval, no_estimate, g.rng));
+    EXPECT_THROW(timer(n + 1, eval, g.hooks(), g.rng), std::invalid_argument); // unlisted there
+    timer_options rehearsal = options();
+    rehearsal.table = &t;
+    EXPECT_THROW(timer(n, rehearsal, g.hooks(), g.rng), std::invalid_argument);
     timer_options none = options();
     none.table = nullptr;
     EXPECT_THROW(timer(n, none, g.hooks(), g.rng), std::invalid_argument);
@@ -505,6 +523,45 @@ TEST(InContext, B3mAndB4PlanThroughTheTimerEachPieceTimedOnce)
         EXPECT_EQ(g.r.count("spin"), spins);
         EXPECT_GT(spins, 0u);
     }
+}
+
+TEST(InContext, EvalModeTimesEveryPlan)
+{
+    std::uint64_t n = 0;
+    for (std::uint64_t k : train(10, 256)) {
+        if (n == 0 && k % 16 == 0) {
+            n = k;
+        }
+    }
+    ASSERT_NE(n, 0u);
+    const length_table t = calls_test(n);
+    const auto plan = [n](rig &g, const timer_options &o) {
+        timer tm(n, o, g.hooks(), g.rng);
+        EXPECT_TRUE(pm::b3m(n, false, false, tm).planned);
+        tm.set_wholes(procedure::whole);
+        EXPECT_FALSE(pm::b4(n, false, false, tm).ranked.empty());
+        return std::make_pair(tm.timed(), tm.rehearsed());
+    };
+    rig rehearsal, eval;
+    const auto [timed, rehearsed] = plan(rehearsal, options());
+    EXPECT_GT(rehearsed, 0u);
+    EXPECT_GT(timed, 0u);
+    timer_options o = options();
+    o.rehearsal = false;
+    o.table = &t;
+    const auto [all, none] = plan(eval, o);
+    EXPECT_EQ(none, 0u);
+    EXPECT_EQ(all, eval.ledger.size());
+    EXPECT_GT(all, 0u);
+    bool radix8 = false; // the pieces a rehearsal stands in for are timed as the rest
+    for (const ledger_line &l : eval.ledger) {
+        EXPECT_TRUE(l.rehearsed.empty()) << l.piece;
+        EXPECT_FALSE(l.t.rehearsed) << l.piece;
+        EXPECT_EQ(l.t.tries.size(), 3u) << l.piece;
+        EXPECT_GT(l.t.probe_doublings, 0) << l.piece;
+        radix8 = radix8 || l.piece.find(" r=8 ") != std::string::npos;
+    }
+    EXPECT_TRUE(radix8);
 }
 
 TEST(InContext, APieceIsTimedOncePerListOfShapesAndItsTimeIsInPicoseconds)

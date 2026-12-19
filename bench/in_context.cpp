@@ -321,15 +321,15 @@ timer::timer(std::uint64_t n, const timer_options &o, timer_hooks h, ref::SplitM
     if (o_.table == nullptr || !o_.table->ok()) {
         throw std::invalid_argument("fcp::bench::in_context::timer: no length table");
     }
-    if (!o_.rehearsal) {
-        throw std::invalid_argument(
-            "fcp::bench::in_context::timer: eval mode is not here yet (rehearsal only)");
-    }
-    if (o_.table->of(n) != split::train) {
+    if (o_.rehearsal && o_.table->of(n) != split::train) {
         throw std::invalid_argument("fcp::bench::in_context::timer: " + u(n) +
                                     " is not a train length; a rehearsal plans train lengths only");
     }
-    if (!h_.make_factory || !h_.estimate_ns || !h_.ledger) {
+    if (!o_.rehearsal && !is_test(*o_.table, n)) {
+        throw std::invalid_argument("fcp::bench::in_context::timer: " + u(n) +
+                                    " is not a test length; eval mode plans test lengths only");
+    }
+    if (!h_.make_factory || (o_.rehearsal && !h_.estimate_ns) || !h_.ledger) {
         throw std::invalid_argument("fcp::bench::in_context::timer: a hook is missing");
     }
 }
@@ -409,7 +409,9 @@ std::optional<pm::cost_t> timer::run(ledger_line &line, const format::plan &p,
     line.hash = planner::sample::fnv1a(*blob);
     line.header = p.n;
     line.ops = p.ops.size();
-    line.rehearsed = test_length_in(*o_.table, nodes, p, radices);
+    if (o_.rehearsal) {
+        line.rehearsed = test_length_in(*o_.table, nodes, p, radices);
+    }
     const candidate c{line.what + "." + std::to_string(timed_ + rehearsed_), h_.make_factory(blob),
                       0};
     if (!line.rehearsed.empty()) {

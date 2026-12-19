@@ -37,8 +37,10 @@ As §6 gives it:
 - the rank drawn, j < c, picks the j-th of those plans in rank order, counting from 0.
 
 So every place costs exactly one draw, and a small stratum can be emptied. The other reading draws
-below the stratum's whole count and draws again on a repeat. The two differ only where a stratum is
-small enough for a repeat to be likely. The author should confirm this reading before `model-v1`.
+below the stratum's whole count and draws again on a repeat. Both draw uniformly without
+replacement, but not the same plans: a random word taken modulo c and modulo c − 1 gives different
+ranks, so the two samples differ at every one of the 160 train lengths. The reading was settled on
+19 Dec 2026, by the review that [../outcomes.md](../outcomes.md) §9 describes.
 
 **Plans without a plan.** The sample is drawn from the trees of the grammar, without asking
 `lowerable`. A drawn tree without a plan in format v1 leaves the sample and is reported, as

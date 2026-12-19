@@ -53,8 +53,9 @@ tags parse_tags(const std::string &ls_remote);
 // An attempt on record under results/raw/.
 struct attempt {
     judged result;
-    long long ended = 0;  // its end (unix time): end.tsv's, or launch.tsv's without one
-    long long pushed = 0; // when GitHub received its last files; 0 when that is not known
+    long long ended = 0;     // its end (unix time): end.tsv's, or launch.tsv's without one
+    long long pushed = 0;    // when GitHub received its last files; 0 when that is not known
+    std::string commit = ""; // the last commit that changed its files
 };
 bool late(const attempt &a);
 

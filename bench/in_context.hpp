@@ -142,15 +142,18 @@ struct timer_hooks {
     bench_env env;
     // A factory for a plan's bytes (plan_file_factory in the tool, plan_factory in tests).
     std::function<factory(std::shared_ptr<const std::vector<std::uint8_t>>)> make_factory;
-    // Rehearsal: the ns per call a plan is expected to take, for its m (θ0's prediction in the
-    // tool).
+    // The ns per call a rehearsed plan is expected to take, for its m (θ0's prediction in the
+    // tool). Eval mode rehearses nothing and does not need it.
     std::function<double(const format::plan &)> estimate_ns;
     std::function<void(const ledger_line &)> ledger;
 };
 
 struct timer_options {
-    const length_table *table = nullptr; // rehearsal's test lengths; required
-    bool rehearsal = true;               // the only mode before model-v1
+    const length_table *table = nullptr; // which lengths are train and test; required
+    // true: a train length, with every plan that holds a test length rehearsed (docs/prereg.md
+    // section 2), the only mode before model-v1. false: eval mode, E0's and T0's, a test length
+    // with every plan timed.
+    bool rehearsal = true;
     bool inverse = false;
     procedure wholes = procedure::piece; // trees whole: B3m's root trees; procedure::whole for B4
     timer_config cfg;
@@ -165,8 +168,8 @@ struct timer_options {
 //
 // Before a piece is run, its plan's own ops must have the shapes the DP costs (same_shapes): if
 // not, it throws std::logic_error, since the DP and the plan would disagree. A piece with no plan
-// (unlowerable) has no time. Throws std::invalid_argument for options with no table, or for eval
-// mode, which is not here yet.
+// (unlowerable) has no time. Throws std::invalid_argument for options with no table, and for an n
+// that is not a train length in rehearsal mode or a test length in eval mode.
 class timer final : public planner::model::piece_timer {
   public:
     timer(std::uint64_t n, const timer_options &o, timer_hooks h, ref::SplitMix64 &rng);
