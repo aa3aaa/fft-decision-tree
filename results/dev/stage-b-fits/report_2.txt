@@ -1,0 +1,158 @@
+seed	2
+plans	5120
+used	5059
+lengths	160
+incomplete	no
+b2.lambda	0.1
+b2.condition_before	112.1
+b2.condition_after	13.97
+b2.rms_relative	0.09901
+b2.merges	4
+b2.merge	twiddle	k.r3.twin	vif 859.6	cosine 0.5747
+b2.merge	index	staged	vif 154.2	cosine 0.7696
+b2.merge	table.bytes	stride.4	vif 30.84	cosine 0.795
+b2.merge	stride.4	generic.elems	vif 15.64	cosine 0.2254
+b2.cv	0	1.76535
+b2.cv	1e-06	1.76535
+b2.cv	3.16228e-06	1.76535
+b2.cv	1e-05	1.76535
+b2.cv	3.16228e-05	1.76534
+b2.cv	0.0001	1.76531
+b2.cv	0.000316228	1.76521
+b2.cv	0.001	1.76492
+b2.cv	0.00316228	1.76404
+b2.cv	0.01	1.7617
+b2.cv	0.0316228	1.75734
+b2.cv	0.1	1.75655
+b2.cv	0.316228	1.78795
+b2.cv	1	1.88514
+b2.cv	3.16228	2.10216
+b2.cv	10	2.54347
+b2.cv	31.6228	3.12583
+b2.cv	100	3.52444
+b1fit.lambda	0.0316228
+b1fit.condition_before	7.138
+b1fit.condition_after	7.138
+b1fit.rms_relative	0.1949
+b1fit.merges	0
+b1fit.cv	0	6.63976
+b1fit.cv	1e-06	6.63975
+b1fit.cv	3.16228e-06	6.63975
+b1fit.cv	1e-05	6.63974
+b1fit.cv	3.16228e-05	6.63971
+b1fit.cv	0.0001	6.63961
+b1fit.cv	0.000316228	6.63928
+b1fit.cv	0.001	6.63828
+b1fit.cv	0.00316228	6.63525
+b1fit.cv	0.01	6.627
+b1fit.cv	0.0316228	6.61191
+b1fit.cv	0.1	6.63561
+b1fit.cv	0.316228	7.04164
+b1fit.cv	1	9.28507
+b1fit.cv	3.16228	16.9205
+b1fit.cv	10	31.0803
+b1fit.cv	31.6228	43.5992
+b1fit.cv	100	49.8505
+coefficient	group	theta0_ns	b2_ns	b2_vif	b1fit_ns
+k.r2.notw	codelet	0.326076	0.650304	3.863	2.55479
+k.r2.twin	codelet	0.41597	0.384716	8.583	0.205957
+k.r2.twout	codelet	0.417945	0.452299	3.931	0.338046
+k.r3.notw	codelet	0.601741	0.754196	4.411	5.44509
+k.r3.twin	codelet	0.802475	0.712183	94.14	1.09285
+k.r3.twout	codelet	0.802134	0.497275	45.09	0.904136
+k.r4.notw	codelet	0.72857	0.246939	2.359	5.31582
+k.r4.twin	codelet	1.07644	1.057	16.18	0.976257
+k.r4.twout	codelet	1.09828	1.02363	10.75	0.707899
+k.r5.notw	codelet	1.00994	0.870683	2.993	6.29036
+k.r5.twin	codelet	1.69161	1.5581	31.13	2.08976
+k.r5.twout	codelet	1.69912	1.2539	22.74	1.86104
+k.r7.notw	codelet	2.03709	1.53845	2.848	8.28313
+k.r7.twin	codelet	3.01357	2.87907	42.22	3.58477
+k.r7.twout	codelet	3.03033	2.61158	34.43	2.76271
+k.r8.notw	codelet	1.75538	0	3.072	6.92333
+k.r8.twin	codelet	2.71119	2.97816	54.01	4.60008
+k.r8.twout	codelet	2.76793	3.98615	39.67	4.84609
+k.r16.notw	codelet	2.17971	4.39497	3.665	20.3306
+k.r16.twin	codelet	15.653	17.2257	5.87	14.7726
+k.r16.twout	codelet	18.4993	21.177	2.648	17.3522
+generic.terms	generic	0.611792	0.604529	3.052	0.617834
+generic.elems	generic	0.57434	0.704056	14.85	0.800527
+cmul	glue	1.24201	1.38514	10.07	2.63416
+cadd	glue	1.31397	1.50169	17.26	3.03108
+op	dispatch	4.32244	7.14019	1.798	8.8585
+move	memory	0.86198	0.89566	34.37	-
+calls	dispatch	4.61792	6.25699	4.566	-
+scalar	loop	0	0.113434	6.245	-
+staged	loop	1.73144	2.0107	47.07	-
+index	re-indexing	0.157848	0.183306	154.5	-
+index.far	re-indexing	0	0.0493016	5.911	-
+stride.2	stride	0.149513	0.245267	3.412	-
+stride.4	stride	0.1928	0.236344	12.54	-
+stride.16	stride	0.377793	0.35562	13.43	-
+conflict	stride	0.203204	0.232605	1.507	-
+tlb	stride	0	0	4.647	-
+bytes.l2	memory	0.00348416	0.00314017	8.515	-
+bytes.dram	memory	0.00816166	0.00810893	1.439	-
+table.bytes	memory	0.00554847	0.0068016	31.39	-
+twiddle	twiddle	0	0	859.6	-
+left_out	211681 f2u04
+left_out	247472 f2u06
+left_out	285979 f2u01
+left_out	285979 f2u02
+left_out	285979 f2u03
+left_out	285979 f2u04
+left_out	285979 f2u05
+left_out	306441 f2u01
+left_out	306441 f2u03
+left_out	306441 f2u04
+left_out	306441 f2u05
+left_out	306441 f2u06
+left_out	404213 f2u01
+left_out	404213 f2u02
+left_out	404213 f2u03
+left_out	404213 f2u04
+left_out	404213 f2u05
+left_out	404213 f2u06
+left_out	437401 f2u01
+left_out	437401 f2u02
+left_out	437401 f2u05
+left_out	437401 f2u06
+left_out	465761 f2u01
+left_out	465761 f2u02
+left_out	465761 f2u03
+left_out	465761 f2u04
+left_out	465761 f2u05
+left_out	465761 f2u06
+left_out	516698 f2u01
+left_out	516698 f2u02
+left_out	516698 f2u03
+left_out	516698 f2u04
+left_out	516698 f2u05
+left_out	516698 f2u06
+left_out	516698 f2n06
+left_out	555179 f2u01
+left_out	555179 f2u02
+left_out	555179 f2u03
+left_out	555179 f2u04
+left_out	555179 f2u05
+left_out	555179 f2u06
+left_out	604801 f2u02
+left_out	604801 f2u05
+left_out	604801 f2u06
+left_out	785033 t07
+left_out	785033 f2u01
+left_out	785033 f2u02
+left_out	785033 f2u03
+left_out	785033 f2u04
+left_out	785033 f2u05
+left_out	785033 f2u06
+left_out	785033 f2n05
+left_out	785033 f2n08
+left_out	966056 f2u01
+left_out	966056 f2u02
+left_out	966056 f2u03
+left_out	966056 f2u04
+left_out	966056 f2u05
+left_out	966056 f2u06
+left_out	966056 f2n04
+left_out	966056 f2n07

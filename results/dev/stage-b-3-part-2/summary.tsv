@@ -1,0 +1,9 @@
+band	lengths	plans	missing
+# part 2: the bands count every part so far; the batches are this part's
+[8,2^8)	39	2436	0
+[2^8,2^12)	42	2666	0
+[2^12,2^16)	40	2547	0
+[2^16,2^20]	39	2481	183
+# logical batches still flagged after their re-runs	930	of	101386
+# incomplete	0
+# Stage B has no pass or fail

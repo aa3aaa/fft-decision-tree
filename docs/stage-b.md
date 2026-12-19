@@ -343,15 +343,16 @@ looks as it does.
   the session's generator, so a run with tries differs from one without only after the first
   wait. Only lengths lost whole are tried again. Only the last try's cells count, so no plan's
   times mix two tries.
-- **Not checked yet.** Whether the 5 minutes of quiet that end a wait last through the try. The
-  next run's `tries.tsv` will say: a try lost after a quiet wait means they did not.
+- **Whether the quiet lasts.** In run 3, four of the five tries that followed a quiet wait were
+  timed, and one was lost again (§12).
 
 ## 11. Run 3's first part, and timing a run in parts
 
-Run 3 is the first under §10's rule. Its first part, in the author's `results/dev/stage-b-3`, will
-be committed with the others once the run is complete. The waiter was started at 01:39 local time
-on 19 Dec 2026, and the battery was full at 02:34. The author stopped the run at about 09:48 to use
-the Mac, with 23 of the 160 lengths timed: 1 407 of their 1 444 plans, in 1.2 hours of timing.
+Run 3 is the first under §10's rule. Its first part is `results/dev/stage-b-3`. The waiter was
+started at 01:39 local time on 19 Dec 2026, and the battery was full at 02:34. The author stopped
+the run at about 09:48 to use the Mac, with 23 of the 160 lengths timed: 1 407 of their 1 444
+plans, in 1.2 hours of timing. The author chose the same day to keep them, rather than time all 160
+again in one session.
 
 **Why so little.** `fcp_stageb` refused to start 18 times between 02:37 and 08:33. Each time the
 waiter had read a 15-minute load of 1.41 to 1.48, under the limit of 1.5, and started the tool. The
@@ -369,6 +370,55 @@ by day, and chose on 19 Dec that a stopped run carries on another night instead 
   reference frequency and sentinel.
 - **The binary.** `fcp_stageb` had to be rebuilt after the first part to gain `--continue`. In a
   build of this change the kernels' code has the sizes it had before, but their addresses moved by
-  28 to 112 bytes modulo 128. A plan's time can depend on that. How much is not measured, and it
-  would be a difference between run 3's first 23 lengths and its other 137, not between two plans
-  of one length. The first part's binary has the SHA-256 that begins `ccc3d7b82c99`.
+  28 to 112 bytes modulo 128. A plan's time can depend on that. It would be a difference between run
+  3's first 23 lengths and its other 137, not between two plans of one length. The fits' errors
+  show none (§12). The first part's binary has the SHA-256 that begins `ccc3d7b82c99`.
+
+## 12. Run 3, complete
+
+Run 3 is `results/dev/stage-b-3` (§11) and `results/dev/stage-b-3-part-2`. The files are as
+`fcp_stageb` wrote them. The second directory also has the waiter's log of both nights
+(`wait-log.txt`). The second part's binary was the Release build, with `FCP_NATIVE`, of `afdd932`;
+its SHA-256 begins `c2ae4c99a663`.
+
+The waiter was started again at 23:15 local time on 19 Dec 2026 and launched the second part at
+00:22. The part ended at 2026-12-19 21:24:58 UTC, after 28 926 s, of which 9 093 s were waits, and
+exited 0. It timed the 137 lengths that were left. The reference guard read 4.4143 GHz. The battery
+was in condition at 141 of its 142 reads. The other, before N = 42 337, read −241 mA as the adapter
+went from 35 W to 17 W.
+
+**9 947 of the 10 130 plans were timed and 183 are missing (1.8%)**, so `summary.tsv` says
+`incomplete 0`. No length was lost.
+
+**The missing plans** are at 12 lengths from N = 211 681 up. 179 of them had a round whose four
+tries all carried flag 3, a context switch, as at these lengths in run 2 (§9). The other four had
+mixes of flags 2, 3 and 5.
+
+| At those 12 lengths | Plans | Missing |
+|---|---|---|
+| top plans | 192 | 1 |
+| neighbours | 360 | 15 |
+| random plans | 216 | 167 |
+
+They are the slow ones: B2_1 predicts a median of 311 ms for a missing plan and 32 ms for a timed
+one. So at these lengths the fits rest on the top plans, the neighbours and the fastest of the
+random plans.
+
+**Lengths timed again.** Host load (flag 4) lost four lengths, and §10's rule recovered all four:
+
+| N | Part | Tries | Waits |
+|---|---|---|---|
+| 518 616 | 1 | 2 | 330 s |
+| 2 016 | 2 | 2 | 840 s |
+| 804 | 2 | 2 | 300 s |
+| 720 | 2 | 3 | 2 011 s, then 5 942 s |
+
+Every wait ended quiet. N = 720's second try was lost all the same, so 5 quiet minutes do not
+always mean that the next try stays quiet. What loaded the Mac was not looked up.
+
+**The two parts.** The mean over lengths of ln(B2_1's prediction / T) is −0.017 for the first
+part's 23 lengths and −0.013 for the other 137. The difference is −0.4%, with a standard error of
+1.1%, so the rebuilt binary (§11) made no difference that shows here. One under about 2% would not
+show.
+
+The six fits are in [fit.md](fit.md) §6.

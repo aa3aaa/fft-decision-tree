@@ -140,7 +140,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   ([stage-b.md](stage-b.md) §7). Flags 2 and 6 are at 10% from 16 Dec (§8). Run 2, on 18 Dec,
   timed 3 882: two of Spotlight's morning tasks lost 97 lengths to host load, as they had in run
   1 (§9). From 18 Dec, `fcp_stageb` times a length lost whole again after a wait for a quiet Mac
-  (§10).
+  (§10). Run 3, over the nights of 19 and 20 Dec, timed 9 947 (§12), and **the six fits are made**
+  ([fit.md](fit.md) §6): on the training plans B2 is off by 10% rms and B1′-fit by 20%.
 - the gate's analysis, ahead of the rest of PR E ([gate.md](gate.md)): the gate set, r, a, Δ and
   the class-stratified bootstrap of `docs/prereg.md` §5 in `fcp_gate`, a separate stdlib Python
   bootstrap that matches it bit for bit, and the three fixtures of §5 in CI (shared plans fail, a
@@ -160,8 +161,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - Stage B's tools, ahead of the rest of PR C ([stage-b.md](stage-b.md)): `fcp_stageb` times a
   list of whole plans on train lengths, 11 shuffled rounds per length, with `fcp_micro`'s session,
   ledger and refusals; `fcp_fit` turns its `cells.tsv` into B2_f and B1′-fit_f for one seed (§5 of
-  the prereg). The tests drive the session on a fake clock and fit made-up times. The sample is
-  still to be drawn (fit.md §4).
+  the prereg). The tests drive the session on a fake clock and fit made-up times.
 - the vDSP wrapper, ahead of the rest of PR D ([vdsp.md](vdsp.md)): Accelerate's DFT and FFT
   entry points as harness instances, placed and filled as plans are. On the train lengths the DFT
   routine takes 10 lengths and the FFT routine the 8 powers of two among them; the two give the same
@@ -258,8 +258,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the readings of the prereg that were still open, settled on 19 Dec by an adversarial review the
   author asked for ([outcomes.md](outcomes.md) §9): the outcomes' eight, the null control's nine
   conditions, the vDSP rule, the audit draw, the accuracy check's placement, and those of B3m, B4
-  and the slot runner. Two depart from the deviation log and wait for an entry there.
+  and the slot runner. Two depart from the deviation log, and have an entry of their own there (14).
 - Stage B in parts ([stage-b.md](stage-b.md) §3, §11): a run that is stopped, or killed, carries on
   another night with the lengths left, and `fcp_fit` reads the parts together. `fcp_stageb` and
   `fcp_slot` now judge the load as they start, before their own check of the plans raises it.
-  Tested on a fake clock; a part has not yet been continued on the Mac.
+  Run 3 was made this way, in two parts (§12).

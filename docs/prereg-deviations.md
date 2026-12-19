@@ -920,3 +920,37 @@ change the author's Mac for the sake of the result. `fcp_stageb` has had this ru
 - **Rehearsals**, as for entry 12.
 
 E0 and T0 have no rounds, and are not affected. No test length has been timed.
+
+## 14. Two details of B3m: ties inside a family at the root, and how what it leaves out is listed
+
+**What changed.**
+- **Ties at the root.** §6 gives ties to the smaller plan bytes. Entry 9 keeps that at the root and
+  lets ties below it go to B2's fixed order. The root's candidates come in families: a leaf of each
+  kind, the trees of M1 passes, the splits, the Good-Thomas nodes, the convolutions and the
+  adapters. Each tree that `rader()`, `good_thomas()` or `good_thomas_ct()` writes is a family of
+  its own. From this entry, a tie between two families goes to the smaller plan bytes, and a tie
+  inside a family that the DP builds from pieces goes to B2's order, as below the root. A tied tree
+  that has no plan in format v1 has no bytes to compare, and loses.
+- **The list of what is left out.** Entry 9 says that a piece with no time "leaves out every
+  candidate whose pieces include the same list, and each is listed", and entry 6 that the number
+  left out at each N is reported. From this entry, what is listed and counted is each piece, or tree
+  timed whole, that has no time. B4's top-level choices that have no plan in format v1 are counted
+  and not listed. The number of B3m's candidates that hold a piece with no time is not given.
+
+**Why.**
+- Comparing every tied candidate of a family by bytes would need each one built and lowered, and a
+  family can have millions. Times are in ps, and a candidate's is a sum over its pieces, so an exact
+  tie is rare. In 2 200 made-up runs with each time on the clock's 24 MHz tick, 10 had a tie at the
+  root, and in none of them did a tied candidate have smaller bytes than the one chosen.
+- One piece can be part of millions of candidates. The DP adds their times up by suffix and never
+  forms them one by one, so it cannot list them.
+
+**Results it can affect.**
+- **B3m's choice** at an N with an exact tie inside a family at the root, and through it B4's
+  children, best_N^(−s), G, regret and the table of B3m against B2_1. The tied candidates have the
+  same measured time, so neither is the better choice by the rule.
+- **The report** of what B3m and B4 left out. No outcome of §5 or §6 is computed from it.
+- **As written.** A run of E0 does not keep every tied candidate, so whether an N had such a tie is
+  not known afterwards. The report says so.
+
+B3m has timed train lengths only in smoke runs, and no test length has been timed.
