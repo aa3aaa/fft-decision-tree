@@ -1,0 +1,18 @@
+# E1's rehearsal lengths (docs/rehearsals.md section 2): every tenth of the 160 train lengths in
+# ascending order, from the 9th. Chosen from results/prereg/lengths.tsv alone, on 20 Dec 2026.
+26
+72
+127
+245
+500
+839
+1621
+3181
+7149
+16384
+30161
+54880
+121501
+235298
+465761
+966056

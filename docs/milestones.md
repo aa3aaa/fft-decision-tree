@@ -263,3 +263,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   another night with the lengths left, and `fcp_fit` reads the parts together. `fcp_stageb` and
   `fcp_slot` now judge the load as they start, before their own check of the plans raises it.
   Run 3 was made this way, in two parts (§12).
+- the rehearsals, prepared ([rehearsals.md](rehearsals.md)): S1's plan list from the six fits, E1's
+  16 lengths, and how long each should take (E0's nine lengths, about 31 hours). Counting what E0
+  writes found that a part kept every piece's file to its end, up to 1.2 TB; each file now goes
+  after its plan's last batch. None of the three has run.
