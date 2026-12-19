@@ -1,14 +1,15 @@
 // fcp_gate: the M4 gate of docs/prereg.md section 5 (docs/gate.md) on a times table, or the
 // bootstrap alone on a table of r and a (fixture 3, which analysis/bootstrap.py checks).
 //
-//   fcp_gate --times FILE [--excluded FILE] [--expect pass|fail] [--above-64]
+//   fcp_gate --times FILE [--excluded FILE] [--expect pass|fail|none] [--above-64]
 //   fcp_gate --ra FILE
 //
 // --times prints the report, whose last line is the verdict. With --expect, the exit code says
-// whether the verdict is the one expected (0) or not (1), for the fixtures in CI. --above-64 leaves
-// out every N <= 64, for the descriptive report of docs/prereg.md section 6 ("with the test N <= 64
-// removed"); that verdict decides nothing. --ra prints the quantile lines. Exit 2: a usage error or
-// a table that does not parse.
+// whether the verdict is the one expected (0) or not (1), for the fixtures in CI. "none" is the
+// null control's: a gate set that is not empty, and none of the nine conditions passes ("gate fail"
+// says only that not all nine do). --above-64 leaves out every N <= 64, for the descriptive report
+// of docs/prereg.md section 6 ("with the test N <= 64 removed"); that verdict decides nothing. --ra
+// prints the quantile lines. Exit 2: a usage error or a table that does not parse.
 #include "gate.hpp"
 
 #include <exception>
@@ -21,7 +22,7 @@ namespace {
 
 int usage()
 {
-    std::cerr << "usage: fcp_gate --times FILE [--excluded FILE] [--expect pass|fail] "
+    std::cerr << "usage: fcp_gate --times FILE [--excluded FILE] [--expect pass|fail|none] "
                  "[--above-64]\n"
                  "       fcp_gate --ra FILE\n";
     return 2;
@@ -55,7 +56,8 @@ int main(int argc, char **argv)
             return usage();
         }
     }
-    if (times.empty() == ra.empty() || (!expect.empty() && expect != "pass" && expect != "fail") ||
+    if (times.empty() == ra.empty() ||
+        (!expect.empty() && expect != "pass" && expect != "fail" && expect != "none") ||
         (!ra.empty() && (!excluded.empty() || !expect.empty() || above_64))) {
         return usage();
     }
@@ -94,7 +96,10 @@ int main(int argc, char **argv)
         const gate_set set = gate_set_of(rows, ex);
         const gate_stats st = gate(set.rows);
         std::cout << report(set, st);
-        if (!expect.empty() && (expect == "pass") != st.pass) {
+        const bool as_expected = expect == "none"   ? st.lengths > 0 && st.conditions == 0
+                                 : expect == "pass" ? st.pass
+                                                    : !st.pass;
+        if (!expect.empty() && !as_expected) {
             std::cerr << "fcp_gate: the verdict is not the one expected (" << expect << ")\n";
             return 1;
         }

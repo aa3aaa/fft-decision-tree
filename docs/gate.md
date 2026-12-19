@@ -11,7 +11,7 @@ So do the null control's run and the secondary outcomes of §6.
   - `analysis/bootstrap.py`: the separate stdlib Python bootstrap;
   - `analysis/gen_fixtures.py`: the fixtures' generator.
 - Fixtures: `results/fixture/`.
-- Tests: `tests/gate_test.cpp`, and the four ctest tests named `gate_fixture*`.
+- Tests: `tests/gate_test.cpp`, and the six ctest tests named `gate_fixture*`.
 
 Everything under `analysis/` is frozen at `model-v1` (`docs/prereg.md` §2).
 
@@ -78,6 +78,8 @@ relative 1e-12, as §5 says.
 
 The ctest tests:
 - `gate_fixture_shared_plans_fail` and `gate_fixture_planted_effect_passes` run `fcp_gate --expect`;
+- `gate_fixture_shared_plans_pass_no_condition` and `gate_fixture_planted_effect_is_no_null_control`
+  run `--expect none` (§6), which the first must meet and the second must not;
 - `gate_fixture_bootstrap_matches_python` runs `bootstrap.py --check`, which runs `fcp_gate`;
 - `gate_fixtures_are_generated` runs the generator's `--check`.
 
@@ -85,22 +87,31 @@ The ctest tests:
 
 `tests/gate_test.cpp` (5 tests):
 - constant rows give their values;
-- one condition at Δ = 0 fails the gate, and so does an empty 𝒩;
+- one condition at Δ = 0 fails the gate with the other eight passing, and so does an empty 𝒩;
 - the bootstrap, written out again for 40 replicates, gives the same sorted values at the same
   ranks;
 - the gate set: ordering, the reasons for leaving out, r1, and refusals;
 - parsing and the report.
 
-## 5. Not yet, and one question
+## 5. Not yet
 
 - **Reading `results/raw/` into the times table.** This waits for the ledger format of the eval
   launcher (PR E). So do the report's place in the start records, and the void checks.
-- **The null control** (§5) runs the gate code on one train session. In it, a second copy of each
-  B2_f's plan plays B1′-fit_f. The prereg says "none of the 9 conditions may pass", but one session
-  gives 3 conditions (f = 1 to 3). Which of these it means is for the author before the null
-  control runs:
-  - the session read three times, as S1 to S3;
-  - three train sessions;
-  - three conditions.
+- **The null control's run** (§5). It runs the gate code on one train session in which a second
+  copy of each B2_f's plan plays B1′-fit_f. `fcp_slot` gives plans with the same bytes one
+  candidate, so it cannot make that session yet.
 - **The secondary outcomes of §6** (G, regret, τ_b, the sign tests) are in [outcomes.md](outcomes.md).
   `fcp_gate --above-64` gives the gate statistics with N ≤ 64 removed, which §6 reports.
+
+## 6. A reading: the null control's nine conditions
+
+§5 runs the null control on "one train session" and says "none of the 9 conditions may pass", but
+one session gives only three, f = 1 to 3. Settled on 19 Dec 2026, by the review that
+[outcomes.md](outcomes.md) §9 describes:
+- **The one session is read three times**, as S1, S2 and S3. The gate code drops a length missing
+  from any session, so a session read once leaves an empty gate set and tests nothing.
+- **Each of the nine is tested by itself:** `fcp_gate --expect none` asks for a gate set that is not
+  empty and no lower bound above 0. `--expect fail` would not do: it says only that not all nine
+  pass, and the reviewers made a table where six do.
+- The nine conditions then hold three distinct values, and three equal sessions cannot show a bug
+  that mixes sessions up. The tests of §4 use sessions that differ.

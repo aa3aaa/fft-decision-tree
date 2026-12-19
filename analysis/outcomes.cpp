@@ -423,19 +423,19 @@ gap_stats gap(const dataset &d, int fit, std::uint64_t seed, int replicates,
     return st;
 }
 
-confirmation confirm(const gap_stats &a, const gap_stats &b)
+confirmation confirm(const gap_stats &a, const gap_stats &b, const gap_stats &b_diff)
 {
     confirmation c;
     c.verdict = a.reported;
-    if (a.replicates.empty() || b.replicates.empty()) {
+    if (a.replicates.empty() || b_diff.replicates.empty()) {
         return c; // an empty 𝒩_G on either side: no interval, nothing confirmed
     }
-    if (a.replicates.size() != b.replicates.size()) {
+    if (a.replicates.size() != b_diff.replicates.size()) {
         refuse("test-A and test-B have different replicate counts");
     }
     std::vector<double> diff;
     for (std::size_t i = 0; i < a.replicates.size(); ++i) {
-        const double x = b.replicates[i];
+        const double x = b_diff.replicates[i];
         const double y = a.replicates[i];
         diff.push_back(std::isinf(x) && std::isinf(y) && (x > 0) == (y > 0) ? 0.0 : x - y);
     }
@@ -596,6 +596,146 @@ error_stats prediction_error(const dataset &d)
     st.count = e.size();
     st.median = rank_value(e, 50);
     st.p95 = rank_value(e, 95);
+    return st;
+}
+
+// ---- Planning time and break-even calls --------------------------------------------------------
+
+namespace {
+
+constexpr std::string_view kB4Own = "b4_own";
+constexpr std::string_view kVdsp = "vdsp";
+
+// The key of role's plan at x: B4's for b4_own, which is the same plan.
+std::string key_of(const length_data &x, const std::string &role)
+{
+    if (role == kVdsp) {
+        return role;
+    }
+    return x.key[*planner_index(role == kB4Own ? std::string(kPlannerNames[b4]) : role)];
+}
+
+// role's planning time at n, NaN when there is none.
+double planning_ns(const planning_table &t, std::uint64_t n, const std::string &role, bool less)
+{
+    const auto at_n = t.find(n);
+    if (at_n == t.end()) {
+        return kNaN;
+    }
+    const auto it = at_n->second.find(role);
+    return it == at_n->second.end() ? kNaN : less ? it->second.less : it->second.measured;
+}
+
+double mean_T(const length_data &x, const std::string &key)
+{
+    return std::exp(mean3({x.ln_T(0, key), x.ln_T(1, key), x.ln_T(2, key)}));
+}
+
+} // namespace
+
+std::vector<planning_row> parse_planning(std::istream &in)
+{
+    std::vector<planning_row> out;
+    for (const auto &[line, f] : table_rows(in, {"n", "class", "role", "sha256", "measured_ns",
+                                                 "spins", "less_spins_ns", "note"})) {
+        planning_row r;
+        r.n = parse_n(f[0], line);
+        r.role = f[2];
+        r.sha256 = f[3];
+        r.measured = f[4] == "NA" ? kNaN : parse_real(f[4], line);
+        r.less = f[6] == "NA" ? kNaN : parse_real(f[6], line);
+        out.push_back(r);
+    }
+    return out;
+}
+
+planning_table planning_of(const std::vector<planning_row> &rows, const dataset &d)
+{
+    planning_table out;
+    for (const planning_row &r : rows) {
+        const std::string at = "planning time of " + r.role + " at n " + std::to_string(r.n);
+        if (r.role != kVdsp && r.role != kB4Own && !planner_index(r.role)) {
+            refuse(at + ": no such planner");
+        }
+        if (std::isnan(r.measured) != std::isnan(r.less) || r.measured <= 0 || r.less <= 0) {
+            refuse(at + ": not a time above 0");
+        }
+        const auto x = std::find_if(d.lengths.begin(), d.lengths.end(),
+                                    [&](const length_data &l) { return l.n == r.n; });
+        if (x != d.lengths.end() && r.role != kVdsp && r.sha256 != "-") {
+            const std::string key = key_of(*x, r.role);
+            if (key != "-" && key != r.sha256) {
+                refuse(at + ": its plan is not the one timed");
+            }
+        }
+        if (!out[r.n].emplace(r.role, r).second) {
+            refuse(at + " is given twice");
+        }
+    }
+    return out;
+}
+
+double break_even(double c_x, double t_x, double c_y, double t_y)
+{
+    if (c_x <= c_y) {
+        return t_x <= t_y ? 0 : kInf;
+    }
+    return t_x < t_y ? std::ceil((c_x - c_y) / (t_y - t_x)) : kInf;
+}
+
+std::vector<planning_stats> planning_times(const dataset &d, const planning_table &t,
+                                           bool less_spins)
+{
+    const std::vector<const length_data *> set =
+        in_class_order(d, [](const length_data &x) { return in_gap_set(x, 1); });
+    std::vector<std::string> roles(kPlannerNames.begin(), kPlannerNames.end());
+    roles.emplace_back(kB4Own);
+    roles.emplace_back(kVdsp);
+    std::vector<planning_stats> out;
+    for (const std::string &role : roles) {
+        std::vector<double> v;
+        for (const length_data *x : set) {
+            const double ns = planning_ns(t, x->n, role, less_spins);
+            if (x->present_all(key_of(*x, role)) && !std::isnan(ns)) {
+                v.push_back(ns);
+            }
+        }
+        out.push_back({role, v.size(), rank_value(v, 50), rank_value(v, 25), rank_value(v, 75),
+                       rank_value(v, 95)});
+    }
+    return out;
+}
+
+break_even_stats break_even_of(const dataset &d, const planning_table &t, const std::string &x,
+                               const std::string &y, bool less_spins)
+{
+    break_even_stats st;
+    st.x = x;
+    st.y = y;
+    std::vector<double> k;
+    for (const length_data &l : d.lengths) {
+        const std::string kx = key_of(l, x), ky = key_of(l, y);
+        if (!in_gap_set(l, 1) || !l.present_all(kx) || !l.present_all(ky)) {
+            continue;
+        }
+        if (kx == ky) {
+            ++st.same_plan;
+            continue;
+        }
+        const double cx = planning_ns(t, l.n, x, less_spins),
+                     cy = planning_ns(t, l.n, y, less_spins);
+        if (std::isnan(cx) || std::isnan(cy)) {
+            ++st.no_time;
+            continue;
+        }
+        k.push_back(break_even(cx, mean_T(l, kx), cy, mean_T(l, ky)));
+        ++(std::isinf(k.back()) ? st.never : k.back() == 0 ? st.zero : st.finite);
+    }
+    st.lengths = k.size();
+    st.median = rank_value(k, 50);
+    st.lo = rank_value(k, 25);
+    st.hi = rank_value(k, 75);
+    st.p95 = rank_value(k, 95);
     return st;
 }
 
@@ -852,14 +992,16 @@ void gap_lines(std::ostringstream &o, char set, const std::string &label, const 
     }
 }
 
-std::uint64_t seed_of(char set)
+// Order statistics of calls, never being +inf.
+std::string calls(double v)
 {
-    return set == 'T' ? kBootstrapSeedB : kBootstrapSeed;
+    return std::isinf(v) ? "never" : num(v);
 }
 
 } // namespace
 
-std::string report(const dataset &d, int replicates, const dataset *test_a)
+std::string report(const dataset &d, int replicates, const dataset *test_a,
+                   const planning_table *planning)
 {
     std::ostringstream o;
     o << "set\t" << (d.set == 'T' ? "test-B (T1 to T3)" : "test-A (E1 to E3)") << "\t"
@@ -867,12 +1009,12 @@ std::string report(const dataset &d, int replicates, const dataset *test_a)
     o << "# G\tgroup\tfit\tlengths\tnum\tden\tG\tlo95\thi95\tguard\tguard_lower95\tverdict\n";
     std::array<gap_stats, 3> fits;
     for (int f = 1; f <= 3; ++f) {
-        fits[static_cast<std::size_t>(f - 1)] = gap(d, f, seed_of(d.set), replicates);
+        fits[static_cast<std::size_t>(f - 1)] = gap(d, f, kBootstrapSeed, replicates);
         gap_lines(o, d.set, "all", fits[static_cast<std::size_t>(f - 1)]);
     }
     if (test_a != nullptr) {
-        const gap_stats a = gap(*test_a, 1, seed_of(test_a->set), replicates);
-        const confirmation c = confirm(a, fits[0]);
+        const gap_stats a = gap(*test_a, 1, kBootstrapSeed, replicates);
+        const confirmation c = confirm(a, fits[0], gap(d, 1, kBootstrapSeedB, replicates));
         o << "confirm_G\t" << num(c.diff.two_lo) << "\t" << num(c.diff.two_hi) << "\t"
           << (!c.verdict    ? "no verdict"
               : c.confirmed ? "confirmed"
@@ -892,6 +1034,31 @@ std::string report(const dataset &d, int replicates, const dataset *test_a)
     const error_stats e = prediction_error(d);
     o << "prediction_error\t" << e.count << "\tmedian " << num(e.median) << "\tp95 " << num(e.p95)
       << "\n";
+
+    if (planning == nullptr) {
+        o << "planning\tnot computed\nbreak_even\tnot computed\n";
+    } else {
+        o << "# planning\tspins\tplanner\tlengths\tmedian_ns\tIQR\t\tp95\n";
+        for (const bool less : {false, true}) {
+            for (const planning_stats &p : planning_times(d, *planning, less)) {
+                o << "planning\t" << (less ? "less" : "measured") << "\t" << p.planner << "\t"
+                  << p.lengths << "\t" << num(p.median) << "\t" << num(p.lo) << "\t" << num(p.hi)
+                  << "\t" << num(p.p95) << "\n";
+            }
+        }
+        o << "# break_even\tspins\tpair\tlengths\tzero\tfinite\tnever\tsame_plan\tno_time\tmedian"
+             "\tIQR\t\tp95\n";
+        for (const bool less : {false, true}) {
+            for (const auto &[x, y] : kBreakEvenPairs) {
+                const break_even_stats b =
+                    break_even_of(d, *planning, std::string(x), std::string(y), less);
+                o << "break_even\t" << (less ? "less" : "measured") << "\t" << x << " over " << y
+                  << "\t" << b.lengths << "\t" << b.zero << "\t" << b.finite << "\t" << b.never
+                  << "\t" << b.same_plan << "\t" << b.no_time << "\t" << calls(b.median) << "\t"
+                  << calls(b.lo) << "\t" << calls(b.hi) << "\t" << calls(b.p95) << "\n";
+            }
+        }
+    }
 
     const std::array<band_check, kBands> cal = calibrate(d);
     o << "# calibration\tband\tpairs\tfired\tp0\ttail\tclaims\n";
@@ -925,7 +1092,7 @@ std::string report(const dataset &d, int replicates, const dataset *test_a)
     }
 
     for (const group &g : breakdown_groups()) {
-        gap_lines(o, d.set, g.name, gap(d, 1, seed_of(d.set), replicates, g.keep));
+        gap_lines(o, d.set, g.name, gap(d, 1, kBootstrapSeed, replicates, g.keep));
         for (const regret_stats &r : regrets(d, g.keep)) {
             o << "regret\t" << g.name << "\t" << r.planner << "\t" << r.lengths << "\t"
               << num(r.geo) << "\t" << num(r.p95) << "\t" << num(r.max) << "\n";

@@ -1,12 +1,13 @@
 // fcp_outcomes: the outcomes of docs/prereg.md section 6 (docs/outcomes.md) for one set of three
 // sessions, from its plans and times tables.
 //
-//   fcp_outcomes --plans FILE --times FILE [--test-a-plans FILE --test-a-times FILE]
-//                [--replicates K]
+//   fcp_outcomes --plans FILE --times FILE [--planning FILE]
+//                [--test-a-plans FILE --test-a-times FILE] [--replicates K]
 //
-// The sessions in the times table say the set: E1 to E3 (test-A, bootstrap 'FCPBSTR1') or T1 to
-// T3 (test-B, 'FCPBSTR2'). For test-B, test-A's tables add the confirmation of G. K is 10 000
-// unless given (a positive multiple of 40). Exit 2: a usage error or a table that does not parse.
+// The sessions in the times table say the set: E1 to E3 (test-A) or T1 to T3 (test-B). --planning
+// is E0's (T0's) planning.tsv, for planning time and break-even calls. For test-B, test-A's tables
+// add the confirmation of G. K is 10 000 unless given (a positive multiple of 40). Exit 2: a usage
+// error or a table that does not parse.
 #include "outcomes.hpp"
 
 #include <exception>
@@ -18,7 +19,7 @@ namespace {
 
 int usage()
 {
-    std::cerr << "usage: fcp_outcomes --plans FILE --times FILE "
+    std::cerr << "usage: fcp_outcomes --plans FILE --times FILE [--planning FILE] "
                  "[--test-a-plans FILE --test-a-times FILE] [--replicates K]\n";
     return 2;
 }
@@ -39,7 +40,7 @@ fcp::analysis::outcomes::dataset load(const std::string &plans, const std::strin
 int main(int argc, char **argv)
 {
     using namespace fcp::analysis::outcomes;
-    std::string plans, times, a_plans, a_times;
+    std::string plans, times, planning, a_plans, a_times;
     int replicates = fcp::analysis::kReplicates;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -51,6 +52,8 @@ int main(int argc, char **argv)
             plans = v;
         } else if (a == "--times") {
             times = v;
+        } else if (a == "--planning") {
+            planning = v;
         } else if (a == "--test-a-plans") {
             a_plans = v;
         } else if (a == "--test-a-times") {
@@ -67,8 +70,17 @@ int main(int argc, char **argv)
     }
     try {
         const dataset d = load(plans, times);
+        planning_table table;
+        if (!planning.empty()) {
+            std::ifstream in(planning);
+            if (!in) {
+                throw std::invalid_argument("cannot read " + planning);
+            }
+            table = planning_of(parse_planning(in), d);
+        }
+        const planning_table *p = planning.empty() ? nullptr : &table;
         if (a_plans.empty()) {
-            std::cout << report(d, replicates);
+            std::cout << report(d, replicates, nullptr, p);
             return 0;
         }
         const dataset a = load(a_plans, a_times);
@@ -77,7 +89,7 @@ int main(int argc, char **argv)
                          "test-A's (E1 to E3)\n";
             return 2;
         }
-        std::cout << report(d, replicates, &a);
+        std::cout << report(d, replicates, &a, p);
         return 0;
     } catch (const std::exception &e) {
         std::cerr << "fcp_outcomes: " << e.what() << "\n";

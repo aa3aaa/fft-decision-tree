@@ -45,7 +45,8 @@ struct gate_stats {
     std::array<double, kSessions> M{};
     std::array<std::array<double, kFits>, kSessions> delta{};
     std::array<std::array<quantiles, kFits>, kSessions> delta_q{};
-    // Every lower bound above 0 (strictly), and a non-empty gate set.
+    int conditions = 0; // the conditions that pass: the lower bounds above 0, strictly
+    // All nine pass, on a non-empty gate set.
     bool pass = false;
 };
 

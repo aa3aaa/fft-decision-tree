@@ -1,8 +1,8 @@
 // The outcomes of docs/prereg.md section 6 (docs/outcomes.md): G with its interval and guard, the
 // regret, Kendall τ_b, the prediction error, the per-length sign tests with Holm and their
-// calibration on the twin, the breakdowns, and test-B's confirmation of G. Frozen at model-v1 with
-// the rest of analysis/. It reads tables of plans and round times, which the ledger reader (PR E)
-// will write; nothing here times anything.
+// calibration on the twin, planning time and break-even calls, the breakdowns, and test-B's
+// confirmation of G. Frozen at model-v1 with the rest of analysis/. It reads the tables that
+// fcp_read makes from the ledgers; nothing here times anything.
 //
 // Sessions: one set of three, E1 to E3 (test-A) or T1 to T3 (test-B). Every mean is a sum in a
 // fixed order divided by its count, the lengths taken in class order, ascending n.
@@ -22,8 +22,10 @@
 namespace fcp::analysis::outcomes {
 
 inline constexpr int kRounds = 31;
-inline constexpr std::size_t kSets = 3;                                 // sessions in a set
-inline constexpr std::uint64_t kBootstrapSeedB = 0x4643504253545232ULL; // 'FCPBSTR2'
+inline constexpr std::size_t kSets = 3; // sessions in a set
+// Test-B's bootstrap in the difference G(test-B) - G(test-A), 'FCPBSTR2', and nothing else:
+// test-B's own G, interval and guard use section 5's bootstrap, as test-A's do.
+inline constexpr std::uint64_t kBootstrapSeedB = 0x4643504253545232ULL;
 inline constexpr unsigned kAuditPlans = 64;
 
 // The planners whose chosen plans are timed (docs/prereg.md section 3, "Candidates"), by their
@@ -151,15 +153,16 @@ double ratio(double a, double b);
 gap_stats gap(const dataset &d, int fit, std::uint64_t seed, int replicates = kReplicates,
               const std::function<bool(const length_data &)> &keep = {});
 
-// Test-B against test-A: the two-sided interval of G(test-B) - G(test-A), replicate i against
-// replicate i, the difference of two infinities of one sign 0. confirmed: both G reported and the
-// interval holds 0. verdict is false when test-A's G is not reported (no verdict).
+// Test-B against test-A: the two-sided interval of G(test-B) - G(test-A), replicate i of b_diff,
+// the bootstrap from kBootstrapSeedB, against replicate i of a, the difference of two infinities of
+// one sign 0. confirmed: both G reported (b is test-B's own, with its guard) and the interval holds
+// 0. verdict is false when test-A's G is not reported (no verdict).
 struct confirmation {
     quantiles diff;
     bool verdict = false;
     bool confirmed = false;
 };
-confirmation confirm(const gap_stats &a, const gap_stats &b);
+confirmation confirm(const gap_stats &a, const gap_stats &b, const gap_stats &b_diff);
 
 // ---- Descriptive outcomes --------------------------------------------------------------------
 
@@ -200,6 +203,67 @@ struct error_stats {
 // |ln T̂ - ln T_s| pooled over (N in 𝒩_G, s, plan), the plans being B2_1's own and the audit
 // plans with a prediction, present in all three sessions, each key once.
 error_stats prediction_error(const dataset &d);
+
+// ---- Planning time and break-even calls ------------------------------------------------------
+
+// A row of fcp_read's planning.tsv, from E0 (T0): one planner's planning time at n.
+struct planning_row {
+    std::uint64_t n = 0;
+    std::string role;    // a planner name, "vdsp", or "b4_own": B4 less the time of B3m before it
+    std::string sha256;  // of its plan; "-" when it has none
+    double measured = 0; // ns; NaN when NA
+    double less = 0;     // less 0.1 s for each spin in it (deviation 4)
+};
+std::vector<planning_row> parse_planning(std::istream &in);
+
+// By n, then role. Refuses a row given twice, a role outside the above, a time that is not above 0,
+// and a plan that is not the one the plans table has for that planner.
+using planning_table = std::map<std::uint64_t, std::map<std::string, planning_row>>;
+planning_table planning_of(const std::vector<planning_row> &rows, const dataset &d);
+
+// The break-even calls of X over Y (docs/outcomes.md section 4): the least k >= 0 from which X's
+// planning and j calls cost no more than Y's for every j >= k, as a whole number, or +inf (never):
+//   0                                 when c_x <= c_y and t_x <= t_y;
+//   ceil((c_x - c_y) / (t_y - t_x))   when c_x > c_y and t_x < t_y;
+//   never                             otherwise, X cheaper to plan and slower per call among them.
+// These formulas in doubles are the definition; a k can be past the largest integer type.
+double break_even(double c_x, double t_x, double c_y, double t_y);
+
+// Planning times over the N of 𝒩_G (fit 1) where the planner's plan is present in all three
+// sessions and has a planning time.
+struct planning_stats {
+    std::string planner;
+    std::size_t lengths = 0;
+    double median = 0, lo = 0, hi = 0, p95 = 0; // ns
+};
+std::vector<planning_stats> planning_times(const dataset &d, const planning_table &t,
+                                           bool less_spins);
+
+// One pair over the N of 𝒩_G where both are present in all three sessions. An N where both have the
+// same plan is counted apart: its calls cost the same by construction, so only the noise of two
+// planning times would choose between 0 and never. The order statistics are over the other N that
+// have both planning times, never being +inf. T is exp(the mean of ln T_s over the sessions).
+struct break_even_stats {
+    std::string x, y;
+    std::size_t lengths = 0; // those the order statistics are over: zero + finite + never
+    std::size_t same_plan = 0;
+    std::size_t no_time = 0; // without a planning time for one of them
+    std::size_t zero = 0, finite = 0, never = 0;
+    double median = 0, lo = 0, hi = 0, p95 = 0;
+};
+break_even_stats break_even_of(const dataset &d, const planning_table &t, const std::string &x,
+                               const std::string &y, bool less_spins);
+// X and Y: what B2's planning pays against, then B3m and B4 (with and without B3m's time) over B2.
+inline constexpr std::array<std::array<std::string_view, 2>, 9> kBreakEvenPairs{
+    {{"b2_1", "b0"},
+     {"b2_1", "b1"},
+     {"b2_1", "b1prime"},
+     {"b2_1", "b1fit_1"},
+     {"b2_1", "b2minus"},
+     {"b2_1", "vdsp"},
+     {"b3m", "b2_1"},
+     {"b4", "b2_1"},
+     {"b4_own", "b2_1"}}};
 
 // ---- Per-length claims -----------------------------------------------------------------------
 
@@ -257,7 +321,8 @@ std::vector<group> breakdown_groups();
 // ---- The report ------------------------------------------------------------------------------
 
 // Everything above for one set; with `test_a` (test-B's report only), also the confirmation of
-// G against test-A's.
-std::string report(const dataset &d, int replicates = kReplicates, const dataset *test_a = nullptr);
+// G against test-A's. Without `planning`, planning time and break-even calls are "not computed".
+std::string report(const dataset &d, int replicates = kReplicates, const dataset *test_a = nullptr,
+                   const planning_table *planning = nullptr);
 
 } // namespace fcp::analysis::outcomes

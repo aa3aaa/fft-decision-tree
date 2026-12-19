@@ -8,9 +8,7 @@ ledgers ([reader.md](reader.md)).
   gate ([gate.md](gate.md)): the table reader, the classes and §5's class-stratified bootstrap.
 - Tests: `tests/outcomes_test.cpp`.
 
-Everything under `analysis/` is frozen at `model-v1` (`docs/prereg.md` §2). Planning time and
-break-even calls (from E0) are not here: [reader.md](reader.md) §4 has the planning times, and
-break-even calls are still to come.
+Everything under `analysis/` is frozen at `model-v1` (`docs/prereg.md` §2).
 
 ## 1. Input
 
@@ -35,6 +33,11 @@ Both tables are tab-separated, with `#` comment lines allowed before the header.
 
 T is the median of the 31 rounds, as §3 defines it.
 
+**The planning table** is optional: `fcp_read`'s `planning.tsv` for E0, or for T0 beside test-B's
+tables ([reader.md](reader.md) §4). Only §4 below uses it. A row is refused when its planner is
+unknown or given twice, when its time is not above 0, or when its plan is not the one the plans
+table has for that planner.
+
 ## 2. G
 
 All logs are natural.
@@ -57,7 +60,7 @@ G = Σ_N mean_s [ln T_s(B1′-fit_f) − ln T_s(B2_f)] / Σ_N mean_s [ln T_s(B1�
 A denominator ≤ 0 gives +∞ when the numerator is > 0, and −∞ otherwise.
 
 **The bootstrap.** One run of §5's bootstrap per G:
-- SplitMix64 from 'FCPBSTR1' for test-A and 'FCPBSTR2' for test-B;
+- SplitMix64 from 'FCPBSTR1', for test-A and for test-B;
 - 10 000 replicates;
 - each class's members drawn with `below(n_c)`, sorted by n.
 
@@ -75,7 +78,7 @@ point denominator is > 0. Otherwise the report says "no gap to close".
 
 **Test-B.** `fcp_outcomes` with test-B's tables and test-A's computes:
 - G(test-B) − G(test-A), pairing replicate i of each, a difference of two infinities of one sign
-  being 0;
+  being 0. Here alone test-B's replicates come from a second bootstrap, from 'FCPBSTR2';
 - the verdict "confirmed" when both G are reported and the two-sided interval contains 0;
 - "no verdict" when test-A's G is not reported.
 
@@ -106,7 +109,50 @@ counted.
 **The prediction error** |ln T̂ − ln T_s|. It is pooled over (N, s, plan), for B2_1's plan and the
 audit plans, each key once, and summarised by its median and p95.
 
-## 4. Per-length claims
+## 4. Planning time and break-even calls
+
+Both come from E0's planning times (T0's for test-B), over the N of fit 1's 𝒩_G where the planners
+concerned are present in all three sessions. Both are given twice, as deviation 4 asks: with the
+planning times as measured, and less 0.1 s for each spin in them. Without a planning table the
+report says "not computed", which §3 asks for when E0 ends early.
+
+**Planning time** of each planner, of vDSP, and of B4 without the B3m run before it (`b4_own`): the
+median, the IQR and the p95 over N, by §3's rank rule.
+
+**Break-even calls.** §6 names them without a formula. For planners X and Y at N, let C be the
+planning time and T = exp(mean_s ln T_s). The break-even calls K of X over Y are the least whole
+k ≥ 0 such that C_X + j·T_X ≤ C_Y + j·T_Y for every j ≥ k:
+
+| Case | K |
+|---|---|
+| C_X ≤ C_Y and T_X ≤ T_Y | 0 |
+| C_X > C_Y and T_X < T_Y | ⌈(C_X − C_Y) / (T_Y − T_X)⌉ |
+| otherwise | never |
+
+- **The table is the definition**, worked out in doubles. Trying one j after another would not be
+  the same: near T_X = T_Y the sums round, and the inequality can hold at one j and fail at the
+  next. K is kept as a double, since an hour's planning against a near tie gives more calls than a
+  64-bit integer holds.
+- **"Never" has two kinds of N in it:** X dearer to plan and no faster, and X cheaper to plan but
+  slower, which is ahead for its first calls and behind for good after them.
+- **The same plan.** Where X and Y chose the same bytes they share one timed candidate (§3), so
+  T_X = T_Y exactly, and the noise of two planning times alone would choose between 0 and never.
+  Those N are counted apart, as `same_plan`, and are in none of the other counts or statistics.
+- **No planning time.** An N with no valid E0 part is counted as `no_time`, and left out.
+- **Summaries:** how many N have K = 0, a finite K above 0, and never; and K's median, IQR and p95
+  over all of these, never counting as +∞.
+
+| X | Y |
+|---|---|
+| B2_1 | B0, B1, B1′, B1′-fit_1, B2⁻ and vDSP, one pair each |
+| B3m | B2_1 |
+| B4 | B2_1 |
+| B4 without B3m's time (`b4_own`) | B2_1 |
+
+B4's planning time counts B3m's, whose pieces it uses. That includes pieces only B3m asked about, so
+it is too high for B4 alone. `b4_own` leaves B3m's time out and is too low. The two pairs bound it.
+
+## 5. Per-length claims
 
 There is one complete table per pair: B1′-fit_1, B2⁻, B3m and vDSP, each against B2_1.
 
@@ -133,7 +179,7 @@ present, at any N, and it fires if p < 0.05, unadjusted. For each size band of �
 The report lists every declared claim, marked "withheld" where its band's calibration does not
 allow it.
 
-## 5. Breakdowns
+## 6. Breakdowns
 
 **The groups:**
 - each class;
@@ -143,18 +189,19 @@ allow it.
 For each group, the report gives G for fit 1 (with its interval and guard) and the regret summaries.
 The gate statistics with N ≤ 64 removed are `fcp_gate --above-64`. That verdict decides nothing.
 
-## 6. `fcp_outcomes`
+## 7. `fcp_outcomes`
 
 ```
-fcp_outcomes --plans FILE --times FILE [--test-a-plans FILE --test-a-times FILE] [--replicates K]
+fcp_outcomes --plans FILE --times FILE [--planning FILE]
+             [--test-a-plans FILE --test-a-times FILE] [--replicates K]
 ```
 
 It prints the report for the set its times table holds. With test-A's tables beside test-B's, it
 adds the confirmation of G.
 
-## 7. Tests
+## 8. Tests
 
-`tests/outcomes_test.cpp` (10 tests, under 0.1 s). The lengths are made up: 10⁷ + k, or lengths
+`tests/outcomes_test.cpp` (13 tests, under 0.2 s). The lengths are made up: 10⁷ + k, or lengths
 `lengths.tsv` does not list where a size band is needed. The tests cover:
 - the sign test against the binomial coefficients written out, including the 0.0294 of §6; Holm on
   a hand example and with ties; the binomial tail against a direct sum;
@@ -164,23 +211,37 @@ adds the confirmation of G.
 - G on a planted gap (0.1 of a 0.2 gap gives G = 0.5 in every fit and session);
 - "no gap to close" when B1′-fit is the best plan, and when the twin's noise swamps a small gap;
 - G's bootstrap written out again for 40 replicates: the same replicates, bit for bit;
-- test-B's confirmation, with infinities of one sign and of both;
+- test-B's confirmation, with infinities of one sign and of both, and test-B's own G, interval and
+  guard equal to test-A's on the same numbers;
+- break-even calls at each edge of the table, and against the definition's words on 300 small whole
+  numbers; a K past every integer type; planning times and the pairs on planted lengths, with a
+  shared plan, a missing time and spins;
 - regret, τ_b and the prediction error on planted values;
 - the claims and the calibration: a band whose twin fires in every pair withholds its claims, and a
   pair that shares B2_1's plan makes none;
 - the tables read back from text, and refusals.
 
-## 8. Readings for the author to confirm
+## 9. Readings
 
-The prereg leaves these open. The code takes the reading given, and each is a line to change before
-`model-v1`:
+The prereg leaves these open. They were settled on 19 Dec 2026: the author asked for an adversarial
+review of them, and for its result to decide. Two reviewers tried to break each one with runs on
+made-up tables, and every finding was run again before it counted.
 1. **𝒩_G for fits 2 and 3** also needs B2_1 present, for the twin's null (§2 above).
 2. **The guard for fits 2 and 3.** §6 names a guard for G and none for the per-session G. The code
    computes it for fits 2 and 3 too.
 3. **One bootstrap per 𝒩_G.** The per-session G and the guard use the pooled G's resamples. Each
-   breakdown group runs the bootstrap again from the seed.
-4. **Test-B's G and guard** use 'FCPBSTR2', which §6 names for the difference; the test-B gate keeps
-   §5's 'FCPBSTR1'.
+   breakdown group runs the bootstrap again from the seed. In a small group the interval is narrow
+   because there is little to resample, so each line has its number of lengths.
+4. **Test-B's own G, interval and guard** use §5's 'FCPBSTR1'; 'FCPBSTR2' serves the difference
+   alone. §6 gives the interval "the bootstrap of §5" and puts the guard "on the same resamples",
+   and names 'FCPBSTR2' only for the difference. *Changed by the review:* the code had used
+   'FCPBSTR2' for all of them, and on made-up numbers near the guard's edge the label E or T alone
+   then changed the verdict.
 5. **The median** is the ⌈0.5·n⌉-th smallest value.
 6. **Each key once** in τ_b and the prediction error.
-7. **Calibration pairs** come from every N, not only 𝒩_G.
+7. **Calibration pairs** come from every N, not only 𝒩_G. A band with no pair allows claims, since
+   §6's probability is then 1; the report's `pairs` column shows it.
+8. **Break-even calls** are as §4 above defines them. *Changed by the review:* an N where both
+   planners have the same plan is counted apart, the formulas are the definition, and B4 is
+   compared with and without B3m's time. With θ0 as B2_1's stand-in, 65 of the 102 train lengths up
+   to 20 000 have the same plan for B2_1 and B2⁻.

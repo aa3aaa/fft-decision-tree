@@ -64,6 +64,7 @@ TEST(Gate, EveryConditionMustPass)
     }
     const gate_stats st = gate(rows, 400);
     EXPECT_FALSE(st.pass);
+    EXPECT_EQ(st.conditions, 8); // not none: a null control must ask for 0
     EXPECT_GT(st.delta_q[0][0].lower, 0);
     EXPECT_LE(st.delta_q[1][2].lower, 0);
     EXPECT_FALSE(gate({}, 400).pass) << "an empty gate set does not pass";

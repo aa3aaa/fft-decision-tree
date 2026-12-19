@@ -94,13 +94,13 @@ gate_stats gate(const std::vector<gate_row> &rows, int replicates)
             }
         }
     }
-    st.pass = true;
     for (std::size_t s = 0; s < kSessions; ++s) {
         for (std::size_t f = 0; f < kFits; ++f) {
             st.delta_q[s][f] = quantiles_of(values[s][f]);
-            st.pass = st.pass && st.delta_q[s][f].lower > 0;
+            st.conditions += st.delta_q[s][f].lower > 0 ? 1 : 0;
         }
     }
+    st.pass = st.conditions == kSessions * kFits;
     return st;
 }
 
@@ -279,6 +279,7 @@ std::string report(const gate_set &set, const gate_stats &st)
               << g6(q.two_lo) << "\t" << g6(q.two_hi) << "\n";
         }
     }
+    o << "conditions\t" << st.conditions << "\tof\t" << kSessions * kFits << "\n";
     o << (st.pass ? "gate pass" : "gate fail") << "\n";
     return o.str();
 }
