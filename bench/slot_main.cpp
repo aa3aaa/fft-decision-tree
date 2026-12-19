@@ -740,12 +740,13 @@ int run_part_attempt(const slot::options &o, const slot_inputs &inputs, std::uin
         };
     }
     p.make_factory = [&](std::shared_ptr<const std::vector<std::uint8_t>> blob) -> factory {
-        // Each plan's bytes go once written, and its batches read the file (§3, Memory).
+        // Each plan's bytes go once written, and its batches read the file (§3, Memory). The file
+        // goes with the factory, after the plan's last batch: a part times too many plans to keep
+        // their files to its end.
         if (!blobs) {
             blobs = std::make_unique<blob_dir>();
         }
-        const std::string name = "p" + std::to_string(++blob_count) + ".blob";
-        return plan_file_factory(blobs->write(name, *blob), blob->size());
+        return blobs->transient("p" + std::to_string(++blob_count) + ".blob", *blob);
     };
     if (!o.estimate.empty()) {
         // θ0's prediction, in ns per call: a rehearsed plan's expected time, for its m. Without

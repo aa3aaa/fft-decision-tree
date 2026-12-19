@@ -187,6 +187,7 @@ std::string write_blob_file(const std::string &dir, const std::string &name,
     const std::size_t put = blob.empty() ? 0 : std::fwrite(blob.data(), 1, blob.size(), f);
     const bool bad = std::ferror(f) != 0;
     if (std::fclose(f) != 0 || bad || put != blob.size()) {
+        std::remove(path.c_str()); // on a full disk the part written is what fills it
         throw std::runtime_error("write_blob_file: cannot write " + path + " whole");
     }
     return path;
@@ -221,6 +222,24 @@ std::string blob_dir::write(const std::string &name, const std::vector<std::uint
     std::string p = write_blob_file(path_, name, blob);
     files_.push_back(p);
     return p;
+}
+
+factory blob_dir::transient(const std::string &name, const std::vector<std::uint8_t> &blob) const
+{
+    struct file {
+        std::string path;
+        explicit file(std::string p) : path(std::move(p)) {}
+        ~file()
+        {
+            std::remove(path.c_str());
+        }
+        file(const file &) = delete;
+        file &operator=(const file &) = delete;
+    };
+    const auto own = std::make_shared<const file>(write_blob_file(path_, name, blob));
+    return [own, make = plan_file_factory(own->path, blob.size())](ref::SplitMix64 &rng) {
+        return make(rng);
+    };
 }
 
 } // namespace fcp::bench
