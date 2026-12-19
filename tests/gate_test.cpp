@@ -193,6 +193,29 @@ TEST(Gate, TheGateSet)
     std::vector<time_row> zero = t;
     zero[2].T[b2_3] = 0;
     EXPECT_THROW(gate_set_of(zero), std::invalid_argument);
+
+    // On T1 to T3 the same rows give the same gate set, named by their sessions; a table of both
+    // sets is refused.
+    std::vector<time_row> b = t;
+    for (time_row &r : b) {
+        r.set = 'T';
+    }
+    const gate_set on_t = gate_set_of(b, {{40, "accuracy"}});
+    EXPECT_EQ(on_t.set, 'T');
+    EXPECT_EQ(on_t.out[0].reason, "missing in T2");
+    EXPECT_EQ(on_t.rows[1].r, set.rows[1].r);
+    const gate_stats st = gate(set.rows, 40);
+    const std::string on_s = report(set, st), rep = report(on_t, gate(on_t.rows, 40));
+    EXPECT_NE(on_s.find("\nS2\t1\t"), std::string::npos);
+    EXPECT_NE(rep.find("\nT2\t1\t"), std::string::npos);
+    EXPECT_EQ(rep.substr(rep.find("\tupper_95")).size(),
+              on_s.substr(on_s.find("\tupper_95")).size());
+    b[3].set = 'S';
+    EXPECT_THROW(gate_set_of(b), std::invalid_argument);
+    for (time_row &r : b) {
+        r.set = 'E';
+    }
+    EXPECT_THROW(gate_set_of(b), std::invalid_argument);
 }
 
 TEST(Gate, TablesAndReport)
@@ -203,7 +226,13 @@ TEST(Gate, TablesAndReport)
     const std::vector<time_row> t = parse_times(good);
     ASSERT_EQ(t.size(), 1u);
     EXPECT_EQ(t[0].session, 1);
+    EXPECT_EQ(t[0].set, 'S');
     EXPECT_EQ(t[0].T[b2_3], 6.0);
+    std::istringstream of_t("n\tclass\tsession\tb1fit_1\tb1fit_2\tb1fit_3\tb2_1\tb2_2\tb2_3\ttwin\n"
+                            "8\tpow2\tT3\t1\t2\t3\t4\t5\t6\t7\n");
+    const time_row last = parse_times(of_t).at(0);
+    EXPECT_EQ(last.set, 'T');
+    EXPECT_EQ(last.session, 2);
     EXPECT_TRUE(std::isnan(t[0].T[twin]));
 
     for (const char *bad : {"n\tclass\n",

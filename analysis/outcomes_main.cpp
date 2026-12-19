@@ -2,12 +2,14 @@
 // sessions, from its plans and times tables.
 //
 //   fcp_outcomes --plans FILE --times FILE [--planning FILE]
-//                [--test-a-plans FILE --test-a-times FILE] [--replicates K]
+//                [--test-a-plans FILE --test-a-times FILE] [--without n8|root18]
+//                [--replicates K]
 //
 // The sessions in the times table say the set: E1 to E3 (test-A) or T1 to T3 (test-B). --planning
 // is E0's (T0's) planning.tsv, for planning time and break-even calls. For test-B, test-A's tables
-// add the confirmation of G. K is 10 000 unless given (a positive multiple of 40). Exit 2: a usage
-// error or a table that does not parse.
+// add the confirmation of G, and --without leaves out N = 8 (prereg section 2), or the 18 lengths
+// of deviation 10. K is 10 000 unless given (a positive multiple of 40). Exit 2: a usage error or a
+// table that does not parse.
 #include "outcomes.hpp"
 
 #include <exception>
@@ -20,7 +22,8 @@ namespace {
 int usage()
 {
     std::cerr << "usage: fcp_outcomes --plans FILE --times FILE [--planning FILE] "
-                 "[--test-a-plans FILE --test-a-times FILE] [--replicates K]\n";
+                 "[--test-a-plans FILE --test-a-times FILE] [--without n8|root18] "
+                 "[--replicates K]\n";
     return 2;
 }
 
@@ -40,7 +43,7 @@ fcp::analysis::outcomes::dataset load(const std::string &plans, const std::strin
 int main(int argc, char **argv)
 {
     using namespace fcp::analysis::outcomes;
-    std::string plans, times, planning, a_plans, a_times;
+    std::string plans, times, planning, a_plans, a_times, leave;
     int replicates = fcp::analysis::kReplicates;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -58,6 +61,8 @@ int main(int argc, char **argv)
             a_plans = v;
         } else if (a == "--test-a-times") {
             a_times = v;
+        } else if (a == "--without") {
+            leave = v;
         } else if (a == "--replicates" && !v.empty() && v.size() <= 7 &&
                    v.find_first_not_of("0123456789") == std::string::npos) {
             replicates = std::stoi(v);
@@ -69,7 +74,14 @@ int main(int argc, char **argv)
         return usage();
     }
     try {
-        const dataset d = load(plans, times);
+        dataset d = load(plans, times);
+        if (!leave.empty()) {
+            if (d.set != 'T') {
+                throw std::invalid_argument("--without is for test-B, T1 to T3");
+            }
+            d = without(d, fcp::analysis::left_out_of_b(leave));
+            std::cout << "# without " << leave << "\n";
+        }
         planning_table table;
         if (!planning.empty()) {
             std::ifstream in(planning);

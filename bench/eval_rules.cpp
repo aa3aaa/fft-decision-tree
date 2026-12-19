@@ -205,6 +205,13 @@ state state_of(slot_id s, const world &w)
     return {of_s.empty() ? progress::untouched : progress::open, ""};
 }
 
+bool ended_early(slot_id part_slot, const world &w)
+{
+    return std::any_of(w.attempts.begin(), w.attempts.end(), [&](const attempt &a) {
+        return a.result.slot == part_slot && (a.result.what == outcome::stopped || late(a));
+    });
+}
+
 std::string start_refusal(slot_id s, const world &w)
 {
     const std::string name = slot::name_of(s);

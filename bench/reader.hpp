@@ -102,10 +102,10 @@ std::string written_refusal(const attempt &a);
 // ("-" when it has no line) and for each audit plan listed, with the plan's place among n's plans
 // by their bytes, and B2_1's prediction for its own plan and the audit plans. Each plan is lowered
 // once and only its first head_bytes are kept, since a blob can be hundreds of MB: plans that agree
-// there are lowered again and compared whole. Throws std::invalid_argument when a plan's bytes are
-// not the listed ones.
+// there are lowered again and compared whole. no_choices gives B3m and B4 the key NA instead: E0
+// (T0) ended early. Throws std::invalid_argument when a plan's bytes are not the listed ones.
 std::string plans_table(const std::vector<slot::list_row> &rows, const planner::model::theta &b2_1,
-                        std::size_t head_bytes = 4096);
+                        std::size_t head_bytes = 4096, bool no_choices = false);
 
 // The tables of a slot's three sessions, by file name, from their valid attempts in order (S1 to
 // S3, E1 to E3 or T1 to T3) on one list:
@@ -117,15 +117,17 @@ std::string plans_table(const std::vector<slot::list_row> &rows, const planner::
 // - and gate-times-written.tsv or times-written.tsv, in which a length whose first try was lost is
 //   missing, when all three sessions' outcomes as written can be computed;
 // - with `accuracy`, accuracy.tsv: each of its lines at its lengths that is no pass, a planner or
-// an
-//   audit place that is never timed there (§4: it is reported).
+//   an audit place that is never timed there (§4: it is reported).
 // b2_1 is B2_1's θ, for E and T slots. Each table is read back by the analysis before it is
 // returned. Throws std::invalid_argument for other sessions, a smoke run, or an attempt that is not
-// valid; and with `accuracy`, for a list that lacks a length of it, or a gate planner's line that
-// it does not say why.
+// valid; and with `accuracy`, for a list that lacks a length of it, or a gate planner's line, that
+// it does not say why. A length where it passes no gate planner is NA in the gate's table.
 struct frozen_accuracy {
     std::vector<std::uint64_t> lengths; // the slot's
     std::vector<slot::accuracy_line> lines;
+    // E0 (T0) ended early: B3m's and B4's keys are NA in plans.tsv, and fcp_outcomes then computes
+    // no outcome that uses them or best_N (docs/prereg.md §3, Slots).
+    bool no_choices = false;
 };
 std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                                              const std::vector<slot::list_row> &rows,

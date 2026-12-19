@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <set>
@@ -332,6 +333,26 @@ TEST(AccuracyFile, AFailureDropsThePlannerThere)
         EXPECT_EQ(accuracy_refusal(f.n, file, rows, planners, drops), "");
         EXPECT_EQ(drops.count({a.n, "b2_3"}), 1u);
         EXPECT_EQ(drops.count({f.n[1], "b2_3"}), 0u);
+        // Nor may the same bytes be timed as B3m's or B4's, which have no line of their own; at
+        // another length they are another plan.
+        for (const std::string role : {"b3m", "b4"}) {
+            std::vector<list_row> same = rows;
+            same.push_back({a.n, role, "x", a.sha256});
+            if (a.sha256 != "-") {
+                EXPECT_NE(accuracy_refusal(f.n, file, same, planners, drops)
+                              .find(role + " at n " + std::to_string(a.n) + " is listed, but"),
+                          std::string::npos);
+            }
+            same.back().n = f.n[1];
+            EXPECT_EQ(accuracy_refusal(f.n, file, same, planners, drops), "");
+            // A plan that passed under a planner's name may well be B3m's too.
+            const auto passed = std::find_if(file.begin(), file.end(), [&](const accuracy_line &l) {
+                return l.n == a.n && l.verdict == "pass";
+            });
+            ASSERT_NE(passed, file.end());
+            same.back() = {a.n, role, "x", passed->sha256};
+            EXPECT_EQ(accuracy_refusal(f.n, file, same, planners, drops), "");
+        }
         a.sha256 = std::string(64, 'a');
         EXPECT_NE(accuracy_refusal(f.n, file, rows, planners, drops), "");
     }

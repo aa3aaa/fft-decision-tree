@@ -107,14 +107,21 @@ struct length_data {
 
 struct dataset {
     char set = 'E';
+    // E0 (T0) ended early: the plans table has NA for B3m and B4 at every length. Then no outcome
+    // that uses best_N, B3m, B4 or planning time is computed (§3, Slots).
+    bool no_choices = false;
     std::vector<length_data> lengths; // ascending n
 };
 
 // The two tables as one dataset. Throws std::invalid_argument for a role, class or session outside
 // the lists, a row given twice, a key used at one n with two orders or two predictions, two keys
 // with one order, a time cell for a key n does not have, rounds partly NA or not above 0, sessions
-// of both sets, or a time for a length the plans table does not have.
+// of both sets, a time for a length the plans table does not have, or a key NA for another role
+// than b3m and b4, or not for both at every length.
 dataset dataset_of(const std::vector<plan_row> &plans, const std::vector<time_row> &times);
+
+// d without these lengths; those it does not have are passed over.
+dataset without(dataset d, const std::vector<std::uint64_t> &lengths);
 
 // ---- G ---------------------------------------------------------------------------------------
 
@@ -240,19 +247,18 @@ std::vector<planning_stats> planning_times(const dataset &d, const planning_tabl
                                            bool less_spins);
 
 // One pair over the N of 𝒩_G where both are present in all three sessions. An N where both have the
-// same plan is counted apart: its calls cost the same by construction, so only the noise of two
-// planning times would choose between 0 and never. The order statistics are over the other N that
-// have both planning times, never being +inf. T is exp(the mean of ln T_s over the sessions).
+// same plan has equal calls by construction, so K is 0 or never there by the planning times alone;
+// differing_only leaves those N out, and the report gives both. The order statistics are over the N
+// that have both planning times, never being +inf. T is exp(the mean of ln T_s over the sessions).
 struct break_even_stats {
     std::string x, y;
     std::size_t lengths = 0; // those the order statistics are over: zero + finite + never
-    std::size_t same_plan = 0;
     std::size_t no_time = 0; // without a planning time for one of them
     std::size_t zero = 0, finite = 0, never = 0;
     double median = 0, lo = 0, hi = 0, p95 = 0;
 };
 break_even_stats break_even_of(const dataset &d, const planning_table &t, const std::string &x,
-                               const std::string &y, bool less_spins);
+                               const std::string &y, bool less_spins, bool differing_only);
 // X and Y: what B2's planning pays against, then B3m and B4 (with and without B3m's time) over B2.
 inline constexpr std::array<std::array<std::string_view, 2>, 9> kBreakEvenPairs{
     {{"b2_1", "b0"},

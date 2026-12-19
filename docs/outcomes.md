@@ -19,7 +19,7 @@ Both tables are tab-separated, with `#` comment lines allowed before the header.
   audit plan (`audit_00` to `audit_63`).
 - **key:** names the plan's bytes: equal keys mean equal bytes, as §3 keys candidates. It is `-` when
   the planner has no plan at n or its plan failed §4. Such a plan is never timed. A planner with no
-  row is treated as `-`.
+  row is treated as `-`. B3m and B4 have `NA`, at every n, when E0 (T0) ended early.
 - **order:** the plan's place, from 0, when n's plans are sorted by their bytes lexicographically.
   The held-out best breaks ties with it, so the table need not carry the bytes.
 - **predicted:** B2_1's prediction for the plan, in ns. It is given for B2_1's own plan and the audit
@@ -74,7 +74,16 @@ point denominator is > 0. Otherwise the report says "no gap to close".
 **What is reported:**
 - G for fit 1;
 - G for fits 2 and 3, each on its own 𝒩_G, with its guard as well;
-- G of each session alone, with no guard.
+- G of each session alone, with no guard;
+- every length that is not in fit 1's 𝒩_G, with the reason and, as §5 asks, ln T_s(B1′-fit_1) −
+  ln T_s(B2_1) in each session where both are present.
+
+**When E0 or T0 ended early**, §3 has "every outcome that uses best_N, B3m, B4 or planning time"
+reported as not computed. A plans table with `NA` for B3m and B4 says so. The report then has "not
+computed: E0 ended early" in place of G (all fits and groups), test-B's confirmation, regret, B3m's
+claims, planning time and break-even calls. The gate, τ_b, the prediction error, the calibration and
+the other claims use none of these and stay. An E0 in which every attempt was void did not end
+early: each length had its three, and best_N is taken over the other plans.
 
 **Test-B.** `fcp_outcomes` with test-B's tables and test-A's computes:
 - G(test-B) − G(test-A), pairing replicate i of each, a difference of two infinities of one sign
@@ -82,7 +91,12 @@ point denominator is > 0. Otherwise the report says "no gap to close".
 - the verdict "confirmed" when both G are reported and the two-sided interval contains 0;
 - "no verdict" when test-A's G is not reported.
 
-The gate on T1 to T3 is `fcp_gate` on their times table, with §5's bootstrap unchanged.
+The gate on T1 to T3 is `fcp_gate` on their own gate times table, which `fcp_read` writes beside the
+outcomes' tables, with §5's bootstrap unchanged.
+
+**Test-B without some lengths.** `--without n8` leaves out N = 8, whose times were seen before the
+prereg (§2), and `--without root18` the 18 lengths whose root candidates E0 times (deviation 10).
+Both programs take it, for test-B only. So each is run three times on test-B.
 
 ## 3. Descriptive outcomes
 
@@ -113,8 +127,7 @@ audit plans, each key once, and summarised by its median and p95.
 
 Both come from E0's planning times (T0's for test-B), over the N of fit 1's 𝒩_G where the planners
 concerned are present in all three sessions. Both are given twice, as deviation 4 asks: with the
-planning times as measured, and less 0.1 s for each spin in them. Without a planning table the
-report says "not computed", which §3 asks for when E0 ends early.
+planning times as measured, and less 0.1 s for each spin in them.
 
 **Planning time** of each planner, of vDSP, and of B4 without the B3m run before it (`b4_own`): the
 median, the IQR and the p95 over N, by §3's rank rule.
@@ -136,8 +149,12 @@ k ≥ 0 such that C_X + j·T_X ≤ C_Y + j·T_Y for every j ≥ k:
 - **"Never" has two kinds of N in it:** X dearer to plan and no faster, and X cheaper to plan but
   slower, which is ahead for its first calls and behind for good after them.
 - **The same plan.** Where X and Y chose the same bytes they share one timed candidate (§3), so
-  T_X = T_Y exactly, and the noise of two planning times alone would choose between 0 and never.
-  Those N are counted apart, as `same_plan`, and are in none of the other counts or statistics.
+  T_X = T_Y exactly, and K is 0 or never by the planning times alone. Each pair has two lines: `all`
+  counts those N, and `differ` leaves them out. Neither line would do by itself:
+  - B2_1 and B2⁻ run one search, so the noise of two planning times chooses between 0 and never at
+    the many N where they agree.
+  - B2_1 is far dearer to plan than B1. Where they agree, its planning bought nothing. Leaving those
+    N out would hide that.
 - **No planning time.** An N with no valid E0 part is counted as `no_time`, and left out.
 - **Summaries:** how many N have K = 0, a finite K above 0, and never; and K's median, IQR and p95
   over all of these, never counting as +∞.
@@ -193,7 +210,8 @@ The gate statistics with N ≤ 64 removed are `fcp_gate --above-64`. That verdic
 
 ```
 fcp_outcomes --plans FILE --times FILE [--planning FILE]
-             [--test-a-plans FILE --test-a-times FILE] [--replicates K]
+             [--test-a-plans FILE --test-a-times FILE] [--without n8|root18]
+             [--replicates K]
 ```
 
 It prints the report for the set its times table holds. With test-A's tables beside test-B's, it
@@ -201,7 +219,7 @@ adds the confirmation of G.
 
 ## 8. Tests
 
-`tests/outcomes_test.cpp` (13 tests, under 0.2 s). The lengths are made up: 10⁷ + k, or lengths
+`tests/outcomes_test.cpp` (15 tests, under 0.2 s). The lengths are made up: 10⁷ + k, or lengths
 `lengths.tsv` does not list where a size band is needed. The tests cover:
 - the sign test against the binomial coefficients written out, including the 0.0294 of §6; Holm on
   a hand example and with ties; the binomial tail against a direct sum;
@@ -219,6 +237,8 @@ adds the confirmation of G.
 - regret, τ_b and the prediction error on planted values;
 - the claims and the calibration: a band whose twin fires in every pair withholds its claims, and a
   pair that shares B2_1's plan makes none;
+- an E0 that ended early: what is not computed, and that the rest is as it was;
+- the lengths left out of 𝒩_G, with their reasons, and test-B without some lengths;
 - the tables read back from text, and refusals.
 
 ## 9. Readings
@@ -241,7 +261,11 @@ made-up tables, and every finding was run again before it counted.
 6. **Each key once** in τ_b and the prediction error.
 7. **Calibration pairs** come from every N, not only 𝒩_G. A band with no pair allows claims, since
    §6's probability is then 1; the report's `pairs` column shows it.
-8. **Break-even calls** are as §4 above defines them. *Changed by the review:* an N where both
-   planners have the same plan is counted apart, the formulas are the definition, and B4 is
-   compared with and without B3m's time. With θ0 as B2_1's stand-in, 65 of the 102 train lengths up
-   to 20 000 have the same plan for B2_1 and B2⁻.
+8. **Break-even calls** are as §4 above defines them. *Changed by the review:* each pair is given
+   with and without the N where both planners have the same plan, the formulas are the definition,
+   and B4 is compared with and without B3m's time. With θ0 as B2_1's stand-in, 65 of the 102 train
+   lengths up to 20 000 have the same plan for B2_1 and B2⁻.
+
+A second review on the same day, of evaluation mode, added four things that the prereg asks for and
+the code lacked: what an E0 that ended early calls off, the lengths left out of 𝒩_G, test-B without
+N = 8 and without deviation 10's 18 lengths, and the gate on T1 to T3.

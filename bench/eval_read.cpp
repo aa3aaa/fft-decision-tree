@@ -133,13 +133,20 @@ void read_sessions(const le::sources &from, const le::view &v, const std::vector
             return x.result.slot == s && x.result.what == launch::outcome::valid;
         });
         if (a == v.w.attempts.end()) {
-            refuse(slot::name_of(s) + " ended without a session: " + le::state_of(s, v.w).why);
+            refuse(slot::name_of(s) + " ended without a session: " + le::state_of(s, v.w).why +
+                   (gate ? ". The gate does not pass"
+                         : ". Every outcome that needs it is reported as not computed") +
+                   " (docs/prereg.md section 3, Attempts)");
         }
         const std::string text = input(from.git, v.w, s, args, "--list");
         if (k == 0) {
             list = text;
             std::istringstream in(list);
             rows = slot::read_list(in);
+            if (const std::string no = le::choices_refusal(from.git, v.w, args, s, rows);
+                !no.empty()) {
+                refuse(no);
+            }
         } else if (text != list) {
             refuse(slot::name_of(s) + "'s plan list is not " + slot::name_of(slots[0]) + "'s");
         }
@@ -161,7 +168,17 @@ void read_sessions(const le::sources &from, const le::view &v, const std::vector
         where.clear();
     }
     std::istringstream acc(accuracy);
-    const frozen_accuracy file{slot::eval_lengths(*from.table, slots[0]), slot::read_accuracy(acc)};
+    frozen_accuracy file{slot::eval_lengths(*from.table, slots[0]), slot::read_accuracy(acc),
+                         false};
+    if (!gate) {
+        const slot_id p = slots[0] == slot_id::e1 ? slot_id::e0 : slot_id::t0;
+        file.no_choices = le::ended_early(p, v.w);
+        if (file.no_choices) {
+            out.said.push_back(slot::name_of(p) + " ended early: " + le::state_of(p, v.w).why +
+                               ". Every outcome that uses best_N, B3m, B4 or planning time is "
+                               "reported as not computed");
+        }
+    }
     std::optional<planner::model::theta> th;
     if (!gate) {
         std::istringstream in(theta);
@@ -173,12 +190,6 @@ void read_sessions(const le::sources &from, const le::view &v, const std::vector
 void read_parts(const le::sources &from, const le::view &v, slot_id s,
                 const std::vector<le::slot_arg> &args, eval_reading &out, std::string &where)
 {
-    // §3, Slots: a slot of parts that ended early gives no plan and no planning time.
-    if (const le::state st = le::state_of(s, v.w); st.what != le::progress::session) {
-        refuse(slot::name_of(s) + " ended without a session: " + st.why +
-               ". Every outcome that uses best_N, B3m, B4 or planning time is reported as not "
-               "computed (docs/prereg.md section 3, Slots)");
-    }
     const std::string accuracy = sha_of(input(from.git, v.w, s, args, "--accuracy"));
     std::vector<part> parts;
     std::string table = "n\tattempt\twhy\n";
@@ -206,9 +217,6 @@ void read_parts(const le::sources &from, const le::view &v, slot_id s,
         same_sha(f, "accuracy_sha256", accuracy);
         check_binary(v, s, f);
         parts.push_back(read_part(f, reading::eval));
-        if (parts.back().n != n) {
-            refuse("its files are n " + std::to_string(parts.back().n) + "'s");
-        }
         table += std::to_string(n) + "\t" + std::to_string(session->result.attempt) + "\t-\n";
         where.clear();
     }
@@ -217,6 +225,16 @@ void read_parts(const le::sources &from, const le::view &v, slot_id s,
     out.tables["parts.tsv"] = table;
     out.said.push_back(slot::name_of(s) + ": " + std::to_string(of) + " of " +
                        std::to_string(lengths.size()) + " lengths have a valid part");
+    // §3, Slots: a slot of parts that ended early gives no plan and no planning time. What the
+    // deviations ask of its batches and its left-out pieces stands.
+    if (le::ended_early(s, v.w)) {
+        out.tables.erase("planning.tsv");
+        out.tables.erase("choices.tsv");
+        out.said.push_back(slot::name_of(s) + " ended early: " + le::state_of(s, v.w).why +
+                           ". Its choices and planning times are not written, and every outcome "
+                           "that uses best_N, B3m, B4 or planning time is reported as not computed "
+                           "(docs/prereg.md section 3, Slots)");
+    }
 }
 
 } // namespace

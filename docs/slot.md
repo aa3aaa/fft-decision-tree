@@ -386,7 +386,8 @@ duration, peak memory and largest ledger file. The longest part sets the time li
    verdict.
 5. **The time limit counts from the process's start**, its preflight included. It is checked after
    each planner call, at each ledger line and after each check. A part that hangs inside one call
-   is stopped only by the watchdog outside the process (§6).
+   is stopped only by the watchdog outside the process (§6). Eval mode leaves its accuracy check
+   out of the limit ([eval.md](eval.md) §9, reading 22).
 6. **A planner with no plan at n** is timed all the same; its time is its time to find that out.
    `planning.tsv` notes it.
 7. **A part's seed** is the slot runner's, `0x4643505345535331` plus K. The timer draws from it

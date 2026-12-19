@@ -15,10 +15,13 @@
 #include "plan_space.hpp"
 #include "sha256.hpp"
 
+#include "b3m.hpp"
+#include "b4.hpp"
 #include "fcp/plan.hpp"
 #include "fcp/planner/b0.hpp"
 #include "fcp/planner/b1prime.hpp"
 #include "fcp/planner/compose.hpp"
+#include "fcp/planner/errors.hpp"
 #include "fcp/planner/tree.hpp"
 
 #include <gtest/gtest.h>
@@ -777,6 +780,10 @@ TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
                 &accuracy) {
             hooks h = fake_hooks(m);
             h.accuracy = accuracy;
+            h.file_sha256 = [](const std::string &path, std::string &hex, std::string &) {
+                hex = "sha256 of " + path;
+                return true;
+            };
             return run_slot(made_up(), o, list, "/Users/someone", m.t0, h, d);
         };
     const auto passes = [](const std::vector<list_row> &, drop_set &, std::string &) {
@@ -831,11 +838,12 @@ TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
     EXPECT_EQ(machine::value(m.start, "commit"), good.commit);
     EXPECT_EQ(machine::value(m.start, "b2_2"), "b2_2.txt");
     EXPECT_EQ(machine::value(m.start, "accuracy"), "~/accuracy.tsv");
-    for (const std::string key :
-         {"b1fit_1", "b1fit_2", "b1fit_3", "b2_1", "b2_2", "b2_3", "accuracy"}) {
-        EXPECT_FALSE(machine::value(m.start, key + "_sha256").empty()) << key;
-        EXPECT_NE(machine::value(m.start, key + "_sha256"), "NA") << key;
+    for (std::size_t f = 0; f < 3; ++f) { // each file's own
+        const std::string k = "_" + std::to_string(f + 1) + "_sha256";
+        EXPECT_EQ(machine::value(m.start, "b2" + k), "sha256 of " + good.b2[f]);
+        EXPECT_EQ(machine::value(m.start, "b1fit" + k), "sha256 of " + good.b1fit[f]);
     }
+    EXPECT_EQ(machine::value(m.start, "accuracy_sha256"), "sha256 of " + good.accuracy);
     EXPECT_TRUE(d.verdict.judged);
     for (const std::string &line : m.said) { // blind (§3): counts, and no time
         EXPECT_EQ(line.find(" ns"), std::string::npos) << line;
@@ -1749,6 +1757,32 @@ TEST(SlotPart, WhatB3mAndB4LeaveOutIsCounted)
     EXPECT_EQ(machine::value(end, "b4_no_plan"), std::to_string(d.b4_no_plan));
 }
 
+TEST(SlotPart, EachCountOfWhatIsLeftOutIsItsOwn)
+{
+    planner::model::b3m_result b3;
+    planner::model::b4_result b4;
+    b3.untimed.resize(3);
+    b4.untimed.resize(5);
+    b4.no_plan = 7;
+    part_data d;
+    count_left_out(b3, b4, d);
+    EXPECT_EQ(d.b3m_no_time, 3u);
+    EXPECT_EQ(d.b4_no_time, 5u);
+    EXPECT_EQ(d.b4_no_plan, 7u);
+}
+
+TEST(SlotList, APlannerWithNoPlanIsALineThatSaysSo)
+{
+    const std::uint64_t n = train_from(10, 1)[0];
+    const planner::tree t = plan_k(n, 0);
+    const auto gives = [&](std::uint64_t) { return std::pair{t, planner::lower(t, false, false)}; };
+    EXPECT_EQ(tree_or_why({"b1", gives}, n), planner::to_text(t));
+    const auto throws = [](std::uint64_t) -> std::pair<planner::tree, format::plan> {
+        throw planner::unlowerable(planner::v1_limit::ops, "made up");
+    };
+    EXPECT_EQ(tree_or_why({"b1", throws}, n).rfind("no plan: ", 0), 0u);
+}
+
 TEST(SlotPart, AnEvalPartChecksTheFreezeThenTimesEveryPlan)
 {
     const std::uint64_t n = part_n();
@@ -1761,6 +1795,7 @@ TEST(SlotPart, AnEvalPartChecksTheFreezeThenTimesEveryPlan)
     };
     const length_table test_a = called("testA"), test_b = called("testB"), train = called("train");
     int checks = 0;
+    double check_s = 0; // how long the accuracy check takes on the fake clock
     const auto run = [&](part_rig &g, const length_table &t, const options &o, part_data &d,
                          const std::string &why_not = "") {
         hooks h = fake_hooks(g.m);
@@ -1769,6 +1804,7 @@ TEST(SlotPart, AnEvalPartChecksTheFreezeThenTimesEveryPlan)
             EXPECT_TRUE(g.calls.empty());
             EXPECT_TRUE(g.m.log.empty()); // before the preflight
             ++checks;
+            g.m.advance(ticks_for(check_s));
             why = why_not;
             return why_not.empty();
         };
@@ -1799,6 +1835,22 @@ TEST(SlotPart, AnEvalPartChecksTheFreezeThenTimesEveryPlan)
         }
     }
     EXPECT_EQ(checks, 2);
+
+    // The limit leaves out the accuracy check, which no rehearsal makes: a check of twice the limit
+    // stops nothing. The same time before the check, or the limit's after it, stops the part.
+    {
+        options o = eval_part(slot_id::e0, n);
+        part_rig g, h, slow;
+        part_data d, late, opened_late;
+        slow.m.advance(ticks_for(2 * o.time_limit_s));
+        EXPECT_EQ(run(slow, test_a, o, opened_late), kTimeLimitExit);
+        check_s = 2 * o.time_limit_s;
+        EXPECT_EQ(run(g, test_a, o, d), 0) << d.stopped;
+        EXPECT_FALSE(d.void_d);
+        o.time_limit_s = 0.010;
+        EXPECT_EQ(run(h, test_a, o, late), kTimeLimitExit);
+        check_s = 0;
+    }
 
     const auto refused = [&](const length_table &t, const options &o, const std::string &want,
                              const std::string &why_not = "") {

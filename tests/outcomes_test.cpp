@@ -533,28 +533,35 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
         return planning_of(parse_planning(in), d);
     };
     const planning_table t = table(text("NA"));
-    const break_even_stats fit = break_even_of(d, t, "b2_1", "b1fit_1", false);
+    const break_even_stats fit = break_even_of(d, t, "b2_1", "b1fit_1", false, false);
     EXPECT_EQ(fit.lengths, 3u);
     EXPECT_EQ(fit.no_time, 1u);
     EXPECT_EQ(fit.zero, 1u);
     EXPECT_EQ(fit.finite, 2u);
     EXPECT_EQ(fit.never, 0u);
-    EXPECT_EQ(fit.same_plan, 0u);
     EXPECT_NEAR(fit.median, 10, 1); // 10 or 11: T is exp of a mean of logs
     EXPECT_EQ(fit.hi, 101);
     EXPECT_EQ(fit.lo, 0);
-    // Equal plans are counted apart, whatever the planning times say.
-    const break_even_stats same = break_even_of(d, t, "b2_1", "b1", false);
-    EXPECT_EQ(same.same_plan, 4u);
-    EXPECT_EQ(same.lengths + same.no_time, 0u);
-    EXPECT_TRUE(std::isnan(same.median));
+    // Equal plans: a dearer planning never pays, a cheaper one at once; or they are left out.
+    const break_even_stats same = break_even_of(d, t, "b2_1", "b1", false, false),
+                           back = break_even_of(d, t, "b1", "b2_1", false, false),
+                           differ = break_even_of(d, t, "b2_1", "b1", false, true);
+    EXPECT_EQ(same.never, 3u);
+    EXPECT_EQ(same.lengths, 3u);
+    EXPECT_EQ(same.no_time, 1u);
+    EXPECT_TRUE(std::isinf(same.median));
+    EXPECT_EQ(back.zero, 3u);
+    EXPECT_EQ(differ.lengths + differ.no_time, 0u);
+    EXPECT_TRUE(std::isnan(differ.median));
+    EXPECT_EQ(break_even_of(d, t, "b2_1", "b1fit_1", false, true).lengths, 3u);
     // B3m's spins count as measured, and not in the second report.
-    const break_even_stats spun = break_even_of(d, t, "b3m", "b2_1", false),
-                           less = break_even_of(d, t, "b3m", "b2_1", true);
+    const break_even_stats spun = break_even_of(d, t, "b3m", "b2_1", false, false),
+                           less = break_even_of(d, t, "b3m", "b2_1", true, false);
     EXPECT_GT(spun.median, 1e6);
     EXPECT_LT(less.median, 100);
     // Where b2_1 is much dearer at the last length: 1 of 4 is finite and large, none is never.
-    const break_even_stats all = break_even_of(d, table(text("1e15")), "b2_1", "b1fit_1", false);
+    const break_even_stats all =
+        break_even_of(d, table(text("1e15")), "b2_1", "b1fit_1", false, false);
     EXPECT_EQ(all.lengths, 4u);
     EXPECT_GT(all.p95, 1e12);
 
@@ -567,11 +574,15 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
     EXPECT_EQ(p[b0].lengths, 0u);
 
     const std::string rep = report(d, 40, nullptr, &t);
-    EXPECT_NE(rep.find("break_even\tmeasured\tb2_1 over b1\t0\t0\t0\t0\t4\t0\tNA\tNA\tNA\tNA\n"),
-              std::string::npos)
+    EXPECT_NE(
+        rep.find(
+            "break_even\tmeasured\tb2_1 over b1\tall\t3\t0\t0\t3\t1\tnever\tnever\tnever\tnever\n"
+            "break_even\tmeasured\tb2_1 over b1\tdiffer\t0\t0\t0\t0\t0\tNA\tNA\tNA\tNA\n"),
+        std::string::npos)
         << rep;
     EXPECT_NE(rep.find("planning\tless\tb3m\t4\t5000\t5000\t5000\t5000\n"), std::string::npos);
-    EXPECT_NE(report(d, 40).find("break_even\tnot computed\n"), std::string::npos);
+    EXPECT_NE(report(d, 40).find("break_even\tnot computed: no planning table\n"),
+              std::string::npos);
 
     const auto refused = [&](const std::string &row) {
         EXPECT_THROW(table(text("NA") + std::to_string(ns[0]) + "\tpow2\t" + row + "\n"),
@@ -706,6 +717,146 @@ TEST(Outcomes, ClaimsAndTheirCalibration)
     ASSERT_EQ(v.size(), 6u);
     EXPECT_EQ(v[0].slower, -1) << "vDSP faster in every round: B2_1 is the slower";
     EXPECT_THROW(claims(d, "b5", cal), std::invalid_argument);
+}
+
+TEST(Outcomes, NothingThatNeedsE0OnceItEndedEarly)
+{
+    const std::vector<std::uint64_t> ns = unlisted(70000, 1u << 20, 12);
+    const auto built = [&](char set) {
+        builder b;
+        for (std::size_t k = 0; k < ns.size(); ++k) {
+            planted(b, ns[k], std::string(kClasses[k % 6]), 5.0, 0.1, 0.1, 0.002, set);
+        }
+        return b;
+    };
+    const auto unknown = [](builder b) {
+        for (plan_row &p : b.plans) {
+            if (p.role == "b3m" || p.role == "b4") {
+                p.key = "NA";
+                p.order = -1;
+            }
+        }
+        return b;
+    };
+    const dataset whole = built('E').data(), d = unknown(built('E')).data(),
+                  t = unknown(built('T')).data();
+    EXPECT_FALSE(whole.no_choices);
+    EXPECT_TRUE(d.no_choices);
+    const std::string rep = report(d, 40), all = report(whole, 40);
+    const std::string none = "\tnot computed: E0 ended early\n";
+    for (const std::string line :
+         {"G\tall\tfit 1", "G\tall\tfit 2", "G\tall\tfit 3", "regret", "planning", "break_even",
+          "claims\tb3m vs b2_1", "G\tclass pow2\tfit 1", "regret\tclass pow2"}) {
+        EXPECT_NE(rep.find("\n" + line + none), std::string::npos) << line << "\n" << rep;
+        EXPECT_EQ(all.find(line + none), std::string::npos) << line;
+    }
+    EXPECT_EQ(rep.find("G_session"), std::string::npos);
+    EXPECT_EQ(rep.find("regret\tb2_1"), std::string::npos);
+    // What uses neither best_N nor B3m, B4 or planning time is as it was.
+    const auto lines = [](const std::string &text, const std::string &head) {
+        std::string out, line;
+        std::istringstream in(text);
+        while (std::getline(in, line)) {
+            out += line.rfind(head, 0) == 0 ? line + "\n" : "";
+        }
+        return out;
+    };
+    for (const std::string head : {"tau_b", "prediction_error", "calibration", "claims\tb1fit_1",
+                                   "claims\tb2minus", "claims\tvdsp"}) {
+        EXPECT_FALSE(lines(rep, head).empty()) << head;
+        EXPECT_EQ(lines(rep, head), lines(all, head)) << head;
+    }
+    // Test-B's confirmation needs both.
+    EXPECT_NE(report(built('T').data(), 40, &d).find("confirm_G\tnot computed: E0 ended early\n"),
+              std::string::npos);
+    const std::string b = report(t, 40, &whole);
+    EXPECT_NE(b.find("confirm_G\tnot computed: T0 ended early\n"), std::string::npos);
+    EXPECT_NE(b.find("G\tall\tfit 1\tnot computed: T0 ended early\n"), std::string::npos);
+
+    const planning_table some;
+    EXPECT_THROW(report(d, 40, nullptr, &some), std::invalid_argument);
+    EXPECT_NO_THROW(report(whole, 40, nullptr, &some));
+    const auto refused = [&](const std::function<void(builder &)> &change) {
+        builder x = unknown(built('E'));
+        change(x);
+        EXPECT_THROW(x.data(), std::invalid_argument);
+    };
+    refused([](builder &x) { // one length has its choices
+        for (plan_row &p : x.plans) {
+            if (p.n == x.plans[0].n && p.key == "NA") {
+                p.key = "-";
+            }
+        }
+    });
+    refused([](builder &x) { // B4's are known
+        for (plan_row &p : x.plans) {
+            p.key = p.role == "b4" ? "-" : p.key;
+        }
+    });
+    builder b0 = unknown(built('E')); // B0 has no such thing
+    ASSERT_EQ(b0.plans[0].role, "b0");
+    b0.plans[0].key = "NA";
+    b0.plans[0].order = -1;
+    try {
+        b0.data();
+        ADD_FAILURE() << "read";
+    } catch (const std::invalid_argument &e) {
+        EXPECT_NE(std::string(e.what()).find("b0 has the key NA"), std::string::npos) << e.what();
+    }
+    refused([](builder &x) {
+        for (plan_row &p : x.plans) {
+            p.order = p.role == "b3m" ? 9 : p.order;
+        }
+    });
+}
+
+TEST(Outcomes, TheLengthsLeftOutOfTheGapSetAndThoseTestBIsGivenWithout)
+{
+    const std::vector<std::uint64_t> ns = unlisted(70000, 1u << 20, 5);
+    builder b;
+    for (const std::uint64_t n : ns) {
+        planted(b, n, "smooth", 5.0, 0.25, 0.1, 0.002, 'T');
+    }
+    // B2_1 is missing in T2 at the second length, the twin in T1 at the third, and B1'-fit_1 has no
+    // plan at the fourth.
+    std::erase_if(b.times, [&](const time_row &t) {
+        return (t.n == ns[1] && t.session == 1 && t.key == "b2") ||
+               (t.n == ns[2] && t.session == 0 && t.key == "twin") ||
+               (t.n == ns[3] && t.key == "fit1");
+    });
+    for (plan_row &p : b.plans) {
+        if (p.n == ns[3] && p.role == "b1fit_1") {
+            p.key = "-";
+            p.order = -1;
+        }
+    }
+    const dataset d = b.data();
+    const std::string rep = report(d, 40);
+    const auto line = [&](std::size_t k, const std::string &rest) {
+        return "\nleft_out\t" + std::to_string(ns[k]) + "\tsmooth\t" + rest + "\n";
+    };
+    EXPECT_NE(rep.find(line(1, "missing in T2\t0.25\tNA\t0.25")), std::string::npos) << rep;
+    EXPECT_NE(rep.find(line(2, "missing in T1\t0.25\t0.25\t0.25")), std::string::npos) << rep;
+    EXPECT_NE(rep.find(line(3, "no plan: b1fit_1\tNA\tNA\tNA")), std::string::npos) << rep;
+    EXPECT_EQ(rep.find("left_out\t" + std::to_string(ns[0]) + "\t"), std::string::npos);
+    EXPECT_EQ(rep.find("left_out\t" + std::to_string(ns[4]) + "\t"), std::string::npos);
+
+    // Without some lengths: as if their rows were not there.
+    builder less = b;
+    std::erase_if(less.plans, [&](const plan_row &p) { return p.n == ns[0] || p.n == ns[1]; });
+    std::erase_if(less.times, [&](const time_row &t) { return t.n == ns[0] || t.n == ns[1]; });
+    EXPECT_EQ(report(without(d, {ns[0], 8, ns[1]}), 40), report(less.data(), 40));
+    EXPECT_NE(report(without(d, {ns[0]}), 40), rep);
+
+    // The two sets the plan names are test-B lengths, and 18 of them are deviation 10's.
+    const std::vector<std::uint64_t> root = fcp::analysis::left_out_of_b("root18");
+    EXPECT_EQ(fcp::analysis::left_out_of_b("n8"), std::vector<std::uint64_t>{8});
+    EXPECT_EQ(root.size(), 18u);
+    for (const std::uint64_t n : root) {
+        EXPECT_EQ(prereg::split_of(n), prereg::split::test_b) << n;
+    }
+    EXPECT_EQ(prereg::split_of(8), prereg::split::test_b);
+    EXPECT_THROW(fcp::analysis::left_out_of_b("n9"), std::invalid_argument);
 }
 
 TEST(Outcomes, TablesAndReport)

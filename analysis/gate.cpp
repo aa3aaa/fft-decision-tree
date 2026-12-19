@@ -112,11 +112,16 @@ gate_set gate_set_of(const std::vector<time_row> &times,
         std::array<bool, kSessions> seen{};
         std::array<std::array<double, kCandidates>, kSessions> T{};
     };
+    gate_set out;
     std::map<std::uint64_t, cells> by_n;
     for (const time_row &t : times) {
-        if (t.session < 0 || t.session >= kSessions) {
-            refuse("a session outside S1 to S3");
+        if ((t.set != 'S' && t.set != 'T') || t.session < 0 || t.session >= kSessions) {
+            refuse("a session outside S1 to S3 and T1 to T3");
         }
+        if (&t != &times.front() && t.set != out.set) {
+            refuse("sessions of both sets");
+        }
+        out.set = t.set;
         class_index(t.cls);
         auto [it, fresh] = by_n.try_emplace(t.n);
         cells &c = it->second;
@@ -127,7 +132,7 @@ gate_set gate_set_of(const std::vector<time_row> &times,
         }
         const auto s = static_cast<std::size_t>(t.session);
         if (c.seen[s]) {
-            refuse("length " + std::to_string(t.n) + " twice in " + std::string(kSessionNames[s]));
+            refuse("length " + std::to_string(t.n) + " twice in " + session_name(out.set, s));
         }
         c.seen[s] = true;
         for (double v : t.T) {
@@ -137,7 +142,6 @@ gate_set gate_set_of(const std::vector<time_row> &times,
         }
         c.T[s] = t.T;
     }
-    gate_set out;
     for (const auto &[n, c] : by_n) {
         std::string reason;
         for (std::size_t s = 0; s < kSessions && reason.empty(); ++s) {
@@ -146,7 +150,7 @@ gate_set gate_set_of(const std::vector<time_row> &times,
                 present = !std::isnan(c.T[s][k]);
             }
             if (!present) {
-                reason = "missing in " + std::string(kSessionNames[s]);
+                reason = "missing in " + session_name(out.set, s);
             }
         }
         const auto ex = excluded.find(n);
@@ -190,9 +194,12 @@ std::vector<time_row> parse_times(std::istream &in)
         t.n = parse_n(f[0], line);
         t.cls = f[1];
         t.session = -1;
-        for (int s = 0; s < kSessions; ++s) {
-            if (f[2] == kSessionNames[static_cast<std::size_t>(s)]) {
-                t.session = s;
+        for (const char set : {'S', 'T'}) {
+            for (int s = 0; s < kSessions; ++s) {
+                if (f[2] == session_name(set, static_cast<std::size_t>(s))) {
+                    t.set = set;
+                    t.session = s;
+                }
             }
         }
         if (t.session < 0) {
@@ -274,9 +281,9 @@ std::string report(const gate_set &set, const gate_stats &st)
     for (std::size_t s = 0; s < kSessions; ++s) {
         for (std::size_t f = 0; f < kFits; ++f) {
             const quantiles &q = st.delta_q[s][f];
-            o << kSessionNames[s] << "\t" << f + 1 << "\t" << g6(st.D[s][f]) << "\t" << g6(st.M[s])
-              << "\t" << g6(st.delta[s][f]) << "\t" << g6(q.lower) << "\t" << g6(q.upper) << "\t"
-              << g6(q.two_lo) << "\t" << g6(q.two_hi) << "\n";
+            o << session_name(set.set, s) << "\t" << f + 1 << "\t" << g6(st.D[s][f]) << "\t"
+              << g6(st.M[s]) << "\t" << g6(st.delta[s][f]) << "\t" << g6(q.lower) << "\t"
+              << g6(q.upper) << "\t" << g6(q.two_lo) << "\t" << g6(q.two_hi) << "\n";
         }
     }
     o << "conditions\t" << st.conditions << "\tof\t" << kSessions * kFits << "\n";
@@ -290,8 +297,8 @@ std::string quantile_lines(const gate_stats &st)
     for (std::size_t i = 0; i < kSessions; ++i) {
         for (std::size_t f = 0; f < kFits; ++f) {
             const quantiles &q = st.delta_q[i][f];
-            s += std::string(kSessionNames[i]) + " " + std::to_string(f + 1) + " " + g17(q.lower) +
-                 " " + g17(q.upper) + " " + g17(q.two_lo) + " " + g17(q.two_hi) + "\n";
+            s += session_name('S', i) + " " + std::to_string(f + 1) + " " + g17(q.lower) + " " +
+                 g17(q.upper) + " " + g17(q.two_lo) + " " + g17(q.two_hi) + "\n";
         }
     }
     return s;

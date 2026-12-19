@@ -2,13 +2,15 @@
 // bootstrap alone on a table of r and a (fixture 3, which analysis/bootstrap.py checks).
 //
 //   fcp_gate --times FILE [--excluded FILE] [--expect pass|fail|none] [--above-64]
+//            [--without n8|root18]
 //   fcp_gate --ra FILE
 //
 // --times prints the report, whose last line is the verdict. With --expect, the exit code says
 // whether the verdict is the one expected (0) or not (1), for the fixtures in CI. "none" is the
 // null control's: a gate set that is not empty, and none of the nine conditions passes ("gate fail"
 // says only that not all nine do). --above-64 leaves out every N <= 64, for the descriptive report
-// of docs/prereg.md section 6 ("with the test N <= 64 removed"); that verdict decides nothing. --ra
+// of docs/prereg.md section 6 ("with the test N <= 64 removed"); that verdict decides nothing.
+// --without leaves N = 8, or the 18 lengths of deviation 10, out of test-B's (T1 to T3). --ra
 // prints the quantile lines. Exit 2: a usage error or a table that does not parse.
 #include "gate.hpp"
 
@@ -23,7 +25,7 @@ namespace {
 int usage()
 {
     std::cerr << "usage: fcp_gate --times FILE [--excluded FILE] [--expect pass|fail|none] "
-                 "[--above-64]\n"
+                 "[--above-64] [--without n8|root18]\n"
                  "       fcp_gate --ra FILE\n";
     return 2;
 }
@@ -33,7 +35,7 @@ int usage()
 int main(int argc, char **argv)
 {
     using namespace fcp::analysis;
-    std::string times, ra, excluded, expect;
+    std::string times, ra, excluded, expect, without;
     bool above_64 = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -52,13 +54,15 @@ int main(int argc, char **argv)
             excluded = argv[++i];
         } else if (a == "--expect") {
             expect = argv[++i];
+        } else if (a == "--without") {
+            without = argv[++i];
         } else {
             return usage();
         }
     }
     if (times.empty() == ra.empty() ||
         (!expect.empty() && expect != "pass" && expect != "fail" && expect != "none") ||
-        (!ra.empty() && (!excluded.empty() || !expect.empty() || above_64))) {
+        (!ra.empty() && (!excluded.empty() || !expect.empty() || !without.empty() || above_64))) {
         return usage();
     }
     try {
@@ -93,7 +97,16 @@ int main(int argc, char **argv)
                 }
             }
         }
+        if (!without.empty()) {
+            for (const std::uint64_t n : left_out_of_b(without)) {
+                ex.emplace(n, "left out for --without " + without);
+            }
+        }
         const gate_set set = gate_set_of(rows, ex);
+        if (!without.empty() && set.set != 'T') {
+            std::cerr << "fcp_gate: --without is for test-B, T1 to T3\n";
+            return 2;
+        }
         const gate_stats st = gate(set.rows);
         std::cout << report(set, st);
         const bool as_expected = expect == "none"   ? st.lengths > 0 && st.conditions == 0

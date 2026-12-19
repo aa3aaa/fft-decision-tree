@@ -80,6 +80,11 @@ struct state {
 };
 state state_of(slot::slot_id s, const world &w);
 
+// Whether E0 or T0 ended early: a part stopped other than under (d), or was pushed late. Then every
+// outcome that uses best_N, B3m, B4 or planning time is "not computed" (§3, Slots). E0 can also end
+// with no valid part and not early: each length had its 3 attempts.
+bool ended_early(slot::slot_id part_slot, const world &w);
+
 // "" when slot s may start an attempt, else why not: a tag that is missing, an earlier slot that
 // is not finished, the restart before S3, E3 or T3, or the slot's own state.
 std::string start_refusal(slot::slot_id s, const world &w);

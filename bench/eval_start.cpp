@@ -2,6 +2,7 @@
 #include "eval_start.hpp"
 
 #include "digest.hpp"
+#include "vdsp.hpp"
 
 #include <cerrno>
 #include <cmath>
@@ -193,6 +194,65 @@ bool input_of(const git_store &g, const world &w, const slot_arg &a, std::string
     return true;
 }
 
+std::string choices_refusal(const git_store &g, const world &w, const std::vector<slot_arg> &args,
+                            slot_id s, const std::vector<slot::list_row> &list)
+{
+    if (slot::is_gate(s) || slot::is_part(s)) {
+        return "";
+    }
+    const slot_id p = slot::name_of(s)[0] == 'E' ? slot_id::e0 : slot_id::t0;
+    const std::string P = slot::name_of(p);
+    const bool early = ended_early(p, w);
+    std::map<std::pair<std::uint64_t, std::string>, std::string> chosen; // SHA-256 by (n, role)
+    for (const attempt &a : w.attempts) {
+        if (early || a.result.slot != p || a.result.what != outcome::valid) {
+            continue;
+        }
+        const std::string file =
+            std::string(kRawRoot) + "/" + P + "-" + std::to_string(a.result.attempt) + "/plans.tsv";
+        const proc_result text = g.git({"show", a.commit + ":" + file});
+        if (text.exit != 0) {
+            return file + " is not in the commit " + a.commit;
+        }
+        std::istringstream in(text.out);
+        for (const slot::list_row &r : slot::read_list(in)) {
+            chosen[{r.n, r.role}] = r.sha256;
+        }
+    }
+    std::string rule;
+    for (const slot_arg &a : args) {
+        rule = a.slot == p && a.option == "--vdsp" ? a.value : rule;
+    }
+    const auto where = [](const std::string &role, std::uint64_t n) {
+        return role + " at n " + std::to_string(n);
+    };
+    for (const slot::list_row &r : list) {
+        if (r.role == "vdsp") {
+            const bool fft = rule == "fft-else-dft" && vdsp::accepts(r.n, vdsp::entry::fft);
+            if (r.tree != (fft ? "vdsp:fft" : "vdsp:dft")) {
+                return "the plan list's " + where(r.role, r.n) + " is " + r.tree +
+                       ", which is not the entry point of model-v1's rule, " + rule;
+            }
+        }
+        if (r.role != "b3m" && r.role != "b4") {
+            continue;
+        }
+        const auto it = chosen.find({r.n, r.role});
+        if (it == chosen.end()) {
+            return "the plan list has " + where(r.role, r.n) + ", but " + P +
+                   (early ? " ended early, so it gives no plan" : " chose none there");
+        }
+        if (it->second != r.sha256) {
+            return "the plan list's " + where(r.role, r.n) + " is not the plan " + P + " chose";
+        }
+        chosen.erase(it);
+    }
+    return chosen.empty() ? ""
+                          : "the plan list lacks " +
+                                where(chosen.begin()->first.second, chosen.begin()->first.first) +
+                                ", which " + P + " chose";
+}
+
 bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vector<slot_arg> &args,
                   const std::string &dir, eval_plan &out, std::string &why)
 {
@@ -282,6 +342,24 @@ bool plan_slot(const sources &from, const options &o, const std::string &commit,
     std::vector<slot_arg> args;
     if (!read_args(from.git, v.w, args, why)) {
         return false;
+    }
+    for (const slot_arg &a : args) {
+        if (a.slot != o.slot || a.option != "--list" || slot::is_gate(o.slot)) {
+            continue;
+        }
+        std::string from_commit, text;
+        if (!input_of(from.git, v.w, a, from_commit, text, why)) {
+            return false;
+        }
+        try {
+            std::istringstream in(text);
+            why = choices_refusal(from.git, v.w, args, o.slot, slot::read_list(in));
+        } catch (const std::exception &e) {
+            why = a.value + ": " + e.what();
+        }
+        if (!why.empty()) {
+            return false;
+        }
     }
     for (int t = 1; t <= 99; ++t) {
         const std::string dir = o.records + "/inputs-" + slot::name_of(o.slot) + "-" + k +

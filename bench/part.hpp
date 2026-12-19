@@ -27,6 +27,11 @@
 #include <utility>
 #include <vector>
 
+namespace fcp::planner::model {
+struct b3m_result;
+struct b4_result;
+} // namespace fcp::planner::model
+
 namespace fcp::bench::slot {
 
 // A planner's planning of n: one untimed call first, then this many timed calls, each from the
@@ -111,6 +116,10 @@ struct part_hooks {
 // vDSP rule. In eval mode n is a test-A length for E0 and a test-B length for T0, the six θ, the
 // vDSP rule and the time limit are given, and nothing is partial.
 std::string part_refusal(const length_table &t, const options &o);
+
+// What B3m and B4 left out, from their results, into d.
+void count_left_out(const planner::model::b3m_result &b3, const planner::model::b4_result &b4,
+                    part_data &d);
 
 // The part's start record; inputs are the SHA-256 of input_files(o), in its order.
 aa::key_values part_start_record(const options &o, const binary_facts &bin,

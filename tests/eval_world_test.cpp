@@ -15,6 +15,7 @@
 #include <functional>
 #include <iterator>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <sys/stat.h>
@@ -498,6 +499,112 @@ TEST(EvalStart, TakesASlotsInputsFromTheTag)
     EXPECT_EQ(p.next, 2);
     EXPECT_TRUE(p.on_record.empty());
     EXPECT_EQ(p.args.back(), records + "/inputs-S2-2/list");
+}
+
+TEST(EvalStart, VdspsEntryPointIsTheFrozenRules)
+{
+    const git_store none;
+    const eval::world w;
+    const std::string sha(64, 'a');
+    for (const std::string rule : {"dft", "fft-else-dft"}) {
+        const std::vector<eval::slot_arg> args =
+            eval::parse_args_file(args_text([&](const std::string &line) {
+                return (line == "E0\t--vdsp\tvalue\tfft-else-dft" ? "E0\t--vdsp\tvalue\t" + rule
+                                                                  : line) +
+                       "\n";
+            }));
+        // Both entry points take 16; only the DFT takes 48.
+        for (const std::uint64_t n : {16ULL, 48ULL}) {
+            const std::string want = rule == "dft" || n == 48 ? "vdsp:dft" : "vdsp:fft";
+            for (const std::string entry : {"vdsp:dft", "vdsp:fft"}) {
+                const std::string why = eval::choices_refusal(
+                    none, w, args, slot_id::e1, {{n, "b0", "x", sha}, {n, "vdsp", entry, "-"}});
+                if (entry == want) {
+                    EXPECT_EQ(why, "") << rule << n;
+                } else {
+                    refused(why, "vdsp at n " + std::to_string(n) + " is " + entry);
+                    refused(why, "model-v1's rule, " + rule);
+                }
+            }
+        }
+        // T's rule is T0's, and a gate slot's list has no such line.
+        EXPECT_EQ(
+            eval::choices_refusal(none, w, args, slot_id::t2, {{16, "vdsp", "vdsp:fft", "-"}}), "");
+        EXPECT_EQ(eval::choices_refusal(none, w, args, slot_id::s2, {{16, "b3m", "x", sha}}), "");
+    }
+}
+
+TEST(EvalStart, E1RunsOnTheListThatE0Gives)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const length_table table = length_table::parse("n\tclass\tsplit\toctave\n16\tpow2\ttestA\t4\n"
+                                                   "25\tsmooth\ttestA\t4\n");
+    const std::string a(64, 'a'), b(64, 'b'), head = "n\trole\ttree\tsha256\n";
+    const std::string first = "16\tb3m\tx\t" + a + "\n", second = "25\tb3m\tx\t" + b + "\n";
+    const std::vector<eval::slot_arg> args = eval::parse_args_file(args_text());
+    for (const bool late : {false, true}) {
+        stand_in g;
+        g.from.table = &table;
+        freeze(g, args_text());
+        const std::string frozen = sh("git rev-parse HEAD", g.work).out.substr(0, 40);
+        ASSERT_EQ(sh("mkdir results/eval", g.work).exit, 0);
+        write_file(g.work + "/results/eval/e.tsv", head + first + second);
+        ASSERT_EQ(sh("git add -A && git commit -q -m e && git tag -a eval-v1 -m e && "
+                     "git push -q origin main eval-v1",
+                     g.work)
+                      .exit,
+                  0);
+        long long t = at("2027-01-01T10:00:00Z");
+        for (int k = 1; k <= 3; ++k, t += 7200) {
+            g.attempt("S" + std::to_string(k), k, rule_d::utc_of(t + 3000), t, t + 3600);
+        }
+        // E0 chose the plan `a` at 16 and `b` at 25. A part pushed late ends it.
+        const long long late_s = late ? 25 * 3600 : 0;
+        for (const auto &[k, n, sha] : {std::tuple{4, "16", a}, {5, "25", b}}) {
+            t += 7200 + late_s;
+            g.push_files("E0", k,
+                         {{"start.tsv", "key\tvalue\nmode\teval\nslot\tE0\nattempt\t" +
+                                            std::to_string(k) + "\nn\t" + n + "\n"},
+                          {"end.tsv", "key\tvalue\ndone\t1\nexit\t0\nended_utc\t" +
+                                          rule_d::utc_of(t - late_s - 60) + "\n"},
+                          {"void.tsv", "key\tvalue\nvoid_d\tno\n"},
+                          {"plans.tsv", head + n + "\tb3m\tx\t" + sha + "\n"}},
+                         t);
+        }
+        // The launcher asks before it starts E1.
+        options o;
+        o.eval = true;
+        o.slot_set = true;
+        o.slot = slot_id::e1;
+        o.records = g.t.path;
+        eval_plan p;
+        std::string why;
+        const bool starts = eval::plan_slot(g.from, o, frozen, std::string(64, '1'), p, why);
+        EXPECT_EQ(starts, !late) << why;
+        EXPECT_EQ(why,
+                  late ? "the plan list has b3m at n 16, but E0 ended early, so it gives no plan"
+                       : "");
+
+        eval::view v;
+        ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+        const auto check = [&](const std::string &rows) {
+            std::istringstream in(head + rows);
+            return eval::choices_refusal(g.from.git, v.w, args, slot_id::e1, slot::read_list(in));
+        };
+        const std::string other = "16\tb0\tx\t" + a + "\n";
+        if (late) {
+            EXPECT_EQ(check(other), "");
+            continue;
+        }
+        EXPECT_EQ(check(other + first + second), "");
+        refused(check(first), "the plan list lacks b3m at n 25, which E0 chose");
+        refused(check(other), "the plan list lacks b3m at n 16, which E0 chose");
+        refused(check(first + "25\tb3m\tx\t" + a + "\n"), "b3m at n 25 is not the plan E0 chose");
+        refused(check(first + second + "25\tb4\tx\t" + b + "\n"),
+                "the plan list has b4 at n 25, but E0 chose none there");
+    }
 }
 
 TEST(EvalStart, RefusesAFreezeWithoutItsOptionsOrFiles)

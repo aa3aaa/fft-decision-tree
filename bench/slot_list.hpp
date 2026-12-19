@@ -93,6 +93,9 @@ std::vector<named_planner> planners_of(const list_request &q);
 // and keeps no blob.
 made_list make_list(const length_table &t, const list_request &q);
 
+// p's tree at n as text, or "no plan: <why>" when it has none.
+std::string tree_or_why(const named_planner &p, std::uint64_t n);
+
 // What fcp_accuracy checks at step 2 of the model freeze (§2), as its input "n role tree": at each
 // of q's lengths the ten model-v1 planners' trees and all 64 audit places, or "no plan: <why>" for
 // a planner with none and for a place past the length's last plan. Throws std::invalid_argument

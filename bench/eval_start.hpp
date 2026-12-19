@@ -39,6 +39,13 @@ bool read_args(const git_store &g, const world &w, std::vector<slot_arg> &out, s
 bool input_of(const git_store &g, const world &w, const slot_arg &a, std::string &commit,
               std::string &text, std::string &why);
 
+// "" when the plan list of slot s, one of E1 to E3 and T1 to T3, has the lines that others decided,
+// else why not: B3m's and B4's, those that the valid parts of E0 (T0) chose, each and no other, and
+// none when E0 (T0) ended early (§3, Slots); and vDSP's, the entry point of model-v1's rule (§2),
+// which args has as E0's (T0's) --vdsp. "" for S1 to S3, whose lists have no such line.
+std::string choices_refusal(const git_store &g, const world &w, const std::vector<slot_arg> &args,
+                            slot::slot_id s, const std::vector<slot::list_row> &list);
+
 // Writes slot s's files into dir, which must not exist, and gives fcp_slot's options, the
 // watchdog's time and launch.tsv's lines.
 bool write_inputs(const git_store &g, const world &w, slot::slot_id s,
@@ -46,7 +53,8 @@ bool write_inputs(const git_store &g, const world &w, slot::slot_id s,
                   std::string &why);
 
 // hooks::plan_eval. The checkout must be at model-v1's commit; the slot must be free to start
-// (start_refusal), and fcp_slot's SHA-256 the one builds.tsv lists for its build. An attempt with
+// (start_refusal), fcp_slot's SHA-256 the one builds.tsv lists for its build, and the plan list's
+// choices those of E0 or T0 (choices_refusal). An attempt with
 // the next number in o.records means that one was never pushed, so it refuses.
 bool plan_slot(const sources &from, const options &o, const std::string &commit,
                const std::string &fcp_slot_sha256, eval_plan &out, std::string &why);

@@ -265,6 +265,15 @@ made_list make_list(const length_table &t, const list_request &q)
     return out;
 }
 
+std::string tree_or_why(const named_planner &p, std::uint64_t n)
+{
+    try {
+        return planner::to_text(p.plan(n).first);
+    } catch (const planner::unlowerable &e) {
+        return std::string("no plan: ") + e.what();
+    }
+}
+
 std::string accuracy_plans(const length_table &t, const list_request &asked)
 {
     list_request q = asked;
@@ -284,13 +293,7 @@ std::string accuracy_plans(const length_table &t, const list_request &asked)
             out += std::to_string(n) + "\t" + role + "\t" + tree + "\n";
         };
         for (const named_planner &p : planners) {
-            std::string tree;
-            try {
-                tree = planner::to_text(p.plan(n).first);
-            } catch (const planner::unlowerable &e) {
-                tree = std::string("no plan: ") + e.what();
-            }
-            line(p.role, tree);
+            line(p.role, tree_or_why(p, n));
         }
         ref::SplitMix64 g(planner::audit::kAuditSeed);
         const std::vector<planner::audit::audit_plan> sample =

@@ -744,7 +744,7 @@ bool bytes_less(const distinct &a, const distinct &b)
 } // namespace
 
 std::string plans_table(const std::vector<list_row> &rows, const planner::model::theta &b2_1,
-                        std::size_t head_bytes)
+                        std::size_t head_bytes, bool no_choices)
 {
     namespace pm = planner::model;
     namespace ao = analysis::outcomes;
@@ -784,6 +784,10 @@ std::string plans_table(const std::vector<list_row> &rows, const planner::model:
         const std::string head = std::to_string(n) + "\t" + slot::class_of(n) + "\t";
         const auto line = [&](const std::string &role, bool with_prediction) {
             const auto it = by_role.find(role);
+            if (no_choices && (role == "b3m" || role == "b4")) {
+                out += head + role + "\tNA\tNA\tNA\n";
+                return;
+            }
             if (it == by_role.end()) {
                 out += head + role + "\t-\tNA\tNA\n";
                 return;
@@ -811,6 +815,7 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
 {
     const std::string set = slot::name_of(a[0].slot).substr(0, 1);
     const bool gate = slot::is_gate(a[0].slot);
+    const bool with_gate = gate || set == "T"; // test-B confirms the gate (§6)
     std::string sessions = "session\tattempt\tlengths\tlengths_missing\tlogical_batches\t"
                            "still_flagged\tbatches_not_run\twritten_lengths_missing\t"
                            "written_still_flagged\twritten_batches_not_run\tas_written\n";
@@ -841,10 +846,14 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                     (no.empty() ? "computed" : "not computed: " + no) + "\n";
     }
 
+    // The slot's lengths, where they are known apart from the list.
+    const std::vector<std::uint64_t> of_slot =
+        accuracy != nullptr ? accuracy->lengths : std::vector<std::uint64_t>{};
+
     // The three sessions' cells as one table, a length whose first try was lost missing in the
     // table as written.
-    const auto table = [&](bool as_written) {
-        std::string out = (gate ? slot::gate_times_header() : slot::times_header()) + "\n";
+    const auto table = [&](bool as_written, bool gate_table) {
+        std::string out = (gate_table ? slot::gate_times_header() : slot::times_header()) + "\n";
         for (const attempt &x : a) {
             std::set<std::uint64_t> lost;
             for (const try_row &t : x.tries) {
@@ -857,8 +866,15 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                 by_n[c.spec.n].push_back(c);
                 by_n[c.spec.n].back().missing = c.missing || lost.count(c.spec.n) != 0;
             }
+            // A length where no gate planner has a plan to time is not in the list, and the gate
+            // drops it with its reason: its line is NA.
+            if (gate_table) {
+                for (const std::uint64_t n : of_slot) {
+                    by_n[n];
+                }
+            }
             for (const auto &[n, cells] : by_n) {
-                if (gate) {
+                if (gate_table) {
                     out += slot::gate_times_line(x.slot, n, cells) + "\n";
                     continue;
                 }
@@ -880,7 +896,9 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
         for (const list_row &r : rows) {
             listed.insert(r.n);
         }
-        if (listed != of) {
+        // For the gate, a length that the list lacks is below, role by role.
+        if (gate ? !std::includes(of.begin(), of.end(), listed.begin(), listed.end())
+                 : listed != of) {
             refuse("the plan list does not have the slot's " + std::to_string(of.size()) +
                    " lengths");
         }
@@ -893,15 +911,24 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
         }
         out["accuracy.tsv"] = text;
     }
-    const std::string name = gate ? "gate-times" : "times";
-    out[name + ".tsv"] = table(false);
-    if (written) {
-        out[name + "-written.tsv"] = table(true);
+    for (const bool gate_table : {false, true}) {
+        if (gate_table ? !with_gate : gate) {
+            continue;
+        }
+        const std::string name = gate_table ? "gate-times" : "times";
+        out[name + ".tsv"] = table(false, gate_table);
+        if (written) {
+            out[name + "-written.tsv"] = table(true, gate_table);
+        }
     }
     // Read back by the code that will use them, so that a table it refuses is never written.
-    if (gate) {
+    if (with_gate) {
         std::string excluded = "n\treason\n";
-        for (const auto &[n, of_n] : slot::by_length(rows)) {
+        std::map<std::uint64_t, std::vector<list_row>> by_n = slot::by_length(rows);
+        for (const std::uint64_t n : of_slot) {
+            by_n[n];
+        }
+        for (const auto &[n, of_n] : by_n) {
             std::string none, failed;
             for (const std::string_view c : analysis::kCandidateNames) {
                 if (c == analysis::kCandidateNames[analysis::twin] ||
@@ -912,7 +939,7 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                 const auto why = left_out.find({n, std::string(c)});
                 if (accuracy != nullptr && why == left_out.end()) {
                     refuse("the plan list lacks " + std::string(c) + " at n " + std::to_string(n) +
-                           ", and the accuracy file passes its plan");
+                           ", and the accuracy file does not say why");
                 }
                 std::string &to =
                     accuracy != nullptr && why->second.rfind("no plan", 0) != 0 ? failed : none;
@@ -929,21 +956,23 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
         std::istringstream ex(excluded);
         const std::map<std::uint64_t, std::string> left = analysis::parse_excluded(ex);
         for (const auto &[file, text] : out) {
-            if (file.rfind(name, 0) == 0) {
+            if (file.rfind("gate-times", 0) == 0) {
                 std::istringstream in(text);
                 analysis::gate_set_of(analysis::parse_times(in), left);
             }
         }
-    } else {
+    }
+    if (!gate) {
         if (b2_1 == nullptr) {
             refuse("an E or T slot's plans table needs B2_1's θ");
         }
         namespace ao = analysis::outcomes;
-        out["plans.tsv"] = plans_table(rows, *b2_1);
+        out["plans.tsv"] =
+            plans_table(rows, *b2_1, 4096, accuracy != nullptr && accuracy->no_choices);
         std::istringstream p(out["plans.tsv"]);
         const std::vector<ao::plan_row> plans = ao::parse_plans(p);
         for (const auto &[file, text] : out) {
-            if (file.rfind(name, 0) == 0) {
+            if (file.rfind("times", 0) == 0) {
                 std::istringstream in(text);
                 ao::dataset_of(plans, ao::parse_times(in));
             }

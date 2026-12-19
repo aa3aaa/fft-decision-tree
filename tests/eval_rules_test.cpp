@@ -248,6 +248,8 @@ TEST(EvalRules, E0IsFinishedWhenEveryLengthHasItsPartOrItsThreeAttempts)
             stops ? kHour : kDay + 1);
         EXPECT_EQ(eval::state_of(slot_id::e0, x).what, progress::ended);
         EXPECT_EQ(eval::start_refusal(slot_id::e1, x), "");
+        EXPECT_TRUE(eval::ended_early(slot_id::e0, x)) << stops;
+        EXPECT_FALSE(eval::ended_early(slot_id::t0, x));
     }
     // No valid part at all.
     clock_of cn;
@@ -256,6 +258,9 @@ TEST(EvalRules, E0IsFinishedWhenEveryLengthHasItsPartOrItsThreeAttempts)
         add(none, cn, slot_id::e0, outcome::void_d, k < 3 ? 100 : 200);
     }
     EXPECT_EQ(eval::state_of(slot_id::e0, none).what, progress::ended);
+    // Not early: each length had its three attempts, so best_N is taken over the other planners.
+    EXPECT_FALSE(eval::ended_early(slot_id::e0, none));
+    EXPECT_FALSE(eval::ended_early(slot_id::e0, w));
     // With no list of lengths it is never finished.
     none.test_a.clear();
     EXPECT_EQ(eval::state_of(slot_id::e0, none).what, progress::open);

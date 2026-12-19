@@ -182,8 +182,19 @@ std::string accuracy_refusal(const std::vector<std::uint64_t> &lengths,
             }
         }
     }
+    std::map<std::pair<std::uint64_t, std::string>, std::string> failed; // by (n, SHA-256)
+    for (const accuracy_line &a : file) {
+        if (a.verdict != "pass" && a.sha256 != "-") {
+            failed[{a.n, a.sha256}] = a.verdict;
+        }
+    }
     for (const list_row &r : rows) {
         if (r.role == "b3m" || r.role == "b4" || r.role == "vdsp") {
+            // No line of their own, but the same bytes may have one (§4: never timed).
+            if (const auto f = failed.find({r.n, r.sha256}); f != failed.end()) {
+                return at(r.role, r.n) + " is listed, but accuracy-model-v1.tsv says \"" +
+                       f->second + "\" of the same plan";
+            }
             continue;
         }
         const auto a = of.find({r.n, r.role});

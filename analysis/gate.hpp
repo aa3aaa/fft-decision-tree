@@ -22,8 +22,6 @@ namespace fcp::analysis {
 inline constexpr int kFits = 3;
 inline constexpr int kSessions = 3;
 
-inline constexpr std::array<std::string_view, kSessions> kSessionNames{"S1", "S2", "S3"};
-
 // The seven candidates the gate reads, in the times table's column order.
 enum candidate : std::uint8_t { b1fit_1, b1fit_2, b1fit_3, b2_1, b2_2, b2_3, twin, kCandidates };
 inline constexpr std::array<std::string_view, kCandidates> kCandidateNames{
@@ -62,6 +60,7 @@ gate_stats gate(const std::vector<gate_row> &rows, int replicates = kReplicates)
 struct time_row {
     std::uint64_t n = 0;
     std::string cls;
+    char set = 'S';                      // or T: test-B confirms the gate on T1 to T3 (section 6)
     int session = 0;                     // 0 to 2
     std::array<double, kCandidates> T{}; // NaN when missing
 };
@@ -79,18 +78,19 @@ struct dropped {
 struct gate_set {
     std::vector<gate_row> rows; // ascending n
     std::vector<dropped> out;   // ascending n
+    char set = 'S';             // or T
 };
 
 // The gate set: the lengths whose seven cells are present in all three sessions and that are not
 // in `excluded` (n -> reason: an accuracy failure of B1′-fit_1..3 or B2_1..3, from
 // accuracy-model-v1.tsv, or a planner with no plan). Throws std::invalid_argument for a length
-// given twice in a session, a length whose class differs between rows, or a T that is neither
-// missing nor a finite number above 0.
+// given twice in a session, a length whose class differs between rows, sessions of both sets, or a
+// T that is neither missing nor a finite number above 0.
 gate_set gate_set_of(const std::vector<time_row> &times,
                      const std::map<std::uint64_t, std::string> &excluded = {});
 
 // The tables as text. Each starts with '#' comment lines or none, then the header, then rows.
-// times: n, class, session (S1 to S3), then kCandidateNames, T in ns or NA.
+// times: n, class, session (S1 to S3, or T1 to T3), then kCandidateNames, T in ns or NA.
 // ra:    n, class, a_S1..a_S3, then r_S<s>_<f> for s = 1..3 and f = 1..3, session-major.
 // excluded: n, reason.
 // Throws std::invalid_argument naming the line for anything else.

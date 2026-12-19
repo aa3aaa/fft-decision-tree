@@ -252,7 +252,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the rest of eval mode, the thirteenth piece of PR E: the preflight's check of every plan against
   `accuracy-model-v1.tsv` ([accuracy.md](accuracy.md) §5), E0's and T0's parts, where B3m and B4
   time every plan ([eval.md](eval.md) §6), and `fcp_read --eval`, which writes a set's tables from
-  GitHub once its times may be read ([reader.md](reader.md) §5). Tested on fakes and on a bare
+  GitHub once its times may be read ([reader.md](reader.md) §5). An E or T slot starts only on a
+  list that has E0's or T0's choices ([eval.md](eval.md) §5). Tested on fakes and on a bare
   repository in a temporary directory; nothing has run on a test length.
 - the readings of the prereg that were still open, settled on 19 Dec by an adversarial review the
   author asked for ([outcomes.md](outcomes.md) §9): the outcomes' eight, the null control's nine

@@ -116,8 +116,8 @@ For now `fcp_slotlist` also needs `--rehearsal`, and takes train lengths only
 - **A place with no plan keeps its line**, as `no plan: <why>`: a tree that format v1 refuses, and,
   at n = 8 alone among the test lengths, an audit place left empty because the length has fewer than
   64 plans (34).
-- **vDSP, B3m and B4 have none.** vDSP has no plan bytes. B3m's and B4's plans exist only once E0 or
-  T0 has run, and are checked there ([slot.md](slot.md) §9).
+- **vDSP, B3m and B4 have none.** vDSP has no plan bytes and no bound. B3m's and B4's plans exist
+  only once E0 or T0 has run, and are checked there ([slot.md](slot.md) §9).
 
 **Reading it** (`bench/accuracy_file.*`) is strict. Anything `fcp_accuracy` would not have written
 is refused: another first line, a length or a place out of order or twice, a verdict that the
@@ -131,7 +131,8 @@ made and before anything is timed:
    none where the file says so. §3 asks this of every model-v1 planner, so S slots check all ten,
    though they time six.
 3. Every plan of the slot's list, B3m's, B4's and vDSP's aside, must be one that passed, with the
-   same SHA-256.
+   same SHA-256. B3m's and B4's must not be one that the file fails under another name at that
+   length.
 4. A planner or audit place without a pass is dropped at that length ([eval.md](eval.md) §6).
 
 A slot's whole set takes minutes to plan, so the tool sends the launcher's watchdog a heartbeat

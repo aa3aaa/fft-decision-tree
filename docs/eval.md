@@ -99,6 +99,10 @@ The run is a rehearsal's ([launch.md](launch.md) §3), with these differences:
 - **It starts only when it may.** The checkout must be at `model-v1`'s commit with no tracked file
   changed, the slot free to start (§1), and `fcp_slot` the binary that `builds.tsv` lists for the
   slot's build.
+- **E's and T's plan list must have what others decided**, or the slot does not start:
+  - the B3m and B4 plans that E0's (T0's) valid parts chose, each of them and no other, and none at
+    all when E0 (T0) ended early (§3, Slots);
+  - vDSP's entry point by the rule that `model-v1` froze, which is E0's (T0's) `--vdsp`.
 - **No option is typed.** `results/prereg/eval-args.tsv`, as `model-v1` has it, gives every option
   of `fcp_slot` for each slot, with the columns `slot`, `option`, `kind` and `value`. A `file` is a
   path under `results/`; a `value` is passed as it is.
@@ -148,7 +152,8 @@ refusal leaves no file:
   - `b3m` and `b4` where they have a plan. A length with no valid E0 or T0 part has none (§3,
     Slots).
 - **What the accuracy file leaves out must not be listed**, and is not missed: a planner or an audit
-  place with no plan at the length, or with a plan that failed §4, which is never timed. About one
+  place with no plan at the length, or with a plan that failed §4, which is never timed, under B3m's
+  or B4's name either. About one
   audit plan in ten has no plan ([audit.md](planners/audit.md) §1), so the file must name those
   places too.
 
@@ -157,6 +162,7 @@ The records say `mode eval`.
 **E0's and T0's parts** run as a rehearsal's do ([slot.md](slot.md) §9), with the same check first
 and these differences:
 - **The length** is a test-A length for E0 and a test-B length for T0.
+- **The time limit** leaves out the time the check takes (reading 22).
 - **B3m and B4 time every plan.** Nothing is rehearsed, whatever test length a piece holds.
 - **Every planner plans**, so the six fits and `--vdsp` must be there, and the time limit with them.
 - **A planner whose plan failed §4** at the length still has its planning timed. Its row is in
@@ -208,7 +214,7 @@ Readings 1 to 14 were agreed by the author on 18 Dec 2026, as written here:
 14. **The accuracy file names every audit place with no plan**, as it names a planner with no plan.
     The prereg says only that such a place "leaves the sample and is reported".
 
-Readings 15 to 22 were settled on 19 Dec 2026, by the review that [outcomes.md](outcomes.md) §9
+Readings 15 to 23 were settled on 19 Dec 2026, by the reviews that [outcomes.md](outcomes.md) §9
 describes:
 15. **The accuracy file has no line for vDSP, B3m or B4.** §2 asks for "every model-v1 planner's
     plan". vDSP has no plan bytes, and §5 and §6 have B3m's and B4's plans checked in E0 and T0.
@@ -223,6 +229,9 @@ describes:
 20. **A failed plan's planning is timed all the same** (§6).
 21. **Every file but the plan list comes from `model-v1`**, in every slot. §2 freezes them there, so
     a later commit on `main` cannot change what a slot reads.
-22. **A part's time limit includes this check**, since it counts from the process's start
-    ([slot.md](slot.md) §9, reading 5), and E0's rehearsal does not make it. So the limit fixed at
-    `model-v1` must add the check's own duration to the rehearsal's longest part.
+22. **A part's time limit leaves this check out.** The limit counts from the process's start
+    ([slot.md](slot.md) §9, reading 5), and §2 has E0's rehearsal set it. The rehearsal cannot make
+    the check, so it cannot measure it either. The watchdog still stops a check that hangs.
+23. **A list that does not have E0's (T0's) choices is refused** (§5), by the launcher before the
+    slot and by `fcp_read` after it. A B3m or B4 plan lost on the way would leave best_N, and G
+    would look better for it. Only E0's early end, or a length without a valid part, gives none.

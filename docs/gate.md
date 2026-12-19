@@ -2,8 +2,8 @@
 
 Status: **the first piece of PR E of M4**, built early because it depends on nothing else. It
 computes the gate of `docs/prereg.md` §5 from a table of times, and the CI fixtures of §5 check it.
-Reading the slot ledgers into that table comes with the launcher and the ledger format (PR E).
-So do the null control's run and the secondary outcomes of §6.
+`fcp_read` makes that table from the slot ledgers ([reader.md](reader.md)), for S1 to S3 and, for
+test-B's confirmation (§6), for T1 to T3.
 
 - Code:
   - `analysis/gate.*` and `fcp_gate`: the gate, with `analysis/table.*` (shared with the outcomes of
@@ -18,7 +18,7 @@ Everything under `analysis/` is frozen at `model-v1` (`docs/prereg.md` §2).
 ## 1. Input: the times table
 
 The gate reads one row per (n, session):
-- n, its class and the session (S1, S2 or S3);
+- n, its class and the session: S1, S2 or S3, or T1, T2 or T3, never both sets in one table;
 - T in ns for the seven candidates `b1fit_1..3` (B1′-fit_f), `b2_1..3` (B2_f) and `twin`, or `NA`
   where the cell is missing.
 
@@ -95,13 +95,12 @@ The ctest tests:
 
 ## 5. Not yet
 
-- **Reading `results/raw/` into the times table.** This waits for the ledger format of the eval
-  launcher (PR E). So do the report's place in the start records, and the void checks.
 - **The null control's run** (§5). It runs the gate code on one train session in which a second
   copy of each B2_f's plan plays B1′-fit_f. `fcp_slot` gives plans with the same bytes one
   candidate, so it cannot make that session yet.
 - **The secondary outcomes of §6** (G, regret, τ_b, the sign tests) are in [outcomes.md](outcomes.md).
-  `fcp_gate --above-64` gives the gate statistics with N ≤ 64 removed, which §6 reports.
+  `fcp_gate --above-64` gives the gate statistics with N ≤ 64 removed, which §6 reports, and
+  `--without` test-B's without N = 8 or without deviation 10's 18 lengths.
 
 ## 6. A reading: the null control's nine conditions
 

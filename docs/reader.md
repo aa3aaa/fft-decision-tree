@@ -75,12 +75,12 @@ All three attempts must be valid: complete, not a smoke run, and not void.
 | File | What |
 |---|---|
 | `sessions.tsv` | each session's attempt, its counts for (b) and (c), the same as §3 is written, and whether its outcomes as written can be computed |
-| `gate-times.tsv` | S slots: the gate's times table |
-| `excluded.tsv` | S slots: the lengths the gate drops, with the reason: a gate planner has no plan there (`no plan: ...`), or in eval mode one whose plan failed §4 (`accuracy: ...`) |
+| `gate-times.tsv` | S slots, and T slots for test-B's confirmation: the gate's times table |
+| `excluded.tsv` | S and T slots: the lengths the gate drops, with the reason: a gate planner has no plan there (`no plan: ...`), or in eval mode one whose plan failed §4 (`accuracy: ...`) |
 | `accuracy.tsv` | eval mode: each line of `accuracy-model-v1.tsv` at the slot's lengths that is not a pass, with its verdict. Its plan is never timed there, and §4 asks to report it |
 | `times.tsv` | E and T slots: the 31 rounds of every candidate |
 | `plans.tsv` | E and T slots: each planner's plan and the audit plans, by SHA-256, their order by bytes, and B2_1's predictions |
-| `gate-times-written.tsv` or `times-written.tsv` | the times table as §3 is written |
+| `gate-times-written.tsv`, `times-written.tsv` | the times tables as §3 is written |
 
 - **As written.** Without deviation 13, a length whose first try was lost is missing. The
   `-written` table has it so. It is written only when all three sessions stand under §3 as written.
@@ -118,17 +118,27 @@ All three attempts must be valid: complete, not a smoke run, and not void.
    that the launcher itself reads to judge an attempt.
 3. **The sessions**: each slot's valid attempt, or every valid part of E0 or T0, from its record
    branch as GitHub has it. A slot of S, E or T that ended without one stops the command with the
-   reason, since every table of the set needs all three sessions. So does E0 or T0 when it ended
-   early: §3 then has every outcome that uses its plans or its planning times "not computed".
+   reason, since every table of the set needs all three sessions.
 4. **The inputs**: the plan list, B2_1's θ, the accuracy file and `builds.tsv`, each from the commit
    that a slot reads it from ([eval.md](eval.md) §5). Each start record must name the same SHA-256
-   for them and for the binary, and the three sessions must share one plan list.
+   for them and for the binary, and the three sessions must share one plan list. E's and T's must
+   have the B3m and B4 plans that E0 or T0 chose, as the launcher asks before it starts one
+   ([eval.md](eval.md) §5).
 5. **The checks of §2 and the tables of §3 or §4.** A length that the plan list lacks, or a gate
-   planner it lacks at a length where the accuracy file passes its plan, is refused.
+   planner it lacks at a length where the accuracy file passes its plan, is refused. A length where
+   that file passes none of the six gate planners is in no S list, and is in `excluded.tsv`.
+
+**When E0 or T0 ended early** (a part stopped other than under (d), or was pushed late), §3 calls
+off what uses best_N, B3m, B4 or planning time, and nothing else:
+- `--eval E0` writes no `planning.tsv` and no `choices.tsv`. The frequencies, the failed checks and
+  what was left out come from its valid parts as usual.
+- `--eval E` says so, and gives B3m and B4 the key `NA` in `plans.tsv`, from which `fcp_outcomes`
+  knows what not to compute ([outcomes.md](outcomes.md) §2).
 
 It prints counts and verdicts, never a time, and writes nothing unless everything fits. A message
 that names a line of a file does so by its number.
 
 ## 6. Not yet
 
-- **The statistics of void attempts**, which §3 asks to report beside the sessions.
+- **The statistics of void and stopped attempts**, which §3 asks to report beside the sessions, and
+  those of the valid sessions of a set that has a slot with none.

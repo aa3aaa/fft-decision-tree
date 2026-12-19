@@ -152,6 +152,14 @@ std::string part_refusal(const length_table &t, const options &o)
     return "";
 }
 
+void count_left_out(const planner::model::b3m_result &b3, const planner::model::b4_result &b4,
+                    part_data &d)
+{
+    d.b3m_no_time = b3.untimed.size();
+    d.b4_no_time = b4.untimed.size();
+    d.b4_no_plan = b4.no_plan;
+}
+
 aa::key_values part_start_record(const options &o, const binary_facts &bin,
                                  const micro::host_facts &host, const run_data &d,
                                  const std::vector<check> &checks,
@@ -277,9 +285,14 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         kv = part_start_record(o, h.binary(), h.host(), d.run, got.checks, shas, home);
         return true;
     };
+    // The limit counts from the process's start, its preflight included, less the accuracy check:
+    // the rehearsal that sets it (§2) cannot make that check.
+    std::uint64_t limit_from = t_origin;
     std::string refusal = part_refusal(t, o);
     if (refusal.empty() && o.eval) {
+        const std::uint64_t before = h.env.now();
         refusal = freeze_refusal(h, {});
+        limit_from += h.env.now() - before;
     }
     if (const int exit = open_attempt(t, o, refusal, home, h, d.run, rng, op, start); exit != 0) {
         d.stopped = op.stop; // no attempt started
@@ -289,9 +302,8 @@ int run_part(const length_table &t, const options &o, const std::string &home,
 
     const std::uint64_t n = o.n;
     const std::string N = std::to_string(n);
-    // The limit counts from the process's start, its preflight included.
     auto check_limit = [&] {
-        if (o.time_limit_s > 0 && h.to_ns(h.env.now() - t_origin) / 1e9 > o.time_limit_s) {
+        if (o.time_limit_s > 0 && h.to_ns(h.env.now() - limit_from) / 1e9 > o.time_limit_s) {
             throw past_limit("past its time limit of " + fmt(o.time_limit_s, 3) + " s");
         }
     };
@@ -399,7 +411,6 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         r3.ns.push_back(ns_since(a));
         r3.spins = spins;
         d.b3m_pieces = b3.pieces;
-        d.b3m_no_time = b3.untimed.size();
         if (b3.planned) {
             r3.sha256 = sha256_hex(format::serialize(b3.plan));
         } else {
@@ -426,8 +437,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         rb.ns.push_back(r3.ns.front() + r4.ns.front());
         rb.spins = r3.spins + r4.spins;
         d.b4_plans = b4.ranked.size();
-        d.b4_no_time = b4.untimed.size();
-        d.b4_no_plan = b4.no_plan;
+        count_left_out(b3, b4, d);
         after_checks = {r4, rb};
         say("fcp_slot: n " + N + ": B4 planned, " + std::to_string(b4.ranked.size()) +
             " plans timed");

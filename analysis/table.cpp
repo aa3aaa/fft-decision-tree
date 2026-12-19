@@ -130,4 +130,21 @@ quantiles quantiles_of(std::vector<double> &v)
     return q;
 }
 
+std::string session_name(char set, std::size_t s)
+{
+    return std::string(1, set) + std::to_string(s + 1);
+}
+
+std::vector<std::uint64_t> left_out_of_b(std::string_view name)
+{
+    if (name == "n8") {
+        return {8};
+    }
+    if (name == "root18") {
+        return {28,   50,   52,   84,   112,   120,    320,    504,    875,
+                1152, 3375, 4096, 9450, 32768, 122472, 122880, 229376, 262144};
+    }
+    refuse("no such set of test-B lengths: " + std::string(name));
+}
+
 } // namespace fcp::analysis

@@ -87,6 +87,9 @@ point's direction fails the test at every length and direction it runs that entr
   build/release/bench/fcp_stageb --plans bench/vdsp_rule_plans.tsv --out results/dev/vdsp-rule-1 \
       --max-load15 1.5
   ```
+- **The error column** that plan §3 gives vDSP has no source on the test lengths yet. It needs a
+  small tool at step 2 of the model freeze, beside the accuracy file and not in it: vDSP has no plan
+  bytes to list and no bound to pass.
 - **Plan §3's list of lengths** (24, 48, 80, 240, 3072, 5120, 15360 accepted; 1000, 17, 112
   rejected) is not the pre-registered split: in `results/prereg/lengths.tsv`, 240 is a train length
   and 24, 48 and 80 are not listed. The wrapper asks vDSP, so it does not use the list.
