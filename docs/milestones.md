@@ -258,7 +258,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the readings of the prereg that were still open, settled on 19 Dec by an adversarial review the
   author asked for ([outcomes.md](outcomes.md) §9): the outcomes' eight, the null control's nine
   conditions, the vDSP rule, the audit draw, the accuracy check's placement, and those of B3m, B4
-  and the slot runner. Two depart from the deviation log and wait for an entry there.
+  and the slot runner. Two depart from the deviation log, and have an entry of their own there (14).
 - Stage B in parts ([stage-b.md](stage-b.md) §3, §11): a run that is stopped, or killed, carries on
   another night with the lengths left, and `fcp_fit` reads the parts together. `fcp_stageb` and
   `fcp_slot` now judge the load as they start, before their own check of the plans raises it.

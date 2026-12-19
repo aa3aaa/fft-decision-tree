@@ -3,8 +3,8 @@
 Status: **the DP, a piece's plan, the in-context timer and rehearsal mode, pieces of PR D of M4.**
 B3m's DP (§1 to §5), the plan of each piece (§6), the timer that runs them on the harness (§7) and
 rehearsal mode (§8), all tested on a fake clock; E0's parts in `fcp_slot` run them (§9). Sources:
-`docs/prereg.md` §6 (B3m), `docs/prereg-deviations.md` entries 9 to 11, and the choices D1 to D6
-the author agreed on 9 Dec (pr-d-e-design.md, Part 1). Code:
+`docs/prereg.md` §6 (B3m), `docs/prereg-deviations.md` entries 9 to 11 and 14, and the choices D1 to
+D6 the author agreed on 9 Dec (pr-d-e-design.md, Part 1). Code:
 `planner/dp_costs.hpp`, `planner/b2.cpp` (the DP), `planner/b3m.*`, `planner/piece_plans.*`,
 `emit_piece` in `planner/compose.cpp` and `bench/in_context.*`; tests in `tests/b3m_test.cpp`,
 `tests/piece_plans_test.cpp` and `tests/in_context_test.cpp`.
@@ -62,7 +62,7 @@ node, the best convolution, each tree `rader()` writes, and the best adapter. A 
 to the plan whose bytes, `serialize(lower(t, inverse, in_place))` with K recorded, are
 lexicographically smaller: the order of §6's held-out best (`docs/outcomes.md`). A tree `lower()`
 refuses loses every tie. Inside a family that the DP builds from pieces, such as two splits at the
-root with one sum, the tie goes to B2's order. This is a reading (§10).
+root with one sum, the tie goes to B2's order (entry 14).
 
 ## 3. Timed once per list of op shapes
 
@@ -265,13 +265,14 @@ B4 (entries 9 and 11) runs on the same DP: [b4.md](b4.md).
 
 Settled on 19 Dec 2026, by the review that [../outcomes.md](../outcomes.md) §9 describes. All ten
 stay as they were. Readings 1 and 3 depart from what entries 6 and 9 of the deviation log say, so
-they also need an entry of their own there. It is drafted, and waits for the author.
+they have an entry of their own there, entry 14, whose wording the author approved the same day.
 
 1. **Ties at the root** (§2). Between the root's families and the trees timed whole, the smaller
    plan bytes; inside a family built from pieces, B2's order. Comparing every tied root candidate
    by bytes would need each of them built and lowered, and with measured times in ps an exact tie
    inside a family is rare: in 2 200 made-up runs with times on the clock's 24 MHz tick, 10 had a
-   tie, and each of them went to the smaller bytes anyway.
+   tie, and each of them went to the smaller bytes anyway. E0 does not record whether an N had such
+   a tie, and the report has to say so (entry 14).
 2. **"The smaller plan bytes"** is the lexicographic order of the serialized plan, as §6 says for
    the held-out best.
 3. **Listing what a piece with no time leaves out** (§4): the piece, once, and not each candidate

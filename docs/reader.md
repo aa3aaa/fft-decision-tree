@@ -100,7 +100,7 @@ All three attempts must be valid: complete, not a smoke run, and not void.
 | `piece-frequency.tsv` | per part and over all of them: how many of B3m's batches ran more than 2% from the part's preflight reference, first tries and re-runs apart (deviation 9's report) |
 | `choices.tsv` | B3m's and B4's choices that passed §4, as plan list lines: for E1's (T1's) list |
 | `failed-checks.tsv` | the choices that did not pass, with their error and bound |
-| `left-out.tsv` | per part: the pieces B3m asked about and the plans B4 timed, and what each left out for want of a time or of a plan (deviations 6 and 9) |
+| `left-out.tsv` | per part: the pieces B3m asked about and the plans B4 timed, and what each left out for want of a time or of a plan (deviations 6, 9 and 14) |
 | `parts.tsv` | eval mode: each length of the slot with its valid part's attempt, or why it has none |
 
 - The spins are counted again from the ledger, one for each whole plan's probe and one before each
