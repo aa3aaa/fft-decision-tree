@@ -47,7 +47,7 @@ The rules are in [docs/format.md](docs/format.md) §6, the threat model in
 | M1 Core and Cooley-Tukey | the plan format, verifier and executor, codelets, the Cooley-Tukey planner, a double-double reference, the benchmark harness | done, `v0.1` |
 | M2 All four algorithms | Good-Thomas, Rader and Bluestein, a composer that nests them, three baseline planners; plan format v1 frozen | done, `v0.2` |
 | M3 Verifier complete | proofs, mutation testing, an access monitor, fuzzing, planner bug injection, the guarantee document | done, `v0.3` |
-| M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | not started |
+| M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | in progress |
 | M5 Evaluation | the pre-registered measurements on held-out lengths | not started |
 
 What has been shown so far:

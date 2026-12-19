@@ -1,9 +1,9 @@
 # The fits: the Stage A prior, NNLS, ridge, folds and merges
 
-Status: **PR C of M4, second part.** This page covers the fitting procedure and the Stage A prior's
-rule, both fixed before Stage A has run and before any fit. Still to come: Stage B's training
-sample (§4) and the fits themselves. The tools that time the sample and fit it are `fcp_stageb`
-and `fcp_fit` ([stage-b.md](stage-b.md)).
+Status: **PR C of M4: the six fits are made (§6).** This page covers the fitting procedure and the
+Stage A prior's rule, both fixed before Stage A ran and before any fit, Stage B's training sample
+(§4) and the fits. The tools that time the sample and fit it are `fcp_stageb` and `fcp_fit`
+([stage-b.md](stage-b.md)).
 
 - Sources: `docs/plan.md` §3 (Calibration), `docs/prereg.md` §5 (Fits, B1′-fit), the M4 design.
 - Code:
@@ -411,3 +411,48 @@ Each of these changes to the rule makes some of them fail:
 The order that breaks a tie is not tested: it never changes the constants. With
 `feature_params`' defaults set to a rule's values, as the commit after Stage A will set them, all
 24 still pass.
+
+## 6. The six fits
+
+On 20 Dec 2026 `fcp_fit` read Stage B's run 3, both parts ([stage-b.md](stage-b.md) §12), with the
+lists of record (§4) and θ0 (§2). Its output is `results/dev/stage-b-fits/`: `b2_F.txt` and
+`b1fit_F.txt` for F = 1 to 3, and `report_F.txt`, its standard output. The tool was a `release`
+build of the sources of `39438ba`. Each run exited 0.
+
+| Fit | Plans | λ | Condition number, before and after merges | rms relative error | Held-out rms |
+|---|---|---|---|---|---|
+| B2_1 | 5 058 | 0.1 | 112, 14.0 | 9.8% | 10.6% |
+| B2_2 | 5 059 | 0.1 | 112, 14.0 | 9.9% | 10.5% |
+| B2_3 | 5 058 | 0.1 | 113, 14.0 | 9.8% | 10.7% |
+| B1′-fit_1 | 5 058 | 0.032 | 7.1, no merge | 19.5% | 20.6% |
+| B1′-fit_2 | 5 059 | 0.032 | 7.1, no merge | 19.5% | 20.3% |
+| B1′-fit_3 | 5 058 | 0.1 | 7.1, no merge | 19.6% | 21.1% |
+
+Each seed's list has 5 120 plans. The held-out rms is the square root of the cross-validation error
+over the 160 lengths, at the λ chosen; since that λ was chosen by it, it is slightly low. On the
+same rows θ0, with no fit, has 15.2 to 15.4%.
+
+- **Merges.** All three B2 fits made the same four: `twiddle` with `k.r3.twin`, `index` with
+  `staged`, `table.bytes` with `stride.4`, and those two with `generic.elems`. Inside a merged
+  group the prior fixes the split (§3), so those coefficients are not separate findings.
+- **Zeros.** In every B2 fit `twiddle`, `tlb` and `k.r8.notw` are 0. The first two were 0 in θ0,
+  and `twiddle` is merged, so it stays there. `k.r8.notw`, the radix-8 pass with no twiddles, had
+  1.76 ns in θ0.
+- **The seeds agree.** The largest difference between two B2 fits is 9%, in `index.far`, whose
+  prior is 0.
+- **Where B2 is worst: powers of two.** The rms of ln(B2_1's prediction / T) is 0.22 over the 8
+  train lengths of that class, and 0.07 to 0.11 in each of the other five.
+
+**Checks**, by scripts kept outside the repository:
+- the status of all 10 130 plans and the T of the 9 947 timed ones, worked out again from the two
+  ledgers: every one agrees with `cells.tsv`;
+- the six fits, done again from §3's text in plain Python, with the normal equations in place of
+  QR: the same merges and the same λ, and every coefficient within 3 parts in 10¹³. The features
+  came from this repository's code, so this does not check them.
+
+**A first look, not a result.** Take the timed plans of Stage B's list at each train length and let
+each fit pick the one it predicts fastest. B1′-fit's pick is 2.5 to 2.7% slower than B2's on average
+(standard error 0.6%): the same plan at 103 or 104 lengths, B2's faster at 43 or 44 and slower at 12
+to 14. For fit 1 the gap is largest at powers of two, 17% over their 8 lengths. These are the plans
+and times the fits were made from, and a planner's own choice need not be among them, so this says
+nothing yet about test lengths.
