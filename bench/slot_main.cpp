@@ -1,7 +1,8 @@
 // fcp_slot: one attempt at a timing slot (S1-S3, E1-E3, T1-T3) of docs/prereg.md §3, from a plan
 // list (docs/slot.md, bench/slot.hpp), or one part of E0 or T0, which plans one length with B3m and
-// B4 and times every planner's planning there (docs/slot.md section 9, bench/part.hpp). In this
-// piece of PR E it runs in rehearsal mode only, on train lengths.
+// B4 and times every planner's planning there (docs/slot.md section 9, bench/part.hpp). Rehearsals
+// run on train lengths, as below. Eval mode, on test lengths, is the launcher's to start
+// (docs/eval.md section 6).
 //
 //     fcp_slot --rehearsal --slot S1 --attempt K --list FILE --out DIR [--max-load15 X]
 //     fcp_slot --rehearsal --smoke --slot S1 --attempt K --list FILE --out DIR
@@ -28,6 +29,7 @@
 #include "sysprobe.hpp"
 #include "vdsp.hpp"
 
+#include "accuracy_file.hpp"
 #include "b2.hpp"
 #include "explain.hpp"
 #include "features.hpp"
@@ -491,8 +493,143 @@ slot::hooks system_hooks(attempt_io &io)
     return h;
 }
 
-int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
-                const std::string &list_sha)
+// A θ file, read once: its bytes' SHA-256 and θ as parse_theta reads them.
+struct theta_file {
+    std::string sha256;
+    planner::model::theta theta;
+};
+
+// A file's bytes, read once, and their SHA-256.
+bool read_bytes(const std::string &path, std::string &bytes, std::string &sha256, std::string &why)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        why = "cannot read " + path;
+        return false;
+    }
+    bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    if (in.bad()) {
+        why = "cannot read " + path + " whole";
+        return false;
+    }
+    sha256 =
+        sha256_hex(std::span(reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()));
+    return true;
+}
+
+bool read_theta(const std::string &path, theta_file &out, std::string &why)
+{
+    std::string bytes;
+    if (!read_bytes(path, bytes, out.sha256, why)) {
+        return false;
+    }
+    try {
+        std::istringstream text(bytes);
+        out.theta = planner::model::parse_theta(text);
+    } catch (const std::exception &e) {
+        why = path + ": " + e.what();
+        return false;
+    }
+    return true;
+}
+
+// The θ files that o names, each read once, by path.
+bool read_thetas(const slot::options &o, std::map<std::string, theta_file> &out, std::string &why)
+{
+    for (const auto &[option, path] : slot::input_files(o)) {
+        if (option == "--accuracy" || out.count(path) != 0) {
+            continue;
+        }
+        theta_file f;
+        if (!read_theta(path, f, why)) {
+            why = option + ": " + why;
+            return false;
+        }
+        out.emplace(path, std::move(f));
+    }
+    return true;
+}
+
+// The fitted planners' θ, for planners_of.
+void add_fits(const slot::options &o, const std::map<std::string, theta_file> &thetas,
+              slot::list_request &q)
+{
+    for (std::size_t f = 0; f < 3; ++f) {
+        if (!o.b2[f].empty()) {
+            q.b2[f] = thetas.at(o.b2[f]).theta;
+        }
+        if (!o.b1fit[f].empty()) {
+            q.b1fit[f] = thetas.at(o.b1fit[f]).theta;
+        }
+    }
+}
+
+// What an attempt reads, each file once: a slot's plan list, the θ files, and in eval mode
+// accuracy-model-v1.tsv. shas has each file's SHA-256, of the bytes parsed, by path.
+struct slot_inputs {
+    std::vector<slot::list_row> list;
+    std::map<std::string, theta_file> thetas;
+    std::vector<slot::accuracy_line> accuracy;
+    std::map<std::string, std::string> shas;
+};
+
+bool read_slot_inputs(const slot::options &o, slot_inputs &out, std::string &why)
+{
+    std::string bytes;
+    if (!slot::is_part(o.slot) && !read_bytes(o.list, bytes, out.shas[o.list], why)) {
+        return false;
+    }
+    if (!read_thetas(o, out.thetas, why)) {
+        return false;
+    }
+    for (const auto &[path, f] : out.thetas) {
+        out.shas[path] = f.sha256;
+    }
+    try {
+        if (!slot::is_part(o.slot)) {
+            std::istringstream list(bytes);
+            out.list = slot::read_list(list);
+        }
+        if (!o.accuracy.empty()) {
+            if (!read_bytes(o.accuracy, bytes, out.shas[o.accuracy], why)) {
+                return false;
+            }
+            std::istringstream accuracy(bytes);
+            out.accuracy = slot::read_accuracy(accuracy);
+        }
+    } catch (const std::exception &e) {
+        why = e.what();
+        return false;
+    }
+    return true;
+}
+
+// The hooks on what was read: a file's hash is of the bytes the tool parsed, not of the file read
+// again, and the check against accuracy-model-v1.tsv plans `lengths` again.
+void add_input_hooks(slot::hooks &h, const slot::options &o, const slot_inputs &inputs,
+                     const std::vector<std::uint64_t> &lengths, attempt_io &io)
+{
+    h.file_sha256 = [&inputs](const std::string &path, std::string &hex, std::string &why) {
+        const auto it = inputs.shas.find(path);
+        if (it == inputs.shas.end()) {
+            why = path + " was not read";
+            return false;
+        }
+        hex = it->second;
+        return true;
+    };
+    h.accuracy = [&o, &inputs, lengths, &io](const std::vector<slot::list_row> &rows,
+                                             slot::drop_set &drops, std::string &why) {
+        slot::list_request q;
+        q.slot = slot::slot_id::e1; // all ten planners, whatever the slot times
+        add_fits(o, inputs.thetas, q);
+        why = slot::accuracy_refusal(lengths, inputs.accuracy, rows, slot::planners_of(q), drops,
+                                     [&io] { io.beat(); });
+        return why.empty();
+    };
+}
+
+int run_attempt(const slot::options &o, const slot_inputs &inputs)
 {
     const std::uint64_t t_start = now_ticks();
     attempt_io io(o, slot_files());
@@ -500,11 +637,7 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
     std::unique_ptr<length_ledger> ledger;
 
     slot::hooks h = system_hooks(io);
-    // The list's hash is of the bytes the tool parsed, not of the file read again.
-    h.file_sha256 = [&](const std::string &, std::string &hex, std::string &) {
-        hex = list_sha;
-        return true;
-    };
+    add_input_hooks(h, o, inputs, slot::eval_lengths(length_table::builtin(), o.slot), io);
     h.length_begin = [&](std::uint64_t n) {
         length_blobs = std::make_unique<blob_dir>();
         ledger = std::make_unique<length_ledger>(o.out, n, micro::ledger_rec::header());
@@ -552,7 +685,7 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
     slot::run_data d;
     int session = 0;
     try {
-        session = slot::run_slot(length_table::builtin(), o, list, io.home, t_start, h, d);
+        session = slot::run_slot(length_table::builtin(), o, inputs.list, io.home, t_start, h, d);
     } catch (const std::exception &ex) {
         // run_slot catches what a length or the sentinel throws; this is a last resort, so that
         // the rows made so far still reach their files.
@@ -571,39 +704,8 @@ int run_attempt(const slot::options &o, const std::vector<slot::list_row> &list,
         d.battery);
 }
 
-// A θ file, read once: its bytes' SHA-256 and θ as parse_theta reads them.
-struct theta_file {
-    std::string sha256;
-    planner::model::theta theta;
-};
-
-bool read_theta(const std::string &path, theta_file &out, std::string &why)
-{
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        why = "cannot read " + path;
-        return false;
-    }
-    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (in.bad()) {
-        why = "cannot read " + path + " whole";
-        return false;
-    }
-    try {
-        std::istringstream text(bytes);
-        out.theta = planner::model::parse_theta(text);
-    } catch (const std::exception &e) {
-        why = path + ": " + e.what();
-        return false;
-    }
-    out.sha256 =
-        sha256_hex(std::span(reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()));
-    return true;
-}
-
 // t_start is the process's start, from which a part's time limit counts.
-int run_part_attempt(const slot::options &o, const std::map<std::string, theta_file> &thetas,
-                     std::uint64_t t_start)
+int run_part_attempt(const slot::options &o, const slot_inputs &inputs, std::uint64_t t_start)
 {
     attempt_io io(o, part_files());
     std::unique_ptr<blob_dir> blobs;
@@ -612,28 +714,12 @@ int run_part_attempt(const slot::options &o, const std::map<std::string, theta_f
     std::uint64_t blob_count = 0;
 
     slot::hooks h = system_hooks(io);
-    // A θ file's hash is of the bytes the tool parsed, not of the file read again.
-    h.file_sha256 = [&](const std::string &path, std::string &hex, std::string &why) {
-        const auto it = thetas.find(path);
-        if (it == thetas.end()) {
-            why = path + " was not read";
-            return false;
-        }
-        hex = it->second.sha256;
-        return true;
-    };
+    add_input_hooks(h, o, inputs, {o.n}, io);
 
     slot::list_request q;
     q.slot = o.slot;
     q.lengths = {o.n};
-    for (std::size_t f = 0; f < 3; ++f) {
-        if (!o.b2[f].empty()) {
-            q.b2[f] = thetas.at(o.b2[f]).theta;
-        }
-        if (!o.b1fit[f].empty()) {
-            q.b1fit[f] = thetas.at(o.b1fit[f]).theta;
-        }
-    }
+    add_fits(o, inputs.thetas, q);
     slot::vdsp_rule rule = slot::vdsp_rule::none;
     slot::parse_vdsp_rule(o.vdsp, rule);
 
@@ -663,9 +749,9 @@ int run_part_attempt(const slot::options &o, const std::map<std::string, theta_f
     };
     if (!o.estimate.empty()) {
         // θ0's prediction, in ns per call: a rehearsed plan's expected time, for its m. Without
-        // --estimate, run_part refuses before anything runs.
+        // --estimate, a rehearsal's run_part refuses before anything runs.
         namespace pm = planner::model;
-        const pm::fixed_theta theta0 = pm::to_fixed(thetas.at(o.estimate).theta);
+        const pm::fixed_theta theta0 = pm::to_fixed(inputs.thetas.at(o.estimate).theta);
         p.estimate_ns = [theta0](const format::plan &pl) {
             const std::vector<pm::op_shape> shapes = pm::shapes_of(pl);
             return pm::predicted(theta0,
@@ -721,7 +807,7 @@ int run_part_attempt(const slot::options &o, const std::map<std::string, theta_f
     // The choices as a plan list, for E1's (T1's).
     const std::string text = slot::list_text(
         {"fcp_slot " + slot::name_of(o.slot) + " part, n " + std::to_string(o.n) + ", attempt " +
-             std::to_string(o.attempt) + ", rehearsal: B3m's and B4's choices",
+             std::to_string(o.attempt) + ", " + slot::mode_name(o) + ": B3m's and B4's choices",
          "checks.tsv holds their section 4 checks; docs/slot.md section 9"},
         d.plans);
     tsv_file &plans = io.files["plans.tsv"];
@@ -760,7 +846,8 @@ int main(int argc, char **argv)
             "                [--b2_1 .. --b2_3 THETA] [--b1fit_1 .. --b1fit_3 THETA] "
             "[--vdsp RULE] [--partial]\n"
             "                [--following-part] [--time-limit-s S] [--max-load15 X] "
-            "[--smoke]\n",
+            "[--smoke]\n"
+            "Eval mode (--eval) is the launcher's to start: fcp_launch --eval, docs/eval.md\n",
             why.c_str());
         return 2;
     }
@@ -782,46 +869,24 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "fcp_slot: refusing to start: %s\n", refusal.c_str());
             return 2;
         }
-        std::map<std::string, theta_file> thetas;
-        for (const auto &[opt, path] : slot::part_inputs(o)) {
-            if (thetas.count(path) == 0) {
-                theta_file f;
-                if (!read_theta(path, f, why)) {
-                    std::fprintf(stderr, "fcp_slot: %s: %s\n", opt.c_str(), why.c_str());
-                    return 2;
-                }
-                thetas.emplace(path, std::move(f));
-            }
+        slot_inputs inputs;
+        if (!read_slot_inputs(o, inputs, why)) {
+            std::fprintf(stderr, "fcp_slot: %s\n", why.c_str());
+            return 2;
         }
-        std::printf("fcp_slot: %s part, n %llu, attempt %d, rehearsal mode (train lengths only)\n",
-                    slot::name_of(o.slot).c_str(), static_cast<unsigned long long>(o.n), o.attempt);
+        std::printf("fcp_slot: %s part, n %llu, attempt %d, %s\n", slot::name_of(o.slot).c_str(),
+                    static_cast<unsigned long long>(o.n), o.attempt,
+                    o.eval ? "eval mode" : "rehearsal mode (train lengths only)");
         std::fflush(stdout);
-        return run_part_attempt(o, thetas, t_main);
+        return run_part_attempt(o, inputs, t_main);
     }
-    std::vector<slot::list_row> list;
-    std::string list_sha;
-    try {
-        std::ifstream in(o.list, std::ios::binary);
-        if (!in) {
-            std::fprintf(stderr, "fcp_slot: cannot read %s\n", o.list.c_str());
-            return 2;
-        }
-        const std::string bytes((std::istreambuf_iterator<char>(in)),
-                                std::istreambuf_iterator<char>());
-        if (in.bad()) {
-            std::fprintf(stderr, "fcp_slot: cannot read %s whole\n", o.list.c_str());
-            return 2;
-        }
-        list_sha = sha256_hex(
-            std::span(reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()));
-        std::istringstream text(bytes);
-        list = slot::read_list(text);
-    } catch (const std::exception &ex) {
-        std::fprintf(stderr, "fcp_slot: %s\n", ex.what());
+    slot_inputs inputs;
+    if (!read_slot_inputs(o, inputs, why)) {
+        std::fprintf(stderr, "fcp_slot: %s\n", why.c_str());
         return 2;
     }
     std::printf("fcp_slot: %s, attempt %d, %s\n", slot::name_of(o.slot).c_str(), o.attempt,
                 o.eval ? "eval mode" : "rehearsal mode (train lengths only)");
     std::fflush(stdout);
-    return run_attempt(o, list, list_sha);
+    return run_attempt(o, inputs);
 }

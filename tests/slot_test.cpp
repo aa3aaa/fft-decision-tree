@@ -15,10 +15,13 @@
 #include "plan_space.hpp"
 #include "sha256.hpp"
 
+#include "b3m.hpp"
+#include "b4.hpp"
 #include "fcp/plan.hpp"
 #include "fcp/planner/b0.hpp"
 #include "fcp/planner/b1prime.hpp"
 #include "fcp/planner/compose.hpp"
+#include "fcp/planner/errors.hpp"
 #include "fcp/planner/tree.hpp"
 
 #include <gtest/gtest.h>
@@ -182,39 +185,6 @@ TEST(SlotList, ChecksEveryLineBeforeAnything)
     v = good;
     v[0].sha256 = "-";
     EXPECT_NE(why(slot_id::e1, v).find("needs its blob"), std::string::npos);
-}
-
-// A made-up table for eval mode's tests: the two lengths of two_lengths are its test-A lengths, the
-// next train length its one test-B length, and the sentinel its only train length. No test length
-// of lengths.tsv is named, planned or timed here.
-const length_table &made_up()
-{
-    static const length_table t = [] {
-        const std::vector<std::uint64_t> n = train_from(10, 3);
-        std::string text = "n\tclass\tsplit\toctave\n";
-        for (std::size_t i = 0; i < 3; ++i) {
-            text += std::to_string(n[i]) + "\tsmooth\t" + (i < 2 ? "testA" : "testB") + "\t3\n";
-        }
-        text += std::to_string(aa::kSentinelN) + "\tpow2\ttrain\t10\n";
-        return length_table::parse(text);
-    }();
-    return t;
-}
-
-// Every candidate of an E or T slot at n but b3m and b4, which may be left out.
-std::vector<list_row> full_rows(std::uint64_t n)
-{
-    std::vector<list_row> v = gate_rows(n);
-    for (const char *role : {"b0", "b1", "b1prime", "b2minus"}) {
-        v.push_back(row_of(role, plan_k(n, 0)));
-    }
-    for (int k = 0; k < 64; ++k) {
-        v.push_back(row_of((k < 10 ? "audit_0" : "audit_") + std::to_string(k), plan_k(n, 1)));
-    }
-    if (vdsp::accepts(n, vdsp::entry::dft)) {
-        v.push_back({n, "vdsp", "vdsp:dft", "-"});
-    }
-    return v;
 }
 
 TEST(SlotList, AnEvalSlotTimesEveryLengthOfItsSetInFull)
@@ -682,13 +652,55 @@ TEST(SlotArgs, EvalModeIsTheLaunchers)
                                         "--heartbeat-fd",
                                         "3",
                                         "--watchdog-s",
-                                        "900"};
+                                        "900",
+                                        "--b2_1",
+                                        "b1",
+                                        "--b2_2",
+                                        "b2",
+                                        "--b2_3",
+                                        "b3",
+                                        "--b1fit_1",
+                                        "f1",
+                                        "--b1fit_2",
+                                        "f2",
+                                        "--b1fit_3",
+                                        "f3",
+                                        "--accuracy",
+                                        "acc"};
     options o;
     std::string why;
     ASSERT_EQ(parse_args(good, o, why), command::run) << why;
     EXPECT_TRUE(o.eval);
     EXPECT_EQ(mode_of(o), mode::eval);
     EXPECT_EQ(mode_name(o), "eval");
+    EXPECT_EQ(input_files(o),
+              (std::vector<std::pair<std::string, std::string>>{{"--b1fit_1", "f1"},
+                                                                {"--b1fit_2", "f2"},
+                                                                {"--b1fit_3", "f3"},
+                                                                {"--b2_1", "b1"},
+                                                                {"--b2_2", "b2"},
+                                                                {"--b2_3", "b3"},
+                                                                {"--accuracy", "acc"}}));
+    // The preflight plans again with all six fits, and needs the file to check against.
+    for (const std::string key :
+         {"--b2_1", "--b2_2", "--b2_3", "--b1fit_1", "--b1fit_2", "--b1fit_3", "--accuracy"}) {
+        std::vector<std::string> v = good;
+        const auto it = std::find(v.begin(), v.end(), key);
+        v.erase(it, it + 2);
+        options x;
+        EXPECT_EQ(parse_args(v, x, why), command::usage) << key;
+        EXPECT_NE(why.find("it needs --b2_1..3, --b1fit_1..3 and --accuracy"), std::string::npos)
+            << key << ": " << why;
+    }
+    // A rehearsal takes neither.
+    for (const std::string key : {"--b2_1", "--b1fit_3", "--accuracy"}) {
+        options x;
+        EXPECT_EQ(parse_args({"--rehearsal", "--slot", "S1", "--attempt", "1", "--list", "l",
+                              "--out", "o", key, "x"},
+                             x, why),
+                  command::usage)
+            << key;
+    }
     for (const std::string key :
          {"--handshake", "--commit", "--launcher-sha256", "--heartbeat-fd", "--watchdog-s"}) {
         std::vector<std::string> v = good;
@@ -703,12 +715,12 @@ TEST(SlotArgs, EvalModeIsTheLaunchers)
     options x;
     EXPECT_EQ(parse_args(v, x, why), command::usage);
     EXPECT_NE(why.find("no smoke in eval mode"), std::string::npos) << why;
-    // E0 and T0 plan with B3m and B4, which time test lengths there: not built yet.
-    v = {"--eval", "--slot", "E0", "--attempt", "1", "--n", "64", "--estimate", "t", "--out", "o"};
+    // A part takes the same, its length for the list.
+    v = {"--eval", "--slot", "E0", "--attempt", "1", "--n", "64", "--out", "o"};
     v.insert(v.end(), good.begin() + 9, good.end());
     options y;
-    EXPECT_EQ(parse_args(v, y, why), command::usage);
-    EXPECT_NE(why.find("not built yet"), std::string::npos) << why;
+    EXPECT_EQ(parse_args(v, y, why), command::run) << why;
+    EXPECT_EQ(y.accuracy, "acc");
 }
 
 TEST(SlotArgs, WhereOutputMayGo)
@@ -759,21 +771,6 @@ TEST(SlotSession, RefusesBeforeAnyHook)
     EXPECT_EQ(refused(rehearsal(slot_id::e1), {}), 2);
 }
 
-// An S slot as the launcher starts it in eval mode.
-options eval_slot(slot_id s)
-{
-    options o = rehearsal(s);
-    o.rehearsal = false;
-    o.eval = true;
-    o.out = "/records/" + name_of(s) + "-3";
-    o.handshake = true;
-    o.commit = std::string(40, 'a');
-    o.launcher_sha256 = std::string(64, 'd');
-    o.heartbeat_fd = 3;
-    o.watchdog_s = 900;
-    return o;
-}
-
 TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
 {
     const std::vector<list_row> rows = two_lengths(true);
@@ -783,6 +780,10 @@ TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
                 &accuracy) {
             hooks h = fake_hooks(m);
             h.accuracy = accuracy;
+            h.file_sha256 = [](const std::string &path, std::string &hex, std::string &) {
+                hex = "sha256 of " + path;
+                return true;
+            };
             return run_slot(made_up(), o, list, "/Users/someone", m.t0, h, d);
         };
     const auto passes = [](const std::vector<list_row> &, drop_set &, std::string &) {
@@ -796,7 +797,7 @@ TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
         EXPECT_TRUE(m.ledger.empty());
     };
     const options good = eval_slot(slot_id::s1);
-    // With no check against accuracy-model-v1.tsv, as in fcp_slot so far, and with one that fails.
+    // With no check against accuracy-model-v1.tsv, and with one that fails.
     refused(good, rows, nullptr);
     refused(good, rows, [](const std::vector<list_row> &, drop_set &, std::string &why) {
         why = "b2_1's plan of 10 is not the frozen one";
@@ -805,8 +806,11 @@ TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
     refused(good, rows,
             [](const std::vector<list_row> &, drop_set &, std::string &) { return false; });
     // Not as the launcher starts it.
-    for (int k = 0; k < 8; ++k) {
+    for (int k = 0; k < 11; ++k) {
         options o = good;
+        o.b2[1] = k == 8 ? "" : o.b2[1];
+        o.b1fit[2] = k == 9 ? "" : o.b1fit[2];
+        o.accuracy = k == 10 ? "" : o.accuracy;
         o.handshake = k != 0;
         o.commit = k == 1 ? "" : o.commit;
         o.launcher_sha256 = k == 2 ? "" : o.launcher_sha256;
@@ -832,6 +836,14 @@ TEST(SlotSession, EvalModeRunsOnlyAsTheLauncherStartsIt)
     EXPECT_EQ(machine::value(m.start, "length_rule"),
               "every test-A length of results/prereg/lengths.tsv (eval)");
     EXPECT_EQ(machine::value(m.start, "commit"), good.commit);
+    EXPECT_EQ(machine::value(m.start, "b2_2"), "b2_2.txt");
+    EXPECT_EQ(machine::value(m.start, "accuracy"), "~/accuracy.tsv");
+    for (std::size_t f = 0; f < 3; ++f) { // each file's own
+        const std::string k = "_" + std::to_string(f + 1) + "_sha256";
+        EXPECT_EQ(machine::value(m.start, "b2" + k), "sha256 of " + good.b2[f]);
+        EXPECT_EQ(machine::value(m.start, "b1fit" + k), "sha256 of " + good.b1fit[f]);
+    }
+    EXPECT_EQ(machine::value(m.start, "accuracy_sha256"), "sha256 of " + good.accuracy);
     EXPECT_TRUE(d.verdict.judged);
     for (const std::string &line : m.said) { // blind (§3): counts, and no time
         EXPECT_EQ(line.find(" ns"), std::string::npos) << line;
@@ -1517,6 +1529,17 @@ int drive_part(part_rig &g, const options &o, part_data &d)
     return run_part(table(), o, "/Users/someone", g.m.t0, fake_hooks(g.m), g.hooks(), d);
 }
 
+// A part as the launcher starts it in eval mode.
+options eval_part(slot_id s, std::uint64_t n)
+{
+    options o = eval_slot(s);
+    o.list.clear();
+    o.n = n;
+    o.vdsp = "fft-else-dft";
+    o.time_limit_s = 3600;
+    return o;
+}
+
 TEST(SlotPart, PartsTakeTheirOwnArguments)
 {
     auto parse = [](std::vector<std::string> a, options &o, std::string &why) {
@@ -1701,6 +1724,170 @@ TEST(SlotPart, EachPlannerIsCalledOnceUntimedThenThreeTimesTimed)
     for (const std::string &s : g.m.said) {
         EXPECT_FALSE(says_a_time(s)) << s;
     }
+}
+
+TEST(SlotPart, WhatB3mAndB4LeaveOutIsCounted)
+{
+    const std::uint64_t n = 12;
+    ASSERT_EQ(table().of(n), split::train);
+    part_rig clean, g;
+    part_data dc, d;
+    ASSERT_EQ(drive_part(clean, part_options(n), dc), 0) << dc.stopped;
+    EXPECT_EQ(dc.b3m_no_time + dc.b4_no_time + dc.b4_no_plan, 0u);
+    // Again, with a context switch in every batch of the first piece's plan size.
+    for (const std::string &l : clean.m.log) {
+        if (l.rfind("make p", 0) == 0) {
+            g.m.csw_for = l.substr(5);
+            break;
+        }
+    }
+    ASSERT_EQ(drive_part(g, part_options(n), d), 0) << d.stopped;
+    // Each has its ledger line (deviations 6 and 9).
+    std::size_t pieces = 0, wholes = 0;
+    for (const in_context::ledger_line &l : g.ledger) {
+        pieces += !l.none.empty() && l.what != "whole" ? 1 : 0;
+        wholes += !l.none.empty() && l.what == "whole" ? 1 : 0;
+    }
+    EXPECT_GT(d.b3m_no_time, 0u);
+    EXPECT_EQ(d.b3m_no_time, pieces);
+    EXPECT_EQ(d.b4_no_time, wholes); // at 12 B4 times every plan whole, and asks for no piece
+    const aa::key_values end = part_end_record(d, n, "2026-12-17T00:00:00Z", 1.0, 0);
+    EXPECT_EQ(machine::value(end, "b3m_no_time"), std::to_string(d.b3m_no_time));
+    EXPECT_EQ(machine::value(end, "b4_no_time"), std::to_string(d.b4_no_time));
+    EXPECT_EQ(machine::value(end, "b4_no_plan"), std::to_string(d.b4_no_plan));
+}
+
+TEST(SlotPart, EachCountOfWhatIsLeftOutIsItsOwn)
+{
+    planner::model::b3m_result b3;
+    planner::model::b4_result b4;
+    b3.untimed.resize(3);
+    b4.untimed.resize(5);
+    b4.no_plan = 7;
+    part_data d;
+    count_left_out(b3, b4, d);
+    EXPECT_EQ(d.b3m_no_time, 3u);
+    EXPECT_EQ(d.b4_no_time, 5u);
+    EXPECT_EQ(d.b4_no_plan, 7u);
+}
+
+TEST(SlotList, APlannerWithNoPlanIsALineThatSaysSo)
+{
+    const std::uint64_t n = train_from(10, 1)[0];
+    const planner::tree t = plan_k(n, 0);
+    const auto gives = [&](std::uint64_t) { return std::pair{t, planner::lower(t, false, false)}; };
+    EXPECT_EQ(tree_or_why({"b1", gives}, n), planner::to_text(t));
+    const auto throws = [](std::uint64_t) -> std::pair<planner::tree, format::plan> {
+        throw planner::unlowerable(planner::v1_limit::ops, "made up");
+    };
+    EXPECT_EQ(tree_or_why({"b1", throws}, n).rfind("no plan: ", 0), 0u);
+}
+
+TEST(SlotPart, AnEvalPartChecksTheFreezeThenTimesEveryPlan)
+{
+    const std::uint64_t n = part_n();
+    const auto called = [n](const std::string &split) {
+        const length_table t = length_table::parse(
+            "n\tclass\tsplit\toctave\n" + std::to_string(n) + "\tsmooth\t" + split + "\t3\n" +
+            std::to_string(aa::kSentinelN) + "\tpow2\ttrain\t10\n");
+        EXPECT_TRUE(t.ok());
+        return t;
+    };
+    const length_table test_a = called("testA"), test_b = called("testB"), train = called("train");
+    int checks = 0;
+    double check_s = 0; // how long the accuracy check takes on the fake clock
+    const auto run = [&](part_rig &g, const length_table &t, const options &o, part_data &d,
+                         const std::string &why_not = "") {
+        hooks h = fake_hooks(g.m);
+        h.accuracy = [&](const std::vector<list_row> &rows, drop_set &, std::string &why) {
+            EXPECT_TRUE(rows.empty()); // a part has no list
+            EXPECT_TRUE(g.calls.empty());
+            EXPECT_TRUE(g.m.log.empty()); // before the preflight
+            ++checks;
+            g.m.advance(ticks_for(check_s));
+            why = why_not;
+            return why_not.empty();
+        };
+        part_hooks p = g.hooks();
+        p.estimate_ns = nullptr;
+        return run_part(t, o, "/Users/someone", g.m.t0, h, p, d);
+    };
+    for (const slot_id s : {slot_id::e0, slot_id::t0}) {
+        const bool b = s == slot_id::t0;
+        part_rig g;
+        part_data d;
+        ASSERT_EQ(run(g, b ? test_b : test_a, eval_part(s, n), d), 0) << d.stopped;
+        EXPECT_TRUE(d.done);
+        EXPECT_EQ(d.rehearsed, 0u);
+        EXPECT_EQ(d.timed, g.ledger.size());
+        EXPECT_GT(d.timed, 0u);
+        EXPECT_EQ(d.plans.size(), 2u);
+        EXPECT_EQ(machine::value(g.m.start, "mode"), "eval");
+        EXPECT_EQ(machine::value(g.m.start, "length_rule")
+                      .find(std::string("a test-") + (b ? "B" : "A") + " length"),
+                  0u);
+        EXPECT_EQ(machine::value(g.m.start, "rehearsal_ns_per_count"),
+                  "none (eval mode rehearses no plan)");
+        EXPECT_EQ(machine::value(g.m.start, "accuracy_sha256"), std::string(64, 'c'));
+        EXPECT_EQ(machine::value(g.m.start, "estimate_sha256"), "");
+        for (const std::string &line : g.m.said) {
+            EXPECT_FALSE(says_a_time(line)) << line;
+        }
+    }
+    EXPECT_EQ(checks, 2);
+
+    // The limit leaves out the accuracy check, which no rehearsal makes: a check of twice the limit
+    // stops nothing. The same time before the check, or the limit's after it, stops the part.
+    {
+        options o = eval_part(slot_id::e0, n);
+        part_rig g, h, slow;
+        part_data d, late, opened_late;
+        slow.m.advance(ticks_for(2 * o.time_limit_s));
+        EXPECT_EQ(run(slow, test_a, o, opened_late), kTimeLimitExit);
+        check_s = 2 * o.time_limit_s;
+        EXPECT_EQ(run(g, test_a, o, d), 0) << d.stopped;
+        EXPECT_FALSE(d.void_d);
+        o.time_limit_s = 0.010;
+        EXPECT_EQ(run(h, test_a, o, late), kTimeLimitExit);
+        check_s = 0;
+    }
+
+    const auto refused = [&](const length_table &t, const options &o, const std::string &want,
+                             const std::string &why_not = "") {
+        part_rig g;
+        part_data d;
+        EXPECT_EQ(run(g, t, o, d, why_not), 2);
+        EXPECT_NE(d.stopped.find(want), std::string::npos) << d.stopped;
+        EXPECT_FALSE(d.started);
+        EXPECT_TRUE(g.calls.empty());
+        EXPECT_TRUE(g.m.log.empty());
+    };
+    const options good = eval_part(slot_id::e0, n);
+    refused(test_a, good, "b2_1 at n", "b2_1 at n 64 plans another plan");
+    checks = 0;
+    refused(test_b, good, "not a test-A length");
+    refused(train, good, "not a test-A length");
+    refused(test_a, eval_part(slot_id::t0, n), "not a test-B length");
+    options o = good;
+    o.partial = true;
+    refused(test_a, o, "--partial is for rehearsals");
+    o = good;
+    o.estimate = "theta0.txt";
+    refused(test_a, o, "--estimate is for rehearsals");
+    o = good;
+    o.time_limit_s = 0;
+    refused(test_a, o, "--time-limit-s is required");
+    o = good;
+    o.vdsp = "none";
+    refused(test_a, o, "--vdsp");
+    o = good;
+    o.handshake = false;
+    refused(test_a, o, "only through the launcher");
+    EXPECT_EQ(checks, 1); // only the last came past the part's own refusals
+    part_rig g;           // no check at all
+    part_data d;
+    EXPECT_EQ(run_part(test_a, good, "/Users/someone", g.m.t0, fake_hooks(g.m), g.hooks(), d), 2);
+    EXPECT_NE(d.stopped.find("accuracy-model-v1.tsv"), std::string::npos) << d.stopped;
 }
 
 TEST(SlotPart, B3mThenB4ShareOneTimerAndB4sChoiceIsTheFirstToPass)

@@ -2,6 +2,7 @@
 #include "eval_start.hpp"
 
 #include "digest.hpp"
+#include "vdsp.hpp"
 
 #include <cerrno>
 #include <cmath>
@@ -29,20 +30,23 @@ using slot::slot_id;
 
 enum class kind { file, number, vdsp };
 const std::map<std::string, kind> kOptions{
-    {"--list", kind::file},           {"--estimate", kind::file},
-    {"--b2_1", kind::file},           {"--b2_2", kind::file},
-    {"--b2_3", kind::file},           {"--b1fit_1", kind::file},
-    {"--b1fit_2", kind::file},        {"--b1fit_3", kind::file},
+    {"--list", kind::file},           {"--b2_1", kind::file},
+    {"--b2_2", kind::file},           {"--b2_3", kind::file},
+    {"--b1fit_1", kind::file},        {"--b1fit_2", kind::file},
+    {"--b1fit_3", kind::file},        {"--accuracy", kind::file},
     {"--vdsp", kind::vdsp},           {"--max-load15", kind::number},
     {"--time-limit-s", kind::number}, {"--watchdog-s", kind::number}};
 
 std::set<std::string> required(slot_id s)
 {
-    if (!slot::is_part(s)) {
-        return {"--list", "--watchdog-s"};
+    std::set<std::string> out{"--b2_1",    "--b2_2",    "--b2_3",     "--b1fit_1",
+                              "--b1fit_2", "--b1fit_3", "--accuracy", "--watchdog-s"};
+    if (slot::is_part(s)) {
+        out.insert({"--vdsp", "--time-limit-s"});
+    } else {
+        out.insert("--list");
     }
-    return {"--estimate", "--b2_1",    "--b2_2", "--b2_3",         "--b1fit_1",
-            "--b1fit_2",  "--b1fit_3", "--vdsp", "--time-limit-s", "--watchdog-s"};
+    return out;
 }
 
 // A path in the repository under results/, with no step up and nothing a shell or git would read
@@ -156,6 +160,99 @@ std::string source_commit(const git_store &g, const world &w, slot_id s, const s
     return first_line(l.out);
 }
 
+bool read_args(const git_store &g, const world &w, std::vector<slot_arg> &out, std::string &why)
+{
+    const proc_result text = g.git({"show", w.on_github.model_v1 + ":" + kArgsFile});
+    if (text.exit != 0) {
+        why = std::string("model-v1 has no ") + kArgsFile;
+        return false;
+    }
+    try {
+        out = parse_args_file(text.out);
+    } catch (const std::invalid_argument &e) {
+        why = e.what();
+        return false;
+    }
+    return true;
+}
+
+bool input_of(const git_store &g, const world &w, const slot_arg &a, std::string &commit,
+              std::string &text, std::string &why)
+{
+    // The plan list has its slot's commit; everything else is model-v1's.
+    commit =
+        a.option == "--list" ? source_commit(g, w, a.slot, a.value, why) : w.on_github.model_v1;
+    if (commit.empty()) {
+        return false;
+    }
+    proc_result b = g.git({"show", commit + ":" + a.value});
+    if (b.exit != 0) {
+        why = a.value + " is not in the commit " + commit;
+        return false;
+    }
+    text = std::move(b.out);
+    return true;
+}
+
+std::string choices_refusal(const git_store &g, const world &w, const std::vector<slot_arg> &args,
+                            slot_id s, const std::vector<slot::list_row> &list)
+{
+    if (slot::is_gate(s) || slot::is_part(s)) {
+        return "";
+    }
+    const slot_id p = slot::name_of(s)[0] == 'E' ? slot_id::e0 : slot_id::t0;
+    const std::string P = slot::name_of(p);
+    const bool early = ended_early(p, w);
+    std::map<std::pair<std::uint64_t, std::string>, std::string> chosen; // SHA-256 by (n, role)
+    for (const attempt &a : w.attempts) {
+        if (early || a.result.slot != p || a.result.what != outcome::valid) {
+            continue;
+        }
+        const std::string file =
+            std::string(kRawRoot) + "/" + P + "-" + std::to_string(a.result.attempt) + "/plans.tsv";
+        const proc_result text = g.git({"show", a.commit + ":" + file});
+        if (text.exit != 0) {
+            return file + " is not in the commit " + a.commit;
+        }
+        std::istringstream in(text.out);
+        for (const slot::list_row &r : slot::read_list(in)) {
+            chosen[{r.n, r.role}] = r.sha256;
+        }
+    }
+    std::string rule;
+    for (const slot_arg &a : args) {
+        rule = a.slot == p && a.option == "--vdsp" ? a.value : rule;
+    }
+    const auto where = [](const std::string &role, std::uint64_t n) {
+        return role + " at n " + std::to_string(n);
+    };
+    for (const slot::list_row &r : list) {
+        if (r.role == "vdsp") {
+            const bool fft = rule == "fft-else-dft" && vdsp::accepts(r.n, vdsp::entry::fft);
+            if (r.tree != (fft ? "vdsp:fft" : "vdsp:dft")) {
+                return "the plan list's " + where(r.role, r.n) + " is " + r.tree +
+                       ", which is not the entry point of model-v1's rule, " + rule;
+            }
+        }
+        if (r.role != "b3m" && r.role != "b4") {
+            continue;
+        }
+        const auto it = chosen.find({r.n, r.role});
+        if (it == chosen.end()) {
+            return "the plan list has " + where(r.role, r.n) + ", but " + P +
+                   (early ? " ended early, so it gives no plan" : " chose none there");
+        }
+        if (it->second != r.sha256) {
+            return "the plan list's " + where(r.role, r.n) + " is not the plan " + P + " chose";
+        }
+        chosen.erase(it);
+    }
+    return chosen.empty() ? ""
+                          : "the plan list lacks " +
+                                where(chosen.begin()->first.second, chosen.begin()->first.first) +
+                                ", which " + P + " chose";
+}
+
 bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vector<slot_arg> &args,
                   const std::string &dir, eval_plan &out, std::string &why)
 {
@@ -173,28 +270,23 @@ bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vect
         }
         std::string value = a.value;
         if (a.file) {
-            const std::string commit = source_commit(g, w, s, a.value, why);
-            if (commit.empty()) {
-                return false;
-            }
-            const proc_result b = g.git({"show", commit + ":" + a.value});
-            if (b.exit != 0) {
-                why = a.value + " is not in the commit " + commit;
+            std::string commit, text;
+            if (!input_of(g, w, a, commit, text, why)) {
                 return false;
             }
             const std::string option = a.option.substr(2);
             value = dir + "/" + option;
             std::ofstream file(value, std::ios::binary);
-            file << b.out;
+            file << text;
             file.close();
             if (!file) {
                 why = "cannot write " + value;
                 return false;
             }
-            const auto *bytes = reinterpret_cast<const std::uint8_t *>(b.out.data());
+            const auto *bytes = reinterpret_cast<const std::uint8_t *>(text.data());
             out.inputs.emplace_back("input_" + option,
                                     a.value + " at " + commit + ", SHA-256 " +
-                                        sha256_hex(std::span(bytes, b.out.size())));
+                                        sha256_hex(std::span(bytes, text.size())));
         } else {
             out.inputs.emplace_back("input_" + a.option.substr(2), a.value);
         }
@@ -247,24 +339,33 @@ bool plan_slot(const sources &from, const options &o, const std::string &commit,
             }
         }
     }
-    git_store g = from.git;
-    const proc_result text = g.git({"show", v.w.on_github.model_v1 + ":" + kArgsFile});
-    if (text.exit != 0) {
-        why = std::string("model-v1 has no ") + kArgsFile;
+    std::vector<slot_arg> args;
+    if (!read_args(from.git, v.w, args, why)) {
         return false;
     }
-    std::vector<slot_arg> args;
-    try {
-        args = parse_args_file(text.out);
-    } catch (const std::invalid_argument &e) {
-        why = e.what();
-        return false;
+    for (const slot_arg &a : args) {
+        if (a.slot != o.slot || a.option != "--list" || slot::is_gate(o.slot)) {
+            continue;
+        }
+        std::string from_commit, text;
+        if (!input_of(from.git, v.w, a, from_commit, text, why)) {
+            return false;
+        }
+        try {
+            std::istringstream in(text);
+            why = choices_refusal(from.git, v.w, args, o.slot, slot::read_list(in));
+        } catch (const std::exception &e) {
+            why = a.value + ": " + e.what();
+        }
+        if (!why.empty()) {
+            return false;
+        }
     }
     for (int t = 1; t <= 99; ++t) {
         const std::string dir = o.records + "/inputs-" + slot::name_of(o.slot) + "-" + k +
                                 (t == 1 ? "" : "." + std::to_string(t));
         if (!is_there(dir)) {
-            return write_inputs(g, v.w, o.slot, args, dir, out, why);
+            return write_inputs(from.git, v.w, o.slot, args, dir, out, why);
         }
     }
     why = "no free directory for the input files under " + o.records;

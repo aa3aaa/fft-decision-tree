@@ -265,6 +265,51 @@ made_list make_list(const length_table &t, const list_request &q)
     return out;
 }
 
+std::string tree_or_why(const named_planner &p, std::uint64_t n)
+{
+    try {
+        return planner::to_text(p.plan(n).first);
+    } catch (const planner::unlowerable &e) {
+        return std::string("no plan: ") + e.what();
+    }
+}
+
+std::string accuracy_plans(const length_table &t, const list_request &asked)
+{
+    list_request q = asked;
+    q.slot = slot_id::e1;
+    q.audit = kAuditPlans;
+    q.vdsp = vdsp_rule::dft;
+    q.partial = false;
+    if (const std::string why = request_refusal(t, q); !why.empty()) {
+        throw std::invalid_argument(why);
+    }
+    std::sort(q.lengths.begin(), q.lengths.end());
+    planner::space::plan_space space;
+    const std::vector<named_planner> planners = planners_of(q);
+    std::string out = "n\trole\ttree\n";
+    for (const std::uint64_t n : q.lengths) {
+        auto line = [&](const std::string &role, const std::string &tree) {
+            out += std::to_string(n) + "\t" + role + "\t" + tree + "\n";
+        };
+        for (const named_planner &p : planners) {
+            line(p.role, tree_or_why(p, n));
+        }
+        ref::SplitMix64 g(planner::audit::kAuditSeed);
+        const std::vector<planner::audit::audit_plan> sample =
+            planner::audit::audit_sample(space, n, false, [&g] { return g.next(); });
+        for (const planner::audit::audit_plan &p : sample) {
+            line(audit_role(p.place), planner::to_text(p.t));
+        }
+        // n 8 has 34 plans in all, and the file names its other places too (docs/eval.md §6).
+        for (auto place = static_cast<unsigned>(sample.size()); place < kAuditPlans; ++place) {
+            line(audit_role(place), "no plan: the length has " + std::to_string(sample.size()) +
+                                        " plans, and the sample takes each once");
+        }
+    }
+    return out;
+}
+
 std::string list_text(const std::vector<std::string> &comments, const std::vector<list_row> &rows)
 {
     std::string out;

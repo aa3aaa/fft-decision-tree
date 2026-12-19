@@ -4,10 +4,10 @@
 //
 // This is the planning half of the launcher's preflight step (docs/prereg.md §2, the model freeze):
 // "the chosen plan of every model-v1 planner, and every audit plan". The other half, the check of
-// each plan's SHA-256 against results/prereg/accuracy-model-v1.tsv, needs model-v1 and is not here.
-// So, like fcp_slot, it makes rehearsal lists only: every length must be a train length, and it
-// checks that before any planner runs, since no fitted planner (B2, B2⁻, B1′-fit, Stage A's prior)
-// runs on a test length before step 1 of §2.
+// each plan's SHA-256 against results/prereg/accuracy-model-v1.tsv, is bench/accuracy_file.hpp's.
+// Like fcp_slot's rehearsals, it makes rehearsal lists only: every length must be a train length,
+// and it checks that before any planner runs, since no fitted planner (B2, B2⁻, B1′-fit, Stage A's
+// prior) runs on a test length before step 1 of §2.
 //
 // What a list holds, by slot (docs/prereg.md §3, Candidates):
 //   - S1-S3: B1′-fit_1..3 and B2_1..3 (fcp_slot adds the twin);
@@ -92,6 +92,16 @@ std::vector<named_planner> planners_of(const list_request &q);
 // own plan; and what the planners throw besides planner::unlowerable. It lowers one plan at a time
 // and keeps no blob.
 made_list make_list(const length_table &t, const list_request &q);
+
+// p's tree at n as text, or "no plan: <why>" when it has none.
+std::string tree_or_why(const named_planner &p, std::uint64_t n);
+
+// What fcp_accuracy checks at step 2 of the model freeze (§2), as its input "n role tree": at each
+// of q's lengths the ten model-v1 planners' trees and all 64 audit places, or "no plan: <why>" for
+// a planner with none and for a place past the length's last plan. Throws std::invalid_argument
+// when one of the six θ is missing or a length is not a train length of t: step 2 alone plans test
+// lengths, and it is not built yet. q's slot, audit places and vDSP rule are not read.
+std::string accuracy_plans(const length_table &t, const list_request &q);
 
 // A list's text: each comment as a "# " line, then the header "n role tree sha256", then the rows.
 // Throws std::invalid_argument for a comment with a line break.

@@ -3,8 +3,7 @@
 Status: **a piece of PR D of M4**. It is the vDSP row of `docs/plan.md` §3 (Baselines): Accelerate's
 complex DFT in double precision, a descriptive column only. `model-v1` freezes it with the planners
 (`docs/prereg.md` §2), and E1–E3 and T1–T3 time it for every test N it accepts. The rule that picks
-its entry point is not here: its form is for the author, and the train timing that fixes it has
-not run (§4).
+its entry point is in §4; the train timing that applies it has not run.
 
 - Code: `bench/vdsp.hpp`, `bench/vdsp.cpp` (`fcp_vdsp_lib`, macOS only, links Accelerate).
 - Tests: `tests/vdsp_test.cpp` (`fcp_vdsp_tests`); the `vdsp:` lines of `fcp_stageb`'s list in
@@ -62,29 +61,35 @@ The tests hold the error below 10⁻¹³ for both entries in both directions, up
 §4 bound of its own, so that limit only tells a transform from a wrong one. Flipping either entry
 point's direction fails the test at every length and direction it runs that entry on.
 
-## 4. For the author
+## 4. The entry-point rule
 
-- **The entry-point rule.** §2 of the prereg fixes it at `model-v1` from train timings, and plan §3
+- **The rule's place.** §2 of the prereg fixes it at `model-v1` from train timings, and plan §3
   says "the faster of the DFT and FFT entry points". Only powers of two have a choice; every other
-  length takes the DFT routine. The train lengths give 8 powers of two to time both on. Two forms
-  the rule could take:
-  - **(a)** one entry for every power of two: the one faster at more of the 8, the DFT routine on a
-    tie;
-  - **(b)** a threshold: the FFT routine from 2^t up, with t chosen on the 8.
-
-  The suggestion here is (a). It is one bit with nothing to extrapolate, and since the two give
-  the same bits (§3), the rule can only change call overhead.
+  length takes the DFT routine. The train lengths give 8 powers of two to time both on.
+  - **The rule:** one entry point for every power of two, the one with the lower sum of ln T over
+    the 8. A length where either has no T is left out of both sums. A tie goes to the DFT routine.
+  - **Why this form.** It is one bit, with nothing to extrapolate, and the sum of ln T is the scale
+    on which vDSP's regret is reported. The two routines give the same bits (§3), so they differ in
+    call overhead at most, which shows at small N.
+  - **What it replaced.** The first proposal counted at how many of the 8 each was faster. Noise at
+    the large N, where the two are equal, could then outvote a real difference at the small ones: in
+    a model with a 3 ns difference and 1% noise it chose right 71% of the time, and the sum 100%. A
+    threshold (the FFT routine from 2^t up) fits a cut to noise when there is none.
+  - Settled on 19 Dec 2026, by the review that [outcomes.md](outcomes.md) §9 describes.
 - **The timing that fixes it** is `fcp_stageb`'s session over `bench/vdsp_rule_plans.tsv`: both
   entry points at each of the 8 train powers of two, as `vdsp:dft` and `vdsp:fft` lines
   ([stage-b.md](stage-b.md) §2). The session is Stage B's: preflight, sentinel and 11 shuffled
-  rounds per length. Its `cells.tsv` gives T for each entry at each length, which either form of
-  the rule reads. It has not run: it is a timing run, for a quiet Mac.
+  rounds per length. Its `cells.tsv` gives T for each entry at each length, which the rule
+  reads. It has not run: it is a timing run, for a quiet Mac.
 
   ```
   mkdir results/dev/vdsp-rule-1
   build/release/bench/fcp_stageb --plans bench/vdsp_rule_plans.tsv --out results/dev/vdsp-rule-1 \
       --max-load15 1.5
   ```
+- **The error column** that plan §3 gives vDSP has no source on the test lengths yet. It needs a
+  small tool at step 2 of the model freeze, beside the accuracy file and not in it: vDSP has no plan
+  bytes to list and no bound to pass.
 - **Plan §3's list of lengths** (24, 48, 80, 240, 3072, 5120, 15360 accepted; 1000, 17, 112
   rejected) is not the pre-registered split: in `results/prereg/lengths.tsv`, 240 is a train length
   and 24, 48 and 80 are not listed. The wrapper asks vDSP, so it does not use the list.

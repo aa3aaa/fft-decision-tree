@@ -4,10 +4,11 @@
 // order until one passes, which is B4's choice; B3m's choice is checked too. Its opening is
 // run_slot's (open_attempt), behind the same hooks, so its tests time nothing.
 //
-// In this piece of PR E it runs in rehearsal mode only, on train lengths, where B3m and B4 plan in
-// rehearsal mode, as docs/prereg.md §2 rehearses E0. The launcher (docs/launch.md) pushes its start
-// record and files, and its watchdog stops a part that hangs inside one call; the checks against
-// accuracy-model-v1.tsv are a later piece.
+// In rehearsal mode it plans a train length, and B3m and B4 plan in rehearsal mode (docs/prereg.md
+// §2). In eval mode (docs/eval.md) it is the launcher's, at a test length of its slot: its
+// preflight first checks every planner's plan of n against accuracy-model-v1.tsv, and B3m and B4
+// time every plan they ask about. The launcher (docs/launch.md) pushes its start record and files,
+// and its watchdog stops a part that hangs inside one call.
 #pragma once
 
 #include "in_context.hpp"
@@ -25,6 +26,11 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace fcp::planner::model {
+struct b3m_result;
+struct b4_result;
+} // namespace fcp::planner::model
 
 namespace fcp::bench::slot {
 
@@ -79,6 +85,9 @@ struct part_data {
     std::vector<std::string> notes; // a planner, B3m or B4 with no plan at n, and why
     std::size_t ledger_lines = 0, timed = 0, rehearsed = 0, spins = 0, batch_reruns = 0;
     std::size_t b3m_pieces = 0, b4_plans = 0;
+    // What B3m and B4 left out (deviations 6 and 9): the pieces and root trees with no time, and
+    // B4's plans or top-level choices that have no plan in format v1.
+    std::size_t b3m_no_time = 0, b4_no_time = 0, b4_no_plan = 0;
     int b4_choice = 0;    // the rank of B4's choice; 0 for none
     bool started = false; // the opening passed: an attempt started
     bool done = false;    // every step ran
@@ -93,7 +102,7 @@ struct part_hooks {
     // Optional: none when no vDSP rule is given.
     std::function<std::string()> vdsp;
     // The timer's: a factory for a plan's bytes, a rehearsed plan's expected ns per call (θ0's
-    // prediction), and where its ledger lines go.
+    // prediction; rehearsal mode only), and where its ledger lines go.
     std::function<factory(std::shared_ptr<const std::vector<std::uint8_t>>)> make_factory;
     std::function<double(const format::plan &)> estimate_ns;
     std::function<void(const in_context::ledger_line &)> ledger;
@@ -102,19 +111,21 @@ struct part_hooks {
     std::function<void(const part_data &)> flush; // between steps and at the end
 };
 
-// "" when o may run as a part of t, else why not: E0 or T0; n a train length (rehearsal) of at
-// most 2^20; the θ0 estimate given; and unless partial, all six fitted planners' θ and a vDSP rule.
+// "" when o may run as a part of t, else why not: E0 or T0; n of at most 2^20. In rehearsal mode n
+// is a train length, the θ0 estimate is given, and unless partial, all six fitted planners' θ and a
+// vDSP rule. In eval mode n is a test-A length for E0 and a test-B length for T0, the six θ, the
+// vDSP rule and the time limit are given, and nothing is partial.
 std::string part_refusal(const length_table &t, const options &o);
 
-// The θ files a part reads, as (option, path), in option order: --b1fit_f, --b2_f, --estimate.
-std::vector<std::pair<std::string, std::string>> part_inputs(const options &o);
+// What B3m and B4 left out, from their results, into d.
+void count_left_out(const planner::model::b3m_result &b3, const planner::model::b4_result &b4,
+                    part_data &d);
 
-// The part's start record; inputs pairs each of part_inputs with its file's SHA-256.
+// The part's start record; inputs are the SHA-256 of input_files(o), in its order.
 aa::key_values part_start_record(const options &o, const binary_facts &bin,
                                  const micro::host_facts &host, const run_data &d,
                                  const std::vector<check> &checks,
-                                 const std::vector<std::pair<std::string, std::string>> &inputs,
-                                 const std::string &home);
+                                 const std::vector<std::string> &inputs, const std::string &home);
 
 // end.tsv's lines, before the tool's own (peak memory, the largest ledger file, the battery).
 aa::key_values part_end_record(const part_data &d, std::uint64_t n, const std::string &ended_utc,
@@ -132,7 +143,8 @@ std::size_t reruns_of(const in_context::ledger_line &l);
 // 3 also when a planner, B3m, B4 or a check throws: the part stops there, void under (d);
 // 7 (kTimeLimitExit) when it ran past o.time_limit_s: it stops there, void under (d).
 //
-// Order: open_attempt (its refusals, part_refusal among them; the preflight, with the load
+// Order: in eval mode the check against accuracy-model-v1.tsv (h.accuracy, with no list rows); then
+// open_attempt (its refusals, part_refusal among them; the preflight, with the load
 // average unchecked in a following part; the sentinel's reference; the start record), a battery
 // read, each planner's planning (an untimed call, then kPlanningRuns timed calls, which must give
 // the same bytes), vDSP's setup likewise, B3m through a timer with trees whole as pieces, then B4

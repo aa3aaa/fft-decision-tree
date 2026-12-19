@@ -75,4 +75,12 @@ void resample(ref::SplitMix64 &rng,
     }
 }
 
+// "S1" for session 0 of set S, and so on.
+std::string session_name(char set, std::size_t s);
+
+// Test-B's results are also given without these lengths: "n8" is N = 8, whose times were seen
+// before the prereg (its section 2), and "root18" the 18 whose root candidates E0 times (deviation
+// 10). Throws std::invalid_argument for another name.
+std::vector<std::uint64_t> left_out_of_b(std::string_view name);
+
 } // namespace fcp::analysis

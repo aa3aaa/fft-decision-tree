@@ -143,7 +143,7 @@ if(TARGET fcp_planner)
   # train lengths so far. Its driver follows fcp_stageb's, behind injected hooks, so its tests time
   # nothing. No test runs the executable. Section 4's check of a part's plans is
   # tests/plan_accuracy.hpp's, as fcp_accuracy runs it.
-  add_library(fcp_slot_lib STATIC slot.cpp slot_list.cpp part.cpp)
+  add_library(fcp_slot_lib STATIC slot.cpp slot_list.cpp part.cpp accuracy_file.cpp)
   target_link_libraries(fcp_slot_lib PUBLIC fcp_micro_lib fcp_planner fcp_vdsp_lib
                                             fcp_in_context_lib)
   target_include_directories(fcp_slot_lib PRIVATE ${PROJECT_SOURCE_DIR}/planner)
@@ -194,7 +194,7 @@ if(TARGET fcp_planner)
 
   # The ledger reader (docs/reader.md): an attempt worked out again from its ledger, and the tables
   # of fcp_gate and fcp_outcomes. It times nothing.
-  add_library(fcp_reader_lib STATIC reader.cpp)
+  add_library(fcp_reader_lib STATIC reader.cpp eval_read.cpp)
   target_link_libraries(fcp_reader_lib PUBLIC fcp_launch_lib fcp_analysis)
   target_include_directories(fcp_reader_lib PUBLIC ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_reader_lib PRIVATE ${FCP_WARNINGS})

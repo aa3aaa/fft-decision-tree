@@ -179,9 +179,6 @@ std::vector<std::uint8_t> blob_of(const list_row &r)
 
 namespace {
 
-// The largest length lengths.tsv may hold (range=[8, 1048576]).
-constexpr std::uint64_t kMaxListedN = std::uint64_t{1} << 20;
-
 // The roles an eval slot must time at n (check_list).
 std::vector<std::string> full_roles(slot_id s, std::uint64_t n)
 {
@@ -595,7 +592,7 @@ std::string ledger_name(std::uint64_t n, int part)
 
 command parse_args(const std::vector<std::string> &args, options &o, std::string &why)
 {
-    bool attempt_set = false, part_options = false;
+    bool attempt_set = false, part_options = false, fit_options = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
         auto value = [&](std::string &out) {
@@ -665,12 +662,16 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             if (!value(o.b2[static_cast<std::size_t>(a[5] - '1')])) {
                 return command::usage;
             }
-            part_options = true;
+            fit_options = true;
         } else if (a.size() == 9 && a.rfind("--b1fit_", 0) == 0 && a[8] >= '1' && a[8] <= '3') {
             if (!value(o.b1fit[static_cast<std::size_t>(a[8] - '1')])) {
                 return command::usage;
             }
-            part_options = true;
+            fit_options = true;
+        } else if (a == "--accuracy") {
+            if (!value(o.accuracy)) {
+                return command::usage;
+            }
         } else if (a == "--estimate") {
             if (!value(o.estimate)) {
                 return command::usage;
@@ -759,7 +760,7 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             why = name_of(o.slot) + " runs one part per length: it takes --n, and no --list";
             return command::usage;
         }
-    } else if (o.list.empty() || part_options) {
+    } else if (o.list.empty() || part_options || (fit_options && !o.eval)) {
         why = name_of(o.slot) + " takes --list, and none of the E0 and T0 parts' options";
         return command::usage;
     }
@@ -783,17 +784,22 @@ std::string mode_refusal(const options &o)
         return "one of --rehearsal and --eval is required";
     }
     if (!o.eval) {
-        return "";
+        return o.accuracy.empty() ? "" : "--accuracy is for eval mode";
     }
     if (o.smoke) {
         return "there is no smoke in eval mode: smoke tests use train lengths (§3, Attempts)";
     }
-    if (is_part(o.slot)) {
-        return name_of(o.slot) + "'s parts in eval mode are not built yet";
-    }
     if (!o.handshake || o.commit.empty() || o.launcher_sha256.empty() || o.heartbeat_fd < 0 ||
         !(o.watchdog_s > 0)) {
         return "eval mode starts only through the launcher (fcp_launch --eval)";
+    }
+    auto given = [](const std::array<std::string, 3> &files) {
+        return std::none_of(files.begin(), files.end(),
+                            [](const std::string &f) { return f.empty(); });
+    };
+    if (o.accuracy.empty() || !given(o.b2) || !given(o.b1fit)) {
+        return "eval mode plans every length again with the six fits and checks each plan against "
+               "--accuracy (§3, Attempts): it needs --b2_1..3, --b1fit_1..3 and --accuracy";
     }
     return "";
 }
@@ -962,8 +968,39 @@ void add_host_lines(aa::key_values &kv, const micro::host_facts &host)
     kv.emplace_back("started_utc", host.started_utc);
 }
 
+std::vector<std::pair<std::string, std::string>> input_files(const options &o)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    auto add = [&out](const std::string &option, const std::string &path) {
+        if (!path.empty()) {
+            out.emplace_back(option, path);
+        }
+    };
+    for (std::size_t f = 0; f < 3; ++f) {
+        add("--b1fit_" + std::to_string(f + 1), o.b1fit[f]);
+    }
+    for (std::size_t f = 0; f < 3; ++f) {
+        add("--b2_" + std::to_string(f + 1), o.b2[f]);
+    }
+    add("--estimate", o.estimate);
+    add("--accuracy", o.accuracy);
+    return out;
+}
+
+void add_input_lines(aa::key_values &kv, const options &o, const std::vector<std::string> &shas,
+                     const std::string &home)
+{
+    const std::vector<std::pair<std::string, std::string>> files = input_files(o);
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const std::string key = files[i].first.substr(2);
+        kv.emplace_back(key, clockdiag::redact_home(files[i].second, home));
+        kv.emplace_back(key + "_sha256", i < shas.size() ? shas[i] : kNA);
+    }
+}
+
 aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
-                            const std::string &list_sha256, const binary_facts &bin,
+                            const std::string &list_sha256,
+                            const std::vector<std::string> &input_shas, const binary_facts &bin,
                             const micro::host_facts &host, const run_data &d,
                             const std::vector<check> &checks, const std::string &home)
 {
@@ -975,6 +1012,7 @@ aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
     aa::key_values kv = record_head(o, bin, home);
     kv.emplace_back("plan_list", clockdiag::redact_home(o.list, home));
     kv.emplace_back("plan_list_sha256", list_sha256);
+    add_input_lines(kv, o, input_shas, home);
     add_launcher_lines(kv, o);
     for (auto &v : values_lines(o, lengths.size())) {
         kv.push_back(std::move(v));
@@ -1223,6 +1261,22 @@ int open_attempt(const length_table &t, const options &o, const std::string &ref
     return 0;
 }
 
+std::string freeze_refusal(const hooks &h, const std::vector<list_row> &rows, drop_set *drops)
+{
+    if (!h.accuracy) {
+        return "eval mode needs the preflight's check of every plan against accuracy-model-v1.tsv";
+    }
+    drop_set out;
+    std::string why;
+    if (!h.accuracy(rows, out, why)) {
+        return why.empty() ? "the check against accuracy-model-v1.tsv failed" : why;
+    }
+    if (drops != nullptr) {
+        *drops = std::move(out);
+    }
+    return "";
+}
+
 int run_slot(const length_table &t, const options &o, const std::vector<list_row> &rows,
              const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d)
 {
@@ -1239,18 +1293,21 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
             why = "cannot hash the plan list: " + why;
             return false;
         }
-        kv = start_record(o, rows, list_sha, h.binary(), h.host(), d, got.checks, home);
+        std::vector<std::string> shas;
+        for (const auto &[option, path] : input_files(o)) {
+            std::string hex;
+            if (!h.file_sha256(path, hex, why)) {
+                why = "cannot hash " + option + "'s file: " + why;
+                return false;
+            }
+            shas.push_back(hex);
+        }
+        kv = start_record(o, rows, list_sha, shas, h.binary(), h.host(), d, got.checks, home);
         return true;
     };
     // Eval mode checks every plan against the model freeze before anything else (§3, Attempts).
-    std::string refusal;
     drop_set drops;
-    if (o.eval && !h.accuracy) {
-        refusal = "eval mode needs the preflight's check of every plan against "
-                  "accuracy-model-v1.tsv, which is not built yet";
-    } else if (o.eval && !h.accuracy(rows, drops, refusal) && refusal.empty()) {
-        refusal = "the check against accuracy-model-v1.tsv failed";
-    }
+    std::string refusal = o.eval ? freeze_refusal(h, rows, &drops) : "";
     if (refusal.empty()) {
         refusal = check_list(t, o.slot, mode_of(o), rows, drops);
     }

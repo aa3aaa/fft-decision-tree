@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -36,6 +37,9 @@ inline std::unique_ptr<reference_set> reference_of(std::uint64_t n)
                                    : std::make_unique<reference_set>(n, 4);
 }
 
+// How a verdict, and a list's line for a planner with no plan, begins.
+inline constexpr const char *kNoPlan = "no plan: ";
+
 struct accuracy_row {
     std::uint64_t n = 0;
     std::string role;
@@ -45,6 +49,29 @@ struct accuracy_row {
     double error = std::numeric_limits<double>::quiet_NaN(); // the largest of the four
     std::string verdict; // "pass", "fail", "no plan: <limit>" or "rejected: <status>"
 };
+
+// fcp_accuracy's file: the two lines it opens with, and a row.
+inline std::string accuracy_head(bool inverse, bool in_place)
+{
+    return std::string("# fcp_accuracy (docs/prereg.md section 4): ") +
+           (inverse ? "inverse, " : "forward, ") + (in_place ? "in place\n" : "out of place\n") +
+           "n\trole\tsha256\tL\tbound\terror\tverdict\n";
+}
+
+inline std::string accuracy_text(const accuracy_row &r)
+{
+    auto num = [](double v) -> std::string {
+        if (std::isnan(v)) {
+            return "NA";
+        }
+        char buf[40];
+        std::snprintf(buf, sizeof buf, "%.6e", v);
+        return buf;
+    };
+    return std::to_string(r.n) + '\t' + r.role + '\t' + r.sha256 + '\t' +
+           (r.L == 0 ? std::string("-") : std::to_string(r.L)) + '\t' + num(r.bound) + '\t' +
+           num(r.error) + '\t' + r.verdict + '\n';
+}
 
 // pass when the error is at most the bound; fail otherwise, a NaN error included.
 inline std::string verdict_of(double error, double bound)
@@ -68,7 +95,7 @@ inline accuracy_row check_tree(std::uint64_t n, const std::string &role, const p
     try {
         p = planner::lower(t, inverse, in_place);
     } catch (const planner::unlowerable &e) {
-        row.verdict = std::string("no plan: ") + e.what();
+        row.verdict = std::string(kNoPlan) + e.what();
         return row;
     }
     const std::vector<std::uint8_t> blob = format::serialize(p);

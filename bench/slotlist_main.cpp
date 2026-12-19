@@ -6,6 +6,12 @@
 //                [--b1fit_1 THETA] [--b1fit_2 THETA] [--b1fit_3 THETA]
 //                [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]
 //
+//   fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
+//                --b2_1 THETA ... --b1fit_3 THETA
+//
+// The second form writes fcp_accuracy's input instead: every model-v1 planner's tree and all 64
+// audit places at each length, those with no plan included (docs/accuracy.md section 5).
+//
 // SLOT is S1-S3, E1-E3 or T1-T3. Every length must be a train length (bench/slot_list.hpp). --audit
 // defaults to 64 in E and T slots and 0 in S slots. --partial allows a list that leaves candidates
 // out (smoke runs). The list is checked as fcp_slot checks it before it is written, and FILE must
@@ -43,7 +49,10 @@ int usage(const std::string &why)
                  "--lengths FILE)...\n"
                  "                    [--b2_1 THETA] [--b2_2 THETA] [--b2_3 THETA]\n"
                  "                    [--b1fit_1 THETA] [--b1fit_2 THETA] [--b1fit_3 THETA]\n"
-                 "                    [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]\n",
+                 "                    [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]\n"
+                 "       fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | "
+                 "--lengths FILE)...\n"
+                 "                    --b2_1 THETA ... --b1fit_3 THETA\n",
                  why.c_str());
     return 2;
 }
@@ -82,6 +91,23 @@ struct theta_input {
     std::string role, path, sha256;
 };
 
+// Writes text to a new file; the exit code.
+int write_new(const std::string &out, const std::string &text)
+{
+    std::FILE *f = std::fopen(out.c_str(), "wx");
+    if (f == nullptr) {
+        std::fprintf(stderr, "fcp_slotlist: cannot create %s: %s\n", out.c_str(),
+                     std::strerror(errno));
+        return 3;
+    }
+    const bool written = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (std::fclose(f) != 0 || !written) {
+        std::fprintf(stderr, "fcp_slotlist: writing %s failed\n", out.c_str());
+        return 3;
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -90,7 +116,7 @@ int main(int argc, char **argv)
     const std::string home = home_env != nullptr ? home_env : "";
     list_request q;
     std::string slot_name, out;
-    bool rehearsal = false, audit_given = false;
+    bool rehearsal = false, audit_given = false, for_accuracy = false, vdsp_given = false;
     std::vector<theta_input> thetas;
     std::vector<std::string> args(argv + 1, argv + argc);
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -99,10 +125,12 @@ int main(int argc, char **argv)
         if (a == "--rehearsal") {
             rehearsal = true;
         } else if (a == "--eval") {
-            return usage("eval lists come from the launcher's preflight, which checks every plan "
-                         "against accuracy-model-v1.tsv; it is not built yet");
+            return usage("the eval slots' lists are made at the model freeze, and from E0's and "
+                         "T0's plans; that is not built yet");
         } else if (a == "--partial") {
             q.partial = true;
+        } else if (a == "--for-accuracy") {
+            for_accuracy = true;
         } else if (!has_value) {
             return usage(a + " needs a value, or is not an option");
         } else if (a == "--slot") {
@@ -142,6 +170,7 @@ int main(int argc, char **argv)
                 q.lengths.push_back(n);
             }
         } else if (a == "--vdsp") {
+            vdsp_given = true;
             if (!parse_vdsp_rule(args[++i], q.vdsp)) {
                 return usage("--vdsp takes none, dft or fft-else-dft");
             }
@@ -185,6 +214,21 @@ int main(int argc, char **argv)
     }
     if (!rehearsal) {
         return usage("--rehearsal is required: lists are made for rehearsals only so far");
+    }
+    if (for_accuracy) {
+        if (!slot_name.empty() || audit_given || vdsp_given || q.partial || out.empty()) {
+            return usage("--for-accuracy takes --out, the lengths and all six θ, and no other "
+                         "option");
+        }
+        try {
+            const std::string text = accuracy_plans(length_table::builtin(), q);
+            return write_new(out, text);
+        } catch (const std::invalid_argument &e) {
+            return usage(e.what());
+        } catch (const std::exception &e) {
+            std::fprintf(stderr, "fcp_slotlist: %s; nothing written\n", e.what());
+            return 1;
+        }
     }
     if (slot_name.empty() || out.empty() || q.lengths.empty()) {
         return usage("--slot, --out and at least one length are required");
@@ -239,16 +283,8 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    std::FILE *f = std::fopen(out.c_str(), "wx");
-    if (f == nullptr) {
-        std::fprintf(stderr, "fcp_slotlist: cannot create %s: %s\n", out.c_str(),
-                     std::strerror(errno));
-        return 3;
-    }
-    const bool written = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    if (std::fclose(f) != 0 || !written) {
-        std::fprintf(stderr, "fcp_slotlist: writing %s failed\n", out.c_str());
-        return 3;
+    if (const int exit = write_new(out, text); exit != 0) {
+        return exit;
     }
     std::printf("fcp_slotlist: %s, %zu lengths, %zu lines, %zu notes -> %s\n",
                 name_of(q.slot).c_str(), q.lengths.size(), made.rows.size(), made.notes.size(),

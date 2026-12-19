@@ -229,6 +229,11 @@ gtest_discover_tests(fcp_gate_tests DISCOVERY_MODE PRE_TEST)
 set(FCP_FIXTURES ${PROJECT_SOURCE_DIR}/results/fixture)
 add_test(NAME gate_fixture_shared_plans_fail
   COMMAND fcp_gate --times ${FCP_FIXTURES}/gate-shared.tsv --expect fail)
+add_test(NAME gate_fixture_shared_plans_pass_no_condition
+  COMMAND fcp_gate --times ${FCP_FIXTURES}/gate-shared.tsv --expect none)
+add_test(NAME gate_fixture_planted_effect_is_no_null_control
+  COMMAND fcp_gate --times ${FCP_FIXTURES}/gate-planted.tsv --expect none)
+set_tests_properties(gate_fixture_planted_effect_is_no_null_control PROPERTIES WILL_FAIL TRUE)
 add_test(NAME gate_fixture_planted_effect_passes
   COMMAND fcp_gate --times ${FCP_FIXTURES}/gate-planted.tsv --expect pass)
 add_test(NAME gate_fixture_bootstrap_matches_python
@@ -345,7 +350,7 @@ if(APPLE)
   gtest_discover_tests(fcp_stageb_tests DISCOVERY_MODE PRE_TEST)
   # fcp_slot's list, candidates, void rules and driver on a fake clock: it lowers train plans, and
   # times nothing.
-  add_executable(fcp_slot_tests slot_test.cpp slot_list_test.cpp)
+  add_executable(fcp_slot_tests slot_test.cpp slot_list_test.cpp accuracy_file_test.cpp)
   target_link_libraries(fcp_slot_tests PRIVATE fcp_slot_lib GTest::gtest_main)
   target_include_directories(fcp_slot_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slot_tests PRIVATE ${FCP_WARNINGS})
@@ -360,9 +365,12 @@ if(APPLE)
   target_compile_options(fcp_launch_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_launch_tests DISCOVERY_MODE PRE_TEST)
   # The ledger reader on attempts that run_slot makes on the fake machine, and on files changed by
-  # hand. It lowers small train plans, and times nothing.
+  # hand; in eval mode, from a bare repository in a temporary directory. It lowers small train
+  # plans, and times nothing.
   add_executable(fcp_reader_tests reader_test.cpp)
   target_link_libraries(fcp_reader_tests PRIVATE fcp_reader_lib GTest::gtest_main)
+  target_compile_definitions(fcp_reader_tests
+    PRIVATE FCP_PROVENANCE_SCRIPT="${PROJECT_SOURCE_DIR}/tools/check_provenance.sh")
   target_compile_options(fcp_reader_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_reader_tests DISCOVERY_MODE PRE_TEST)
   # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.

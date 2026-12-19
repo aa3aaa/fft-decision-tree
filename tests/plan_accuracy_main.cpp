@@ -4,8 +4,9 @@
 //
 //   fcp_accuracy --plans FILE --out FILE [--inverse] [--in-place]
 //
-// The plan list is either "n role tree" (tab-separated, the tree in its canonical text) or the
-// table fcp_audit writes, whose plans take the role audit_<place>. Its rows must come in
+// The plan list is either "n role tree" (tab-separated, the tree in its canonical text, or
+// "no plan: <why>" for a planner that has none at n) or the table fcp_audit writes, whose plans
+// take the role audit_<place>. Its rows must come in
 // ascending n, each n's reference computed once. The output has one row per plan: n, role, the
 // blob's SHA-256, L, the bound 8·u·L, the largest error over the four inputs, and the verdict
 // (pass, fail, "no plan: ..." or "rejected: ..."). It refuses to overwrite --out. Exit status: 0
@@ -104,16 +105,6 @@ std::vector<plan_line> read_plans(std::istream &in)
     return out;
 }
 
-std::string num(double v)
-{
-    if (std::isnan(v)) {
-        return "NA";
-    }
-    char buf[40];
-    std::snprintf(buf, sizeof buf, "%.6e", v);
-    return buf;
-}
-
 } // namespace
 
 int main(int argc, char **argv)
@@ -144,10 +135,7 @@ int main(int argc, char **argv)
             return usage("cannot read " + plans);
         }
         const std::vector<plan_line> list = read_plans(in);
-        std::string text = "# fcp_accuracy (docs/prereg.md section 4): ";
-        text += inverse ? "inverse, " : "forward, ";
-        text += in_place ? "in place\n" : "out of place\n";
-        text += "n\trole\tsha256\tL\tbound\terror\tverdict\n";
+        std::string text = test::accuracy_head(inverse, in_place);
         std::unique_ptr<test::reference_set> ref;
         std::uint64_t ref_n = 0;
         for (const plan_line &p : list) {
@@ -155,11 +143,16 @@ int main(int argc, char **argv)
                 ref = test::reference_of(p.n);
                 ref_n = p.n;
             }
-            const test::accuracy_row r =
-                test::check_tree(p.n, p.role, planner::from_text(p.tree), inverse, in_place, *ref);
-            text += std::to_string(r.n) + '\t' + r.role + '\t' + r.sha256 + '\t' +
-                    (r.L == 0 ? std::string("-") : std::to_string(r.L)) + '\t' + num(r.bound) +
-                    '\t' + num(r.error) + '\t' + r.verdict + '\n';
+            test::accuracy_row r;
+            if (p.tree.rfind(test::kNoPlan, 0) == 0) {
+                r.n = p.n; // the planner found no plan: the line says so
+                r.role = p.role;
+                r.verdict = p.tree;
+            } else {
+                r = test::check_tree(p.n, p.role, planner::from_text(p.tree), inverse, in_place,
+                                     *ref);
+            }
+            text += test::accuracy_text(r);
         }
         std::ofstream o(out);
         o << text;

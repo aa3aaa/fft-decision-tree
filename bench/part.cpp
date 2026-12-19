@@ -110,14 +110,32 @@ std::string part_refusal(const length_table &t, const options &o)
     if (o.n == 0 || o.n > kMaxN) {
         return "n " + std::to_string(o.n) + " is not 1 to 2^20";
     }
-    if (t.of(o.n) != split::train) {
-        return "n " + std::to_string(o.n) +
-               " is not a train length: before model-v1 a part plans train lengths only, with B3m "
-               "and B4 in rehearsal mode (docs/prereg.md section 2)";
-    }
-    if (o.estimate.empty()) {
-        return "--estimate is required: a rehearsed plan's calls per batch come from θ0's "
-               "prediction";
+    if (o.eval) {
+        const bool b = o.slot == slot_id::t0;
+        if (t.of(o.n) != (b ? split::test_b : split::test_a)) {
+            return "n " + std::to_string(o.n) + " is not a test-" + (b ? "B" : "A") +
+                   " length: " + name_of(o.slot) + " in eval mode plans those only";
+        }
+        if (o.partial) {
+            return "--partial is for rehearsals: a part in eval mode runs every planner";
+        }
+        if (!o.estimate.empty()) {
+            return "--estimate is for rehearsals: eval mode rehearses no plan";
+        }
+        if (!(o.time_limit_s > 0)) {
+            return "--time-limit-s is required in eval mode: model-v1 fixes it (docs/prereg.md "
+                   "section 2)";
+        }
+    } else {
+        if (t.of(o.n) != split::train) {
+            return "n " + std::to_string(o.n) +
+                   " is not a train length: a rehearsed part plans train lengths only, with B3m "
+                   "and B4 in rehearsal mode (docs/prereg.md section 2)";
+        }
+        if (o.estimate.empty()) {
+            return "--estimate is required: a rehearsed plan's calls per batch come from θ0's "
+                   "prediction";
+        }
     }
     if (!o.partial) {
         for (std::size_t f = 0; f < 3; ++f) {
@@ -134,41 +152,24 @@ std::string part_refusal(const length_table &t, const options &o)
     return "";
 }
 
-std::vector<std::pair<std::string, std::string>> part_inputs(const options &o)
+void count_left_out(const planner::model::b3m_result &b3, const planner::model::b4_result &b4,
+                    part_data &d)
 {
-    std::vector<std::pair<std::string, std::string>> out;
-    for (std::size_t f = 0; f < 3; ++f) {
-        if (!o.b1fit[f].empty()) {
-            out.emplace_back("--b1fit_" + std::to_string(f + 1), o.b1fit[f]);
-        }
-    }
-    for (std::size_t f = 0; f < 3; ++f) {
-        if (!o.b2[f].empty()) {
-            out.emplace_back("--b2_" + std::to_string(f + 1), o.b2[f]);
-        }
-    }
-    if (!o.estimate.empty()) {
-        out.emplace_back("--estimate", o.estimate);
-    }
-    return out;
+    d.b3m_no_time = b3.untimed.size();
+    d.b4_no_time = b4.untimed.size();
+    d.b4_no_plan = b4.no_plan;
 }
 
 aa::key_values part_start_record(const options &o, const binary_facts &bin,
                                  const micro::host_facts &host, const run_data &d,
                                  const std::vector<check> &checks,
-                                 const std::vector<std::pair<std::string, std::string>> &inputs,
-                                 const std::string &home)
+                                 const std::vector<std::string> &inputs, const std::string &home)
 {
     aa::key_values kv = record_head(o, bin, home);
     kv.emplace_back("n", std::to_string(o.n));
     kv.emplace_back("following_part", o.following_part ? "1" : "0");
     add_launcher_lines(kv, o);
-    const std::vector<std::pair<std::string, std::string>> files = part_inputs(o);
-    for (std::size_t i = 0; i < files.size(); ++i) {
-        const std::string key = files[i].first.substr(2);
-        kv.emplace_back(key, clockdiag::redact_home(files[i].second, home));
-        kv.emplace_back(key + "_sha256", i < inputs.size() ? inputs[i].second : kNA);
-    }
+    add_input_lines(kv, o, inputs, home);
     kv.emplace_back("vdsp_rule", o.vdsp);
     kv.emplace_back("partial", o.partial ? "1" : "0");
     for (auto &v : values_lines(o, 1)) {
@@ -179,12 +180,17 @@ aa::key_values part_start_record(const options &o, const binary_facts &bin,
     kv.emplace_back("timer_max_reruns", std::to_string(tc.max_reruns));
     kv.emplace_back("timer_pause_s", fmt(tc.pause_s, 3));
     kv.emplace_back("timer_probe_min_ns", fmt(tc.probe_min_ns, 0));
-    kv.emplace_back("rehearsal_ns_per_count", sig(in_context::kRehearsalNsPerCount));
+    kv.emplace_back("rehearsal_ns_per_count", o.eval ? "none (eval mode rehearses no plan)"
+                                                     : sig(in_context::kRehearsalNsPerCount));
     kv.emplace_back("planning_runs", std::to_string(kPlanningRuns));
     kv.emplace_back("time_limit_s", o.time_limit_s > 0 ? fmt(o.time_limit_s, 3) : "none");
     kv.emplace_back("placement", "forward, out of place");
-    kv.emplace_back("length_rule", "a train length of results/prereg/lengths.tsv (rehearsal); "
-                                   "B3m and B4 in rehearsal mode");
+    kv.emplace_back("length_rule",
+                    !o.eval ? "a train length of results/prereg/lengths.tsv (rehearsal); "
+                              "B3m and B4 in rehearsal mode"
+                            : std::string("a test-") + (o.slot == slot_id::t0 ? "B" : "A") +
+                                  " length of results/prereg/lengths.tsv (eval); B3m and B4 time "
+                                  "every plan they ask about");
     kv.emplace_back("void_rule", "(d) alone (docs/prereg.md section 3, Void)");
     kv.emplace_back("ledger_file_cap_bytes", std::to_string(kLedgerFileCap));
     add_preflight_lines(kv, checks, d, home);
@@ -210,7 +216,10 @@ aa::key_values part_end_record(const part_data &d, std::uint64_t n, const std::s
             {"planners_planned", std::to_string(planners)},
             {"b3m_plan", b3m_plan ? "1" : "0"},
             {"b3m_pieces", std::to_string(d.b3m_pieces)},
+            {"b3m_no_time", std::to_string(d.b3m_no_time)},
             {"b4_timed_plans", std::to_string(d.b4_plans)},
+            {"b4_no_time", std::to_string(d.b4_no_time)},
+            {"b4_no_plan", std::to_string(d.b4_no_plan)},
             {"b4_choice_rank", d.b4_choice > 0 ? std::to_string(d.b4_choice) : "none"},
             {"b4_checks",
              std::to_string(std::count_if(d.checks.begin(), d.checks.end(),
@@ -264,20 +273,28 @@ int run_part(const length_table &t, const options &o, const std::string &home,
     ref::SplitMix64 rng(seed_of(o));
     opened op;
     const start_values start = [&](const opened &got, aa::key_values &kv, std::string &why) {
-        std::vector<std::pair<std::string, std::string>> shas;
-        for (const auto &[opt, path] : part_inputs(o)) {
+        std::vector<std::string> shas;
+        for (const auto &[opt, path] : input_files(o)) {
             std::string hex;
             if (!h.file_sha256(path, hex, why)) {
                 why = "cannot hash " + opt + "'s file: " + why;
                 return false;
             }
-            shas.emplace_back(opt, hex);
+            shas.push_back(hex);
         }
         kv = part_start_record(o, h.binary(), h.host(), d.run, got.checks, shas, home);
         return true;
     };
-    if (const int exit = open_attempt(t, o, part_refusal(t, o), home, h, d.run, rng, op, start);
-        exit != 0) {
+    // The limit counts from the process's start, its preflight included, less the accuracy check:
+    // the rehearsal that sets it (§2) cannot make that check.
+    std::uint64_t limit_from = t_origin;
+    std::string refusal = part_refusal(t, o);
+    if (refusal.empty() && o.eval) {
+        const std::uint64_t before = h.env.now();
+        refusal = freeze_refusal(h, {});
+        limit_from += h.env.now() - before;
+    }
+    if (const int exit = open_attempt(t, o, refusal, home, h, d.run, rng, op, start); exit != 0) {
         d.stopped = op.stop; // no attempt started
         return exit;
     }
@@ -285,9 +302,8 @@ int run_part(const length_table &t, const options &o, const std::string &home,
 
     const std::uint64_t n = o.n;
     const std::string N = std::to_string(n);
-    // The limit counts from the process's start, its preflight included.
     auto check_limit = [&] {
-        if (o.time_limit_s > 0 && h.to_ns(h.env.now() - t_origin) / 1e9 > o.time_limit_s) {
+        if (o.time_limit_s > 0 && h.to_ns(h.env.now() - limit_from) / 1e9 > o.time_limit_s) {
             throw past_limit("past its time limit of " + fmt(o.time_limit_s, 3) + " s");
         }
     };
@@ -421,6 +437,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         rb.ns.push_back(r3.ns.front() + r4.ns.front());
         rb.spins = r3.spins + r4.spins;
         d.b4_plans = b4.ranked.size();
+        count_left_out(b3, b4, d);
         after_checks = {r4, rb};
         say("fcp_slot: n " + N + ": B4 planned, " + std::to_string(b4.ranked.size()) +
             " plans timed");

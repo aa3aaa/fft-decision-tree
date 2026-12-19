@@ -181,6 +181,7 @@ std::vector<attempt> attempts_of(const std::vector<record_dir> &records, const w
         if (!numbers.insert(r.attempt).second) {
             refuse("two attempts have the number " + std::to_string(r.attempt));
         }
+        a.commit = r.commit;
         a.ended = ended_at(r);
         a.pushed = pushed(r);
         out.push_back(a);
@@ -273,7 +274,7 @@ bool read_world(const sources &from, view &out, std::string &why)
             }
             out.builds = parse_builds(text);
         }
-        const length_table &t = length_table::builtin();
+        const length_table &t = *from.table;
         for (std::uint64_t n = 1; n <= (std::uint64_t{1} << 20); ++n) {
             const split s = t.of(n);
             if (s == split::test_a) {

@@ -5,12 +5,16 @@
 // times anything, and every length is a train length.
 #include "reader.hpp"
 
+#include "digest.hpp"
+#include "eval_read.hpp"
+#include "eval_stand_in.hpp"
 #include "gate.hpp"
 #include "launch.hpp"
 #include "outcomes.hpp"
 #include "slot_fake.hpp"
 
 #include "b2.hpp"
+#include "explain.hpp"
 
 #include <gtest/gtest.h>
 
@@ -20,6 +24,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -273,7 +278,7 @@ TEST(Reader, RefusesFilesThatAreNotTheLedgers)
 
     file_map f = good;
     change(f, "start.tsv", "mode\trehearsal", "mode\teval");
-    refused(f, "only rehearsals");
+    refused(f, "not a rehearsal's");
     f = good;
     f.erase("end.tsv");
     refused(f, "no end record");
@@ -583,6 +588,28 @@ TEST(ReaderTables, EvalTablesInForceAndAsWritten)
     const std::vector<list_row> two = two_lengths(false);
     const file_map u = reader::tables_of(
         sessions({slot_id::e1, slot_id::e2, slot_id::e3}, two, true, &lost), two, &theta);
+    // T1 to T3 have the gate's tables as well, for test-B's gate (§6), with the same times.
+    const std::array<attempt, 3> b =
+        sessions({slot_id::t1, slot_id::t2, slot_id::t3}, rows, true, &lost);
+    const file_map on_t = reader::tables_of(b, rows, &theta);
+    EXPECT_EQ(on_t.size(), 7u);
+    EXPECT_EQ(on_t.at("excluded.tsv"), "n\treason\n");
+    std::istringstream in_t(on_t.at("gate-times.tsv")), in_tw(on_t.at("gate-times-written.tsv"));
+    const analysis::gate_set set = analysis::gate_set_of(analysis::parse_times(in_t));
+    EXPECT_EQ(set.set, 'T');
+    ASSERT_EQ(set.rows.size(), 10u);
+    EXPECT_EQ(analysis::gate_set_of(analysis::parse_times(in_tw)).rows.size(), 9u);
+    std::istringstream in_tt(on_t.at("times.tsv")), in_tp(on_t.at("plans.tsv"));
+    const auto dt = analysis::outcomes::dataset_of(analysis::outcomes::parse_plans(in_tp),
+                                                   analysis::outcomes::parse_times(in_tt));
+    for (std::size_t i = 0; i < 10; ++i) {
+        const auto &l = dt.lengths[i];
+        EXPECT_NEAR(set.rows[i].r[0][0],
+                    l.ln_T(0, l.key[analysis::outcomes::b1fit_1]) -
+                        l.ln_T(0, l.key[analysis::outcomes::b2_1]),
+                    1e-12);
+    }
+
     EXPECT_EQ(u.count("times-written.tsv"), 0u);
     EXPECT_EQ(u.count("times.tsv"), 1u);
     EXPECT_NE(lines_in(u.at("sessions.tsv"))[2].find("not computed: (c) as written"),
@@ -661,13 +688,21 @@ file_map a_part(std::uint64_t n)
     file_map f;
     f["start.tsv"] = "key\tvalue\ntool\tfcp_slot\nmode\trehearsal\nslot\tE0\nattempt\t2\nn\t" + N +
                      "\nbatch_pause_s\t0.1\nreference_frequency_hz\t4400000000\n";
-    f["end.tsv"] = "key\tvalue\nn\t" + N + "\nstarted\t1\ndone\t1\nexit\t0\n";
+    f["end.tsv"] = "key\tvalue\nn\t" + N +
+                   "\nstarted\t1\ndone\t1\nb3m_pieces\t40\nb3m_no_time\t2\nb4_timed_plans\t9\n"
+                   "b4_no_time\t3\nb4_no_plan\t1\nexit\t0\n";
     f["void.tsv"] = "key\tvalue\nvoid_d\tno\n";
     f["planning.tsv"] =
         "n\trole\tsha256\tmedian_ns\tns\tspins\tnote\n" + N + "\tb0\taa\t14250.000\t1;2;3\t0\t-\n" +
         N + "\tb3m\tbb\t1000.000\t1000.000\t0\t-\n" + N +
         "\tb4_own\tbb\t700002000.000\t700002000.000\t7\t-\n" + N +
         "\tb4\tbb\t700003000.000\t700003000.000\t7\t-\n" + N + "\tb1\t-\tNA\tNA\t0\tno plan\n";
+    f["checks.tsv"] = "n\trole\trank\tsha256\tL\tbound\terror\tverdict\n" + N +
+                      "\tb3m\t0\tbb\t9\t8e-15\t1e-16\tpass\n" + N +
+                      "\tb4\t0\tcc\t9\t8e-15\t9e-15\tfail\n" + N +
+                      "\tb4\t1\tbb\t9\t8e-15\t1e-16\tpass\n";
+    f["plans.tsv"] =
+        "# the part's plans\nn\trole\ttree\tsha256\n" + N + "\tb3m\tT\tbb\n" + N + "\tb4\tT\tbb\n";
     const std::string mid = "\tp\tc\t-\t0011223344556677\t" + N + "\t1\t0\t";
     const auto line = [&](const std::string &what, const std::string &rehearsed,
                           const std::string &probe, const std::string &tries) {
@@ -721,6 +756,14 @@ TEST(ReaderParts, PlanningLessTheSpinsAndThePiecesFrequencies)
     EXPECT_NE(t.at("piece-frequency.tsv").find("all\tpiece\t4\t2\t0.500000\t2\t0\t0.000000\n"),
               std::string::npos)
         << t.at("piece-frequency.tsv");
+    EXPECT_EQ(t.at("choices.tsv"), "n\trole\ttree\tsha256\n192\tb3m\tT\tbb\n192\tb4\tT\tbb\n"
+                                   "1024\tb3m\tT\tbb\n1024\tb4\tT\tbb\n");
+    EXPECT_EQ(t.at("failed-checks.tsv"), "n\trole\trank\tsha256\tL\tbound\terror\tverdict\n"
+                                         "192\tb4\t0\tcc\t9\t8e-15\t9e-15\tfail\n"
+                                         "1024\tb4\t0\tcc\t9\t8e-15\t9e-15\tfail\n");
+    EXPECT_EQ(t.at("left-out.tsv"),
+              "n\tb3m_pieces\tb3m_no_time\tb4_timed_plans\tb4_no_time\tb4_no_plan\n"
+              "192\t40\t2\t9\t3\t1\n1024\t40\t2\t9\t3\t1\n");
     EXPECT_THROW(reader::part_tables({p, p}), std::invalid_argument);
 }
 
@@ -747,8 +790,15 @@ TEST(ReaderParts, RefusesAPartThatStoppedOrWhoseSpinsDoNotAddUp)
     change(f, "start.tsv", "slot\tE0", "slot\tE1");
     refused(f, "has no parts");
     f = a_part(192);
+    try { // and a rehearsal is not eval mode's
+        reader::read_part([&f](const std::string &name) { return std::optional(f.at(name)); },
+                          reader::reading::eval);
+        ADD_FAILURE() << "a rehearsal read as eval mode's";
+    } catch (const std::invalid_argument &e) {
+        EXPECT_NE(std::string(e.what()).find("not eval mode's"), std::string::npos) << e.what();
+    }
     change(f, "start.tsv", "mode\trehearsal", "mode\teval");
-    refused(f, "only rehearsals");
+    refused(f, "not a rehearsal's");
     f = a_part(192);
     change(f, "ledger-192-1.tsv", "\troot\t", "\tstem\t");
     refused(f, "a line of kind stem");
@@ -758,6 +808,511 @@ TEST(ReaderParts, RefusesAPartThatStoppedOrWhoseSpinsDoNotAddUp)
     f = a_part(192);
     f.erase("ledger-192-1.tsv");
     refused(f, "no ledger-192-1.tsv");
+    f = a_part(192);
+    change(f, "plans.tsv", "b4\tT\tbb", "b4\tT\tcc");
+    refused(f, "a plan that checks.tsv does not pass");
+    f = a_part(192); // none of B4's plans passed, and it has one all the same
+    change(f, "checks.tsv", "\tb4\t1\tbb\t9\t8e-15\t1e-16\tpass",
+           "\tb4\t1\tbb\t9\t8e-15\t9e-15\tfail");
+    refused(f, "a plan that checks.tsv does not pass");
+    f = a_part(192);
+    change(f, "plans.tsv", "192\tb4\tT\tbb\n", "");
+    refused(f, "lacks b4's choice");
+    f = a_part(192);
+    change(f, "checks.tsv", "\tb4\t0", "\tb2_1\t0");
+    refused(f, "checks.tsv: a line that is not the part's");
+}
+
+// ---- Eval mode, from the stand-in for GitHub ----------------------------------------------------
+
+std::string sha_hex(const std::string &s)
+{
+    return sha256_hex(std::span(reinterpret_cast<const std::uint8_t *>(s.data()), s.size()));
+}
+
+// The stand-in with made-up inputs frozen: S's plan list, theta files and an accuracy file.
+struct eval_rig {
+    launch::stand_in g;
+    std::map<std::string, std::string> inputs; // by name under results/prereg
+    const std::string build1 = std::string(64, 'b'), build2 = std::string(64, '2');
+    long long clock = launch::at("2027-01-01T10:00:00Z");
+    int attempts = 0;
+
+    explicit eval_rig(std::map<std::string, std::string> in,
+                      const std::string &args = launch::args_text())
+        : inputs(std::move(in))
+    {
+        g.from.table = &made_up();
+        inputs["eval-args.tsv"] = args;
+        inputs["builds.tsv"] = launch::eval::builds_header() + "\nfcp_slot\t1\t" + build1 +
+                               "\tclang 21\t27.3\nfcp_slot\t2\t" + build2 + "\tclang 21\t27.3\n";
+        commit("results/prereg", inputs, "model-v1");
+    }
+    void commit(const std::string &dir, const std::map<std::string, std::string> &files,
+                const std::string &tag)
+    {
+        ASSERT_EQ(launch::sh("mkdir -p " + dir, g.work).exit, 0);
+        for (const auto &[name, text] : files) {
+            launch::write_file(g.work + "/" + dir + "/" + name, text);
+        }
+        ASSERT_EQ(launch::sh("git add -A && git commit -q -m freeze && git tag -a " + tag +
+                                 " -m frozen && git push -q origin main " + tag,
+                             g.work)
+                      .exit,
+                  0);
+    }
+    // An attempt run on the fake machine in eval mode, as the launcher would push it.
+    file_map run(slot_id s, const std::vector<list_row> &rows, const std::string &list,
+                 const drop_set &drops = {}, double f_plans = 4.415e9)
+    {
+        machine m;
+        m.f_plans = f_plans;
+        run_data d;
+        options o = eval_slot(s);
+        o.attempt = ++attempts;
+        hooks h = fake_hooks(m);
+        h.accuracy = [&](const std::vector<list_row> &, drop_set &out, std::string &) {
+            out = drops;
+            return true;
+        };
+        h.file_sha256 = [&](const std::string &path, std::string &hex, std::string &) {
+            hex = sha_hex(path == o.list       ? list
+                          : path == o.accuracy ? inputs.at("accuracy.txt")
+                                               : inputs.at(path));
+            return true;
+        };
+        EXPECT_EQ(run_slot(made_up(), o, rows, "/Users/someone", m.t0, h, d), 0);
+        file_map f = files_of(m, d, 0);
+        if (build_of(s) == 2) {
+            change(f, "start.tsv", build1, build2);
+        }
+        return f;
+    }
+    void push(slot_id s, file_map f, long long after_s = 60)
+    {
+        clock += 7200;
+        change(f, "end.tsv", "2026-12-18T10:00:00Z", rule_d::utc_of(clock - after_s));
+        g.push_files(name_of(s), attempts, f, clock);
+    }
+    std::string read(const std::string &set, reader::eval_reading &out) const
+    {
+        std::string why;
+        EXPECT_EQ(reader::read_set(g.from, set, out, why), why.empty());
+        EXPECT_EQ(why.empty(), !out.tables.empty());
+        return why;
+    }
+};
+
+std::string accuracy_of(const std::vector<std::string> &lines)
+{
+    std::string s = std::string(kAccuracyHead) + "\nn\trole\tsha256\tL\tbound\terror\tverdict\n";
+    for (const std::string &l : lines) {
+        s += l + "\n";
+    }
+    return s;
+}
+
+std::map<std::string, std::string> made_up_inputs(const std::vector<list_row> &rows,
+                                                  const std::string &accuracy)
+{
+    std::map<std::string, std::string> in{{"s.tsv", text_of(rows)}, {"accuracy.txt", accuracy}};
+    for (const std::string fit : {"b2_1", "b2_2", "b2_3", "b1fit_1", "b1fit_2", "b1fit_3"}) {
+        in[fit + ".txt"] = planner::model::theta_text(some_theta());
+    }
+    return in;
+}
+
+// A part of E0 at train length n as eval mode would write it, done or stopped at its time limit.
+file_map eval_part(eval_rig &e, std::uint64_t n, bool done = true)
+{
+    file_map f = a_part(n);
+    const std::string N = std::to_string(n);
+    change(f, "start.tsv", "mode\trehearsal", "mode\teval");
+    change(f, "start.tsv", "attempt\t2", "attempt\t" + std::to_string(++e.attempts));
+    f["start.tsv"] += "accuracy_sha256\t" + sha_hex(e.inputs.at("accuracy.txt")) +
+                      "\nbinary_sha256\t" + e.build1 + "\n";
+    f["end.tsv"] += "ended_utc\t2026-12-18T10:00:00Z\n";
+    for (const char *k : {"-1.tsv", "-2.tsv"}) { // eval mode rehearses no line
+        std::vector<std::string> v = lines_in(f["ledger-" + N + k]);
+        std::erase_if(v,
+                      [](const std::string &l) { return l.find("untimed") != std::string::npos; });
+        f["ledger-" + N + k] = joined(v);
+    }
+    if (!done) {
+        change(f, "void.tsv", "void_d\tno", "void_d\tyes\nvoid_d_reason\tpast its time limit");
+    }
+    return f;
+}
+
+TEST(ReaderEval, TheGatesTablesOnceItsTimesMayBeRead)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    // b1fit_3 failed the accuracy check at the first length, and an audit plan at the second.
+    std::vector<list_row> rows = two_lengths(true);
+    const std::uint64_t n0 = rows.front().n, n1 = rows.back().n;
+    ASSERT_EQ(rows[2].role, "b1fit_3");
+    rows.erase(rows.begin() + 2);
+    const std::string sha(64, 'e'),
+        line0 = std::to_string(n0) + "\tb1fit_3\t" + sha + "\t5\t1.0e-15\t2.0e-15\tfail",
+        line1 = std::to_string(n1) + "\taudit_07\t-\t-\tNA\tNA\tno plan: too deep";
+    // A pass at a length of the slot has no line in accuracy.tsv.
+    const auto inputs =
+        made_up_inputs(rows, accuracy_of({std::to_string(n0) + "\taudit_01\t" +
+                                              std::string(64, 'd') + "\t5\t2.0e-15\t1.0e-15\tpass",
+                                          line0, line1}));
+    eval_rig e(inputs);
+    const std::string list = text_of(rows);
+    const drop_set drops{{n0, "b1fit_3"}};
+    reader::eval_reading r;
+    EXPECT_NE(e.read("S", r).find("blind until S3 has finished"), std::string::npos);
+
+    e.push(slot_id::s1, e.run(slot_id::s1, rows, list, drops));
+    // S2's first attempt is void under (b) and (c); its second is the session.
+    e.push(slot_id::s2, e.run(slot_id::s2, rows, list, drops, 3.0e9));
+    e.push(slot_id::s2, e.run(slot_id::s2, rows, list, drops));
+    EXPECT_NE(e.read("S", r).find("blind until S3 has finished"), std::string::npos);
+    EXPECT_TRUE(r.said.empty());
+    e.push(slot_id::s3, e.run(slot_id::s3, rows, list, drops));
+    ASSERT_EQ(e.read("S", r), "");
+    EXPECT_EQ(r.tables.at("excluded.tsv"),
+              "n\treason\n" + std::to_string(n0) + "\taccuracy: b1fit_3\n");
+    EXPECT_EQ(r.tables.at("accuracy.tsv"), "n\trole\tverdict\n" + std::to_string(n0) +
+                                               "\tb1fit_3\tfail\n" + std::to_string(n1) +
+                                               "\taudit_07\tno plan: too deep\n");
+    const std::vector<std::string> s = lines_in(r.tables.at("sessions.tsv"));
+    ASSERT_EQ(s.size(), 4u);
+    EXPECT_EQ(s[2].substr(0, 5), "S2\t3\t");
+    std::istringstream in(r.tables.at("gate-times.tsv")), ex(r.tables.at("excluded.tsv"));
+    EXPECT_EQ(
+        analysis::gate_set_of(analysis::parse_times(in), analysis::parse_excluded(ex)).rows.size(),
+        1u);
+    ASSERT_EQ(r.said.size(), 3u);
+    EXPECT_NE(r.said[1].find("S2-3: its files are what its"), std::string::npos) << r.said[1];
+    EXPECT_NE(e.read("E", r).find("blind until E3"), std::string::npos);
+    EXPECT_NE(e.read("S4", r).find("is not S, E, T, E0 or T0"), std::string::npos);
+}
+
+TEST(ReaderEval, RefusesASessionThatDidNotRunOnTheTagsFiles)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<list_row> rows = two_lengths(true);
+    const std::string list = text_of(rows), ok = accuracy_of({});
+    const auto refused = [&](const std::string &file, const std::string &from,
+                             const std::string &to, const std::string &want) {
+        eval_rig e(made_up_inputs(rows, ok));
+        for (const slot_id s : {slot_id::s1, slot_id::s2, slot_id::s3}) {
+            file_map f = e.run(s, rows, list);
+            if (s == slot_id::s2 && !file.empty()) {
+                change(f, file, from, to);
+            }
+            e.push(s, f);
+        }
+        reader::eval_reading r;
+        const std::string why = e.read("S", r);
+        EXPECT_NE(why.find(want), std::string::npos) << "wanted: " << want << "\ngot: " << why;
+        EXPECT_EQ(why.empty(), want.empty()) << why;
+        EXPECT_EQ(why.find('\t'), std::string::npos);
+    };
+    refused("", "", "", "");
+    refused("start.tsv", sha_hex(ok), std::string(64, '0'), "S2-2: start.tsv: accuracy_sha256");
+    refused("start.tsv", sha_hex(list), std::string(64, '0'), "S2-2: start.tsv names another plan");
+    refused("start.tsv", std::string(64, '2'), std::string(64, 'b'), "S2-2: start.tsv: S2 runs");
+    refused("times.tsv", "\tS2\t", "\tS3\t", "S2-2: times.tsv is not what the ledger gives");
+    refused("start.tsv", "mode\teval", "mode\trehearsal", "not eval mode's");
+}
+
+TEST(ReaderEval, RefusesAListThatLacksAPlanOrALengthWithoutAReason)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<list_row> all = two_lengths(true);
+    const std::uint64_t n0 = all.front().n, n1 = all.back().n;
+    const auto line = [](std::uint64_t n, const std::string &role) {
+        return std::to_string(n) + "\t" + role + "\t" + std::string(64, 'e') +
+               "\t5\t1.0e-15\t2.0e-15\tfail";
+    };
+    const auto read = [&](const std::vector<list_row> &rows, const std::vector<std::string> &lines,
+                          reader::eval_reading &r) {
+        drop_set drops;
+        for (const list_row &x : all) {
+            if (std::none_of(rows.begin(), rows.end(),
+                             [&](const list_row &y) { return y.n == x.n && y.role == x.role; })) {
+                drops.insert({x.n, x.role});
+            }
+        }
+        eval_rig e(made_up_inputs(rows, accuracy_of(lines)));
+        for (const slot_id s : {slot_id::s1, slot_id::s2, slot_id::s3}) {
+            e.push(s, e.run(s, rows, text_of(rows), drops));
+        }
+        return e.read("S", r);
+    };
+    reader::eval_reading r;
+    // One planner's line is gone, and the file does not say why.
+    std::vector<list_row> rows = all;
+    rows.erase(rows.begin() + 2);
+    EXPECT_NE(read(rows, {}, r)
+                  .find("the plan list lacks b1fit_3 at n " + std::to_string(n0) +
+                        ", and the accuracy file does not say why"),
+              std::string::npos);
+
+    // All six fail at the second length: S's list has nothing there, the slots ran without it, and
+    // the gate drops it with its reason.
+    rows = all;
+    std::erase_if(rows, [&](const list_row &x) { return x.n == n1; });
+    std::vector<std::string> lines;
+    for (const char *role : {"b1fit_1", "b1fit_2", "b1fit_3", "b2_1", "b2_2", "b2_3"}) {
+        lines.push_back(line(n1, role));
+    }
+    ASSERT_EQ(read(rows, lines, r), "");
+    EXPECT_EQ(r.tables.at("excluded.tsv"),
+              "n\treason\n" + std::to_string(n1) +
+                  "\taccuracy: b1fit_1, b1fit_2, b1fit_3, b2_1, b2_2, b2_3\n");
+    std::istringstream in(r.tables.at("gate-times.tsv")), ex(r.tables.at("excluded.tsv"));
+    const analysis::gate_set set =
+        analysis::gate_set_of(analysis::parse_times(in), analysis::parse_excluded(ex));
+    ASSERT_EQ(set.rows.size(), 1u);
+    ASSERT_EQ(set.out.size(), 1u);
+    EXPECT_EQ(set.out[0].n, n1);
+    EXPECT_EQ(set.out[0].reason, "accuracy: b1fit_1, b1fit_2, b1fit_3, b2_1, b2_2, b2_3");
+    // Five reasons are not six.
+    lines.pop_back();
+    EXPECT_NE(read(rows, lines, r).find("the plan list lacks b2_3 at n"), std::string::npos);
+}
+
+TEST(ReaderEval, TheThreeSlotsOfASetRunOnOneList)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<list_row> rows = two_lengths(true);
+    auto in = made_up_inputs(rows, accuracy_of({}));
+    in["other.tsv"] = "# another\n" + in.at("s.tsv");
+    eval_rig e(in, launch::args_text([](const std::string &line) {
+                   return (line == "S3\t--list\tfile\tresults/prereg/s.tsv"
+                               ? "S3\t--list\tfile\tresults/prereg/other.tsv"
+                               : line) +
+                          "\n";
+               }));
+    for (const slot_id s : {slot_id::s1, slot_id::s2, slot_id::s3}) {
+        e.push(s, e.run(s, rows, text_of(rows)));
+    }
+    reader::eval_reading r;
+    EXPECT_NE(e.read("S", r).find("S3's plan list is not S1's"), std::string::npos);
+}
+
+// A plan list as E's.
+std::string list_of_e(const std::vector<list_row> &rows)
+{
+    return "# b2_1 theta results/prereg/b2_1.txt sha256 " +
+           sha_hex(planner::model::theta_text(some_theta())) + "\n" + text_of(rows);
+}
+
+std::vector<list_row> rows_of_e()
+{
+    const std::vector<std::uint64_t> n = train_from(10, 2);
+    std::vector<list_row> rows = full_rows(n[0]);
+    for (const list_row &r : full_rows(n[1])) {
+        rows.push_back(r);
+    }
+    return rows;
+}
+
+// E0's part at r.n whose one choice for each planner is r's plan.
+file_map chosen_part(eval_rig &e, const list_row &r)
+{
+    file_map f = eval_part(e, r.n);
+    for (const std::string role : {"b3m", "b4"}) {
+        change(f, "plans.tsv", "\t" + role + "\tT\tbb\n",
+               "\t" + role + "\t" + r.tree + "\t" + r.sha256 + "\n");
+        change(f, "checks.tsv", "\t" + role + (role == "b4" ? "\t1\tbb\t" : "\t0\tbb\t"),
+               "\t" + role + (role == "b4" ? "\t1\t" : "\t0\t") + r.sha256 + "\t");
+    }
+    std::string &p = f.at("planning.tsv");
+    for (std::size_t at = p.find("\tbb\t"); at != std::string::npos; at = p.find("\tbb\t")) {
+        p.replace(at, 4, "\t" + r.sha256 + "\t");
+    }
+    return f;
+}
+
+// E1 to E3 on the rows, after S1 to S3 and E0's two parts, the second pushed after_s late.
+std::string read_e(const std::vector<list_row> &rows, const std::array<list_row, 2> &chose,
+                   reader::eval_reading &r, long long after_s = 60)
+{
+    const std::vector<list_row> gate = two_lengths(true);
+    eval_rig e(made_up_inputs(gate, accuracy_of({})));
+    for (const slot_id s : {slot_id::s1, slot_id::s2, slot_id::s3}) {
+        e.push(s, e.run(s, gate, text_of(gate)));
+    }
+    e.push(slot_id::e0, chosen_part(e, chose[0]));
+    e.push(slot_id::e0, chosen_part(e, chose[1]), after_s);
+    const std::string list = list_of_e(rows);
+    e.commit("results/eval", {{"e.tsv", list}}, "eval-v1");
+    for (const slot_id s : {slot_id::e1, slot_id::e2, slot_id::e3}) {
+        e.push(s, e.run(s, rows, list));
+    }
+    return e.read("E", r);
+}
+
+TEST(ReaderEval, TheListOfEHasWhatE0Chose)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<std::uint64_t> n = train_from(10, 2);
+    const std::array<list_row, 2> chose{row_of("b3m", plan_k(n[0], 2)),
+                                        row_of("b3m", plan_k(n[1], 2))};
+    const auto with = [&](const std::vector<list_row> &more) {
+        std::vector<list_row> rows = rows_of_e();
+        rows.insert(rows.end(), more.begin(), more.end());
+        return rows;
+    };
+    const auto as_b4 = [](list_row r) {
+        r.role = "b4";
+        return r;
+    };
+    reader::eval_reading r;
+    const std::vector<list_row> whole =
+        with({chose[0], as_b4(chose[0]), chose[1], as_b4(chose[1])});
+    ASSERT_EQ(read_e(whole, chose, r), "");
+    EXPECT_NE(r.tables.at("plans.tsv").find("\tb3m\t" + chose[0].sha256), std::string::npos);
+
+    const std::string N1 = std::to_string(n[1]);
+    EXPECT_NE(read_e(with({chose[0], as_b4(chose[0]), chose[1]}), chose, r)
+                  .find("the plan list lacks b4 at n " + N1 + ", which E0 chose"),
+              std::string::npos);
+
+    // E0 ended early: its choices are not in the list, and nothing that needs them is computed.
+    ASSERT_EQ(read_e(rows_of_e(), chose, r, 24 * 3600 + 1), "");
+    ASSERT_FALSE(r.said.empty());
+    EXPECT_EQ(
+        std::count_if(r.said.begin(), r.said.end(),
+                      [](const std::string &s) { return s.rfind("E0 ended early: ", 0) == 0; }),
+        1);
+    std::istringstream p(r.tables.at("plans.tsv")), t(r.tables.at("times.tsv"));
+    const analysis::outcomes::dataset d = analysis::outcomes::dataset_of(
+        analysis::outcomes::parse_plans(p), analysis::outcomes::parse_times(t));
+    EXPECT_TRUE(d.no_choices);
+    EXPECT_NE(
+        analysis::outcomes::report(d, 40).find("G\tall\tfit 1\tnot computed: E0 ended early\n"),
+        std::string::npos);
+}
+
+TEST(ReaderEval, TheEvalTablesFromEvalV1sPlanList)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<list_row> rows = rows_of_e();
+    const std::string list = list_of_e(rows);
+    const std::vector<list_row> gate = two_lengths(true);
+    reader::eval_reading r;
+    for (const bool other_theta : {true, false}) {
+        eval_rig e(made_up_inputs(gate, accuracy_of({})));
+        for (const slot_id s : {slot_id::s1, slot_id::s2, slot_id::s3}) {
+            e.push(s, e.run(s, gate, text_of(gate)));
+        }
+        e.commit("results/eval", {{"e.tsv", list}}, "eval-v1");
+        for (const slot_id s : {slot_id::e1, slot_id::e2, slot_id::e3}) {
+            file_map f = e.run(s, rows, list);
+            if (other_theta && s == slot_id::e2) {
+                change(f, "start.tsv", "b2_1_sha256\t" + sha_hex(e.inputs.at("b2_1.txt")),
+                       "b2_1_sha256\t" + std::string(64, '0'));
+            }
+            e.push(s, f);
+        }
+        const std::string why = e.read("E", r);
+        EXPECT_EQ(why.find("start.tsv: b2_1_sha256") != std::string::npos, other_theta) << why;
+        EXPECT_EQ(why.empty(), !other_theta) << why;
+    }
+    ASSERT_FALSE(r.tables.empty());
+    std::istringstream p(r.tables.at("plans.tsv")), t(r.tables.at("times.tsv"));
+    EXPECT_EQ(analysis::outcomes::dataset_of(analysis::outcomes::parse_plans(p),
+                                             analysis::outcomes::parse_times(t))
+                  .lengths.size(),
+              2u);
+    EXPECT_EQ(r.tables.at("accuracy.tsv"), "n\trole\tverdict\n");
+}
+
+TEST(ReaderEval, E0sPartsAndTheLengthsWithNone)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<std::uint64_t> n = train_from(10, 2);
+    eval_rig e(made_up_inputs(two_lengths(true), accuracy_of({})));
+    reader::eval_reading r;
+    e.push(slot_id::e0, eval_part(e, n[0]));
+    EXPECT_NE(e.read("E0", r).find("blind until E0"), std::string::npos);
+    for (int k = 0; k < 3; ++k) {
+        e.push(slot_id::e0, eval_part(e, n[1], false));
+    }
+    ASSERT_EQ(e.read("E0", r), "");
+    const std::string N0 = std::to_string(n[0]), N1 = std::to_string(n[1]);
+    EXPECT_EQ(r.tables.at("parts.tsv"), "n\tattempt\twhy\n" + N0 + "\t1\t-\n" + N1 +
+                                            "\tnone\tvoid under (d): past its time limit\n");
+    EXPECT_EQ(r.tables.at("choices.tsv"),
+              "n\trole\ttree\tsha256\n" + N0 + "\tb3m\tT\tbb\n" + N0 + "\tb4\tT\tbb\n");
+    EXPECT_EQ(r.said, std::vector<std::string>{"E0: 1 of 2 lengths have a valid part"});
+    // A rehearsed line is no eval part's.
+    EXPECT_THROW(
+        reader::read_part(
+            [f = eval_part(e, n[0]), N0](const std::string &name) -> std::optional<std::string> {
+                const auto it = f.find(name);
+                if (it == f.end()) {
+                    return std::nullopt;
+                }
+                return name == "ledger-" + N0 + "-2.tsv" ? a_part(std::stoull(N0)).at(name)
+                                                         : it->second;
+            },
+            reader::reading::eval),
+        std::invalid_argument);
+}
+
+TEST(ReaderEval, NoTablesFromAnE0ThatEndedEarlyOrRanOnOtherFiles)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<std::uint64_t> n = train_from(10, 2);
+    const auto refused = [&](const std::string &file, const std::string &from,
+                             const std::string &to, long long after_s, const std::string &want) {
+        eval_rig e(made_up_inputs(two_lengths(true), accuracy_of({})));
+        e.push(slot_id::e0, eval_part(e, n[0]));
+        file_map f = eval_part(e, n[1]);
+        if (!file.empty()) {
+            change(f, file, from, to);
+        }
+        e.push(slot_id::e0, f, after_s);
+        reader::eval_reading r;
+        const std::string why = e.read("E0", r);
+        EXPECT_NE(why.find(want), std::string::npos) << "wanted: " << want << "\ngot: " << why;
+        EXPECT_EQ(why.empty(), want.empty()) << why;
+    };
+    refused("", "", "", 60, "");
+    refused("start.tsv", sha_hex(accuracy_of({})), std::string(64, '0'), 60,
+            "E0-2 (n " + std::to_string(n[1]) + "): start.tsv: accuracy_sha256");
+    refused("start.tsv", std::string(64, 'b'), std::string(64, '2'), 60, "start.tsv: E0 runs");
+
+    // A part pushed more than 24 hours after its end ends E0 (§3, Slots), though its files are
+    // good: no choice and no planning time, but what the deviations ask of its batches stands.
+    eval_rig e(made_up_inputs(two_lengths(true), accuracy_of({})));
+    e.push(slot_id::e0, eval_part(e, n[0]));
+    e.push(slot_id::e0, eval_part(e, n[1]), 24 * 3600 + 1);
+    reader::eval_reading r;
+    ASSERT_EQ(e.read("E0", r), "");
+    std::vector<std::string> files;
+    for (const auto &kv : r.tables) {
+        files.push_back(kv.first);
+    }
+    EXPECT_EQ(files, (std::vector<std::string>{"failed-checks.tsv", "left-out.tsv", "parts.tsv",
+                                               "piece-frequency.tsv"}));
+    ASSERT_EQ(r.said.size(), 2u);
+    EXPECT_EQ(r.said[1].rfind("E0 ended early: E0-2 ", 0), 0u) << r.said[1];
 }
 
 } // namespace

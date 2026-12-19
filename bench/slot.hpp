@@ -62,6 +62,8 @@ inline constexpr double kVoidBandMissingShare = 0.25;
 // §3, Ledger: every file below 50 MB. 50 000 000 bytes, the smaller of the two readings of "MB".
 inline constexpr std::uint64_t kLedgerFileCap = 50000000;
 inline constexpr std::size_t kAuditPlans = 64;
+// The largest length lengths.tsv may hold (range=[8, 1048576]).
+inline constexpr std::uint64_t kMaxListedN = std::uint64_t{1} << 20;
 
 // ---- Slots --------------------------------------------------------------------------------------
 
@@ -268,14 +270,17 @@ struct options {
     double max_load15 = 1.0;
     int build = 1;               // the binary's build (FCP_SLOT_BUILD)
     bool release_native = false; // a Release build with FCP_NATIVE on
+    // The fitted planners' θ files, --b2_f and --b1fit_f: for E0 and T0 parts, and in eval mode,
+    // whose preflight plans again (bench/accuracy_file.hpp).
+    std::array<std::string, 3> b2, b1fit;
+    std::string accuracy; // --accuracy: accuracy-model-v1.tsv, in eval mode only
     // E0 and T0 parts only (bench/part.hpp):
-    std::uint64_t n = 0;                  // --n, the part's length
-    std::array<std::string, 3> b2, b1fit; // --b2_f and --b1fit_f: the fitted planners' θ files
-    std::string estimate;                 // --estimate: θ0, a rehearsed plan's expected time
-    std::string vdsp = "none";            // --vdsp: none, dft or fft-else-dft, until model-v1
-    bool partial = false;                 // --partial: planners left out (smoke)
-    bool following_part = false;          // --following-part: not the first part of a launcher run
-    double time_limit_s = 0;              // --time-limit-s: the part's limit; 0 for none
+    std::uint64_t n = 0;         // --n, the part's length
+    std::string estimate;        // --estimate: θ0, a rehearsed plan's expected time
+    std::string vdsp = "none";   // --vdsp: none, dft or fft-else-dft, until model-v1
+    bool partial = false;        // --partial: planners left out (smoke)
+    bool following_part = false; // --following-part: not the first part of a launcher run
+    double time_limit_s = 0;     // --time-limit-s: the part's limit; 0 for none
     // Set by the launcher (docs/launch.md):
     bool handshake = false;      // --handshake: wait for the start record's push before timing
     std::string commit;          // --commit: the commit the launcher runs from (40 hex digits)
@@ -345,6 +350,13 @@ struct binary_facts {
     std::string path, sha256;
 };
 
+// The files fcp_slot reads besides the plan list, as (option, path): the θ files, --estimate and
+// --accuracy, those that are given.
+std::vector<std::pair<std::string, std::string>> input_files(const options &o);
+// Two lines of a start record for each: its path, and its SHA-256 from shas, in the same order.
+void add_input_lines(aa::key_values &kv, const options &o, const std::vector<std::string> &shas,
+                     const std::string &home);
+
 // The launcher's lines of a start record: the commit it runs from, its SHA-256 (both "NA (no
 // launcher)" without one) and whether the start record's push is awaited.
 void add_launcher_lines(aa::key_values &kv, const options &o);
@@ -365,7 +377,8 @@ aa::key_values preflight_record(const options &o, const std::vector<check> &chec
                                 const run_data &d, bool reference_ok, const std::string &home,
                                 const std::string &utc, const std::string &error = "");
 aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
-                            const std::string &list_sha256, const binary_facts &bin,
+                            const std::string &list_sha256,
+                            const std::vector<std::string> &input_shas, const binary_facts &bin,
                             const micro::host_facts &host, const run_data &d,
                             const std::vector<check> &checks, const std::string &home);
 aa::key_values end_record(const run_data &d, const std::string &ended_utc, double wall_s, int exit);
@@ -412,6 +425,11 @@ struct hooks {
     // batch, or vdsp::vdsp_factory. Throws when a blob cannot be written.
     std::function<factory(const candidate_spec &)> make_factory;
 };
+
+// "" when h.accuracy passes (§3, Attempts: the preflight's check of every plan against
+// accuracy-model-v1.tsv), else why not; drops, optional, gets what the file leaves out.
+std::string freeze_refusal(const hooks &h, const std::vector<list_row> &rows,
+                           drop_set *drops = nullptr);
 
 // A battery read into d.power (deviation 5): kind, the position of the length it comes before (0
 // for none) and n, with the read's time from t_origin.

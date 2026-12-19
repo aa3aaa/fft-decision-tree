@@ -1,16 +1,20 @@
-// fcp_read: the ledger reader (docs/reader.md). It works a rehearsal's attempts out again from
-// their ledgers, holds their files to the result, and writes the tables fcp_gate and fcp_outcomes
-// read. It times nothing.
+// fcp_read: the ledger reader (docs/reader.md). It works a slot's attempts out again from their
+// ledgers, holds their files to the result, and writes the tables fcp_gate and fcp_outcomes read.
+// It times nothing.
 //
+// Rehearsals:
 //   fcp_read --check --list FILE DIR...
 //   fcp_read --tables --list FILE [--b2_1 THETA] --out OUT DIR1 DIR2 DIR3
 //   fcp_read --parts --out OUT DIR...
+// Eval mode, from GitHub's record branches and tags, once the set's times may be read:
+//   fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 //
 // DIR is one attempt's directory. OUT must not exist: it is made, and the tables go in it.
 //
 // Exit status: 0 done; 1 an attempt's files do not agree with its ledger, or cannot give what was
 // asked; 2 a usage error or an unreadable input; 3 OUT cannot be written.
 #include "digest.hpp"
+#include "eval_read.hpp"
 #include "explain.hpp"
 #include "reader.hpp"
 #include "slot.hpp"
@@ -39,7 +43,8 @@ int usage(const std::string &why)
                  "fcp_read: %s\n"
                  "usage: fcp_read --check --list FILE DIR...\n"
                  "       fcp_read --tables --list FILE [--b2_1 THETA] --out OUT DIR1 DIR2 DIR3\n"
-                 "       fcp_read --parts --out OUT DIR...\n",
+                 "       fcp_read --parts --out OUT DIR...\n"
+                 "       fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]\n",
                  why.c_str());
     return 2;
 }
@@ -116,7 +121,7 @@ void print_attempt(const std::string &dir, const reader::attempt &a)
 
 int main(int argc, char **argv)
 {
-    std::string mode, list, theta_path, out;
+    std::string mode, list, theta_path, out, set, remote;
     std::vector<std::string> dirs;
     const std::vector<std::string> args(argv + 1, argv + argc);
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -126,11 +131,16 @@ int main(int argc, char **argv)
                 return usage("one of --check, --tables and --parts");
             }
             mode = a;
-        } else if (a == "--list" || a == "--b2_1" || a == "--out") {
+        } else if (a == "--list" || a == "--b2_1" || a == "--out" || a == "--eval" ||
+                   a == "--remote") {
             if (i + 1 >= args.size()) {
                 return usage(a + " needs a value");
             }
-            std::string &to = a == "--list" ? list : a == "--out" ? out : theta_path;
+            std::string &to = a == "--list"   ? list
+                              : a == "--out"  ? out
+                              : a == "--eval" ? set
+                              : a == "--b2_1" ? theta_path
+                                              : remote;
             if (!to.empty()) {
                 return usage(a + " twice");
             }
@@ -141,9 +151,35 @@ int main(int argc, char **argv)
             dirs.push_back(a);
         }
     }
+    struct stat st{};
+    if (!out.empty() && lstat(out.c_str(), &st) == 0) {
+        return usage(out + " exists");
+    }
+    if (!set.empty()) {
+        if (!mode.empty() || !list.empty() || !theta_path.empty() || !dirs.empty() || out.empty()) {
+            return usage("--eval takes a set, --out and --remote alone: the rest is on GitHub");
+        }
+        launch::eval::sources from;
+        from.git.remote = remote.empty() ? from.git.remote : remote;
+        from.activity = launch::eval::gh_activity;
+        from.boot = [] { return 0LL; }; // reading starts no slot
+        reader::eval_reading r;
+        std::string why;
+        if (!reader::read_set(from, set, r, why)) {
+            std::fprintf(stderr, "fcp_read: %s; nothing written\n", why.c_str());
+            return 1;
+        }
+        for (const std::string &s : r.said) {
+            std::printf("ok   %s\n", s.c_str());
+        }
+        return write_tables(out, r.tables);
+    }
+    if (!remote.empty()) {
+        return usage("--remote goes with --eval");
+    }
     const bool parts = mode == "--parts", tables = mode == "--tables";
     if (mode.empty()) {
-        return usage("--check, --tables or --parts");
+        return usage("--check, --tables, --parts or --eval");
     }
     if (dirs.empty() || (tables && dirs.size() != 3)) {
         return usage(tables ? "--tables takes a slot's three attempts" : "no attempt's directory");
@@ -153,10 +189,6 @@ int main(int argc, char **argv)
         return usage(mode + (parts    ? " takes --out alone"
                              : tables ? " takes --list, --out and --b2_1"
                                       : " takes --list alone"));
-    }
-    struct stat st{};
-    if (!out.empty() && lstat(out.c_str(), &st) == 0) {
-        return usage(out + " exists");
     }
 
     std::vector<slot::list_row> rows;
