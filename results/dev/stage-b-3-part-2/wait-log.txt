@@ -1,0 +1,302 @@
+18 Dec 11:07  load15 1.86 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  in the window  passing not yet/3
+19 Dec 01:39  start: waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+19 Dec 01:39  load15 2.33 (limit 1.5)  battery 97% 0 mA  full No  charging No  passing 0/3
+19 Dec 01:49  load15 2.01 (limit 1.5)  battery 97% 898 mA  full No  charging Yes  passing 0/3
+19 Dec 01:59  load15 1.74 (limit 1.5)  battery 98% 508 mA  full No  charging Yes  passing 0/3
+19 Dec 02:09  load15 1.76 (limit 1.5)  battery 99% 306 mA  full No  charging Yes  passing 0/3
+19 Dec 02:19  load15 1.57 (limit 1.5)  battery 100% 188 mA  full No  charging Yes  passing 0/3
+19 Dec 02:29  load15 1.44 (limit 1.5)  battery 100% 157 mA  full No  charging Yes  passing 0/3
+19 Dec 02:34  load15 1.39 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 02:35  load15 1.42 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 02:36  load15 1.41 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 02:37  quiet (busy cores 0.47 0.06); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 02:41  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 02:44  load15 1.51 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 02:45  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 02:46  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 02:47  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 02:48  quiet (busy cores 0.25 0.09); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 02:52  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 02:59  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 03:00  load15 1.46 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 03:01  load15 1.43 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 03:02  quiet (busy cores 0.25 0.05); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 03:06  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 03:13  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 03:14  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 03:15  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 03:16  quiet (busy cores 0.48 0.06); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 03:21  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 03:22  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 03:23  load15 1.46 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 03:24  load15 1.44 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 03:25  quiet (busy cores 0.12 0.06); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 03:29  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 03:32  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 03:33  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 03:34  load15 1.45 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 03:35  quiet (busy cores 0.11 0.08); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 03:39  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 03:40  load15 1.63 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 03:50  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 03:51  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 03:52  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 03:53  quiet (busy cores 0.28 0.13); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 03:57  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 04:04  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 04:05  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 04:06  load15 1.45 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 04:07  quiet (busy cores 0.47 0.07); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 04:11  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 04:16  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 04:17  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 04:18  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 04:19  quiet (busy cores 0.24 0.03); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 04:23  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 04:25  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 04:26  load15 1.46 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 04:27  load15 1.44 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 04:28  quiet (busy cores 0.11 0.29); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 04:32  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 04:35  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 04:36  load15 1.44 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 04:37  load15 1.42 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 04:38  quiet (busy cores 0.11 0.06); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 04:42  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 04:45  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 04:46  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 04:47  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 04:48  quiet (busy cores 0.11 0.06); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 04:52  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 04:59  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 05:00  load15 1.44 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 05:01  load15 1.43 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 05:02  quiet (busy cores 0.28 0.07); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 05:06  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 05:07  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 05:09  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 05:10  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 05:11  load15 1.46 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 05:12  not quiet: busy cores per 30 s window: 0.53 0.07 (limit 0.50)
+19 Dec 05:13  load15 1.43 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 4/3
+19 Dec 05:14  quiet (busy cores 0.14 0.06); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 05:18  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 05:21  load15 1.67 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 05:31  load15 1.65 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 05:41  load15 2.00 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 05:51  load15 1.81 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 06:01  load15 1.76 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 06:11  load15 1.61 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 06:21  load15 1.58 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 06:31  load15 1.52 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 06:36  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 06:37  load15 1.46 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 06:39  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 06:40  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 06:41  load15 1.44 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 06:42  quiet (busy cores 0.12 0.13); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 06:46  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 06:50  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 06:51  load15 1.45 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 06:52  load15 1.44 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 06:53  quiet (busy cores 0.15 0.06); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 06:57  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 06:59  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 07:01  load15 1.51 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 07:04  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 07:05  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 07:06  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 07:07  quiet (busy cores 0.25 0.08); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 07:11  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 07:13  load15 1.49 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 07:14  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 07:15  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 07:16  quiet (busy cores 0.15 0.27); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 07:20  the preflight refused (exit 6) and nothing was created; waiting again
+19 Dec 07:21  load15 1.53 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 07:31  load15 1.54 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 07:41  load15 1.61 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 07:51  load15 1.61 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 08:01  load15 1.68 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 08:12  load15 1.67 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 08:22  load15 1.64 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 0/3
+19 Dec 08:30  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+19 Dec 08:31  load15 1.47 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+19 Dec 08:32  load15 1.43 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+19 Dec 08:33  quiet (busy cores 0.48 0.11); starting fcp_stageb --plans results/dev/stage-b-sample/union.tsv --out results/dev/stage-b-3 --run 3 --max-load15 1.5
+19 Dec 23:15  start: 23 of 160 lengths are timed; part 2. Waiting for load15 < 1.5, a full battery at 0..100 mA, then 2 quiet 30 s windows
+19 Dec 23:15  load15 2.75 (limit 1.5)  battery 92% 1483 mA  full No  charging Yes  passing 0/3
+19 Dec 23:25  load15 2.13 (limit 1.5)  battery 95% 1068 mA  full No  charging Yes  passing 0/3
+19 Dec 23:35  load15 1.98 (limit 1.5)  battery 97% 659 mA  full No  charging Yes  passing 0/3
+19 Dec 23:45  load15 2.19 (limit 1.5)  battery 99% 411 mA  full No  charging Yes  passing 0/3
+19 Dec 23:55  load15 1.76 (limit 1.5)  battery 100% 277 mA  full No  charging Yes  passing 0/3
+20 Dec 00:05  load15 1.64 (limit 1.5)  battery 100% 202 mA  full No  charging Yes  passing 0/3
+20 Dec 00:15  load15 1.46 (limit 1.5)  battery 100% 126 mA  full No  charging Yes  passing 0/3
+20 Dec 00:17  load15 1.44 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 1/3
+20 Dec 00:18  load15 1.42 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 2/3
+20 Dec 00:19  load15 1.40 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 3/3
+20 Dec 00:20  not quiet: busy cores per 30 s window: 1.34 0.07 (limit 0.50)
+20 Dec 00:21  load15 1.48 (limit 1.5)  battery 100% 0 mA  full Yes  charging No  passing 4/3
+20 Dec 00:22  quiet (busy cores 0.13 0.05); starting fcp_stageb, part 2, in results/dev/stage-b-3-part-2
+fcp_stageb: Stage B (docs/stage-b.md), no pass or fail
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 35 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.47 1.46 1.47 as the tool started (15-min limit 1.50); 1.75 1.66 1.55 now
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+values frequency_tol 0.1; sentinel_tol 0.1; max_csw 0; max_host_load 0.5; rounds 11; max_reruns 3; batch_pause_s 0.1; batch_pause_kind spin; batch_pause_place untimed_then_pause_then_timed; probe_pause_s 0.1; probe_pause_place once_before_first_doubling; probe_min_ns 100000; round_pause_s 1 (spin); load_window_s 1 (spin opens each length); ref_batches 31; ref_warm_s 0.3; ref_frequency_guard 4.415e9 0.01; sentinel_n 1024; flag6_extra_trigger 1; void_b logical_batches_with_sentinel; seed 0x4643505354474333; bands 8,256,4096,65536,1048576; max_load15 1.5; plans 10130; lengths_sha256 0e59170134deb2c12654d35cb18490f7be23629dfbde216e5bb08552694e81c3; battery_gate AC Power, ExternalConnected 1, InstantAmperage 0 to 100 mA, FullyCharged 1 or IsCharging 0, InstantAmperage or ExternalConnected unread fails, FullyCharged and IsCharging both unread fails, adapter watts recorded not checked; battery_during ExternalConnected 1 and InstantAmperage -100 to 100 mA, read before each length and at the end, one per UpdateTime, listed with no threshold; deviation 5
+sentinel m 64  1768.9 ns/call  4.414 GHz
+part 2 of run 3: 137 of 160 lengths left
+1/137 n 8269  plans 64  missing 0  batch re-runs 1  round re-runs 0
+2/137 n 285979  plans 64  missing 17  batch re-runs 424  round re-runs 0
+3/137 n 10  plans 60  missing 0  batch re-runs 1  round re-runs 1
+4/137 n 121501  plans 64  missing 0  batch re-runs 43  round re-runs 0
+5/137 n 2266  plans 64  missing 0  batch re-runs 3  round re-runs 1
+6/137 n 604801  plans 64  missing 9  batch re-runs 419  round re-runs 0
+7/137 n 216091  plans 64  missing 0  batch re-runs 99  round re-runs 0
+8/137 n 12  plans 61  missing 0  batch re-runs 0  round re-runs 0
+9/137 n 96491  plans 64  missing 0  batch re-runs 78  round re-runs 1
+10/137 n 1024  plans 57  missing 0  batch re-runs 0  round re-runs 1
+11/137 n 1344  plans 63  missing 0  batch re-runs 2  round re-runs 0
+12/137 n 211681  plans 64  missing 1  batch re-runs 91  round re-runs 1
+13/137 n 50176  plans 64  missing 0  batch re-runs 7  round re-runs 0
+14/137 n 13049  plans 64  missing 0  batch re-runs 3  round re-runs 0
+15/137 n 23  plans 61  missing 0  batch re-runs 1  round re-runs 0
+16/137 n 524288  plans 60  missing 0  batch re-runs 22  round re-runs 0
+17/137 n 6912  plans 63  missing 0  batch re-runs 1  round re-runs 2
+18/137 n 126  plans 63  missing 0  batch re-runs 0  round re-runs 0
+19/137 n 10584  plans 64  missing 0  batch re-runs 0  round re-runs 0
+20/137 n 113400  plans 62  missing 0  batch re-runs 8  round re-runs 0
+21/137 n 140263  plans 64  missing 0  batch re-runs 122  round re-runs 1
+22/137 n 560  plans 64  missing 0  batch re-runs 0  round re-runs 0
+23/137 n 18144  plans 63  missing 0  batch re-runs 2  round re-runs 0
+24/137 n 2400  plans 64  missing 0  batch re-runs 0  round re-runs 1
+25/137 n 64  plans 57  missing 0  batch re-runs 0  round re-runs 0
+26/137 n 30161  plans 63  missing 0  batch re-runs 11  round re-runs 0
+27/137 n 54880  plans 64  missing 0  batch re-runs 6  round re-runs 0
+28/137 n 6229  plans 64  missing 0  batch re-runs 6  round re-runs 0
+29/137 n 966056  plans 64  missing 24  batch re-runs 963  round re-runs 0
+30/137 n 20813  plans 63  missing 0  batch re-runs 15  round re-runs 0
+31/137 n 15120  plans 63  missing 0  batch re-runs 2  round re-runs 0
+32/137 n 65536  plans 60  missing 0  batch re-runs 2  round re-runs 0
+33/137 n 70451  plans 64  missing 0  batch re-runs 67  round re-runs 3
+34/137 n 50177  plans 64  missing 0  batch re-runs 9  round re-runs 0
+35/137 n 675  plans 64  missing 0  batch re-runs 0  round re-runs 0
+36/137 n 1600  plans 64  missing 0  batch re-runs 0  round re-runs 0
+37/137 n 3137  plans 64  missing 0  batch re-runs 1  round re-runs 1
+38/137 n 2613  plans 64  missing 0  batch re-runs 1  round re-runs 0
+39/137 n 123  plans 64  missing 0  batch re-runs 0  round re-runs 0
+40/137 n 2016  lost whole (round flags)  batch re-runs 0  round re-runs 3; waiting for a quiet Mac
+40/137 n 2016  waited 840 s, 28 windows: quiet
+40/137 n 2016 try 2  plans 64  missing 0  batch re-runs 3  round re-runs 1
+41/137 n 63  plans 62  missing 0  batch re-runs 0  round re-runs 1
+42/137 n 163  plans 64  missing 0  batch re-runs 3  round re-runs 0
+43/137 n 43  plans 62  missing 0  batch re-runs 0  round re-runs 0
+44/137 n 46303  plans 64  missing 0  batch re-runs 40  round re-runs 3
+45/137 n 42337  plans 63  missing 0  batch re-runs 21  round re-runs 0
+46/137 n 21168  plans 64  missing 0  batch re-runs 4  round re-runs 0
+47/137 n 172439  plans 64  missing 0  batch re-runs 162  round re-runs 2
+48/137 n 4608  plans 64  missing 0  batch re-runs 0  round re-runs 0
+49/137 n 4149  plans 63  missing 0  batch re-runs 4  round re-runs 1
+50/137 n 83  plans 64  missing 0  batch re-runs 0  round re-runs 0
+51/137 n 16384  plans 60  missing 0  batch re-runs 3  round re-runs 1
+52/137 n 420175  plans 64  missing 0  batch re-runs 57  round re-runs 1
+53/137 n 3036  plans 64  missing 0  batch re-runs 0  round re-runs 0
+54/137 n 43991  plans 64  missing 0  batch re-runs 25  round re-runs 0
+55/137 n 1237  plans 64  missing 0  batch re-runs 1  round re-runs 0
+56/137 n 73  plans 64  missing 0  batch re-runs 0  round re-runs 0
+57/137 n 165888  plans 64  missing 0  batch re-runs 11  round re-runs 0
+58/137 n 1176  plans 64  missing 0  batch re-runs 0  round re-runs 0
+59/137 n 235298  plans 64  missing 0  batch re-runs 28  round re-runs 0
+60/137 n 1621  plans 64  missing 0  batch re-runs 1  round re-runs 1
+61/137 n 421  plans 64  missing 0  batch re-runs 0  round re-runs 0
+62/137 n 3181  plans 64  missing 0  batch re-runs 3  round re-runs 0
+63/137 n 127  plans 63  missing 0  batch re-runs 1  round re-runs 0
+64/137 n 551  plans 64  missing 0  batch re-runs 0  round re-runs 0
+65/137 n 111  plans 64  missing 0  batch re-runs 1  round re-runs 2
+66/137 n 3457  plans 63  missing 0  batch re-runs 4  round re-runs 2
+67/137 n 4201  plans 64  missing 0  batch re-runs 2  round re-runs 0
+68/137 n 67228  plans 64  missing 0  batch re-runs 7  round re-runs 0
+69/137 n 19  plans 62  missing 0  batch re-runs 2  round re-runs 0
+70/137 n 245  plans 64  missing 0  batch re-runs 0  round re-runs 0
+71/137 n 85  plans 63  missing 0  batch re-runs 1  round re-runs 0
+72/137 n 173  plans 63  missing 0  batch re-runs 0  round re-runs 0
+73/137 n 317520  plans 64  missing 0  batch re-runs 21  round re-runs 0
+74/137 n 350  plans 64  missing 0  batch re-runs 0  round re-runs 0
+75/137 n 437401  plans 64  missing 14  batch re-runs 348  round re-runs 0
+76/137 n 192  plans 64  missing 0  batch re-runs 1  round re-runs 0
+77/137 n 1048576  plans 60  missing 0  batch re-runs 60  round re-runs 0
+78/137 n 7149  plans 64  missing 0  batch re-runs 2  round re-runs 0
+79/137 n 516698  plans 64  missing 19  batch re-runs 493  round re-runs 0
+80/137 n 500000  plans 64  missing 0  batch re-runs 51  round re-runs 0
+81/137 n 11251  plans 64  missing 0  batch re-runs 9  round re-runs 0
+82/137 n 404213  plans 64  missing 18  batch re-runs 452  round re-runs 0
+83/137 n 663552  plans 64  missing 0  batch re-runs 51  round re-runs 0
+84/137 n 271  plans 63  missing 0  batch re-runs 0  round re-runs 0
+85/137 n 33  plans 63  missing 0  batch re-runs 0  round re-runs 0
+86/137 n 500  plans 63  missing 0  batch re-runs 0  round re-runs 0
+87/137 n 25  plans 62  missing 0  batch re-runs 0  round re-runs 0
+88/137 n 72  plans 64  missing 0  batch re-runs 0  round re-runs 0
+89/137 n 168  plans 64  missing 0  batch re-runs 6  round re-runs 0
+90/137 n 8712  plans 64  missing 0  batch re-runs 3  round re-runs 1
+91/137 n 804  lost whole (round flags)  batch re-runs 6  round re-runs 3; waiting for a quiet Mac
+91/137 n 804  waited 300 s, 10 windows: quiet
+91/137 n 804 try 2  plans 64  missing 0  batch re-runs 0  round re-runs 0
+92/137 n 23041  plans 64  missing 0  batch re-runs 6  round re-runs 0
+93/137 n 10368  plans 64  missing 0  batch re-runs 0  round re-runs 0
+94/137 n 714420  plans 64  missing 0  batch re-runs 88  round re-runs 0
+95/137 n 236196  plans 64  missing 0  batch re-runs 10  round re-runs 0
+96/137 n 13721  plans 64  missing 0  batch re-runs 4  round re-runs 0
+97/137 n 393660  plans 64  missing 0  batch re-runs 27  round re-runs 0
+98/137 n 1637  plans 64  missing 0  batch re-runs 0  round re-runs 0
+99/137 n 140  plans 64  missing 0  batch re-runs 0  round re-runs 0
+100/137 n 100  plans 64  missing 0  batch re-runs 1  round re-runs 0
+101/137 n 4050  plans 64  missing 0  batch re-runs 4  round re-runs 0
+102/137 n 2401  plans 64  missing 0  batch re-runs 0  round re-runs 0
+103/137 n 241  plans 63  missing 0  batch re-runs 1  round re-runs 0
+104/137 n 30241  plans 64  missing 0  batch re-runs 13  round re-runs 0
+105/137 n 214326  plans 64  missing 0  batch re-runs 16  round re-runs 1
+106/137 n 25600  plans 64  missing 0  batch re-runs 1  round re-runs 0
+107/137 n 31  plans 63  missing 0  batch re-runs 0  round re-runs 0
+108/137 n 22273  plans 64  missing 0  batch re-runs 17  round re-runs 1
+109/137 n 144949  plans 64  missing 0  batch re-runs 142  round re-runs 1
+110/137 n 240  plans 64  missing 0  batch re-runs 0  round re-runs 0
+111/137 n 448  plans 62  missing 0  batch re-runs 1  round re-runs 0
+112/137 n 16807  plans 64  missing 0  batch re-runs 0  round re-runs 0
+113/137 n 1051  plans 64  missing 0  batch re-runs 0  round re-runs 1
+114/137 n 450  plans 64  missing 0  batch re-runs 0  round re-runs 0
+115/137 n 26  plans 62  missing 0  batch re-runs 1  round re-runs 0
+116/137 n 36015  plans 64  missing 0  batch re-runs 5  round re-runs 0
+117/137 n 2083  plans 64  missing 0  batch re-runs 0  round re-runs 0
+118/137 n 74384  plans 64  missing 0  batch re-runs 58  round re-runs 0
+119/137 n 125441  plans 63  missing 0  batch re-runs 55  round re-runs 0
+120/137 n 587  plans 63  missing 0  batch re-runs 1  round re-runs 0
+121/137 n 62208  plans 64  missing 0  batch re-runs 2  round re-runs 0
+122/137 n 204120  plans 64  missing 0  batch re-runs 11  round re-runs 0
+123/137 n 117  plans 64  missing 0  batch re-runs 0  round re-runs 0
+124/137 n 179  plans 64  missing 0  batch re-runs 0  round re-runs 0
+125/137 n 101833  plans 64  missing 0  batch re-runs 48  round re-runs 0
+126/137 n 4421  plans 64  missing 0  batch re-runs 0  round re-runs 0
+127/137 n 45360  plans 64  missing 0  batch re-runs 2  round re-runs 0
+128/137 n 785033  plans 64  missing 27  batch re-runs 1272  round re-runs 5
+129/137 n 720  lost whole (round flags)  batch re-runs 0  round re-runs 3; waiting for a quiet Mac
+129/137 n 720  waited 2011 s, 67 windows: quiet
+129/137 n 720 try 2  lost whole (round flags)  batch re-runs 0  round re-runs 3; waiting for a quiet Mac
+129/137 n 720 try 2  waited 5942 s, 198 windows: quiet
+129/137 n 720 try 3  plans 64  missing 0  batch re-runs 0  round re-runs 1
+130/137 n 256  plans 56  missing 0  batch re-runs 0  round re-runs 0
+131/137 n 306441  plans 64  missing 17  batch re-runs 461  round re-runs 0
+132/137 n 233  plans 64  missing 0  batch re-runs 0  round re-runs 0
+133/137 n 757  plans 64  missing 0  batch re-runs 0  round re-runs 0
+134/137 n 89  plans 64  missing 0  batch re-runs 0  round re-runs 0
+135/137 n 349  plans 64  missing 0  batch re-runs 0  round re-runs 0
+136/137 n 301  plans 64  missing 0  batch re-runs 0  round re-runs 0
+137/137 n 1089  plans 64  missing 0  batch re-runs 0  round re-runs 0
+battery: 142 reads, 142 distinct updates, 141 in condition, share 0.9930 (information; no threshold applies)
+battery out of condition before n 42337 (length 45): InstantAmperage -241 mA, ExternalConnected 1
+adapter watts changed before n 42337 (length 45): 35 W to 17 W
+Stage B, no pass or fail: 9947 of 10130 plans present; incomplete 0
+20 Dec 08:24  every length is timed: run 3 is finished
