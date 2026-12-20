@@ -134,6 +134,13 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                                              const planner::model::theta *b2_1,
                                              const frozen_accuracy *accuracy = nullptr);
 
+// The null control's tables (docs/prereg.md §5, docs/gate.md §6): its one session, a valid
+// rehearsal of S1 on the null control's list, read three times, as S1, S2 and S3, each copy_f in
+// b1fit_f's column. The files are an S set's. tables_of refuses the null control's list, and this
+// refuses any other.
+std::map<std::string, std::string> null_control_tables(const attempt &a,
+                                                       const std::vector<slot::list_row> &rows);
+
 // The SHA-256 the list's comments give for B2_1's θ file; "" when they give none.
 std::string theta_sha_in(const std::string &list_text);
 

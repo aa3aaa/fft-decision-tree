@@ -1,0 +1,966 @@
+# fcp_slotlist: S1 rehearsal list, the null control: copy_f is b2_f's plan again
+# lengths 160, audit places 0, vdsp none
+# b2_1 theta results/dev/stage-b-fits/b2_1.txt sha256 3899b0799db9759dd79fc7cea648da257edbd1479408fbf4b68dd77aeda7062b
+# b2_2 theta results/dev/stage-b-fits/b2_2.txt sha256 d340cc75da5591ff8c69f438413683dbfb331709089b5adf2c4a1ff478bc04db
+# b2_3 theta results/dev/stage-b-fits/b2_3.txt sha256 bc8a4218af628fca8c95c2931a79ab5d6b7e4be9fd923999be70444b47d5b8c5
+n	role	tree	sha256
+10	b2_1	stockham 10 dit [5 2]	e9ebb4580d4422eb4fa93d451783c28ea76d347a51b53c059b03aa74f5ed6967
+10	b2_2	stockham 10 dit [5 2]	e9ebb4580d4422eb4fa93d451783c28ea76d347a51b53c059b03aa74f5ed6967
+10	b2_3	stockham 10 dit [5 2]	e9ebb4580d4422eb4fa93d451783c28ea76d347a51b53c059b03aa74f5ed6967
+10	copy_1	stockham 10 dit [5 2]	e9ebb4580d4422eb4fa93d451783c28ea76d347a51b53c059b03aa74f5ed6967
+10	copy_2	stockham 10 dit [5 2]	e9ebb4580d4422eb4fa93d451783c28ea76d347a51b53c059b03aa74f5ed6967
+10	copy_3	stockham 10 dit [5 2]	e9ebb4580d4422eb4fa93d451783c28ea76d347a51b53c059b03aa74f5ed6967
+11	b2_1	direct 11	420105dfee8fb51a1845bce61e22c0453b87d0463539b8dfe1755cf8ad578e54
+11	b2_2	direct 11	420105dfee8fb51a1845bce61e22c0453b87d0463539b8dfe1755cf8ad578e54
+11	b2_3	direct 11	420105dfee8fb51a1845bce61e22c0453b87d0463539b8dfe1755cf8ad578e54
+11	copy_1	direct 11	420105dfee8fb51a1845bce61e22c0453b87d0463539b8dfe1755cf8ad578e54
+11	copy_2	direct 11	420105dfee8fb51a1845bce61e22c0453b87d0463539b8dfe1755cf8ad578e54
+11	copy_3	direct 11	420105dfee8fb51a1845bce61e22c0453b87d0463539b8dfe1755cf8ad578e54
+12	b2_1	stockham 12 dif [3 4]	6b751bd3911de3d34be14adc1981c1703049bf27a571ef0d9311dc1ef7afc981
+12	b2_2	stockham 12 dif [3 4]	6b751bd3911de3d34be14adc1981c1703049bf27a571ef0d9311dc1ef7afc981
+12	b2_3	stockham 12 dif [3 4]	6b751bd3911de3d34be14adc1981c1703049bf27a571ef0d9311dc1ef7afc981
+12	copy_1	stockham 12 dif [3 4]	6b751bd3911de3d34be14adc1981c1703049bf27a571ef0d9311dc1ef7afc981
+12	copy_2	stockham 12 dif [3 4]	6b751bd3911de3d34be14adc1981c1703049bf27a571ef0d9311dc1ef7afc981
+12	copy_3	stockham 12 dif [3 4]	6b751bd3911de3d34be14adc1981c1703049bf27a571ef0d9311dc1ef7afc981
+16	b2_1	codelet 16	b6eb85378948cce9135d488b6361009fece31dc225aa304a0433a3220896a819
+16	b2_2	codelet 16	b6eb85378948cce9135d488b6361009fece31dc225aa304a0433a3220896a819
+16	b2_3	codelet 16	b6eb85378948cce9135d488b6361009fece31dc225aa304a0433a3220896a819
+16	copy_1	codelet 16	b6eb85378948cce9135d488b6361009fece31dc225aa304a0433a3220896a819
+16	copy_2	codelet 16	b6eb85378948cce9135d488b6361009fece31dc225aa304a0433a3220896a819
+16	copy_3	codelet 16	b6eb85378948cce9135d488b6361009fece31dc225aa304a0433a3220896a819
+19	b2_1	rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [3 3 2])	66cce254cccf1952640539bfc3c6f1b6a36c84f5a2129dd4dadd0df3fc0d68d7
+19	b2_2	rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [3 3 2])	66cce254cccf1952640539bfc3c6f1b6a36c84f5a2129dd4dadd0df3fc0d68d7
+19	b2_3	rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [3 3 2])	66cce254cccf1952640539bfc3c6f1b6a36c84f5a2129dd4dadd0df3fc0d68d7
+19	copy_1	rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [3 3 2])	66cce254cccf1952640539bfc3c6f1b6a36c84f5a2129dd4dadd0df3fc0d68d7
+19	copy_2	rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [3 3 2])	66cce254cccf1952640539bfc3c6f1b6a36c84f5a2129dd4dadd0df3fc0d68d7
+19	copy_3	rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [3 3 2])	66cce254cccf1952640539bfc3c6f1b6a36c84f5a2129dd4dadd0df3fc0d68d7
+21	b2_1	stockham 21 dif [3 7]	45b836b95759ac250979ab61fb7420a5d87b64a6216d128ee73fd7e39970aa84
+21	b2_2	stockham 21 dif [3 7]	45b836b95759ac250979ab61fb7420a5d87b64a6216d128ee73fd7e39970aa84
+21	b2_3	stockham 21 dif [3 7]	45b836b95759ac250979ab61fb7420a5d87b64a6216d128ee73fd7e39970aa84
+21	copy_1	stockham 21 dif [3 7]	45b836b95759ac250979ab61fb7420a5d87b64a6216d128ee73fd7e39970aa84
+21	copy_2	stockham 21 dif [3 7]	45b836b95759ac250979ab61fb7420a5d87b64a6216d128ee73fd7e39970aa84
+21	copy_3	stockham 21 dif [3 7]	45b836b95759ac250979ab61fb7420a5d87b64a6216d128ee73fd7e39970aa84
+23	b2_1	rader 23 b M=49 K=6 fuse (stockham 49 dif [7 7]) (stockham 49 dit [7 7])	639e8529b275ccf93fbdc31cfbe5ef5dc16a3cae07b8535b1b1ee3d9dbdb71ba
+23	b2_2	rader 23 b M=49 K=6 fuse (stockham 49 dif [7 7]) (stockham 49 dit [7 7])	639e8529b275ccf93fbdc31cfbe5ef5dc16a3cae07b8535b1b1ee3d9dbdb71ba
+23	b2_3	rader 23 b M=49 K=6 fuse (stockham 49 dif [7 7]) (stockham 49 dit [7 7])	639e8529b275ccf93fbdc31cfbe5ef5dc16a3cae07b8535b1b1ee3d9dbdb71ba
+23	copy_1	rader 23 b M=49 K=6 fuse (stockham 49 dif [7 7]) (stockham 49 dit [7 7])	639e8529b275ccf93fbdc31cfbe5ef5dc16a3cae07b8535b1b1ee3d9dbdb71ba
+23	copy_2	rader 23 b M=49 K=6 fuse (stockham 49 dif [7 7]) (stockham 49 dit [7 7])	639e8529b275ccf93fbdc31cfbe5ef5dc16a3cae07b8535b1b1ee3d9dbdb71ba
+23	copy_3	rader 23 b M=49 K=6 fuse (stockham 49 dif [7 7]) (stockham 49 dit [7 7])	639e8529b275ccf93fbdc31cfbe5ef5dc16a3cae07b8535b1b1ee3d9dbdb71ba
+25	b2_1	stockham 25 dif [5 5]	a06851efdd5ac9217a42e934a397b2be83f54fd1ee4403a3022e98a949069602
+25	b2_2	stockham 25 dif [5 5]	a06851efdd5ac9217a42e934a397b2be83f54fd1ee4403a3022e98a949069602
+25	b2_3	stockham 25 dif [5 5]	a06851efdd5ac9217a42e934a397b2be83f54fd1ee4403a3022e98a949069602
+25	copy_1	stockham 25 dif [5 5]	a06851efdd5ac9217a42e934a397b2be83f54fd1ee4403a3022e98a949069602
+25	copy_2	stockham 25 dif [5 5]	a06851efdd5ac9217a42e934a397b2be83f54fd1ee4403a3022e98a949069602
+25	copy_3	stockham 25 dif [5 5]	a06851efdd5ac9217a42e934a397b2be83f54fd1ee4403a3022e98a949069602
+26	b2_1	stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	7ea418eb59b2a28af36815db98d6a065d3fa187ab2ef11dc327054b7fe7ab3a0
+26	b2_2	stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	7ea418eb59b2a28af36815db98d6a065d3fa187ab2ef11dc327054b7fe7ab3a0
+26	b2_3	stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	7ea418eb59b2a28af36815db98d6a065d3fa187ab2ef11dc327054b7fe7ab3a0
+26	copy_1	stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	7ea418eb59b2a28af36815db98d6a065d3fa187ab2ef11dc327054b7fe7ab3a0
+26	copy_2	stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	7ea418eb59b2a28af36815db98d6a065d3fa187ab2ef11dc327054b7fe7ab3a0
+26	copy_3	stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	7ea418eb59b2a28af36815db98d6a065d3fa187ab2ef11dc327054b7fe7ab3a0
+31	b2_1	rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [5 3 2])) (stockham 30 dit [5 3 2])	c10260a45feeadb0d99ab326a45fc0820c06ccad58b023bfe7923b9562288a8a
+31	b2_2	rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [5 3 2])) (stockham 30 dit [5 3 2])	c10260a45feeadb0d99ab326a45fc0820c06ccad58b023bfe7923b9562288a8a
+31	b2_3	rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [5 3 2])) (stockham 30 dit [5 3 2])	c10260a45feeadb0d99ab326a45fc0820c06ccad58b023bfe7923b9562288a8a
+31	copy_1	rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [5 3 2])) (stockham 30 dit [5 3 2])	c10260a45feeadb0d99ab326a45fc0820c06ccad58b023bfe7923b9562288a8a
+31	copy_2	rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [5 3 2])) (stockham 30 dit [5 3 2])	c10260a45feeadb0d99ab326a45fc0820c06ccad58b023bfe7923b9562288a8a
+31	copy_3	rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [5 3 2])) (stockham 30 dit [5 3 2])	c10260a45feeadb0d99ab326a45fc0820c06ccad58b023bfe7923b9562288a8a
+33	b2_1	stockham 33 dit [11 3] (rader 11 a M=10 K=4 fuse (adapter 10 to_scratch (stockham 10 dif [5 2])) (stockham 10 dit [2 5]))	e992b54e251a6e5e6ee30130a693e955dd81d6445f6f67d2228d444073fff27a
+33	b2_2	stockham 33 dit [11 3] (rader 11 a M=10 K=4 fuse (adapter 10 to_scratch (stockham 10 dif [5 2])) (stockham 10 dit [2 5]))	e992b54e251a6e5e6ee30130a693e955dd81d6445f6f67d2228d444073fff27a
+33	b2_3	stockham 33 dit [11 3] (rader 11 a M=10 K=4 fuse (adapter 10 to_scratch (stockham 10 dif [5 2])) (stockham 10 dit [2 5]))	e992b54e251a6e5e6ee30130a693e955dd81d6445f6f67d2228d444073fff27a
+33	copy_1	stockham 33 dit [11 3] (rader 11 a M=10 K=4 fuse (adapter 10 to_scratch (stockham 10 dif [5 2])) (stockham 10 dit [2 5]))	e992b54e251a6e5e6ee30130a693e955dd81d6445f6f67d2228d444073fff27a
+33	copy_2	stockham 33 dit [11 3] (rader 11 a M=10 K=4 fuse (adapter 10 to_scratch (stockham 10 dif [5 2])) (stockham 10 dit [2 5]))	e992b54e251a6e5e6ee30130a693e955dd81d6445f6f67d2228d444073fff27a
+33	copy_3	stockham 33 dit [11 3] (rader 11 a M=10 K=4 fuse (adapter 10 to_scratch (stockham 10 dif [5 2])) (stockham 10 dit [2 5]))	e992b54e251a6e5e6ee30130a693e955dd81d6445f6f67d2228d444073fff27a
+35	b2_1	stockham 35 dif [5 7]	dd2555c50bd518b85f47962c3ae8628b096cf6cf2b14a3d8bb75e9c513b83be9
+35	b2_2	stockham 35 dif [5 7]	dd2555c50bd518b85f47962c3ae8628b096cf6cf2b14a3d8bb75e9c513b83be9
+35	b2_3	stockham 35 dif [5 7]	dd2555c50bd518b85f47962c3ae8628b096cf6cf2b14a3d8bb75e9c513b83be9
+35	copy_1	stockham 35 dif [5 7]	dd2555c50bd518b85f47962c3ae8628b096cf6cf2b14a3d8bb75e9c513b83be9
+35	copy_2	stockham 35 dif [5 7]	dd2555c50bd518b85f47962c3ae8628b096cf6cf2b14a3d8bb75e9c513b83be9
+35	copy_3	stockham 35 dif [5 7]	dd2555c50bd518b85f47962c3ae8628b096cf6cf2b14a3d8bb75e9c513b83be9
+42	b2_1	stockham 42 dit [7 3 2]	83546b55b3b58423826042067c5c617c6391efcad0571c989b10919482c676c0
+42	b2_2	stockham 42 dit [7 3 2]	83546b55b3b58423826042067c5c617c6391efcad0571c989b10919482c676c0
+42	b2_3	stockham 42 dit [7 3 2]	83546b55b3b58423826042067c5c617c6391efcad0571c989b10919482c676c0
+42	copy_1	stockham 42 dit [7 3 2]	83546b55b3b58423826042067c5c617c6391efcad0571c989b10919482c676c0
+42	copy_2	stockham 42 dit [7 3 2]	83546b55b3b58423826042067c5c617c6391efcad0571c989b10919482c676c0
+42	copy_3	stockham 42 dit [7 3 2]	83546b55b3b58423826042067c5c617c6391efcad0571c989b10919482c676c0
+43	b2_1	rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [7 3 2])	ef399cee92969e9f464c13c385b0c4bc4c075f09f3df450d1c08f06d7acd425a
+43	b2_2	rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [7 3 2])	ef399cee92969e9f464c13c385b0c4bc4c075f09f3df450d1c08f06d7acd425a
+43	b2_3	rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [7 3 2])	ef399cee92969e9f464c13c385b0c4bc4c075f09f3df450d1c08f06d7acd425a
+43	copy_1	rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [7 3 2])	ef399cee92969e9f464c13c385b0c4bc4c075f09f3df450d1c08f06d7acd425a
+43	copy_2	rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [7 3 2])	ef399cee92969e9f464c13c385b0c4bc4c075f09f3df450d1c08f06d7acd425a
+43	copy_3	rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [7 3 2])	ef399cee92969e9f464c13c385b0c4bc4c075f09f3df450d1c08f06d7acd425a
+47	b2_1	rader 47 b M=96 K=7 fuse (stockham 96 dit [8 4 3]) (stockham 96 dit [4 8 3])	a1d0a02a3296c8f34c5c60123619bf5843442aa7a1a3a03397b52db8551a6365
+47	b2_2	rader 47 b M=96 K=7 fuse (stockham 96 dit [8 4 3]) (stockham 96 dit [4 8 3])	a1d0a02a3296c8f34c5c60123619bf5843442aa7a1a3a03397b52db8551a6365
+47	b2_3	rader 47 b M=96 K=7 fuse (stockham 96 dit [8 4 3]) (stockham 96 dit [4 8 3])	a1d0a02a3296c8f34c5c60123619bf5843442aa7a1a3a03397b52db8551a6365
+47	copy_1	rader 47 b M=96 K=7 fuse (stockham 96 dit [8 4 3]) (stockham 96 dit [4 8 3])	a1d0a02a3296c8f34c5c60123619bf5843442aa7a1a3a03397b52db8551a6365
+47	copy_2	rader 47 b M=96 K=7 fuse (stockham 96 dit [8 4 3]) (stockham 96 dit [4 8 3])	a1d0a02a3296c8f34c5c60123619bf5843442aa7a1a3a03397b52db8551a6365
+47	copy_3	rader 47 b M=96 K=7 fuse (stockham 96 dit [8 4 3]) (stockham 96 dit [4 8 3])	a1d0a02a3296c8f34c5c60123619bf5843442aa7a1a3a03397b52db8551a6365
+63	b2_1	stockham 63 dit [7 3 3]	30b559371f00908ffa99712411792033f8ab6fdb8ab77c66e0f8467ea993e2df
+63	b2_2	stockham 63 dit [7 3 3]	30b559371f00908ffa99712411792033f8ab6fdb8ab77c66e0f8467ea993e2df
+63	b2_3	stockham 63 dit [7 3 3]	30b559371f00908ffa99712411792033f8ab6fdb8ab77c66e0f8467ea993e2df
+63	copy_1	stockham 63 dit [7 3 3]	30b559371f00908ffa99712411792033f8ab6fdb8ab77c66e0f8467ea993e2df
+63	copy_2	stockham 63 dit [7 3 3]	30b559371f00908ffa99712411792033f8ab6fdb8ab77c66e0f8467ea993e2df
+63	copy_3	stockham 63 dit [7 3 3]	30b559371f00908ffa99712411792033f8ab6fdb8ab77c66e0f8467ea993e2df
+64	b2_1	stockham 64 dit [8 8]	8fed93e7a6004389a4ce4b2e49cdf983256804b4c20f08147567dcebeed29962
+64	b2_2	stockham 64 dit [8 8]	8fed93e7a6004389a4ce4b2e49cdf983256804b4c20f08147567dcebeed29962
+64	b2_3	stockham 64 dit [8 8]	8fed93e7a6004389a4ce4b2e49cdf983256804b4c20f08147567dcebeed29962
+64	copy_1	stockham 64 dit [8 8]	8fed93e7a6004389a4ce4b2e49cdf983256804b4c20f08147567dcebeed29962
+64	copy_2	stockham 64 dit [8 8]	8fed93e7a6004389a4ce4b2e49cdf983256804b4c20f08147567dcebeed29962
+64	copy_3	stockham 64 dit [8 8]	8fed93e7a6004389a4ce4b2e49cdf983256804b4c20f08147567dcebeed29962
+70	b2_1	stockham 70 dit [7 5 2]	18a5d326cfaebe0668cdf2c9166ccb8f48edfb8ba414898bbafdec653fbe17b7
+70	b2_2	stockham 70 dit [7 5 2]	18a5d326cfaebe0668cdf2c9166ccb8f48edfb8ba414898bbafdec653fbe17b7
+70	b2_3	stockham 70 dit [7 5 2]	18a5d326cfaebe0668cdf2c9166ccb8f48edfb8ba414898bbafdec653fbe17b7
+70	copy_1	stockham 70 dit [7 5 2]	18a5d326cfaebe0668cdf2c9166ccb8f48edfb8ba414898bbafdec653fbe17b7
+70	copy_2	stockham 70 dit [7 5 2]	18a5d326cfaebe0668cdf2c9166ccb8f48edfb8ba414898bbafdec653fbe17b7
+70	copy_3	stockham 70 dit [7 5 2]	18a5d326cfaebe0668cdf2c9166ccb8f48edfb8ba414898bbafdec653fbe17b7
+72	b2_1	stockham 72 dit [8 3 3]	9bc0fd07fd06368ce3af37bf115b5b8c324a2d47a8d6390e65ef1c2323f61e1b
+72	b2_2	stockham 72 dit [8 3 3]	9bc0fd07fd06368ce3af37bf115b5b8c324a2d47a8d6390e65ef1c2323f61e1b
+72	b2_3	stockham 72 dit [8 3 3]	9bc0fd07fd06368ce3af37bf115b5b8c324a2d47a8d6390e65ef1c2323f61e1b
+72	copy_1	stockham 72 dit [8 3 3]	9bc0fd07fd06368ce3af37bf115b5b8c324a2d47a8d6390e65ef1c2323f61e1b
+72	copy_2	stockham 72 dit [8 3 3]	9bc0fd07fd06368ce3af37bf115b5b8c324a2d47a8d6390e65ef1c2323f61e1b
+72	copy_3	stockham 72 dit [8 3 3]	9bc0fd07fd06368ce3af37bf115b5b8c324a2d47a8d6390e65ef1c2323f61e1b
+73	b2_1	rader 73 a M=72 K=7 fuse (stockham 72 dit [8 3 3] (adapter 8 to_scratch (codelet 8))) (stockham 72 dit [8 3 3])	778e2b1af106297fba28af8392d950d23d0258fe38abcd27aa208e3efb305b2c
+73	b2_2	rader 73 a M=72 K=7 fuse (stockham 72 dit [8 3 3] (adapter 8 to_scratch (codelet 8))) (stockham 72 dit [8 3 3])	778e2b1af106297fba28af8392d950d23d0258fe38abcd27aa208e3efb305b2c
+73	b2_3	rader 73 a M=72 K=7 fuse (stockham 72 dit [8 3 3] (adapter 8 to_scratch (codelet 8))) (stockham 72 dit [8 3 3])	778e2b1af106297fba28af8392d950d23d0258fe38abcd27aa208e3efb305b2c
+73	copy_1	rader 73 a M=72 K=7 fuse (stockham 72 dit [8 3 3] (adapter 8 to_scratch (codelet 8))) (stockham 72 dit [8 3 3])	778e2b1af106297fba28af8392d950d23d0258fe38abcd27aa208e3efb305b2c
+73	copy_2	rader 73 a M=72 K=7 fuse (stockham 72 dit [8 3 3] (adapter 8 to_scratch (codelet 8))) (stockham 72 dit [8 3 3])	778e2b1af106297fba28af8392d950d23d0258fe38abcd27aa208e3efb305b2c
+73	copy_3	rader 73 a M=72 K=7 fuse (stockham 72 dit [8 3 3] (adapter 8 to_scratch (codelet 8))) (stockham 72 dit [8 3 3])	778e2b1af106297fba28af8392d950d23d0258fe38abcd27aa208e3efb305b2c
+83	b2_1	rader 83 b M=168 K=8 fuse (stockham 168 dif [7 3 8]) (stockham 168 dit [7 8 3])	56d785b7810e37197a3650e25ef0515645f37ea4d0949314a2bb01b23574a19b
+83	b2_2	rader 83 b M=168 K=8 fuse (stockham 168 dif [7 3 8]) (stockham 168 dit [7 8 3])	56d785b7810e37197a3650e25ef0515645f37ea4d0949314a2bb01b23574a19b
+83	b2_3	rader 83 b M=168 K=8 fuse (stockham 168 dif [7 3 8]) (stockham 168 dit [7 8 3])	56d785b7810e37197a3650e25ef0515645f37ea4d0949314a2bb01b23574a19b
+83	copy_1	rader 83 b M=168 K=8 fuse (stockham 168 dif [7 3 8]) (stockham 168 dit [7 8 3])	56d785b7810e37197a3650e25ef0515645f37ea4d0949314a2bb01b23574a19b
+83	copy_2	rader 83 b M=168 K=8 fuse (stockham 168 dif [7 3 8]) (stockham 168 dit [7 8 3])	56d785b7810e37197a3650e25ef0515645f37ea4d0949314a2bb01b23574a19b
+83	copy_3	rader 83 b M=168 K=8 fuse (stockham 168 dif [7 3 8]) (stockham 168 dit [7 8 3])	56d785b7810e37197a3650e25ef0515645f37ea4d0949314a2bb01b23574a19b
+85	b2_1	stockham 85 dit [17 5] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4]))	693d65f51e5052e770b5216370751f8aac0e7bdea3e9f3156cba6aa8e8169d75
+85	b2_2	stockham 85 dit [17 5] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4]))	693d65f51e5052e770b5216370751f8aac0e7bdea3e9f3156cba6aa8e8169d75
+85	b2_3	stockham 85 dit [17 5] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4]))	693d65f51e5052e770b5216370751f8aac0e7bdea3e9f3156cba6aa8e8169d75
+85	copy_1	stockham 85 dit [17 5] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4]))	693d65f51e5052e770b5216370751f8aac0e7bdea3e9f3156cba6aa8e8169d75
+85	copy_2	stockham 85 dit [17 5] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4]))	693d65f51e5052e770b5216370751f8aac0e7bdea3e9f3156cba6aa8e8169d75
+85	copy_3	stockham 85 dit [17 5] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4]))	693d65f51e5052e770b5216370751f8aac0e7bdea3e9f3156cba6aa8e8169d75
+89	b2_1	rader 89 b M=175 K=8 fuse (stockham 175 dif [7 5 5]) (stockham 175 dit [5 7 5])	aaf2b137435c280df1e4d64af7cee432b0aff43b3797eb21441b6023224cf1db
+89	b2_2	rader 89 b M=175 K=8 fuse (stockham 175 dif [7 5 5]) (stockham 175 dit [5 7 5])	aaf2b137435c280df1e4d64af7cee432b0aff43b3797eb21441b6023224cf1db
+89	b2_3	rader 89 b M=175 K=8 fuse (stockham 175 dif [5 5 7]) (stockham 175 dit [5 7 5])	193d556738c203c2a591c6f9a5d21fd798c7db32dffd259a9aa216da410bc743
+89	copy_1	rader 89 b M=175 K=8 fuse (stockham 175 dif [7 5 5]) (stockham 175 dit [5 7 5])	aaf2b137435c280df1e4d64af7cee432b0aff43b3797eb21441b6023224cf1db
+89	copy_2	rader 89 b M=175 K=8 fuse (stockham 175 dif [7 5 5]) (stockham 175 dit [5 7 5])	aaf2b137435c280df1e4d64af7cee432b0aff43b3797eb21441b6023224cf1db
+89	copy_3	rader 89 b M=175 K=8 fuse (stockham 175 dif [5 5 7]) (stockham 175 dit [5 7 5])	193d556738c203c2a591c6f9a5d21fd798c7db32dffd259a9aa216da410bc743
+100	b2_1	stockham 100 dif [5 5 4]	a3b5ecd5488d27259fc9e215af29fe2ecb2dc236ec19df8d81ee3e78497ca29f
+100	b2_2	stockham 100 dif [5 5 4]	a3b5ecd5488d27259fc9e215af29fe2ecb2dc236ec19df8d81ee3e78497ca29f
+100	b2_3	stockham 100 dif [5 5 4]	a3b5ecd5488d27259fc9e215af29fe2ecb2dc236ec19df8d81ee3e78497ca29f
+100	copy_1	stockham 100 dif [5 5 4]	a3b5ecd5488d27259fc9e215af29fe2ecb2dc236ec19df8d81ee3e78497ca29f
+100	copy_2	stockham 100 dif [5 5 4]	a3b5ecd5488d27259fc9e215af29fe2ecb2dc236ec19df8d81ee3e78497ca29f
+100	copy_3	stockham 100 dif [5 5 4]	a3b5ecd5488d27259fc9e215af29fe2ecb2dc236ec19df8d81ee3e78497ca29f
+111	b2_1	stockham 111 dit [37 3] (rader 37 a M=36 K=6 fuse (adapter 36 to_scratch (stockham 36 dif [3 3 4])) (stockham 36 dit [3 3 4]))	fe03f48c1011974b44710873918abffa9d66a21d604b3e70a6c67fede2966b31
+111	b2_2	stockham 111 dit [37 3] (rader 37 a M=36 K=6 fuse (adapter 36 to_scratch (stockham 36 dif [3 3 4])) (stockham 36 dit [3 3 4]))	fe03f48c1011974b44710873918abffa9d66a21d604b3e70a6c67fede2966b31
+111	b2_3	stockham 111 dit [37 3] (rader 37 a M=36 K=6 fuse (adapter 36 to_scratch (stockham 36 dif [3 3 4])) (stockham 36 dit [3 3 4]))	fe03f48c1011974b44710873918abffa9d66a21d604b3e70a6c67fede2966b31
+111	copy_1	stockham 111 dit [37 3] (rader 37 a M=36 K=6 fuse (adapter 36 to_scratch (stockham 36 dif [3 3 4])) (stockham 36 dit [3 3 4]))	fe03f48c1011974b44710873918abffa9d66a21d604b3e70a6c67fede2966b31
+111	copy_2	stockham 111 dit [37 3] (rader 37 a M=36 K=6 fuse (adapter 36 to_scratch (stockham 36 dif [3 3 4])) (stockham 36 dit [3 3 4]))	fe03f48c1011974b44710873918abffa9d66a21d604b3e70a6c67fede2966b31
+111	copy_3	stockham 111 dit [37 3] (rader 37 a M=36 K=6 fuse (adapter 36 to_scratch (stockham 36 dif [3 3 4])) (stockham 36 dit [3 3 4]))	fe03f48c1011974b44710873918abffa9d66a21d604b3e70a6c67fede2966b31
+117	b2_1	stockham 117 dit [13 3 3] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	a291f5ea7d8912ab78a0a8810f18f576abeb7ddf753b2ac49e3c210ff8038641
+117	b2_2	stockham 117 dit [13 3 3] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	a291f5ea7d8912ab78a0a8810f18f576abeb7ddf753b2ac49e3c210ff8038641
+117	b2_3	stockham 117 dit [13 3 3] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	a291f5ea7d8912ab78a0a8810f18f576abeb7ddf753b2ac49e3c210ff8038641
+117	copy_1	stockham 117 dit [13 3 3] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	a291f5ea7d8912ab78a0a8810f18f576abeb7ddf753b2ac49e3c210ff8038641
+117	copy_2	stockham 117 dit [13 3 3] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	a291f5ea7d8912ab78a0a8810f18f576abeb7ddf753b2ac49e3c210ff8038641
+117	copy_3	stockham 117 dit [13 3 3] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	a291f5ea7d8912ab78a0a8810f18f576abeb7ddf753b2ac49e3c210ff8038641
+123	b2_1	stockham 123 dit [41 3] (rader 41 a M=40 K=6 fuse (adapter 40 to_scratch (stockham 40 dif [5 8])) (stockham 40 dit [5 8]))	7b28758b26b5117fbd8157ea2cea8a99b2e21f52123923454b6ec2b4443266bb
+123	b2_2	stockham 123 dit [41 3] (rader 41 a M=40 K=6 fuse (adapter 40 to_scratch (stockham 40 dif [5 8])) (stockham 40 dit [5 8]))	7b28758b26b5117fbd8157ea2cea8a99b2e21f52123923454b6ec2b4443266bb
+123	b2_3	stockham 123 dit [41 3] (rader 41 a M=40 K=6 fuse (adapter 40 to_scratch (stockham 40 dif [5 8])) (stockham 40 dit [5 8]))	7b28758b26b5117fbd8157ea2cea8a99b2e21f52123923454b6ec2b4443266bb
+123	copy_1	stockham 123 dit [41 3] (rader 41 a M=40 K=6 fuse (adapter 40 to_scratch (stockham 40 dif [5 8])) (stockham 40 dit [5 8]))	7b28758b26b5117fbd8157ea2cea8a99b2e21f52123923454b6ec2b4443266bb
+123	copy_2	stockham 123 dit [41 3] (rader 41 a M=40 K=6 fuse (adapter 40 to_scratch (stockham 40 dif [5 8])) (stockham 40 dit [5 8]))	7b28758b26b5117fbd8157ea2cea8a99b2e21f52123923454b6ec2b4443266bb
+123	copy_3	stockham 123 dit [41 3] (rader 41 a M=40 K=6 fuse (adapter 40 to_scratch (stockham 40 dif [5 8])) (stockham 40 dit [5 8]))	7b28758b26b5117fbd8157ea2cea8a99b2e21f52123923454b6ec2b4443266bb
+126	b2_1	stockham 126 dit [7 3 3 2]	9e5127c001564d837b59a98d83ccfb63adca73c88b2c35e6ee6224f28592afb9
+126	b2_2	stockham 126 dit [7 3 3 2]	9e5127c001564d837b59a98d83ccfb63adca73c88b2c35e6ee6224f28592afb9
+126	b2_3	stockham 126 dit [7 3 3 2]	9e5127c001564d837b59a98d83ccfb63adca73c88b2c35e6ee6224f28592afb9
+126	copy_1	stockham 126 dit [7 3 3 2]	9e5127c001564d837b59a98d83ccfb63adca73c88b2c35e6ee6224f28592afb9
+126	copy_2	stockham 126 dit [7 3 3 2]	9e5127c001564d837b59a98d83ccfb63adca73c88b2c35e6ee6224f28592afb9
+126	copy_3	stockham 126 dit [7 3 3 2]	9e5127c001564d837b59a98d83ccfb63adca73c88b2c35e6ee6224f28592afb9
+127	b2_1	rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])	3a7f64b388c0abee5fc9bd5af3b54a5210ae1bfdf7b0108f1249c7b089a1ca31
+127	b2_2	rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])	3a7f64b388c0abee5fc9bd5af3b54a5210ae1bfdf7b0108f1249c7b089a1ca31
+127	b2_3	rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])	3a7f64b388c0abee5fc9bd5af3b54a5210ae1bfdf7b0108f1249c7b089a1ca31
+127	copy_1	rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])	3a7f64b388c0abee5fc9bd5af3b54a5210ae1bfdf7b0108f1249c7b089a1ca31
+127	copy_2	rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])	3a7f64b388c0abee5fc9bd5af3b54a5210ae1bfdf7b0108f1249c7b089a1ca31
+127	copy_3	rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])	3a7f64b388c0abee5fc9bd5af3b54a5210ae1bfdf7b0108f1249c7b089a1ca31
+140	b2_1	stockham 140 dif [7 5 4]	f63cf68aed31f14d44e537f4d9cda3b596c258537df50de60aae3830b35666c6
+140	b2_2	stockham 140 dif [7 5 4]	f63cf68aed31f14d44e537f4d9cda3b596c258537df50de60aae3830b35666c6
+140	b2_3	stockham 140 dif [7 5 4]	f63cf68aed31f14d44e537f4d9cda3b596c258537df50de60aae3830b35666c6
+140	copy_1	stockham 140 dif [7 5 4]	f63cf68aed31f14d44e537f4d9cda3b596c258537df50de60aae3830b35666c6
+140	copy_2	stockham 140 dif [7 5 4]	f63cf68aed31f14d44e537f4d9cda3b596c258537df50de60aae3830b35666c6
+140	copy_3	stockham 140 dif [7 5 4]	f63cf68aed31f14d44e537f4d9cda3b596c258537df50de60aae3830b35666c6
+163	b2_1	rader 163 a M=162 K=8 fuse (adapter 162 to_scratch (stockham 162 dif [3 3 3 3 2])) (stockham 162 dit [3 3 3 3 2])	a0462806c06e72dfa64b07dd3d170a89f25f6ae30218784797e717dd0d2a29f9
+163	b2_2	rader 163 a M=162 K=8 fuse (adapter 162 to_scratch (stockham 162 dif [3 3 3 3 2])) (stockham 162 dit [3 3 3 3 2])	a0462806c06e72dfa64b07dd3d170a89f25f6ae30218784797e717dd0d2a29f9
+163	b2_3	rader 163 a M=162 K=8 fuse (adapter 162 to_scratch (stockham 162 dif [3 3 3 3 2])) (stockham 162 dit [3 3 3 3 2])	a0462806c06e72dfa64b07dd3d170a89f25f6ae30218784797e717dd0d2a29f9
+163	copy_1	rader 163 a M=162 K=8 fuse (adapter 162 to_scratch (stockham 162 dif [3 3 3 3 2])) (stockham 162 dit [3 3 3 3 2])	a0462806c06e72dfa64b07dd3d170a89f25f6ae30218784797e717dd0d2a29f9
+163	copy_2	rader 163 a M=162 K=8 fuse (adapter 162 to_scratch (stockham 162 dif [3 3 3 3 2])) (stockham 162 dit [3 3 3 3 2])	a0462806c06e72dfa64b07dd3d170a89f25f6ae30218784797e717dd0d2a29f9
+163	copy_3	rader 163 a M=162 K=8 fuse (adapter 162 to_scratch (stockham 162 dif [3 3 3 3 2])) (stockham 162 dit [3 3 3 3 2])	a0462806c06e72dfa64b07dd3d170a89f25f6ae30218784797e717dd0d2a29f9
+168	b2_1	stockham 168 dit [8 7 3]	31071416a34499dd0a3131a0c49e5a98d2d48b2d7c3112bc1f0277c539cf509a
+168	b2_2	stockham 168 dit [8 7 3]	31071416a34499dd0a3131a0c49e5a98d2d48b2d7c3112bc1f0277c539cf509a
+168	b2_3	stockham 168 dit [8 7 3]	31071416a34499dd0a3131a0c49e5a98d2d48b2d7c3112bc1f0277c539cf509a
+168	copy_1	stockham 168 dit [8 7 3]	31071416a34499dd0a3131a0c49e5a98d2d48b2d7c3112bc1f0277c539cf509a
+168	copy_2	stockham 168 dit [8 7 3]	31071416a34499dd0a3131a0c49e5a98d2d48b2d7c3112bc1f0277c539cf509a
+168	copy_3	stockham 168 dit [8 7 3]	31071416a34499dd0a3131a0c49e5a98d2d48b2d7c3112bc1f0277c539cf509a
+173	b2_1	rader 173 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])	bceff0b0d6271d640e19c5e7b5b3be3747f26d68a89980e4267a9f8bbddcfe9c
+173	b2_2	rader 173 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])	bceff0b0d6271d640e19c5e7b5b3be3747f26d68a89980e4267a9f8bbddcfe9c
+173	b2_3	rader 173 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])	bceff0b0d6271d640e19c5e7b5b3be3747f26d68a89980e4267a9f8bbddcfe9c
+173	copy_1	rader 173 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])	bceff0b0d6271d640e19c5e7b5b3be3747f26d68a89980e4267a9f8bbddcfe9c
+173	copy_2	rader 173 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])	bceff0b0d6271d640e19c5e7b5b3be3747f26d68a89980e4267a9f8bbddcfe9c
+173	copy_3	rader 173 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])	bceff0b0d6271d640e19c5e7b5b3be3747f26d68a89980e4267a9f8bbddcfe9c
+179	b2_1	rader 179 b M=392 K=9 fuse (stockham 392 dif [7 7 8]) (stockham 392 dit [7 8 7])	8906e06d95e11253a7ed135b5c5401f4d60d8f5c2bd65cf3fd5d8aeee0b7f495
+179	b2_2	rader 179 b M=392 K=9 fuse (stockham 392 dif [7 7 8]) (stockham 392 dit [7 8 7])	8906e06d95e11253a7ed135b5c5401f4d60d8f5c2bd65cf3fd5d8aeee0b7f495
+179	b2_3	rader 179 b M=392 K=9 fuse (stockham 392 dif [7 7 8]) (stockham 392 dit [7 8 7])	8906e06d95e11253a7ed135b5c5401f4d60d8f5c2bd65cf3fd5d8aeee0b7f495
+179	copy_1	rader 179 b M=392 K=9 fuse (stockham 392 dif [7 7 8]) (stockham 392 dit [7 8 7])	8906e06d95e11253a7ed135b5c5401f4d60d8f5c2bd65cf3fd5d8aeee0b7f495
+179	copy_2	rader 179 b M=392 K=9 fuse (stockham 392 dif [7 7 8]) (stockham 392 dit [7 8 7])	8906e06d95e11253a7ed135b5c5401f4d60d8f5c2bd65cf3fd5d8aeee0b7f495
+179	copy_3	rader 179 b M=392 K=9 fuse (stockham 392 dif [7 7 8]) (stockham 392 dit [7 8 7])	8906e06d95e11253a7ed135b5c5401f4d60d8f5c2bd65cf3fd5d8aeee0b7f495
+192	b2_1	stockham 192 dit [8 8 3]	6876a99d8db79387c9a6d6a13a01f3e01b5eef53b1f4d30c65603b155cddc93f
+192	b2_2	stockham 192 dit [8 8 3]	6876a99d8db79387c9a6d6a13a01f3e01b5eef53b1f4d30c65603b155cddc93f
+192	b2_3	stockham 192 dit [8 8 3]	6876a99d8db79387c9a6d6a13a01f3e01b5eef53b1f4d30c65603b155cddc93f
+192	copy_1	stockham 192 dit [8 8 3]	6876a99d8db79387c9a6d6a13a01f3e01b5eef53b1f4d30c65603b155cddc93f
+192	copy_2	stockham 192 dit [8 8 3]	6876a99d8db79387c9a6d6a13a01f3e01b5eef53b1f4d30c65603b155cddc93f
+192	copy_3	stockham 192 dit [8 8 3]	6876a99d8db79387c9a6d6a13a01f3e01b5eef53b1f4d30c65603b155cddc93f
+233	b2_1	rader 233 b M=512 K=9 fuse (stockham 512 dit [8 8 8]) (stockham 512 dit [8 8 8])	f0ac67c360c14cbd960adca3312b76d58d581ed681ddcc038035eda90dc1f9ab
+233	b2_2	rader 233 b M=512 K=9 fuse (stockham 512 dit [8 8 8]) (stockham 512 dit [8 8 8])	f0ac67c360c14cbd960adca3312b76d58d581ed681ddcc038035eda90dc1f9ab
+233	b2_3	rader 233 b M=512 K=9 fuse (stockham 512 dit [8 8 8]) (stockham 512 dit [8 8 8])	f0ac67c360c14cbd960adca3312b76d58d581ed681ddcc038035eda90dc1f9ab
+233	copy_1	rader 233 b M=512 K=9 fuse (stockham 512 dit [8 8 8]) (stockham 512 dit [8 8 8])	f0ac67c360c14cbd960adca3312b76d58d581ed681ddcc038035eda90dc1f9ab
+233	copy_2	rader 233 b M=512 K=9 fuse (stockham 512 dit [8 8 8]) (stockham 512 dit [8 8 8])	f0ac67c360c14cbd960adca3312b76d58d581ed681ddcc038035eda90dc1f9ab
+233	copy_3	rader 233 b M=512 K=9 fuse (stockham 512 dit [8 8 8]) (stockham 512 dit [8 8 8])	f0ac67c360c14cbd960adca3312b76d58d581ed681ddcc038035eda90dc1f9ab
+240	b2_1	stockham 240 dit [8 5 3 2]	3619895e9e86fc88f177ea8438a8129db0db3451e5c7d269c20ee6138d903e24
+240	b2_2	stockham 240 dit [8 5 3 2]	3619895e9e86fc88f177ea8438a8129db0db3451e5c7d269c20ee6138d903e24
+240	b2_3	stockham 240 dit [8 5 3 2]	3619895e9e86fc88f177ea8438a8129db0db3451e5c7d269c20ee6138d903e24
+240	copy_1	stockham 240 dit [8 5 3 2]	3619895e9e86fc88f177ea8438a8129db0db3451e5c7d269c20ee6138d903e24
+240	copy_2	stockham 240 dit [8 5 3 2]	3619895e9e86fc88f177ea8438a8129db0db3451e5c7d269c20ee6138d903e24
+240	copy_3	stockham 240 dit [8 5 3 2]	3619895e9e86fc88f177ea8438a8129db0db3451e5c7d269c20ee6138d903e24
+241	b2_1	rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [5 8 3 2])	c387ade513fb3ead4ca906d8fb12252bcf4fa15498facb84a2c740f5947896fc
+241	b2_2	rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [5 8 3 2])	c387ade513fb3ead4ca906d8fb12252bcf4fa15498facb84a2c740f5947896fc
+241	b2_3	rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [5 8 3 2])	c387ade513fb3ead4ca906d8fb12252bcf4fa15498facb84a2c740f5947896fc
+241	copy_1	rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [5 8 3 2])	c387ade513fb3ead4ca906d8fb12252bcf4fa15498facb84a2c740f5947896fc
+241	copy_2	rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [5 8 3 2])	c387ade513fb3ead4ca906d8fb12252bcf4fa15498facb84a2c740f5947896fc
+241	copy_3	rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [5 8 3 2])	c387ade513fb3ead4ca906d8fb12252bcf4fa15498facb84a2c740f5947896fc
+245	b2_1	stockham 245 dif [7 5 7]	fcfe041e674829be46e61c89bd92ac3f7254d15900fd82c44d5af1aec2fe45ae
+245	b2_2	stockham 245 dif [7 5 7]	fcfe041e674829be46e61c89bd92ac3f7254d15900fd82c44d5af1aec2fe45ae
+245	b2_3	stockham 245 dif [7 5 7]	fcfe041e674829be46e61c89bd92ac3f7254d15900fd82c44d5af1aec2fe45ae
+245	copy_1	stockham 245 dif [7 5 7]	fcfe041e674829be46e61c89bd92ac3f7254d15900fd82c44d5af1aec2fe45ae
+245	copy_2	stockham 245 dif [7 5 7]	fcfe041e674829be46e61c89bd92ac3f7254d15900fd82c44d5af1aec2fe45ae
+245	copy_3	stockham 245 dif [7 5 7]	fcfe041e674829be46e61c89bd92ac3f7254d15900fd82c44d5af1aec2fe45ae
+256	b2_1	stockham 256 dit [8 8 4]	33019f485decf4d85e4950969c265ada9804e6706d6287b7ba19a27f1c3aa5c7
+256	b2_2	stockham 256 dit [8 8 4]	33019f485decf4d85e4950969c265ada9804e6706d6287b7ba19a27f1c3aa5c7
+256	b2_3	stockham 256 dit [8 8 4]	33019f485decf4d85e4950969c265ada9804e6706d6287b7ba19a27f1c3aa5c7
+256	copy_1	stockham 256 dit [8 8 4]	33019f485decf4d85e4950969c265ada9804e6706d6287b7ba19a27f1c3aa5c7
+256	copy_2	stockham 256 dit [8 8 4]	33019f485decf4d85e4950969c265ada9804e6706d6287b7ba19a27f1c3aa5c7
+256	copy_3	stockham 256 dit [8 8 4]	33019f485decf4d85e4950969c265ada9804e6706d6287b7ba19a27f1c3aa5c7
+271	b2_1	rader 271 a M=270 K=9 fuse (adapter 270 to_scratch (stockham 270 dif [5 3 3 3 2])) (stockham 270 dit [5 3 3 3 2])	4e9dbdee592241135cee90a7079d8565531fca7ac4c4c7d542a8dbd872bf4abb
+271	b2_2	rader 271 a M=270 K=9 fuse (adapter 270 to_scratch (stockham 270 dif [5 3 3 3 2])) (stockham 270 dit [5 3 3 3 2])	4e9dbdee592241135cee90a7079d8565531fca7ac4c4c7d542a8dbd872bf4abb
+271	b2_3	rader 271 a M=270 K=9 fuse (adapter 270 to_scratch (stockham 270 dif [5 3 3 3 2])) (stockham 270 dit [5 3 3 3 2])	4e9dbdee592241135cee90a7079d8565531fca7ac4c4c7d542a8dbd872bf4abb
+271	copy_1	rader 271 a M=270 K=9 fuse (adapter 270 to_scratch (stockham 270 dif [5 3 3 3 2])) (stockham 270 dit [5 3 3 3 2])	4e9dbdee592241135cee90a7079d8565531fca7ac4c4c7d542a8dbd872bf4abb
+271	copy_2	rader 271 a M=270 K=9 fuse (adapter 270 to_scratch (stockham 270 dif [5 3 3 3 2])) (stockham 270 dit [5 3 3 3 2])	4e9dbdee592241135cee90a7079d8565531fca7ac4c4c7d542a8dbd872bf4abb
+271	copy_3	rader 271 a M=270 K=9 fuse (adapter 270 to_scratch (stockham 270 dif [5 3 3 3 2])) (stockham 270 dit [5 3 3 3 2])	4e9dbdee592241135cee90a7079d8565531fca7ac4c4c7d542a8dbd872bf4abb
+301	b2_1	stockham 301 dit [43 7] (rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [2 3 7]))	9171e54d8bc20eeb5944b8287f028a4532623117e7083cc531c0b11ebdfc5806
+301	b2_2	stockham 301 dit [43 7] (rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [2 3 7]))	9171e54d8bc20eeb5944b8287f028a4532623117e7083cc531c0b11ebdfc5806
+301	b2_3	stockham 301 dit [43 7] (rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [2 3 7]))	9171e54d8bc20eeb5944b8287f028a4532623117e7083cc531c0b11ebdfc5806
+301	copy_1	stockham 301 dit [43 7] (rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [2 3 7]))	9171e54d8bc20eeb5944b8287f028a4532623117e7083cc531c0b11ebdfc5806
+301	copy_2	stockham 301 dit [43 7] (rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [2 3 7]))	9171e54d8bc20eeb5944b8287f028a4532623117e7083cc531c0b11ebdfc5806
+301	copy_3	stockham 301 dit [43 7] (rader 43 a M=42 K=6 fuse (adapter 42 to_scratch (stockham 42 dif [7 3 2])) (stockham 42 dit [2 3 7]))	9171e54d8bc20eeb5944b8287f028a4532623117e7083cc531c0b11ebdfc5806
+339	b2_1	stockham 339 dit [113 3] (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [7 16]))	b25a05cf1a2ab88b4450bd0d9dde222ce547b6339bc0c4d8aeca4fbf3df19c80
+339	b2_2	stockham 339 dit [113 3] (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [7 16]))	b25a05cf1a2ab88b4450bd0d9dde222ce547b6339bc0c4d8aeca4fbf3df19c80
+339	b2_3	stockham 339 dit [113 3] (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [7 16]))	b25a05cf1a2ab88b4450bd0d9dde222ce547b6339bc0c4d8aeca4fbf3df19c80
+339	copy_1	stockham 339 dit [113 3] (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [7 16]))	b25a05cf1a2ab88b4450bd0d9dde222ce547b6339bc0c4d8aeca4fbf3df19c80
+339	copy_2	stockham 339 dit [113 3] (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [7 16]))	b25a05cf1a2ab88b4450bd0d9dde222ce547b6339bc0c4d8aeca4fbf3df19c80
+339	copy_3	stockham 339 dit [113 3] (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [7 16]))	b25a05cf1a2ab88b4450bd0d9dde222ce547b6339bc0c4d8aeca4fbf3df19c80
+349	b2_1	rader 349 b M=700 K=10 fuse (stockham 700 dif [7 5 5 4]) (stockham 700 dit [5 7 5 4])	f598494cf7ba133cf2ca917d1f440ac716c96d6c6da5a3aaa53b37cae9f259a3
+349	b2_2	rader 349 b M=700 K=10 fuse (stockham 700 dif [7 5 5 4]) (stockham 700 dit [5 7 5 4])	f598494cf7ba133cf2ca917d1f440ac716c96d6c6da5a3aaa53b37cae9f259a3
+349	b2_3	rader 349 b M=700 K=10 fuse (stockham 700 dif [7 5 5 4]) (stockham 700 dit [5 7 5 4])	f598494cf7ba133cf2ca917d1f440ac716c96d6c6da5a3aaa53b37cae9f259a3
+349	copy_1	rader 349 b M=700 K=10 fuse (stockham 700 dif [7 5 5 4]) (stockham 700 dit [5 7 5 4])	f598494cf7ba133cf2ca917d1f440ac716c96d6c6da5a3aaa53b37cae9f259a3
+349	copy_2	rader 349 b M=700 K=10 fuse (stockham 700 dif [7 5 5 4]) (stockham 700 dit [5 7 5 4])	f598494cf7ba133cf2ca917d1f440ac716c96d6c6da5a3aaa53b37cae9f259a3
+349	copy_3	rader 349 b M=700 K=10 fuse (stockham 700 dif [7 5 5 4]) (stockham 700 dit [5 7 5 4])	f598494cf7ba133cf2ca917d1f440ac716c96d6c6da5a3aaa53b37cae9f259a3
+350	b2_1	stockham 350 dit [7 5 5 2]	fba64e0a21e0118fa3044d61a379a2c9c644321ca463f0e06788fd685ca97464
+350	b2_2	stockham 350 dif [7 5 2 5]	81a3ec17a17d7c69de6a5e711f594345010b01bff00ddebdeaf916f1c272a1bd
+350	b2_3	stockham 350 dit [7 5 5 2]	fba64e0a21e0118fa3044d61a379a2c9c644321ca463f0e06788fd685ca97464
+350	copy_1	stockham 350 dit [7 5 5 2]	fba64e0a21e0118fa3044d61a379a2c9c644321ca463f0e06788fd685ca97464
+350	copy_2	stockham 350 dif [7 5 2 5]	81a3ec17a17d7c69de6a5e711f594345010b01bff00ddebdeaf916f1c272a1bd
+350	copy_3	stockham 350 dit [7 5 5 2]	fba64e0a21e0118fa3044d61a379a2c9c644321ca463f0e06788fd685ca97464
+421	b2_1	rader 421 a M=420 K=9 fuse (adapter 420 to_scratch (stockham 420 dif [7 5 3 4])) (stockham 420 dit [5 7 4 3])	be6e4d41574a3b37ed91fb1d97338183839883eb1e08e7541d9652877591ddde
+421	b2_2	rader 421 a M=420 K=9 fuse (adapter 420 to_scratch (stockham 420 dif [7 5 3 4])) (stockham 420 dit [5 7 4 3])	be6e4d41574a3b37ed91fb1d97338183839883eb1e08e7541d9652877591ddde
+421	b2_3	rader 421 a M=420 K=9 fuse (adapter 420 to_scratch (stockham 420 dif [7 5 3 4])) (stockham 420 dit [5 7 4 3])	be6e4d41574a3b37ed91fb1d97338183839883eb1e08e7541d9652877591ddde
+421	copy_1	rader 421 a M=420 K=9 fuse (adapter 420 to_scratch (stockham 420 dif [7 5 3 4])) (stockham 420 dit [5 7 4 3])	be6e4d41574a3b37ed91fb1d97338183839883eb1e08e7541d9652877591ddde
+421	copy_2	rader 421 a M=420 K=9 fuse (adapter 420 to_scratch (stockham 420 dif [7 5 3 4])) (stockham 420 dit [5 7 4 3])	be6e4d41574a3b37ed91fb1d97338183839883eb1e08e7541d9652877591ddde
+421	copy_3	rader 421 a M=420 K=9 fuse (adapter 420 to_scratch (stockham 420 dif [7 5 3 4])) (stockham 420 dit [5 7 4 3])	be6e4d41574a3b37ed91fb1d97338183839883eb1e08e7541d9652877591ddde
+448	b2_1	stockham 448 dit [8 8 7]	9fecf97bb675d3e768d627a85d40c8ff472de1465500be09bf220dd3701f79ed
+448	b2_2	stockham 448 dit [8 8 7]	9fecf97bb675d3e768d627a85d40c8ff472de1465500be09bf220dd3701f79ed
+448	b2_3	stockham 448 dit [8 8 7]	9fecf97bb675d3e768d627a85d40c8ff472de1465500be09bf220dd3701f79ed
+448	copy_1	stockham 448 dit [8 8 7]	9fecf97bb675d3e768d627a85d40c8ff472de1465500be09bf220dd3701f79ed
+448	copy_2	stockham 448 dit [8 8 7]	9fecf97bb675d3e768d627a85d40c8ff472de1465500be09bf220dd3701f79ed
+448	copy_3	stockham 448 dit [8 8 7]	9fecf97bb675d3e768d627a85d40c8ff472de1465500be09bf220dd3701f79ed
+450	b2_1	stockham 450 dif [5 5 3 3 2]	a895a81fa196e625be4cff11b9230f9bce90a92be1b613aa1910dd7143e90598
+450	b2_2	stockham 450 dif [5 5 3 3 2]	a895a81fa196e625be4cff11b9230f9bce90a92be1b613aa1910dd7143e90598
+450	b2_3	stockham 450 dif [5 5 3 2 3]	e600ddcbcf17ebcf9633a78e7c7b337425d8ff646f2b3b6a897c1e56bef3d92e
+450	copy_1	stockham 450 dif [5 5 3 3 2]	a895a81fa196e625be4cff11b9230f9bce90a92be1b613aa1910dd7143e90598
+450	copy_2	stockham 450 dif [5 5 3 3 2]	a895a81fa196e625be4cff11b9230f9bce90a92be1b613aa1910dd7143e90598
+450	copy_3	stockham 450 dif [5 5 3 2 3]	e600ddcbcf17ebcf9633a78e7c7b337425d8ff646f2b3b6a897c1e56bef3d92e
+500	b2_1	stockham 500 dif [5 5 5 4]	d93537692578860bca9433d8c8bf0e5213b523317f0064e895b3936e79e672ed
+500	b2_2	stockham 500 dif [5 5 5 4]	d93537692578860bca9433d8c8bf0e5213b523317f0064e895b3936e79e672ed
+500	b2_3	stockham 500 dif [5 5 5 4]	d93537692578860bca9433d8c8bf0e5213b523317f0064e895b3936e79e672ed
+500	copy_1	stockham 500 dif [5 5 5 4]	d93537692578860bca9433d8c8bf0e5213b523317f0064e895b3936e79e672ed
+500	copy_2	stockham 500 dif [5 5 5 4]	d93537692578860bca9433d8c8bf0e5213b523317f0064e895b3936e79e672ed
+500	copy_3	stockham 500 dif [5 5 5 4]	d93537692578860bca9433d8c8bf0e5213b523317f0064e895b3936e79e672ed
+551	b2_1	gt 551 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [2 3 3]))	f1f5d4e47726d7925e757fdc5f7bd8ea64853138e6cb6082c705a67ad8b03fb3
+551	b2_2	gt 551 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	15feb4d907ba3bf24aacdec5e951508470c9d78157eeb57371da686c02ef6486
+551	b2_3	gt 551 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	15feb4d907ba3bf24aacdec5e951508470c9d78157eeb57371da686c02ef6486
+551	copy_1	gt 551 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [2 3 3]))	f1f5d4e47726d7925e757fdc5f7bd8ea64853138e6cb6082c705a67ad8b03fb3
+551	copy_2	gt 551 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	15feb4d907ba3bf24aacdec5e951508470c9d78157eeb57371da686c02ef6486
+551	copy_3	gt 551 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	15feb4d907ba3bf24aacdec5e951508470c9d78157eeb57371da686c02ef6486
+560	b2_1	stockham 560 dif [7 5 16]	1ae0a6acdb9734b33574c0b04a024020a2458cdeda2da85eff10ee4e0e0fac1e
+560	b2_2	stockham 560 dif [7 5 16]	1ae0a6acdb9734b33574c0b04a024020a2458cdeda2da85eff10ee4e0e0fac1e
+560	b2_3	stockham 560 dif [7 5 16]	1ae0a6acdb9734b33574c0b04a024020a2458cdeda2da85eff10ee4e0e0fac1e
+560	copy_1	stockham 560 dif [7 5 16]	1ae0a6acdb9734b33574c0b04a024020a2458cdeda2da85eff10ee4e0e0fac1e
+560	copy_2	stockham 560 dif [7 5 16]	1ae0a6acdb9734b33574c0b04a024020a2458cdeda2da85eff10ee4e0e0fac1e
+560	copy_3	stockham 560 dif [7 5 16]	1ae0a6acdb9734b33574c0b04a024020a2458cdeda2da85eff10ee4e0e0fac1e
+587	b2_1	rader 587 b M=1176 K=11 fuse (stockham 1176 dif [7 7 3 8]) (stockham 1176 dit [7 8 7 3])	4d16235b144fc3a6f8183a056d39c6f247c2f985b1df0bddddad47635a919821
+587	b2_2	rader 587 b M=1176 K=11 fuse (stockham 1176 dif [7 7 3 8]) (stockham 1176 dit [7 8 7 3])	4d16235b144fc3a6f8183a056d39c6f247c2f985b1df0bddddad47635a919821
+587	b2_3	rader 587 b M=1176 K=11 fuse (stockham 1176 dif [7 7 3 8]) (stockham 1176 dit [7 8 7 3])	4d16235b144fc3a6f8183a056d39c6f247c2f985b1df0bddddad47635a919821
+587	copy_1	rader 587 b M=1176 K=11 fuse (stockham 1176 dif [7 7 3 8]) (stockham 1176 dit [7 8 7 3])	4d16235b144fc3a6f8183a056d39c6f247c2f985b1df0bddddad47635a919821
+587	copy_2	rader 587 b M=1176 K=11 fuse (stockham 1176 dif [7 7 3 8]) (stockham 1176 dit [7 8 7 3])	4d16235b144fc3a6f8183a056d39c6f247c2f985b1df0bddddad47635a919821
+587	copy_3	rader 587 b M=1176 K=11 fuse (stockham 1176 dif [7 7 3 8]) (stockham 1176 dit [7 8 7 3])	4d16235b144fc3a6f8183a056d39c6f247c2f985b1df0bddddad47635a919821
+675	b2_1	stockham 675 dif [5 5 3 3 3]	889e13f1170fe231fa3cef401dfe87f9993592e4d6697a27105ad7244a98ff48
+675	b2_2	stockham 675 dif [5 5 3 3 3]	889e13f1170fe231fa3cef401dfe87f9993592e4d6697a27105ad7244a98ff48
+675	b2_3	stockham 675 dif [5 5 3 3 3]	889e13f1170fe231fa3cef401dfe87f9993592e4d6697a27105ad7244a98ff48
+675	copy_1	stockham 675 dif [5 5 3 3 3]	889e13f1170fe231fa3cef401dfe87f9993592e4d6697a27105ad7244a98ff48
+675	copy_2	stockham 675 dif [5 5 3 3 3]	889e13f1170fe231fa3cef401dfe87f9993592e4d6697a27105ad7244a98ff48
+675	copy_3	stockham 675 dif [5 5 3 3 3]	889e13f1170fe231fa3cef401dfe87f9993592e4d6697a27105ad7244a98ff48
+720	b2_1	stockham 720 dit [8 5 3 2 3]	19776fbdbcf446a7921b2b62aea526cd113d9037ef1b85e905b2f5024c50d6c9
+720	b2_2	stockham 720 dit [8 5 3 2 3]	19776fbdbcf446a7921b2b62aea526cd113d9037ef1b85e905b2f5024c50d6c9
+720	b2_3	stockham 720 dit [8 5 3 2 3]	19776fbdbcf446a7921b2b62aea526cd113d9037ef1b85e905b2f5024c50d6c9
+720	copy_1	stockham 720 dit [8 5 3 2 3]	19776fbdbcf446a7921b2b62aea526cd113d9037ef1b85e905b2f5024c50d6c9
+720	copy_2	stockham 720 dit [8 5 3 2 3]	19776fbdbcf446a7921b2b62aea526cd113d9037ef1b85e905b2f5024c50d6c9
+720	copy_3	stockham 720 dit [8 5 3 2 3]	19776fbdbcf446a7921b2b62aea526cd113d9037ef1b85e905b2f5024c50d6c9
+757	b2_1	rader 757 a M=756 K=10 fuse (adapter 756 to_scratch (stockham 756 dif [7 3 3 3 4])) (stockham 756 dit [4 7 3 3 3])	457e226b95a499594de8019ad0403cc7b23cd41811452a3ee54638410574c61d
+757	b2_2	rader 757 a M=756 K=10 fuse (adapter 756 to_scratch (stockham 756 dif [7 3 3 3 4])) (stockham 756 dit [4 7 3 3 3])	457e226b95a499594de8019ad0403cc7b23cd41811452a3ee54638410574c61d
+757	b2_3	rader 757 a M=756 K=10 fuse (adapter 756 to_scratch (stockham 756 dif [7 3 3 3 4])) (stockham 756 dit [4 7 3 3 3])	457e226b95a499594de8019ad0403cc7b23cd41811452a3ee54638410574c61d
+757	copy_1	rader 757 a M=756 K=10 fuse (adapter 756 to_scratch (stockham 756 dif [7 3 3 3 4])) (stockham 756 dit [4 7 3 3 3])	457e226b95a499594de8019ad0403cc7b23cd41811452a3ee54638410574c61d
+757	copy_2	rader 757 a M=756 K=10 fuse (adapter 756 to_scratch (stockham 756 dif [7 3 3 3 4])) (stockham 756 dit [4 7 3 3 3])	457e226b95a499594de8019ad0403cc7b23cd41811452a3ee54638410574c61d
+757	copy_3	rader 757 a M=756 K=10 fuse (adapter 756 to_scratch (stockham 756 dif [7 3 3 3 4])) (stockham 756 dit [4 7 3 3 3])	457e226b95a499594de8019ad0403cc7b23cd41811452a3ee54638410574c61d
+784	b2_1	stockham 784 dif [7 7 16]	b1733ce80a4053fe88def50e593b1bbac71e5a0dc426b5614f2abdb58a1967b0
+784	b2_2	stockham 784 dif [7 7 16]	b1733ce80a4053fe88def50e593b1bbac71e5a0dc426b5614f2abdb58a1967b0
+784	b2_3	stockham 784 dif [7 7 16]	b1733ce80a4053fe88def50e593b1bbac71e5a0dc426b5614f2abdb58a1967b0
+784	copy_1	stockham 784 dif [7 7 16]	b1733ce80a4053fe88def50e593b1bbac71e5a0dc426b5614f2abdb58a1967b0
+784	copy_2	stockham 784 dif [7 7 16]	b1733ce80a4053fe88def50e593b1bbac71e5a0dc426b5614f2abdb58a1967b0
+784	copy_3	stockham 784 dif [7 7 16]	b1733ce80a4053fe88def50e593b1bbac71e5a0dc426b5614f2abdb58a1967b0
+804	b2_1	stockham 804 dit [67 3 4] (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7]))	c0c6139b56f1d66da94a5b44ac57b8e46474a32470df31b345b4e511fe5cb8c0
+804	b2_2	stockham 804 dit [67 3 4] (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7]))	c0c6139b56f1d66da94a5b44ac57b8e46474a32470df31b345b4e511fe5cb8c0
+804	b2_3	stockham 804 dit [67 3 4] (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7]))	c0c6139b56f1d66da94a5b44ac57b8e46474a32470df31b345b4e511fe5cb8c0
+804	copy_1	stockham 804 dit [67 3 4] (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7]))	c0c6139b56f1d66da94a5b44ac57b8e46474a32470df31b345b4e511fe5cb8c0
+804	copy_2	stockham 804 dit [67 3 4] (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7]))	c0c6139b56f1d66da94a5b44ac57b8e46474a32470df31b345b4e511fe5cb8c0
+804	copy_3	stockham 804 dit [67 3 4] (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7]))	c0c6139b56f1d66da94a5b44ac57b8e46474a32470df31b345b4e511fe5cb8c0
+811	b2_1	rader 811 a M=810 K=10 fuse (adapter 810 to_scratch (stockham 810 dif [5 3 3 3 3 2])) (stockham 810 dit [5 3 3 3 2 3])	c66b749437975bfcf7fc67dd7c2433f21f9de462c0d519b2c8ea651d79263645
+811	b2_2	rader 811 a M=810 K=10 fuse (adapter 810 to_scratch (stockham 810 dif [5 3 3 3 2 3])) (stockham 810 dit [5 3 3 3 2 3])	c4b1c2c69abe53810193ad61b2fc081be47269e059b99f59df3ab706b1d949a8
+811	b2_3	rader 811 a M=810 K=10 fuse (adapter 810 to_scratch (stockham 810 dif [5 3 3 3 2 3])) (stockham 810 dit [5 3 3 3 2 3])	c4b1c2c69abe53810193ad61b2fc081be47269e059b99f59df3ab706b1d949a8
+811	copy_1	rader 811 a M=810 K=10 fuse (adapter 810 to_scratch (stockham 810 dif [5 3 3 3 3 2])) (stockham 810 dit [5 3 3 3 2 3])	c66b749437975bfcf7fc67dd7c2433f21f9de462c0d519b2c8ea651d79263645
+811	copy_2	rader 811 a M=810 K=10 fuse (adapter 810 to_scratch (stockham 810 dif [5 3 3 3 2 3])) (stockham 810 dit [5 3 3 3 2 3])	c4b1c2c69abe53810193ad61b2fc081be47269e059b99f59df3ab706b1d949a8
+811	copy_3	rader 811 a M=810 K=10 fuse (adapter 810 to_scratch (stockham 810 dif [5 3 3 3 2 3])) (stockham 810 dit [5 3 3 3 2 3])	c4b1c2c69abe53810193ad61b2fc081be47269e059b99f59df3ab706b1d949a8
+839	b2_1	rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])	e4ed616ab5794802c29f49e4b8ce276fddb52780adc85dd387756d422698c0a1
+839	b2_2	rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])	e4ed616ab5794802c29f49e4b8ce276fddb52780adc85dd387756d422698c0a1
+839	b2_3	rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])	e4ed616ab5794802c29f49e4b8ce276fddb52780adc85dd387756d422698c0a1
+839	copy_1	rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])	e4ed616ab5794802c29f49e4b8ce276fddb52780adc85dd387756d422698c0a1
+839	copy_2	rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])	e4ed616ab5794802c29f49e4b8ce276fddb52780adc85dd387756d422698c0a1
+839	copy_3	rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])	e4ed616ab5794802c29f49e4b8ce276fddb52780adc85dd387756d422698c0a1
+954	b2_1	stockham 954 dit [53 3 2 3] (rader 53 b M=105 K=7 fuse (stockham 105 dif [5 3 7]) (stockham 105 dit [3 5 7]))	d2c18109700115f948591e639b87b97d61723f6aaae687288d1e1e27a7aa3e01
+954	b2_2	stockham 954 dit [53 3 2 3] (rader 53 b M=105 K=7 fuse (stockham 105 dif [5 3 7]) (stockham 105 dit [3 5 7]))	d2c18109700115f948591e639b87b97d61723f6aaae687288d1e1e27a7aa3e01
+954	b2_3	stockham 954 dit [53 3 2 3] (rader 53 b M=105 K=7 fuse (stockham 105 dif [5 3 7]) (stockham 105 dit [3 5 7]))	d2c18109700115f948591e639b87b97d61723f6aaae687288d1e1e27a7aa3e01
+954	copy_1	stockham 954 dit [53 3 2 3] (rader 53 b M=105 K=7 fuse (stockham 105 dif [5 3 7]) (stockham 105 dit [3 5 7]))	d2c18109700115f948591e639b87b97d61723f6aaae687288d1e1e27a7aa3e01
+954	copy_2	stockham 954 dit [53 3 2 3] (rader 53 b M=105 K=7 fuse (stockham 105 dif [5 3 7]) (stockham 105 dit [3 5 7]))	d2c18109700115f948591e639b87b97d61723f6aaae687288d1e1e27a7aa3e01
+954	copy_3	stockham 954 dit [53 3 2 3] (rader 53 b M=105 K=7 fuse (stockham 105 dif [5 3 7]) (stockham 105 dit [3 5 7]))	d2c18109700115f948591e639b87b97d61723f6aaae687288d1e1e27a7aa3e01
+1024	b2_1	stockham 1024 dit [8 8 4 4]	7d7b0333be9d8e45afe55849354536f6e518c938f796ba3e3f9c93fd2fc334ed
+1024	b2_2	stockham 1024 dit [8 8 4 4]	7d7b0333be9d8e45afe55849354536f6e518c938f796ba3e3f9c93fd2fc334ed
+1024	b2_3	stockham 1024 dit [8 8 4 4]	7d7b0333be9d8e45afe55849354536f6e518c938f796ba3e3f9c93fd2fc334ed
+1024	copy_1	stockham 1024 dit [8 8 4 4]	7d7b0333be9d8e45afe55849354536f6e518c938f796ba3e3f9c93fd2fc334ed
+1024	copy_2	stockham 1024 dit [8 8 4 4]	7d7b0333be9d8e45afe55849354536f6e518c938f796ba3e3f9c93fd2fc334ed
+1024	copy_3	stockham 1024 dit [8 8 4 4]	7d7b0333be9d8e45afe55849354536f6e518c938f796ba3e3f9c93fd2fc334ed
+1051	b2_1	rader 1051 a M=1050 K=11 fuse (adapter 1050 to_scratch (stockham 1050 dif [7 5 3 2 5])) (stockham 1050 dit [5 7 5 2 3])	69f4e893b9ab79ba06991b88b75afffb490818f322dfda0449064719978a93cd
+1051	b2_2	rader 1051 a M=1050 K=11 fuse (adapter 1050 to_scratch (stockham 1050 dif [7 5 3 2 5])) (stockham 1050 dit [5 7 5 2 3])	69f4e893b9ab79ba06991b88b75afffb490818f322dfda0449064719978a93cd
+1051	b2_3	rader 1051 a M=1050 K=11 fuse (adapter 1050 to_scratch (stockham 1050 dif [7 5 3 2 5])) (stockham 1050 dit [5 7 5 2 3])	69f4e893b9ab79ba06991b88b75afffb490818f322dfda0449064719978a93cd
+1051	copy_1	rader 1051 a M=1050 K=11 fuse (adapter 1050 to_scratch (stockham 1050 dif [7 5 3 2 5])) (stockham 1050 dit [5 7 5 2 3])	69f4e893b9ab79ba06991b88b75afffb490818f322dfda0449064719978a93cd
+1051	copy_2	rader 1051 a M=1050 K=11 fuse (adapter 1050 to_scratch (stockham 1050 dif [7 5 3 2 5])) (stockham 1050 dit [5 7 5 2 3])	69f4e893b9ab79ba06991b88b75afffb490818f322dfda0449064719978a93cd
+1051	copy_3	rader 1051 a M=1050 K=11 fuse (adapter 1050 to_scratch (stockham 1050 dif [7 5 3 2 5])) (stockham 1050 dit [5 7 5 2 3])	69f4e893b9ab79ba06991b88b75afffb490818f322dfda0449064719978a93cd
+1089	b2_1	stockham 1089 dif [11 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	123a7e03ecfd1a8c172d9541058bfe65d3950d014d0b493bca72d83dd5d07cd7
+1089	b2_2	stockham 1089 dif [11 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	123a7e03ecfd1a8c172d9541058bfe65d3950d014d0b493bca72d83dd5d07cd7
+1089	b2_3	stockham 1089 dif [11 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	123a7e03ecfd1a8c172d9541058bfe65d3950d014d0b493bca72d83dd5d07cd7
+1089	copy_1	stockham 1089 dif [11 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	123a7e03ecfd1a8c172d9541058bfe65d3950d014d0b493bca72d83dd5d07cd7
+1089	copy_2	stockham 1089 dif [11 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	123a7e03ecfd1a8c172d9541058bfe65d3950d014d0b493bca72d83dd5d07cd7
+1089	copy_3	stockham 1089 dif [11 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	123a7e03ecfd1a8c172d9541058bfe65d3950d014d0b493bca72d83dd5d07cd7
+1176	b2_1	stockham 1176 dif [7 7 3 8]	ea3e2e1e97493c34d3852d2441b18666d0cf983ebc63c36b08875d0c60d54fc2
+1176	b2_2	stockham 1176 dif [7 7 3 8]	ea3e2e1e97493c34d3852d2441b18666d0cf983ebc63c36b08875d0c60d54fc2
+1176	b2_3	stockham 1176 dif [7 7 3 8]	ea3e2e1e97493c34d3852d2441b18666d0cf983ebc63c36b08875d0c60d54fc2
+1176	copy_1	stockham 1176 dif [7 7 3 8]	ea3e2e1e97493c34d3852d2441b18666d0cf983ebc63c36b08875d0c60d54fc2
+1176	copy_2	stockham 1176 dif [7 7 3 8]	ea3e2e1e97493c34d3852d2441b18666d0cf983ebc63c36b08875d0c60d54fc2
+1176	copy_3	stockham 1176 dif [7 7 3 8]	ea3e2e1e97493c34d3852d2441b18666d0cf983ebc63c36b08875d0c60d54fc2
+1215	b2_1	stockham 1215 dif [5 3 3 3 3 3]	3b9ab5206314ee56152687d7fc299380bacf626c07e66fa3afe21f5d6e055870
+1215	b2_2	stockham 1215 dif [5 3 3 3 3 3]	3b9ab5206314ee56152687d7fc299380bacf626c07e66fa3afe21f5d6e055870
+1215	b2_3	stockham 1215 dif [5 3 3 3 3 3]	3b9ab5206314ee56152687d7fc299380bacf626c07e66fa3afe21f5d6e055870
+1215	copy_1	stockham 1215 dif [5 3 3 3 3 3]	3b9ab5206314ee56152687d7fc299380bacf626c07e66fa3afe21f5d6e055870
+1215	copy_2	stockham 1215 dif [5 3 3 3 3 3]	3b9ab5206314ee56152687d7fc299380bacf626c07e66fa3afe21f5d6e055870
+1215	copy_3	stockham 1215 dif [5 3 3 3 3 3]	3b9ab5206314ee56152687d7fc299380bacf626c07e66fa3afe21f5d6e055870
+1237	b2_1	rader 1237 b M=2560 K=12 fuse (stockham 2560 dif [8 8 5 8]) (stockham 2560 dit [8 8 5 8])	5e8af07c5165f3760ed7d296827d3d59f4078c20718eae9e2db74480339a33fb
+1237	b2_2	rader 1237 b M=2560 K=12 fuse (stockham 2560 dif [8 8 5 8]) (stockham 2560 dit [8 8 5 8])	5e8af07c5165f3760ed7d296827d3d59f4078c20718eae9e2db74480339a33fb
+1237	b2_3	rader 1237 b M=2560 K=12 fuse (stockham 2560 dif [8 8 5 8]) (stockham 2560 dit [8 8 5 8])	5e8af07c5165f3760ed7d296827d3d59f4078c20718eae9e2db74480339a33fb
+1237	copy_1	rader 1237 b M=2560 K=12 fuse (stockham 2560 dif [8 8 5 8]) (stockham 2560 dit [8 8 5 8])	5e8af07c5165f3760ed7d296827d3d59f4078c20718eae9e2db74480339a33fb
+1237	copy_2	rader 1237 b M=2560 K=12 fuse (stockham 2560 dif [8 8 5 8]) (stockham 2560 dit [8 8 5 8])	5e8af07c5165f3760ed7d296827d3d59f4078c20718eae9e2db74480339a33fb
+1237	copy_3	rader 1237 b M=2560 K=12 fuse (stockham 2560 dif [8 8 5 8]) (stockham 2560 dit [8 8 5 8])	5e8af07c5165f3760ed7d296827d3d59f4078c20718eae9e2db74480339a33fb
+1344	b2_1	stockham 1344 dit [8 8 3 7]	09a1b6b134b7186259e1e5c2745247038f25f802fe196d09c09acde63bf51648
+1344	b2_2	stockham 1344 dit [8 8 3 7]	09a1b6b134b7186259e1e5c2745247038f25f802fe196d09c09acde63bf51648
+1344	b2_3	stockham 1344 dit [8 8 3 7]	09a1b6b134b7186259e1e5c2745247038f25f802fe196d09c09acde63bf51648
+1344	copy_1	stockham 1344 dit [8 8 3 7]	09a1b6b134b7186259e1e5c2745247038f25f802fe196d09c09acde63bf51648
+1344	copy_2	stockham 1344 dit [8 8 3 7]	09a1b6b134b7186259e1e5c2745247038f25f802fe196d09c09acde63bf51648
+1344	copy_3	stockham 1344 dit [8 8 3 7]	09a1b6b134b7186259e1e5c2745247038f25f802fe196d09c09acde63bf51648
+1600	b2_1	stockham 1600 dit [8 8 5 5]	bf4c419e138cbb7e7d770d1dd10029eec74bd4ced482fc4b984bdabc356a2c8d
+1600	b2_2	stockham 1600 dit [8 8 5 5]	bf4c419e138cbb7e7d770d1dd10029eec74bd4ced482fc4b984bdabc356a2c8d
+1600	b2_3	stockham 1600 dit [8 8 5 5]	bf4c419e138cbb7e7d770d1dd10029eec74bd4ced482fc4b984bdabc356a2c8d
+1600	copy_1	stockham 1600 dit [8 8 5 5]	bf4c419e138cbb7e7d770d1dd10029eec74bd4ced482fc4b984bdabc356a2c8d
+1600	copy_2	stockham 1600 dit [8 8 5 5]	bf4c419e138cbb7e7d770d1dd10029eec74bd4ced482fc4b984bdabc356a2c8d
+1600	copy_3	stockham 1600 dit [8 8 5 5]	bf4c419e138cbb7e7d770d1dd10029eec74bd4ced482fc4b984bdabc356a2c8d
+1621	b2_1	rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])	4bbd3455ba0c2dc24038646c597cfd79b208ef230bcf0eccbde5d838c1bd07b4
+1621	b2_2	rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])	4bbd3455ba0c2dc24038646c597cfd79b208ef230bcf0eccbde5d838c1bd07b4
+1621	b2_3	rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])	4bbd3455ba0c2dc24038646c597cfd79b208ef230bcf0eccbde5d838c1bd07b4
+1621	copy_1	rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])	4bbd3455ba0c2dc24038646c597cfd79b208ef230bcf0eccbde5d838c1bd07b4
+1621	copy_2	rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])	4bbd3455ba0c2dc24038646c597cfd79b208ef230bcf0eccbde5d838c1bd07b4
+1621	copy_3	rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])	4bbd3455ba0c2dc24038646c597cfd79b208ef230bcf0eccbde5d838c1bd07b4
+1637	b2_1	rader 1637 b M=3360 K=12 fuse (stockham 3360 dif [7 5 4 3 8]) (stockham 3360 dit [7 8 5 3 4])	0f3ab6c03140d337367792f39ed4bce15c04067c89ae2c9da59430fe2aabbe8f
+1637	b2_2	rader 1637 b M=3360 K=12 fuse (stockham 3360 dif [7 5 4 3 8]) (stockham 3360 dit [7 8 5 3 4])	0f3ab6c03140d337367792f39ed4bce15c04067c89ae2c9da59430fe2aabbe8f
+1637	b2_3	rader 1637 b M=3360 K=12 fuse (stockham 3360 dif [7 5 4 3 8]) (stockham 3360 dit [7 8 5 3 4])	0f3ab6c03140d337367792f39ed4bce15c04067c89ae2c9da59430fe2aabbe8f
+1637	copy_1	rader 1637 b M=3360 K=12 fuse (stockham 3360 dif [7 5 4 3 8]) (stockham 3360 dit [7 8 5 3 4])	0f3ab6c03140d337367792f39ed4bce15c04067c89ae2c9da59430fe2aabbe8f
+1637	copy_2	rader 1637 b M=3360 K=12 fuse (stockham 3360 dif [7 5 4 3 8]) (stockham 3360 dit [7 8 5 3 4])	0f3ab6c03140d337367792f39ed4bce15c04067c89ae2c9da59430fe2aabbe8f
+1637	copy_3	rader 1637 b M=3360 K=12 fuse (stockham 3360 dif [7 5 4 3 8]) (stockham 3360 dit [7 8 5 3 4])	0f3ab6c03140d337367792f39ed4bce15c04067c89ae2c9da59430fe2aabbe8f
+2016	b2_1	stockham 2016 dif [7 4 3 3 8]	a5063202ba2e1c159dbd1e0852c19b8525da297a42bad7bccd29fda1d79ac55a
+2016	b2_2	stockham 2016 dif [7 4 3 3 8]	a5063202ba2e1c159dbd1e0852c19b8525da297a42bad7bccd29fda1d79ac55a
+2016	b2_3	stockham 2016 dif [7 4 3 3 8]	a5063202ba2e1c159dbd1e0852c19b8525da297a42bad7bccd29fda1d79ac55a
+2016	copy_1	stockham 2016 dif [7 4 3 3 8]	a5063202ba2e1c159dbd1e0852c19b8525da297a42bad7bccd29fda1d79ac55a
+2016	copy_2	stockham 2016 dif [7 4 3 3 8]	a5063202ba2e1c159dbd1e0852c19b8525da297a42bad7bccd29fda1d79ac55a
+2016	copy_3	stockham 2016 dif [7 4 3 3 8]	a5063202ba2e1c159dbd1e0852c19b8525da297a42bad7bccd29fda1d79ac55a
+2083	b2_1	rader 2083 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [7 8 5 3 5])	39ba365ab1500772bae20c2ac1208c1389a7bee69825076de84164ee66efb4cc
+2083	b2_2	rader 2083 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [7 8 5 3 5])	39ba365ab1500772bae20c2ac1208c1389a7bee69825076de84164ee66efb4cc
+2083	b2_3	rader 2083 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [7 8 5 3 5])	39ba365ab1500772bae20c2ac1208c1389a7bee69825076de84164ee66efb4cc
+2083	copy_1	rader 2083 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [7 8 5 3 5])	39ba365ab1500772bae20c2ac1208c1389a7bee69825076de84164ee66efb4cc
+2083	copy_2	rader 2083 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [7 8 5 3 5])	39ba365ab1500772bae20c2ac1208c1389a7bee69825076de84164ee66efb4cc
+2083	copy_3	rader 2083 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [7 8 5 3 5])	39ba365ab1500772bae20c2ac1208c1389a7bee69825076de84164ee66efb4cc
+2266	b2_1	gt 2266 scratch (rader 103 b M=224 K=8 fuse (stockham 224 dif [7 4 8]) (stockham 224 dit [4 7 8])) (stockham 22 dif [2 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	73ac1ad3972fca8292827af18241e515af6db60cd260b4b5fd8bffb19a451dd7
+2266	b2_2	gt 2266 scratch (rader 103 b M=224 K=8 fuse (stockham 224 dif [7 4 8]) (stockham 224 dit [4 7 8])) (stockham 22 dif [2 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	73ac1ad3972fca8292827af18241e515af6db60cd260b4b5fd8bffb19a451dd7
+2266	b2_3	gt 2266 scratch (rader 103 b M=224 K=8 fuse (stockham 224 dif [7 4 8]) (stockham 224 dit [4 7 8])) (stockham 22 dif [2 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	73ac1ad3972fca8292827af18241e515af6db60cd260b4b5fd8bffb19a451dd7
+2266	copy_1	gt 2266 scratch (rader 103 b M=224 K=8 fuse (stockham 224 dif [7 4 8]) (stockham 224 dit [4 7 8])) (stockham 22 dif [2 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	73ac1ad3972fca8292827af18241e515af6db60cd260b4b5fd8bffb19a451dd7
+2266	copy_2	gt 2266 scratch (rader 103 b M=224 K=8 fuse (stockham 224 dif [7 4 8]) (stockham 224 dit [4 7 8])) (stockham 22 dif [2 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	73ac1ad3972fca8292827af18241e515af6db60cd260b4b5fd8bffb19a451dd7
+2266	copy_3	gt 2266 scratch (rader 103 b M=224 K=8 fuse (stockham 224 dif [7 4 8]) (stockham 224 dit [4 7 8])) (stockham 22 dif [2 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	73ac1ad3972fca8292827af18241e515af6db60cd260b4b5fd8bffb19a451dd7
+2400	b2_1	stockham 2400 dif [5 5 4 3 8]	dac1f66cba87e2244e434781e05a342099d44f4f9218315eac7394ee9d9d18ac
+2400	b2_2	stockham 2400 dif [5 5 4 3 8]	dac1f66cba87e2244e434781e05a342099d44f4f9218315eac7394ee9d9d18ac
+2400	b2_3	stockham 2400 dif [5 5 4 3 8]	dac1f66cba87e2244e434781e05a342099d44f4f9218315eac7394ee9d9d18ac
+2400	copy_1	stockham 2400 dif [5 5 4 3 8]	dac1f66cba87e2244e434781e05a342099d44f4f9218315eac7394ee9d9d18ac
+2400	copy_2	stockham 2400 dif [5 5 4 3 8]	dac1f66cba87e2244e434781e05a342099d44f4f9218315eac7394ee9d9d18ac
+2400	copy_3	stockham 2400 dif [5 5 4 3 8]	dac1f66cba87e2244e434781e05a342099d44f4f9218315eac7394ee9d9d18ac
+2401	b2_1	stockham 2401 dif [7 7 7 7]	47d3948e8c8325b0112cee776fd59159e5f0deae3ff48d4db083b23c263f1a6a
+2401	b2_2	stockham 2401 dif [7 7 7 7]	47d3948e8c8325b0112cee776fd59159e5f0deae3ff48d4db083b23c263f1a6a
+2401	b2_3	stockham 2401 dif [7 7 7 7]	47d3948e8c8325b0112cee776fd59159e5f0deae3ff48d4db083b23c263f1a6a
+2401	copy_1	stockham 2401 dif [7 7 7 7]	47d3948e8c8325b0112cee776fd59159e5f0deae3ff48d4db083b23c263f1a6a
+2401	copy_2	stockham 2401 dif [7 7 7 7]	47d3948e8c8325b0112cee776fd59159e5f0deae3ff48d4db083b23c263f1a6a
+2401	copy_3	stockham 2401 dif [7 7 7 7]	47d3948e8c8325b0112cee776fd59159e5f0deae3ff48d4db083b23c263f1a6a
+2613	b2_1	gt 2613 scratch (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7])) (stockham 39 dif [3 13] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4])))	87c1a007173c8b6df20aef992375b29284ebfc6b96c0a5c8ecb1abc616ac4379
+2613	b2_2	gt 2613 scratch (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7])) (stockham 39 dif [3 13] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4])))	87c1a007173c8b6df20aef992375b29284ebfc6b96c0a5c8ecb1abc616ac4379
+2613	b2_3	gt 2613 scratch (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7])) (stockham 39 dif [3 13] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4])))	87c1a007173c8b6df20aef992375b29284ebfc6b96c0a5c8ecb1abc616ac4379
+2613	copy_1	gt 2613 scratch (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7])) (stockham 39 dif [3 13] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4])))	87c1a007173c8b6df20aef992375b29284ebfc6b96c0a5c8ecb1abc616ac4379
+2613	copy_2	gt 2613 scratch (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7])) (stockham 39 dif [3 13] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4])))	87c1a007173c8b6df20aef992375b29284ebfc6b96c0a5c8ecb1abc616ac4379
+2613	copy_3	gt 2613 scratch (rader 67 b M=140 K=8 fuse (stockham 140 dif [7 5 4]) (stockham 140 dit [4 5 7])) (stockham 39 dif [3 13] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4])))	87c1a007173c8b6df20aef992375b29284ebfc6b96c0a5c8ecb1abc616ac4379
+3036	b2_1	gt 3036 scratch (rader 23 b M=48 K=6 fuse (stockham 48 dif [3 16]) (stockham 48 dit [3 4 4])) (codelet 4) (stockham 33 dif [3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	b10516a26ca5e2f5957e3e7d95ec8a36b4961b1060b732276116bdde03f555cf
+3036	b2_2	gt 3036 scratch (rader 23 b M=48 K=6 fuse (stockham 48 dif [3 16]) (stockham 48 dit [3 4 4])) (codelet 4) (stockham 33 dif [3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	b10516a26ca5e2f5957e3e7d95ec8a36b4961b1060b732276116bdde03f555cf
+3036	b2_3	gt 3036 scratch (rader 23 b M=48 K=6 fuse (stockham 48 dif [3 16]) (stockham 48 dit [3 4 4])) (codelet 4) (stockham 33 dif [3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	b10516a26ca5e2f5957e3e7d95ec8a36b4961b1060b732276116bdde03f555cf
+3036	copy_1	gt 3036 scratch (rader 23 b M=48 K=6 fuse (stockham 48 dif [3 16]) (stockham 48 dit [3 4 4])) (codelet 4) (stockham 33 dif [3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	b10516a26ca5e2f5957e3e7d95ec8a36b4961b1060b732276116bdde03f555cf
+3036	copy_2	gt 3036 scratch (rader 23 b M=48 K=6 fuse (stockham 48 dif [3 16]) (stockham 48 dit [3 4 4])) (codelet 4) (stockham 33 dif [3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	b10516a26ca5e2f5957e3e7d95ec8a36b4961b1060b732276116bdde03f555cf
+3036	copy_3	gt 3036 scratch (rader 23 b M=48 K=6 fuse (stockham 48 dif [3 16]) (stockham 48 dit [3 4 4])) (codelet 4) (stockham 33 dif [3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])))	b10516a26ca5e2f5957e3e7d95ec8a36b4961b1060b732276116bdde03f555cf
+3137	b2_1	rader 3137 a M=3136 K=12 fuse (adapter 3136 to_scratch (stockham 3136 dif [8 7 7 8])) (stockham 3136 dit [8 8 7 7])	63619617c2b1606d231613a4f0b61867b25dfe22e848ad7fcc1e879b98a3ce95
+3137	b2_2	rader 3137 a M=3136 K=12 fuse (adapter 3136 to_scratch (stockham 3136 dif [8 7 7 8])) (stockham 3136 dit [8 8 7 7])	63619617c2b1606d231613a4f0b61867b25dfe22e848ad7fcc1e879b98a3ce95
+3137	b2_3	rader 3137 a M=3136 K=12 fuse (adapter 3136 to_scratch (stockham 3136 dif [8 7 7 8])) (stockham 3136 dit [8 8 7 7])	63619617c2b1606d231613a4f0b61867b25dfe22e848ad7fcc1e879b98a3ce95
+3137	copy_1	rader 3137 a M=3136 K=12 fuse (adapter 3136 to_scratch (stockham 3136 dif [8 7 7 8])) (stockham 3136 dit [8 8 7 7])	63619617c2b1606d231613a4f0b61867b25dfe22e848ad7fcc1e879b98a3ce95
+3137	copy_2	rader 3137 a M=3136 K=12 fuse (adapter 3136 to_scratch (stockham 3136 dif [8 7 7 8])) (stockham 3136 dit [8 8 7 7])	63619617c2b1606d231613a4f0b61867b25dfe22e848ad7fcc1e879b98a3ce95
+3137	copy_3	rader 3137 a M=3136 K=12 fuse (adapter 3136 to_scratch (stockham 3136 dif [8 7 7 8])) (stockham 3136 dit [8 8 7 7])	63619617c2b1606d231613a4f0b61867b25dfe22e848ad7fcc1e879b98a3ce95
+3181	b2_1	rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])	9df7d50df89ce9db7d5276b9836c076bd52886331071b85212c41c28ccf3f12d
+3181	b2_2	rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])	9df7d50df89ce9db7d5276b9836c076bd52886331071b85212c41c28ccf3f12d
+3181	b2_3	rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])	9df7d50df89ce9db7d5276b9836c076bd52886331071b85212c41c28ccf3f12d
+3181	copy_1	rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])	9df7d50df89ce9db7d5276b9836c076bd52886331071b85212c41c28ccf3f12d
+3181	copy_2	rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])	9df7d50df89ce9db7d5276b9836c076bd52886331071b85212c41c28ccf3f12d
+3181	copy_3	rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])	9df7d50df89ce9db7d5276b9836c076bd52886331071b85212c41c28ccf3f12d
+3457	b2_1	rader 3457 a M=3456 K=12 fuse (adapter 3456 to_scratch (stockham 3456 dif [8 3 3 3 16])) (stockham 3456 dit [8 8 3 2 3 3])	cfa46b377accbe8f8915b32f6d00d32cc1d3423fd4c5bdb1b195905a4c1403ba
+3457	b2_2	rader 3457 a M=3456 K=12 fuse (adapter 3456 to_scratch (stockham 3456 dif [8 3 3 3 16])) (stockham 3456 dit [8 8 3 2 3 3])	cfa46b377accbe8f8915b32f6d00d32cc1d3423fd4c5bdb1b195905a4c1403ba
+3457	b2_3	rader 3457 a M=3456 K=12 fuse (adapter 3456 to_scratch (stockham 3456 dif [8 3 3 3 16])) (stockham 3456 dit [8 8 3 2 3 3])	cfa46b377accbe8f8915b32f6d00d32cc1d3423fd4c5bdb1b195905a4c1403ba
+3457	copy_1	rader 3457 a M=3456 K=12 fuse (adapter 3456 to_scratch (stockham 3456 dif [8 3 3 3 16])) (stockham 3456 dit [8 8 3 2 3 3])	cfa46b377accbe8f8915b32f6d00d32cc1d3423fd4c5bdb1b195905a4c1403ba
+3457	copy_2	rader 3457 a M=3456 K=12 fuse (adapter 3456 to_scratch (stockham 3456 dif [8 3 3 3 16])) (stockham 3456 dit [8 8 3 2 3 3])	cfa46b377accbe8f8915b32f6d00d32cc1d3423fd4c5bdb1b195905a4c1403ba
+3457	copy_3	rader 3457 a M=3456 K=12 fuse (adapter 3456 to_scratch (stockham 3456 dif [8 3 3 3 16])) (stockham 3456 dit [8 8 3 2 3 3])	cfa46b377accbe8f8915b32f6d00d32cc1d3423fd4c5bdb1b195905a4c1403ba
+4050	b2_1	stockham 4050 dif [5 5 3 3 3 3 2]	40abff5d23014b5e730a82d2939035d4eb225c40d9a1834310d051523d4df4f4
+4050	b2_2	stockham 4050 dif [5 5 3 3 3 2 3]	be2b43c8a40b91613ec1b50bd4b46c0ccfdaaa6686787ddeb524aa928f788ab4
+4050	b2_3	stockham 4050 dif [5 5 3 3 3 2 3]	be2b43c8a40b91613ec1b50bd4b46c0ccfdaaa6686787ddeb524aa928f788ab4
+4050	copy_1	stockham 4050 dif [5 5 3 3 3 3 2]	40abff5d23014b5e730a82d2939035d4eb225c40d9a1834310d051523d4df4f4
+4050	copy_2	stockham 4050 dif [5 5 3 3 3 2 3]	be2b43c8a40b91613ec1b50bd4b46c0ccfdaaa6686787ddeb524aa928f788ab4
+4050	copy_3	stockham 4050 dif [5 5 3 3 3 2 3]	be2b43c8a40b91613ec1b50bd4b46c0ccfdaaa6686787ddeb524aa928f788ab4
+4149	b2_1	stockham 4149 dit [461 3 3] (rader 461 b M=960 K=10 fuse (stockham 960 dif [8 5 3 8]) (stockham 960 dit [3 5 8 8]))	bb2df5ce0de6e85301e37ef5cb47398a9c3fd56bd28bc51f2d0d18202daa7fc7
+4149	b2_2	stockham 4149 dit [461 3 3] (rader 461 b M=960 K=10 fuse (stockham 960 dif [8 5 3 8]) (stockham 960 dit [3 5 8 8]))	bb2df5ce0de6e85301e37ef5cb47398a9c3fd56bd28bc51f2d0d18202daa7fc7
+4149	b2_3	stockham 4149 dit [461 3 3] (rader 461 b M=960 K=10 fuse (stockham 960 dif [8 5 3 8]) (stockham 960 dit [3 5 8 8]))	bb2df5ce0de6e85301e37ef5cb47398a9c3fd56bd28bc51f2d0d18202daa7fc7
+4149	copy_1	stockham 4149 dit [461 3 3] (rader 461 b M=960 K=10 fuse (stockham 960 dif [8 5 3 8]) (stockham 960 dit [3 5 8 8]))	bb2df5ce0de6e85301e37ef5cb47398a9c3fd56bd28bc51f2d0d18202daa7fc7
+4149	copy_2	stockham 4149 dit [461 3 3] (rader 461 b M=960 K=10 fuse (stockham 960 dif [8 5 3 8]) (stockham 960 dit [3 5 8 8]))	bb2df5ce0de6e85301e37ef5cb47398a9c3fd56bd28bc51f2d0d18202daa7fc7
+4149	copy_3	stockham 4149 dit [461 3 3] (rader 461 b M=960 K=10 fuse (stockham 960 dif [8 5 3 8]) (stockham 960 dit [3 5 8 8]))	bb2df5ce0de6e85301e37ef5cb47398a9c3fd56bd28bc51f2d0d18202daa7fc7
+4201	b2_1	rader 4201 a M=4200 K=13 fuse (adapter 4200 to_scratch (stockham 4200 dif [7 5 5 3 8])) (stockham 4200 dit [7 8 5 3 5])	9ddc0d78ff9ad2c5af20cd7d735941ad3a0c81bcac0f81e7fb70f9b55827eb56
+4201	b2_2	rader 4201 a M=4200 K=13 fuse (adapter 4200 to_scratch (stockham 4200 dif [7 5 5 3 8])) (stockham 4200 dit [7 8 5 3 5])	9ddc0d78ff9ad2c5af20cd7d735941ad3a0c81bcac0f81e7fb70f9b55827eb56
+4201	b2_3	rader 4201 a M=4200 K=13 fuse (adapter 4200 to_scratch (stockham 4200 dif [7 5 5 3 8])) (stockham 4200 dit [7 8 5 3 5])	9ddc0d78ff9ad2c5af20cd7d735941ad3a0c81bcac0f81e7fb70f9b55827eb56
+4201	copy_1	rader 4201 a M=4200 K=13 fuse (adapter 4200 to_scratch (stockham 4200 dif [7 5 5 3 8])) (stockham 4200 dit [7 8 5 3 5])	9ddc0d78ff9ad2c5af20cd7d735941ad3a0c81bcac0f81e7fb70f9b55827eb56
+4201	copy_2	rader 4201 a M=4200 K=13 fuse (adapter 4200 to_scratch (stockham 4200 dif [7 5 5 3 8])) (stockham 4200 dit [7 8 5 3 5])	9ddc0d78ff9ad2c5af20cd7d735941ad3a0c81bcac0f81e7fb70f9b55827eb56
+4201	copy_3	rader 4201 a M=4200 K=13 fuse (adapter 4200 to_scratch (stockham 4200 dif [7 5 5 3 8])) (stockham 4200 dit [7 8 5 3 5])	9ddc0d78ff9ad2c5af20cd7d735941ad3a0c81bcac0f81e7fb70f9b55827eb56
+4320	b2_1	stockham 4320 dif [5 4 3 3 3 8]	971e29faf59ebb0a451cc55158596878baa33fa7016176f8165322d3374083db
+4320	b2_2	stockham 4320 dif [5 4 3 3 3 8]	971e29faf59ebb0a451cc55158596878baa33fa7016176f8165322d3374083db
+4320	b2_3	stockham 4320 dif [5 4 3 3 3 8]	971e29faf59ebb0a451cc55158596878baa33fa7016176f8165322d3374083db
+4320	copy_1	stockham 4320 dif [5 4 3 3 3 8]	971e29faf59ebb0a451cc55158596878baa33fa7016176f8165322d3374083db
+4320	copy_2	stockham 4320 dif [5 4 3 3 3 8]	971e29faf59ebb0a451cc55158596878baa33fa7016176f8165322d3374083db
+4320	copy_3	stockham 4320 dif [5 4 3 3 3 8]	971e29faf59ebb0a451cc55158596878baa33fa7016176f8165322d3374083db
+4421	b2_1	rader 4421 b M=8960 K=14 fuse (stockham 8960 dif [8 7 5 4 8]) (stockham 8960 dit [8 8 5 4 7])	eda483df8138e2573a97d13d82701a916aed95e492ff9baaec2ee531a4322f7b
+4421	b2_2	rader 4421 b M=8960 K=14 fuse (stockham 8960 dif [8 7 5 4 8]) (stockham 8960 dit [8 8 5 4 7])	eda483df8138e2573a97d13d82701a916aed95e492ff9baaec2ee531a4322f7b
+4421	b2_3	rader 4421 b M=8960 K=14 fuse (stockham 8960 dif [8 7 5 4 8]) (stockham 8960 dit [8 8 5 4 7])	eda483df8138e2573a97d13d82701a916aed95e492ff9baaec2ee531a4322f7b
+4421	copy_1	rader 4421 b M=8960 K=14 fuse (stockham 8960 dif [8 7 5 4 8]) (stockham 8960 dit [8 8 5 4 7])	eda483df8138e2573a97d13d82701a916aed95e492ff9baaec2ee531a4322f7b
+4421	copy_2	rader 4421 b M=8960 K=14 fuse (stockham 8960 dif [8 7 5 4 8]) (stockham 8960 dit [8 8 5 4 7])	eda483df8138e2573a97d13d82701a916aed95e492ff9baaec2ee531a4322f7b
+4421	copy_3	rader 4421 b M=8960 K=14 fuse (stockham 8960 dif [8 7 5 4 8]) (stockham 8960 dit [8 8 5 4 7])	eda483df8138e2573a97d13d82701a916aed95e492ff9baaec2ee531a4322f7b
+4608	b2_1	stockham 4608 dit [8 8 3 3 8]	dfc74d511c9b96b66b3ce5ed298e3b6fde7eae89fd104e6a720634f7d9a84ff6
+4608	b2_2	stockham 4608 dit [8 8 3 3 8]	dfc74d511c9b96b66b3ce5ed298e3b6fde7eae89fd104e6a720634f7d9a84ff6
+4608	b2_3	stockham 4608 dit [8 8 3 3 8]	dfc74d511c9b96b66b3ce5ed298e3b6fde7eae89fd104e6a720634f7d9a84ff6
+4608	copy_1	stockham 4608 dit [8 8 3 3 8]	dfc74d511c9b96b66b3ce5ed298e3b6fde7eae89fd104e6a720634f7d9a84ff6
+4608	copy_2	stockham 4608 dit [8 8 3 3 8]	dfc74d511c9b96b66b3ce5ed298e3b6fde7eae89fd104e6a720634f7d9a84ff6
+4608	copy_3	stockham 4608 dit [8 8 3 3 8]	dfc74d511c9b96b66b3ce5ed298e3b6fde7eae89fd104e6a720634f7d9a84ff6
+6229	b2_1	rader 6229 b M=12544 K=14 fuse (stockham 12544 dif [8 7 7 4 8]) (stockham 12544 dit [8 8 7 4 7])	22d6d5bcb319b0c6dd55d143605979f35a0db828a219b31b5b61a26fbd76968d
+6229	b2_2	rader 6229 b M=12544 K=14 fuse (stockham 12544 dif [8 7 7 4 8]) (stockham 12544 dit [8 8 7 4 7])	22d6d5bcb319b0c6dd55d143605979f35a0db828a219b31b5b61a26fbd76968d
+6229	b2_3	rader 6229 b M=12544 K=14 fuse (stockham 12544 dif [8 7 7 4 8]) (stockham 12544 dit [8 8 7 4 7])	22d6d5bcb319b0c6dd55d143605979f35a0db828a219b31b5b61a26fbd76968d
+6229	copy_1	rader 6229 b M=12544 K=14 fuse (stockham 12544 dif [8 7 7 4 8]) (stockham 12544 dit [8 8 7 4 7])	22d6d5bcb319b0c6dd55d143605979f35a0db828a219b31b5b61a26fbd76968d
+6229	copy_2	rader 6229 b M=12544 K=14 fuse (stockham 12544 dif [8 7 7 4 8]) (stockham 12544 dit [8 8 7 4 7])	22d6d5bcb319b0c6dd55d143605979f35a0db828a219b31b5b61a26fbd76968d
+6229	copy_3	rader 6229 b M=12544 K=14 fuse (stockham 12544 dif [8 7 7 4 8]) (stockham 12544 dit [8 8 7 4 7])	22d6d5bcb319b0c6dd55d143605979f35a0db828a219b31b5b61a26fbd76968d
+6912	b2_1	stockham 6912 dit [8 8 3 3 3 4]	3d4b4a41c56900b9e41cdadc71809ef8795b699816aa39408ee9aafb8c1bd9e5
+6912	b2_2	stockham 6912 dit [8 8 3 3 3 4]	3d4b4a41c56900b9e41cdadc71809ef8795b699816aa39408ee9aafb8c1bd9e5
+6912	b2_3	stockham 6912 dit [8 8 3 3 3 4]	3d4b4a41c56900b9e41cdadc71809ef8795b699816aa39408ee9aafb8c1bd9e5
+6912	copy_1	stockham 6912 dit [8 8 3 3 3 4]	3d4b4a41c56900b9e41cdadc71809ef8795b699816aa39408ee9aafb8c1bd9e5
+6912	copy_2	stockham 6912 dit [8 8 3 3 3 4]	3d4b4a41c56900b9e41cdadc71809ef8795b699816aa39408ee9aafb8c1bd9e5
+6912	copy_3	stockham 6912 dit [8 8 3 3 3 4]	3d4b4a41c56900b9e41cdadc71809ef8795b699816aa39408ee9aafb8c1bd9e5
+7149	b2_1	stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))	8489ee2923f2ba4bde7353ef865139082602cfec8f1da3708a47499917e5fcbd
+7149	b2_2	stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))	8489ee2923f2ba4bde7353ef865139082602cfec8f1da3708a47499917e5fcbd
+7149	b2_3	stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))	8489ee2923f2ba4bde7353ef865139082602cfec8f1da3708a47499917e5fcbd
+7149	copy_1	stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))	8489ee2923f2ba4bde7353ef865139082602cfec8f1da3708a47499917e5fcbd
+7149	copy_2	stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))	8489ee2923f2ba4bde7353ef865139082602cfec8f1da3708a47499917e5fcbd
+7149	copy_3	stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))	8489ee2923f2ba4bde7353ef865139082602cfec8f1da3708a47499917e5fcbd
+7561	b2_1	rader 7561 a M=7560 K=13 fuse (adapter 7560 to_scratch (stockham 7560 dif [7 5 3 3 3 8])) (stockham 7560 dit [7 8 5 3 3 3])	43b21742fccc57362c4aa03ded4d46d68f02ca0b913401244006a934246f8385
+7561	b2_2	rader 7561 a M=7560 K=13 fuse (adapter 7560 to_scratch (stockham 7560 dif [7 5 3 3 3 8])) (stockham 7560 dit [7 8 5 3 3 3])	43b21742fccc57362c4aa03ded4d46d68f02ca0b913401244006a934246f8385
+7561	b2_3	rader 7561 a M=7560 K=13 fuse (adapter 7560 to_scratch (stockham 7560 dif [7 5 3 3 3 8])) (stockham 7560 dit [7 8 5 3 3 3])	43b21742fccc57362c4aa03ded4d46d68f02ca0b913401244006a934246f8385
+7561	copy_1	rader 7561 a M=7560 K=13 fuse (adapter 7560 to_scratch (stockham 7560 dif [7 5 3 3 3 8])) (stockham 7560 dit [7 8 5 3 3 3])	43b21742fccc57362c4aa03ded4d46d68f02ca0b913401244006a934246f8385
+7561	copy_2	rader 7561 a M=7560 K=13 fuse (adapter 7560 to_scratch (stockham 7560 dif [7 5 3 3 3 8])) (stockham 7560 dit [7 8 5 3 3 3])	43b21742fccc57362c4aa03ded4d46d68f02ca0b913401244006a934246f8385
+7561	copy_3	rader 7561 a M=7560 K=13 fuse (adapter 7560 to_scratch (stockham 7560 dif [7 5 3 3 3 8])) (stockham 7560 dit [7 8 5 3 3 3])	43b21742fccc57362c4aa03ded4d46d68f02ca0b913401244006a934246f8385
+8269	b2_1	rader 8269 b M=16800 K=15 fuse (stockham 16800 dif [7 5 5 4 3 8]) (stockham 16800 dit [7 8 5 4 3 5])	aeac38e77b2ed099809820ac92170cc45b2bc12a0b2562ecc6a3e10eafa949a5
+8269	b2_2	rader 8269 b M=16800 K=15 fuse (stockham 16800 dif [7 5 5 4 3 8]) (stockham 16800 dit [7 8 5 4 3 5])	aeac38e77b2ed099809820ac92170cc45b2bc12a0b2562ecc6a3e10eafa949a5
+8269	b2_3	rader 8269 b M=16800 K=15 fuse (stockham 16800 dif [7 5 5 4 3 8]) (stockham 16800 dit [7 8 5 4 3 5])	aeac38e77b2ed099809820ac92170cc45b2bc12a0b2562ecc6a3e10eafa949a5
+8269	copy_1	rader 8269 b M=16800 K=15 fuse (stockham 16800 dif [7 5 5 4 3 8]) (stockham 16800 dit [7 8 5 4 3 5])	aeac38e77b2ed099809820ac92170cc45b2bc12a0b2562ecc6a3e10eafa949a5
+8269	copy_2	rader 8269 b M=16800 K=15 fuse (stockham 16800 dif [7 5 5 4 3 8]) (stockham 16800 dit [7 8 5 4 3 5])	aeac38e77b2ed099809820ac92170cc45b2bc12a0b2562ecc6a3e10eafa949a5
+8269	copy_3	rader 8269 b M=16800 K=15 fuse (stockham 16800 dif [7 5 5 4 3 8]) (stockham 16800 dit [7 8 5 4 3 5])	aeac38e77b2ed099809820ac92170cc45b2bc12a0b2562ecc6a3e10eafa949a5
+8712	b2_1	stockham 8712 dif [11 8 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 8) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	d11cf88b0fbd78e3ca141dd546ba955a3d4c853d826edc42e94ac3c7592db570
+8712	b2_2	stockham 8712 dif [11 8 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 8) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	d11cf88b0fbd78e3ca141dd546ba955a3d4c853d826edc42e94ac3c7592db570
+8712	b2_3	stockham 8712 dif [11 8 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 8) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	d11cf88b0fbd78e3ca141dd546ba955a3d4c853d826edc42e94ac3c7592db570
+8712	copy_1	stockham 8712 dif [11 8 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 8) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	d11cf88b0fbd78e3ca141dd546ba955a3d4c853d826edc42e94ac3c7592db570
+8712	copy_2	stockham 8712 dif [11 8 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 8) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	d11cf88b0fbd78e3ca141dd546ba955a3d4c853d826edc42e94ac3c7592db570
+8712	copy_3	stockham 8712 dif [11 8 3 3 11] (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5])) (codelet 8) (codelet 3) (codelet 3) (rader 11 a M=10 K=4 fuse (stockham 10 dit [5 2] (adapter 5 to_scratch (codelet 5))) (stockham 10 dit [2 5]))	d11cf88b0fbd78e3ca141dd546ba955a3d4c853d826edc42e94ac3c7592db570
+10368	b2_1	stockham 10368 dit [8 8 3 3 2 3 3]	3fd5e105360454cf548952a5763ae76c7a139238aa1095e61d4fcfd01aa4b26c
+10368	b2_2	stockham 10368 dit [8 8 3 3 2 3 3]	3fd5e105360454cf548952a5763ae76c7a139238aa1095e61d4fcfd01aa4b26c
+10368	b2_3	stockham 10368 dit [8 8 3 3 2 3 3]	3fd5e105360454cf548952a5763ae76c7a139238aa1095e61d4fcfd01aa4b26c
+10368	copy_1	stockham 10368 dit [8 8 3 3 2 3 3]	3fd5e105360454cf548952a5763ae76c7a139238aa1095e61d4fcfd01aa4b26c
+10368	copy_2	stockham 10368 dit [8 8 3 3 2 3 3]	3fd5e105360454cf548952a5763ae76c7a139238aa1095e61d4fcfd01aa4b26c
+10368	copy_3	stockham 10368 dit [8 8 3 3 2 3 3]	3fd5e105360454cf548952a5763ae76c7a139238aa1095e61d4fcfd01aa4b26c
+10584	b2_1	stockham 10584 dif [7 7 3 3 3 8]	b52e2080c5dd7facaaf48376afaee0e1adbf45cc1b3ef1237bbfb8578ae6280c
+10584	b2_2	stockham 10584 dif [7 7 3 3 3 8]	b52e2080c5dd7facaaf48376afaee0e1adbf45cc1b3ef1237bbfb8578ae6280c
+10584	b2_3	stockham 10584 dif [7 7 3 3 3 8]	b52e2080c5dd7facaaf48376afaee0e1adbf45cc1b3ef1237bbfb8578ae6280c
+10584	copy_1	stockham 10584 dif [7 7 3 3 3 8]	b52e2080c5dd7facaaf48376afaee0e1adbf45cc1b3ef1237bbfb8578ae6280c
+10584	copy_2	stockham 10584 dif [7 7 3 3 3 8]	b52e2080c5dd7facaaf48376afaee0e1adbf45cc1b3ef1237bbfb8578ae6280c
+10584	copy_3	stockham 10584 dif [7 7 3 3 3 8]	b52e2080c5dd7facaaf48376afaee0e1adbf45cc1b3ef1237bbfb8578ae6280c
+11251	b2_1	rader 11251 a M=11250 K=14 fuse (adapter 11250 to_scratch (stockham 11250 dif [5 5 5 3 3 2 5])) (stockham 11250 dit [5 5 5 3 2 3 5])	cdb4cac1e5ebfebc8b8433b9eb5dc593579a5d6579225264c15018b66de72603
+11251	b2_2	rader 11251 a M=11250 K=14 fuse (adapter 11250 to_scratch (stockham 11250 dif [5 5 5 3 3 2 5])) (stockham 11250 dit [5 5 5 3 2 3 5])	cdb4cac1e5ebfebc8b8433b9eb5dc593579a5d6579225264c15018b66de72603
+11251	b2_3	rader 11251 a M=11250 K=14 fuse (adapter 11250 to_scratch (stockham 11250 dif [5 5 5 3 3 2 5])) (stockham 11250 dit [5 5 5 3 2 3 5])	cdb4cac1e5ebfebc8b8433b9eb5dc593579a5d6579225264c15018b66de72603
+11251	copy_1	rader 11251 a M=11250 K=14 fuse (adapter 11250 to_scratch (stockham 11250 dif [5 5 5 3 3 2 5])) (stockham 11250 dit [5 5 5 3 2 3 5])	cdb4cac1e5ebfebc8b8433b9eb5dc593579a5d6579225264c15018b66de72603
+11251	copy_2	rader 11251 a M=11250 K=14 fuse (adapter 11250 to_scratch (stockham 11250 dif [5 5 5 3 3 2 5])) (stockham 11250 dit [5 5 5 3 2 3 5])	cdb4cac1e5ebfebc8b8433b9eb5dc593579a5d6579225264c15018b66de72603
+11251	copy_3	rader 11251 a M=11250 K=14 fuse (adapter 11250 to_scratch (stockham 11250 dif [5 5 5 3 3 2 5])) (stockham 11250 dit [5 5 5 3 2 3 5])	cdb4cac1e5ebfebc8b8433b9eb5dc593579a5d6579225264c15018b66de72603
+13049	b2_1	rader 13049 b M=26880 K=15 fuse (stockham 26880 dif [8 7 5 4 3 8]) (stockham 26880 dit [8 8 5 4 3 7])	3d6b71acc94a48cb34f722b2782f8d64cca69873feeb1d938f83e16e7ec8d4f7
+13049	b2_2	rader 13049 b M=26880 K=15 fuse (stockham 26880 dif [8 7 5 4 3 8]) (stockham 26880 dit [8 8 5 4 3 7])	3d6b71acc94a48cb34f722b2782f8d64cca69873feeb1d938f83e16e7ec8d4f7
+13049	b2_3	rader 13049 b M=26880 K=15 fuse (stockham 26880 dif [8 7 5 4 3 8]) (stockham 26880 dit [8 8 5 4 3 7])	3d6b71acc94a48cb34f722b2782f8d64cca69873feeb1d938f83e16e7ec8d4f7
+13049	copy_1	rader 13049 b M=26880 K=15 fuse (stockham 26880 dif [8 7 5 4 3 8]) (stockham 26880 dit [8 8 5 4 3 7])	3d6b71acc94a48cb34f722b2782f8d64cca69873feeb1d938f83e16e7ec8d4f7
+13049	copy_2	rader 13049 b M=26880 K=15 fuse (stockham 26880 dif [8 7 5 4 3 8]) (stockham 26880 dit [8 8 5 4 3 7])	3d6b71acc94a48cb34f722b2782f8d64cca69873feeb1d938f83e16e7ec8d4f7
+13049	copy_3	rader 13049 b M=26880 K=15 fuse (stockham 26880 dif [8 7 5 4 3 8]) (stockham 26880 dit [8 8 5 4 3 7])	3d6b71acc94a48cb34f722b2782f8d64cca69873feeb1d938f83e16e7ec8d4f7
+13721	b2_1	rader 13721 a M=13720 K=14 fuse (adapter 13720 to_scratch (stockham 13720 dif [7 7 7 5 8])) (stockham 13720 dit [7 8 7 5 7])	92947ff0ef6771d8fc7624a732e830c3aefa76288d51e3cca5ab6a14dcde9a6e
+13721	b2_2	rader 13721 a M=13720 K=14 fuse (adapter 13720 to_scratch (stockham 13720 dif [7 7 7 5 8])) (stockham 13720 dit [7 8 7 5 7])	92947ff0ef6771d8fc7624a732e830c3aefa76288d51e3cca5ab6a14dcde9a6e
+13721	b2_3	rader 13721 a M=13720 K=14 fuse (adapter 13720 to_scratch (stockham 13720 dif [7 7 7 5 8])) (stockham 13720 dit [7 8 7 5 7])	92947ff0ef6771d8fc7624a732e830c3aefa76288d51e3cca5ab6a14dcde9a6e
+13721	copy_1	rader 13721 a M=13720 K=14 fuse (adapter 13720 to_scratch (stockham 13720 dif [7 7 7 5 8])) (stockham 13720 dit [7 8 7 5 7])	92947ff0ef6771d8fc7624a732e830c3aefa76288d51e3cca5ab6a14dcde9a6e
+13721	copy_2	rader 13721 a M=13720 K=14 fuse (adapter 13720 to_scratch (stockham 13720 dif [7 7 7 5 8])) (stockham 13720 dit [7 8 7 5 7])	92947ff0ef6771d8fc7624a732e830c3aefa76288d51e3cca5ab6a14dcde9a6e
+13721	copy_3	rader 13721 a M=13720 K=14 fuse (adapter 13720 to_scratch (stockham 13720 dif [7 7 7 5 8])) (stockham 13720 dit [7 8 7 5 7])	92947ff0ef6771d8fc7624a732e830c3aefa76288d51e3cca5ab6a14dcde9a6e
+15120	b2_1	stockham 15120 dif [7 5 3 3 3 16]	bd6090dc34123b2e6e0955282fe42e525a50d6e6e0637440c5bdcf129eb3cd86
+15120	b2_2	stockham 15120 dif [7 5 3 3 3 16]	bd6090dc34123b2e6e0955282fe42e525a50d6e6e0637440c5bdcf129eb3cd86
+15120	b2_3	stockham 15120 dif [7 5 3 3 3 16]	bd6090dc34123b2e6e0955282fe42e525a50d6e6e0637440c5bdcf129eb3cd86
+15120	copy_1	stockham 15120 dif [7 5 3 3 3 16]	bd6090dc34123b2e6e0955282fe42e525a50d6e6e0637440c5bdcf129eb3cd86
+15120	copy_2	stockham 15120 dif [7 5 3 3 3 16]	bd6090dc34123b2e6e0955282fe42e525a50d6e6e0637440c5bdcf129eb3cd86
+15120	copy_3	stockham 15120 dif [7 5 3 3 3 16]	bd6090dc34123b2e6e0955282fe42e525a50d6e6e0637440c5bdcf129eb3cd86
+16384	b2_1	stockham 16384 dit [8 8 8 4 8]	2a2d400680a34b823d8d722a2ed3e6bfd847b6cd70eda642bf1f8b76aaca60dc
+16384	b2_2	stockham 16384 dit [8 8 8 4 8]	2a2d400680a34b823d8d722a2ed3e6bfd847b6cd70eda642bf1f8b76aaca60dc
+16384	b2_3	stockham 16384 dit [8 8 8 4 8]	2a2d400680a34b823d8d722a2ed3e6bfd847b6cd70eda642bf1f8b76aaca60dc
+16384	copy_1	stockham 16384 dit [8 8 8 4 8]	2a2d400680a34b823d8d722a2ed3e6bfd847b6cd70eda642bf1f8b76aaca60dc
+16384	copy_2	stockham 16384 dit [8 8 8 4 8]	2a2d400680a34b823d8d722a2ed3e6bfd847b6cd70eda642bf1f8b76aaca60dc
+16384	copy_3	stockham 16384 dit [8 8 8 4 8]	2a2d400680a34b823d8d722a2ed3e6bfd847b6cd70eda642bf1f8b76aaca60dc
+16807	b2_1	stockham 16807 dif [7 7 7 7 7]	e33a783dfa2a18de4fee24928028f3ae9f63badfc9b2cb14454e45d9df4e26be
+16807	b2_2	stockham 16807 dif [7 7 7 7 7]	e33a783dfa2a18de4fee24928028f3ae9f63badfc9b2cb14454e45d9df4e26be
+16807	b2_3	stockham 16807 dif [7 7 7 7 7]	e33a783dfa2a18de4fee24928028f3ae9f63badfc9b2cb14454e45d9df4e26be
+16807	copy_1	stockham 16807 dif [7 7 7 7 7]	e33a783dfa2a18de4fee24928028f3ae9f63badfc9b2cb14454e45d9df4e26be
+16807	copy_2	stockham 16807 dif [7 7 7 7 7]	e33a783dfa2a18de4fee24928028f3ae9f63badfc9b2cb14454e45d9df4e26be
+16807	copy_3	stockham 16807 dif [7 7 7 7 7]	e33a783dfa2a18de4fee24928028f3ae9f63badfc9b2cb14454e45d9df4e26be
+18144	b2_1	stockham 18144 dif [7 4 3 3 3 3 8]	f94a8c981f1283f2671e70e9fcaa9341e2e6a56f4d4b701713f8bf68f6a5aba8
+18144	b2_2	stockham 18144 dif [7 4 3 3 3 3 8]	f94a8c981f1283f2671e70e9fcaa9341e2e6a56f4d4b701713f8bf68f6a5aba8
+18144	b2_3	stockham 18144 dif [7 4 3 3 3 3 8]	f94a8c981f1283f2671e70e9fcaa9341e2e6a56f4d4b701713f8bf68f6a5aba8
+18144	copy_1	stockham 18144 dif [7 4 3 3 3 3 8]	f94a8c981f1283f2671e70e9fcaa9341e2e6a56f4d4b701713f8bf68f6a5aba8
+18144	copy_2	stockham 18144 dif [7 4 3 3 3 3 8]	f94a8c981f1283f2671e70e9fcaa9341e2e6a56f4d4b701713f8bf68f6a5aba8
+18144	copy_3	stockham 18144 dif [7 4 3 3 3 3 8]	f94a8c981f1283f2671e70e9fcaa9341e2e6a56f4d4b701713f8bf68f6a5aba8
+19552	b2_1	gt 19552 scratch (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8])) (stockham 32 dif [4 8]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	88b9de69b9f305c956ce4aa5422ddfbf3015b58fbe72829950d5f6a522c91636
+19552	b2_2	gt 19552 scratch (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8])) (stockham 32 dif [4 8]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	88b9de69b9f305c956ce4aa5422ddfbf3015b58fbe72829950d5f6a522c91636
+19552	b2_3	gt 19552 scratch (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8])) (stockham 32 dif [4 8]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	88b9de69b9f305c956ce4aa5422ddfbf3015b58fbe72829950d5f6a522c91636
+19552	copy_1	gt 19552 scratch (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8])) (stockham 32 dif [4 8]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	88b9de69b9f305c956ce4aa5422ddfbf3015b58fbe72829950d5f6a522c91636
+19552	copy_2	gt 19552 scratch (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8])) (stockham 32 dif [4 8]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	88b9de69b9f305c956ce4aa5422ddfbf3015b58fbe72829950d5f6a522c91636
+19552	copy_3	gt 19552 scratch (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8])) (stockham 32 dif [4 8]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	88b9de69b9f305c956ce4aa5422ddfbf3015b58fbe72829950d5f6a522c91636
+20813	b2_1	gt 20813 scratch (rader 1601 a M=1600 K=11 fuse (adapter 1600 to_scratch (stockham 1600 dif [8 5 5 8])) (stockham 1600 dit [5 5 8 8])) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	1bc19673ff823edcc9f63c93ccd30033bfcb68ea0a63cb67e1d591910400b65d
+20813	b2_2	gt 20813 scratch (rader 1601 a M=1600 K=11 fuse (adapter 1600 to_scratch (stockham 1600 dif [8 5 5 8])) (stockham 1600 dit [5 5 8 8])) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	1bc19673ff823edcc9f63c93ccd30033bfcb68ea0a63cb67e1d591910400b65d
+20813	b2_3	gt 20813 scratch (rader 1601 a M=1600 K=11 fuse (adapter 1600 to_scratch (stockham 1600 dif [8 5 5 8])) (stockham 1600 dit [5 5 8 8])) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	1bc19673ff823edcc9f63c93ccd30033bfcb68ea0a63cb67e1d591910400b65d
+20813	copy_1	gt 20813 scratch (rader 1601 a M=1600 K=11 fuse (adapter 1600 to_scratch (stockham 1600 dif [8 5 5 8])) (stockham 1600 dit [5 5 8 8])) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	1bc19673ff823edcc9f63c93ccd30033bfcb68ea0a63cb67e1d591910400b65d
+20813	copy_2	gt 20813 scratch (rader 1601 a M=1600 K=11 fuse (adapter 1600 to_scratch (stockham 1600 dif [8 5 5 8])) (stockham 1600 dit [5 5 8 8])) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	1bc19673ff823edcc9f63c93ccd30033bfcb68ea0a63cb67e1d591910400b65d
+20813	copy_3	gt 20813 scratch (rader 1601 a M=1600 K=11 fuse (adapter 1600 to_scratch (stockham 1600 dif [8 5 5 8])) (stockham 1600 dit [5 5 8 8])) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	1bc19673ff823edcc9f63c93ccd30033bfcb68ea0a63cb67e1d591910400b65d
+21168	b2_1	stockham 21168 dif [7 7 3 3 3 16]	1a57bb9cb02faf112fe313aed7499cebd4486a17b6405e7f79c1f89c0541e997
+21168	b2_2	stockham 21168 dif [7 7 3 3 3 16]	1a57bb9cb02faf112fe313aed7499cebd4486a17b6405e7f79c1f89c0541e997
+21168	b2_3	stockham 21168 dif [7 7 3 3 3 16]	1a57bb9cb02faf112fe313aed7499cebd4486a17b6405e7f79c1f89c0541e997
+21168	copy_1	stockham 21168 dif [7 7 3 3 3 16]	1a57bb9cb02faf112fe313aed7499cebd4486a17b6405e7f79c1f89c0541e997
+21168	copy_2	stockham 21168 dif [7 7 3 3 3 16]	1a57bb9cb02faf112fe313aed7499cebd4486a17b6405e7f79c1f89c0541e997
+21168	copy_3	stockham 21168 dif [7 7 3 3 3 16]	1a57bb9cb02faf112fe313aed7499cebd4486a17b6405e7f79c1f89c0541e997
+22273	b2_1	rader 22273 a M=22272 K=15 (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7]))) (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])))	892406e28067673c7a55145ad20a0fab1711525289a71bc6b0c8d3dcec99ba4a
+22273	b2_2	rader 22273 a M=22272 K=15 (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7]))) (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])))	892406e28067673c7a55145ad20a0fab1711525289a71bc6b0c8d3dcec99ba4a
+22273	b2_3	rader 22273 a M=22272 K=15 (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7]))) (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])))	892406e28067673c7a55145ad20a0fab1711525289a71bc6b0c8d3dcec99ba4a
+22273	copy_1	rader 22273 a M=22272 K=15 (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7]))) (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])))	892406e28067673c7a55145ad20a0fab1711525289a71bc6b0c8d3dcec99ba4a
+22273	copy_2	rader 22273 a M=22272 K=15 (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7]))) (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])))	892406e28067673c7a55145ad20a0fab1711525289a71bc6b0c8d3dcec99ba4a
+22273	copy_3	rader 22273 a M=22272 K=15 (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7]))) (stockham 22272 dit [29 8 4 3 8] (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])))	892406e28067673c7a55145ad20a0fab1711525289a71bc6b0c8d3dcec99ba4a
+23041	b2_1	rader 23041 a M=23040 K=15 fuse (adapter 23040 to_scratch (stockham 23040 dif [8 8 5 3 3 8])) (stockham 23040 dit [8 8 5 3 3 8])	cf80001531791d9a84615487778c4dd5242a92b3e349eb1a47cf9e75c8c3babb
+23041	b2_2	rader 23041 a M=23040 K=15 fuse (adapter 23040 to_scratch (stockham 23040 dif [8 8 5 3 3 8])) (stockham 23040 dit [8 8 5 3 3 8])	cf80001531791d9a84615487778c4dd5242a92b3e349eb1a47cf9e75c8c3babb
+23041	b2_3	rader 23041 a M=23040 K=15 fuse (adapter 23040 to_scratch (stockham 23040 dif [8 8 5 3 3 8])) (stockham 23040 dit [8 8 5 3 3 8])	cf80001531791d9a84615487778c4dd5242a92b3e349eb1a47cf9e75c8c3babb
+23041	copy_1	rader 23041 a M=23040 K=15 fuse (adapter 23040 to_scratch (stockham 23040 dif [8 8 5 3 3 8])) (stockham 23040 dit [8 8 5 3 3 8])	cf80001531791d9a84615487778c4dd5242a92b3e349eb1a47cf9e75c8c3babb
+23041	copy_2	rader 23041 a M=23040 K=15 fuse (adapter 23040 to_scratch (stockham 23040 dif [8 8 5 3 3 8])) (stockham 23040 dit [8 8 5 3 3 8])	cf80001531791d9a84615487778c4dd5242a92b3e349eb1a47cf9e75c8c3babb
+23041	copy_3	rader 23041 a M=23040 K=15 fuse (adapter 23040 to_scratch (stockham 23040 dif [8 8 5 3 3 8])) (stockham 23040 dit [8 8 5 3 3 8])	cf80001531791d9a84615487778c4dd5242a92b3e349eb1a47cf9e75c8c3babb
+25600	b2_1	stockham 25600 dit [8 8 5 4 4 5]	6e91e006e86848903fdeceb4405dd598ee6eb7e06ef526ce18d2ab4df9a3243c
+25600	b2_2	stockham 25600 dit [8 8 5 4 4 5]	6e91e006e86848903fdeceb4405dd598ee6eb7e06ef526ce18d2ab4df9a3243c
+25600	b2_3	stockham 25600 dit [8 8 5 4 4 5]	6e91e006e86848903fdeceb4405dd598ee6eb7e06ef526ce18d2ab4df9a3243c
+25600	copy_1	stockham 25600 dit [8 8 5 4 4 5]	6e91e006e86848903fdeceb4405dd598ee6eb7e06ef526ce18d2ab4df9a3243c
+25600	copy_2	stockham 25600 dit [8 8 5 4 4 5]	6e91e006e86848903fdeceb4405dd598ee6eb7e06ef526ce18d2ab4df9a3243c
+25600	copy_3	stockham 25600 dit [8 8 5 4 4 5]	6e91e006e86848903fdeceb4405dd598ee6eb7e06ef526ce18d2ab4df9a3243c
+27239	b2_1	rader 27239 b M=54880 K=16 fuse (stockham 54880 dif [7 7 7 5 4 8]) (stockham 54880 dit [7 8 7 5 4 7])	8f51dd1bd4cfd4880e592d16c2c2319bc7a0a58d26dc76fc469a6f5f3a354b65
+27239	b2_2	rader 27239 b M=54880 K=16 fuse (stockham 54880 dif [7 7 7 5 4 8]) (stockham 54880 dit [7 8 7 5 4 7])	8f51dd1bd4cfd4880e592d16c2c2319bc7a0a58d26dc76fc469a6f5f3a354b65
+27239	b2_3	rader 27239 b M=54880 K=16 fuse (stockham 54880 dif [7 7 7 5 4 8]) (stockham 54880 dit [7 8 7 5 4 7])	8f51dd1bd4cfd4880e592d16c2c2319bc7a0a58d26dc76fc469a6f5f3a354b65
+27239	copy_1	rader 27239 b M=54880 K=16 fuse (stockham 54880 dif [7 7 7 5 4 8]) (stockham 54880 dit [7 8 7 5 4 7])	8f51dd1bd4cfd4880e592d16c2c2319bc7a0a58d26dc76fc469a6f5f3a354b65
+27239	copy_2	rader 27239 b M=54880 K=16 fuse (stockham 54880 dif [7 7 7 5 4 8]) (stockham 54880 dit [7 8 7 5 4 7])	8f51dd1bd4cfd4880e592d16c2c2319bc7a0a58d26dc76fc469a6f5f3a354b65
+27239	copy_3	rader 27239 b M=54880 K=16 fuse (stockham 54880 dif [7 7 7 5 4 8]) (stockham 54880 dit [7 8 7 5 4 7])	8f51dd1bd4cfd4880e592d16c2c2319bc7a0a58d26dc76fc469a6f5f3a354b65
+30161	b2_1	rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])	322e7d9529f4d902795a712cf3d8f67ce6f0e3bab68643d6ea20bb61c76d1db1
+30161	b2_2	rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 5 4 4 4 3 8]) (stockham 61440 dit [8 8 8 3 5 8])	077c6ad4fbb2a6a18e80d45d25b51c1689bf3a31d77567ca5c29ae9d39ac6d95
+30161	b2_3	rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 5 4 4 4 3 8]) (stockham 61440 dit [8 8 8 3 5 8])	077c6ad4fbb2a6a18e80d45d25b51c1689bf3a31d77567ca5c29ae9d39ac6d95
+30161	copy_1	rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])	322e7d9529f4d902795a712cf3d8f67ce6f0e3bab68643d6ea20bb61c76d1db1
+30161	copy_2	rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 5 4 4 4 3 8]) (stockham 61440 dit [8 8 8 3 5 8])	077c6ad4fbb2a6a18e80d45d25b51c1689bf3a31d77567ca5c29ae9d39ac6d95
+30161	copy_3	rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 5 4 4 4 3 8]) (stockham 61440 dit [8 8 8 3 5 8])	077c6ad4fbb2a6a18e80d45d25b51c1689bf3a31d77567ca5c29ae9d39ac6d95
+30241	b2_1	rader 30241 a M=30240 K=15 fuse (adapter 30240 to_scratch (stockham 30240 dif [7 5 4 3 3 3 8])) (stockham 30240 dit [7 8 5 3 3 3 4])	a74b827c044b888feed23ee3c578f5871114f2d553936ced9200e3e02540078c
+30241	b2_2	rader 30241 a M=30240 K=15 fuse (adapter 30240 to_scratch (stockham 30240 dif [7 5 4 3 3 3 8])) (stockham 30240 dit [7 8 5 3 3 3 4])	a74b827c044b888feed23ee3c578f5871114f2d553936ced9200e3e02540078c
+30241	b2_3	rader 30241 a M=30240 K=15 fuse (adapter 30240 to_scratch (stockham 30240 dif [7 5 4 3 3 3 8])) (stockham 30240 dit [7 8 5 3 3 3 4])	a74b827c044b888feed23ee3c578f5871114f2d553936ced9200e3e02540078c
+30241	copy_1	rader 30241 a M=30240 K=15 fuse (adapter 30240 to_scratch (stockham 30240 dif [7 5 4 3 3 3 8])) (stockham 30240 dit [7 8 5 3 3 3 4])	a74b827c044b888feed23ee3c578f5871114f2d553936ced9200e3e02540078c
+30241	copy_2	rader 30241 a M=30240 K=15 fuse (adapter 30240 to_scratch (stockham 30240 dif [7 5 4 3 3 3 8])) (stockham 30240 dit [7 8 5 3 3 3 4])	a74b827c044b888feed23ee3c578f5871114f2d553936ced9200e3e02540078c
+30241	copy_3	rader 30241 a M=30240 K=15 fuse (adapter 30240 to_scratch (stockham 30240 dif [7 5 4 3 3 3 8])) (stockham 30240 dit [7 8 5 3 3 3 4])	a74b827c044b888feed23ee3c578f5871114f2d553936ced9200e3e02540078c
+36015	b2_1	stockham 36015 dif [7 7 7 5 3 7]	6c6054ab04d508984b954fa7611870717c3e340d3cd1a4215faee1024e08b30d
+36015	b2_2	stockham 36015 dif [7 7 7 5 3 7]	6c6054ab04d508984b954fa7611870717c3e340d3cd1a4215faee1024e08b30d
+36015	b2_3	stockham 36015 dif [7 7 7 5 3 7]	6c6054ab04d508984b954fa7611870717c3e340d3cd1a4215faee1024e08b30d
+36015	copy_1	stockham 36015 dif [7 7 7 5 3 7]	6c6054ab04d508984b954fa7611870717c3e340d3cd1a4215faee1024e08b30d
+36015	copy_2	stockham 36015 dif [7 7 7 5 3 7]	6c6054ab04d508984b954fa7611870717c3e340d3cd1a4215faee1024e08b30d
+36015	copy_3	stockham 36015 dif [7 7 7 5 3 7]	6c6054ab04d508984b954fa7611870717c3e340d3cd1a4215faee1024e08b30d
+42337	b2_1	rader 42337 a M=42336 K=16 fuse (adapter 42336 to_scratch (stockham 42336 dif [7 7 4 3 3 3 8])) (stockham 42336 dit [7 8 7 3 3 3 4])	adb9eef85cc5bbc750bd51297f2787240a140740ed405d61ada54396f0632177
+42337	b2_2	rader 42337 a M=42336 K=16 fuse (adapter 42336 to_scratch (stockham 42336 dif [7 7 4 3 3 3 8])) (stockham 42336 dit [7 8 7 3 3 3 4])	adb9eef85cc5bbc750bd51297f2787240a140740ed405d61ada54396f0632177
+42337	b2_3	rader 42337 a M=42336 K=16 fuse (adapter 42336 to_scratch (stockham 42336 dif [7 7 4 3 3 3 8])) (stockham 42336 dit [7 8 7 3 3 3 4])	adb9eef85cc5bbc750bd51297f2787240a140740ed405d61ada54396f0632177
+42337	copy_1	rader 42337 a M=42336 K=16 fuse (adapter 42336 to_scratch (stockham 42336 dif [7 7 4 3 3 3 8])) (stockham 42336 dit [7 8 7 3 3 3 4])	adb9eef85cc5bbc750bd51297f2787240a140740ed405d61ada54396f0632177
+42337	copy_2	rader 42337 a M=42336 K=16 fuse (adapter 42336 to_scratch (stockham 42336 dif [7 7 4 3 3 3 8])) (stockham 42336 dit [7 8 7 3 3 3 4])	adb9eef85cc5bbc750bd51297f2787240a140740ed405d61ada54396f0632177
+42337	copy_3	rader 42337 a M=42336 K=16 fuse (adapter 42336 to_scratch (stockham 42336 dif [7 7 4 3 3 3 8])) (stockham 42336 dit [7 8 7 3 3 3 4])	adb9eef85cc5bbc750bd51297f2787240a140740ed405d61ada54396f0632177
+43991	b2_1	rader 43991 b M=89600 K=17 fuse (stockham 89600 dif [8 8 7 5 5 8]) (stockham 89600 dit [8 8 7 5 5 8])	19438aee54bcbadabba0c54c65acaaba415825c7fe58d5714e7d44868237f9c1
+43991	b2_2	rader 43991 b M=89600 K=17 fuse (stockham 89600 dif [7 5 5 4 4 4 8]) (stockham 89600 dit [8 8 7 5 5 8])	309fe7b605d05e6e6b1b880f7df7647652f6a85a26e1abe27983e480c3634667
+43991	b2_3	rader 43991 b M=89600 K=17 fuse (stockham 89600 dif [7 5 5 4 4 4 8]) (stockham 89600 dit [8 8 7 5 5 8])	309fe7b605d05e6e6b1b880f7df7647652f6a85a26e1abe27983e480c3634667
+43991	copy_1	rader 43991 b M=89600 K=17 fuse (stockham 89600 dif [8 8 7 5 5 8]) (stockham 89600 dit [8 8 7 5 5 8])	19438aee54bcbadabba0c54c65acaaba415825c7fe58d5714e7d44868237f9c1
+43991	copy_2	rader 43991 b M=89600 K=17 fuse (stockham 89600 dif [7 5 5 4 4 4 8]) (stockham 89600 dit [8 8 7 5 5 8])	309fe7b605d05e6e6b1b880f7df7647652f6a85a26e1abe27983e480c3634667
+43991	copy_3	rader 43991 b M=89600 K=17 fuse (stockham 89600 dif [7 5 5 4 4 4 8]) (stockham 89600 dit [8 8 7 5 5 8])	309fe7b605d05e6e6b1b880f7df7647652f6a85a26e1abe27983e480c3634667
+45360	b2_1	stockham 45360 dif [7 5 3 3 3 3 16]	f91b3739a954024f7e234008b3b3d42670de36980d1b3c33953d5797e4a19bb5
+45360	b2_2	stockham 45360 dif [7 5 3 3 3 3 16]	f91b3739a954024f7e234008b3b3d42670de36980d1b3c33953d5797e4a19bb5
+45360	b2_3	stockham 45360 dif [7 5 3 3 3 3 16]	f91b3739a954024f7e234008b3b3d42670de36980d1b3c33953d5797e4a19bb5
+45360	copy_1	stockham 45360 dif [7 5 3 3 3 3 16]	f91b3739a954024f7e234008b3b3d42670de36980d1b3c33953d5797e4a19bb5
+45360	copy_2	stockham 45360 dif [7 5 3 3 3 3 16]	f91b3739a954024f7e234008b3b3d42670de36980d1b3c33953d5797e4a19bb5
+45360	copy_3	stockham 45360 dif [7 5 3 3 3 3 16]	f91b3739a954024f7e234008b3b3d42670de36980d1b3c33953d5797e4a19bb5
+46303	b2_1	gt 46303 scratch (rader 2437 b M=5000 K=13 fuse (stockham 5000 dif [5 5 5 5 8]) (stockham 5000 dit [5 5 5 5 8])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [2 3 3]))	ccec3d25b1eefdd2ed65ccfd769de2b96742bf2198d5ec6f0213307e61d5e644
+46303	b2_2	gt 46303 scratch (rader 2437 b M=5000 K=13 fuse (stockham 5000 dif [5 5 5 5 8]) (stockham 5000 dit [5 5 5 5 8])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	5daaa11d23ec599a915a6a27d8abc6a588845ca81c7577204686aaefd8ed4e37
+46303	b2_3	gt 46303 scratch (rader 2437 b M=5000 K=13 fuse (stockham 5000 dif [5 5 5 5 8]) (stockham 5000 dit [5 5 5 5 8])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	5daaa11d23ec599a915a6a27d8abc6a588845ca81c7577204686aaefd8ed4e37
+46303	copy_1	gt 46303 scratch (rader 2437 b M=5000 K=13 fuse (stockham 5000 dif [5 5 5 5 8]) (stockham 5000 dit [5 5 5 5 8])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [2 3 3]))	ccec3d25b1eefdd2ed65ccfd769de2b96742bf2198d5ec6f0213307e61d5e644
+46303	copy_2	gt 46303 scratch (rader 2437 b M=5000 K=13 fuse (stockham 5000 dif [5 5 5 5 8]) (stockham 5000 dit [5 5 5 5 8])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	5daaa11d23ec599a915a6a27d8abc6a588845ca81c7577204686aaefd8ed4e37
+46303	copy_3	gt 46303 scratch (rader 2437 b M=5000 K=13 fuse (stockham 5000 dif [5 5 5 5 8]) (stockham 5000 dit [5 5 5 5 8])) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3]))	5daaa11d23ec599a915a6a27d8abc6a588845ca81c7577204686aaefd8ed4e37
+50176	b2_1	stockham 50176 dit [8 8 7 4 4 7]	c152811a42884134d483e1d85ee60aa7efda85ba2e70115f93c3ba4e7f248016
+50176	b2_2	stockham 50176 dit [8 8 7 4 4 7]	c152811a42884134d483e1d85ee60aa7efda85ba2e70115f93c3ba4e7f248016
+50176	b2_3	stockham 50176 dit [8 8 7 4 4 7]	c152811a42884134d483e1d85ee60aa7efda85ba2e70115f93c3ba4e7f248016
+50176	copy_1	stockham 50176 dit [8 8 7 4 4 7]	c152811a42884134d483e1d85ee60aa7efda85ba2e70115f93c3ba4e7f248016
+50176	copy_2	stockham 50176 dit [8 8 7 4 4 7]	c152811a42884134d483e1d85ee60aa7efda85ba2e70115f93c3ba4e7f248016
+50176	copy_3	stockham 50176 dit [8 8 7 4 4 7]	c152811a42884134d483e1d85ee60aa7efda85ba2e70115f93c3ba4e7f248016
+50177	b2_1	rader 50177 a M=50176 K=16 fuse (adapter 50176 to_scratch (stockham 50176 dif [8 7 7 4 4 8])) (stockham 50176 dit [8 8 7 4 4 7])	b1506f36ce4d58ea0d81293b7d1dc86b779e35ac4394fed67a8c021965776bec
+50177	b2_2	rader 50177 a M=50176 K=16 fuse (adapter 50176 to_scratch (stockham 50176 dif [8 7 7 4 4 8])) (stockham 50176 dit [8 8 7 4 4 7])	b1506f36ce4d58ea0d81293b7d1dc86b779e35ac4394fed67a8c021965776bec
+50177	b2_3	rader 50177 a M=50176 K=16 fuse (adapter 50176 to_scratch (stockham 50176 dif [8 7 7 4 4 8])) (stockham 50176 dit [8 8 7 4 4 7])	b1506f36ce4d58ea0d81293b7d1dc86b779e35ac4394fed67a8c021965776bec
+50177	copy_1	rader 50177 a M=50176 K=16 fuse (adapter 50176 to_scratch (stockham 50176 dif [8 7 7 4 4 8])) (stockham 50176 dit [8 8 7 4 4 7])	b1506f36ce4d58ea0d81293b7d1dc86b779e35ac4394fed67a8c021965776bec
+50177	copy_2	rader 50177 a M=50176 K=16 fuse (adapter 50176 to_scratch (stockham 50176 dif [8 7 7 4 4 8])) (stockham 50176 dit [8 8 7 4 4 7])	b1506f36ce4d58ea0d81293b7d1dc86b779e35ac4394fed67a8c021965776bec
+50177	copy_3	rader 50177 a M=50176 K=16 fuse (adapter 50176 to_scratch (stockham 50176 dif [8 7 7 4 4 8])) (stockham 50176 dit [8 8 7 4 4 7])	b1506f36ce4d58ea0d81293b7d1dc86b779e35ac4394fed67a8c021965776bec
+50426	b2_1	gt 50426 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (stockham 38 dif [2 19] (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [2 3 3])))	d65626143bf46d6845bfcc047ac53f01d4352d54ffc0cdc29a862cc81a7bb3aa
+50426	b2_2	gt 50426 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (stockham 38 dif [2 19] (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3])))	f5ac7ee555bde3f654e38096a0355db7c0d79fd9e4a7735eac8a8915f150b695
+50426	b2_3	gt 50426 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (stockham 38 dif [2 19] (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3])))	f5ac7ee555bde3f654e38096a0355db7c0d79fd9e4a7735eac8a8915f150b695
+50426	copy_1	gt 50426 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (stockham 38 dif [2 19] (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 3 2])) (stockham 18 dit [2 3 3])))	d65626143bf46d6845bfcc047ac53f01d4352d54ffc0cdc29a862cc81a7bb3aa
+50426	copy_2	gt 50426 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (stockham 38 dif [2 19] (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3])))	f5ac7ee555bde3f654e38096a0355db7c0d79fd9e4a7735eac8a8915f150b695
+50426	copy_3	gt 50426 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (stockham 38 dif [2 19] (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [3 2 3])) (stockham 18 dit [2 3 3])))	f5ac7ee555bde3f654e38096a0355db7c0d79fd9e4a7735eac8a8915f150b695
+54880	b2_1	stockham 54880 dif [7 7 7 5 4 8]	5694369cd4d615f828b4997391ce8ccc56d2d8faea51fa9edbfd69dbcd355e58
+54880	b2_2	stockham 54880 dif [7 7 7 5 4 8]	5694369cd4d615f828b4997391ce8ccc56d2d8faea51fa9edbfd69dbcd355e58
+54880	b2_3	stockham 54880 dif [7 7 7 5 4 8]	5694369cd4d615f828b4997391ce8ccc56d2d8faea51fa9edbfd69dbcd355e58
+54880	copy_1	stockham 54880 dif [7 7 7 5 4 8]	5694369cd4d615f828b4997391ce8ccc56d2d8faea51fa9edbfd69dbcd355e58
+54880	copy_2	stockham 54880 dif [7 7 7 5 4 8]	5694369cd4d615f828b4997391ce8ccc56d2d8faea51fa9edbfd69dbcd355e58
+54880	copy_3	stockham 54880 dif [7 7 7 5 4 8]	5694369cd4d615f828b4997391ce8ccc56d2d8faea51fa9edbfd69dbcd355e58
+62208	b2_1	stockham 62208 dif [8 4 3 3 3 3 3 8]	e0e031596ce95040febf693ad8c77d59a02751403fbc55f8c445bf59621237ef
+62208	b2_2	stockham 62208 dif [8 4 3 3 3 3 3 8]	e0e031596ce95040febf693ad8c77d59a02751403fbc55f8c445bf59621237ef
+62208	b2_3	stockham 62208 dif [8 4 3 3 3 3 3 8]	e0e031596ce95040febf693ad8c77d59a02751403fbc55f8c445bf59621237ef
+62208	copy_1	stockham 62208 dif [8 4 3 3 3 3 3 8]	e0e031596ce95040febf693ad8c77d59a02751403fbc55f8c445bf59621237ef
+62208	copy_2	stockham 62208 dif [8 4 3 3 3 3 3 8]	e0e031596ce95040febf693ad8c77d59a02751403fbc55f8c445bf59621237ef
+62208	copy_3	stockham 62208 dif [8 4 3 3 3 3 3 8]	e0e031596ce95040febf693ad8c77d59a02751403fbc55f8c445bf59621237ef
+64910	b2_1	stockham 64910 dit [6491 2 5] (rader 6491 b M=13720 K=14 fuse (stockham 13720 dif [7 7 7 5 8]) (stockham 13720 dit [5 7 7 7 8]))	37c75f9a067ccb2457e12257b95d5665ddffbf9749f5d511f4f47cbe6ddff313
+64910	b2_2	stockham 64910 dit [6491 2 5] (rader 6491 b M=13720 K=14 fuse (stockham 13720 dif [7 7 7 5 8]) (stockham 13720 dit [5 7 7 7 8]))	37c75f9a067ccb2457e12257b95d5665ddffbf9749f5d511f4f47cbe6ddff313
+64910	b2_3	stockham 64910 dit [6491 2 5] (rader 6491 b M=13720 K=14 fuse (stockham 13720 dif [7 7 7 5 8]) (stockham 13720 dit [5 7 7 7 8]))	37c75f9a067ccb2457e12257b95d5665ddffbf9749f5d511f4f47cbe6ddff313
+64910	copy_1	stockham 64910 dit [6491 2 5] (rader 6491 b M=13720 K=14 fuse (stockham 13720 dif [7 7 7 5 8]) (stockham 13720 dit [5 7 7 7 8]))	37c75f9a067ccb2457e12257b95d5665ddffbf9749f5d511f4f47cbe6ddff313
+64910	copy_2	stockham 64910 dit [6491 2 5] (rader 6491 b M=13720 K=14 fuse (stockham 13720 dif [7 7 7 5 8]) (stockham 13720 dit [5 7 7 7 8]))	37c75f9a067ccb2457e12257b95d5665ddffbf9749f5d511f4f47cbe6ddff313
+64910	copy_3	stockham 64910 dit [6491 2 5] (rader 6491 b M=13720 K=14 fuse (stockham 13720 dif [7 7 7 5 8]) (stockham 13720 dit [5 7 7 7 8]))	37c75f9a067ccb2457e12257b95d5665ddffbf9749f5d511f4f47cbe6ddff313
+65536	b2_1	stockham 65536 dit [8 8 8 4 4 8]	f261950d209e73a6bfaad9487d0f11dc50c5601ed5e141d73663c75aae4f8f8d
+65536	b2_2	stockham 65536 dit [8 8 8 4 4 8]	f261950d209e73a6bfaad9487d0f11dc50c5601ed5e141d73663c75aae4f8f8d
+65536	b2_3	stockham 65536 dit [8 8 8 4 4 8]	f261950d209e73a6bfaad9487d0f11dc50c5601ed5e141d73663c75aae4f8f8d
+65536	copy_1	stockham 65536 dit [8 8 8 4 4 8]	f261950d209e73a6bfaad9487d0f11dc50c5601ed5e141d73663c75aae4f8f8d
+65536	copy_2	stockham 65536 dit [8 8 8 4 4 8]	f261950d209e73a6bfaad9487d0f11dc50c5601ed5e141d73663c75aae4f8f8d
+65536	copy_3	stockham 65536 dit [8 8 8 4 4 8]	f261950d209e73a6bfaad9487d0f11dc50c5601ed5e141d73663c75aae4f8f8d
+67228	b2_1	stockham 67228 dif [7 7 7 7 7 4]	1f5e273c4305dd50ee46cc96bbe1068cc06007977e2282b5923c42e0df98f97d
+67228	b2_2	stockham 67228 dif [7 7 7 7 7 4]	1f5e273c4305dd50ee46cc96bbe1068cc06007977e2282b5923c42e0df98f97d
+67228	b2_3	stockham 67228 dif [7 7 7 7 7 4]	1f5e273c4305dd50ee46cc96bbe1068cc06007977e2282b5923c42e0df98f97d
+67228	copy_1	stockham 67228 dif [7 7 7 7 7 4]	1f5e273c4305dd50ee46cc96bbe1068cc06007977e2282b5923c42e0df98f97d
+67228	copy_2	stockham 67228 dif [7 7 7 7 7 4]	1f5e273c4305dd50ee46cc96bbe1068cc06007977e2282b5923c42e0df98f97d
+67228	copy_3	stockham 67228 dif [7 7 7 7 7 4]	1f5e273c4305dd50ee46cc96bbe1068cc06007977e2282b5923c42e0df98f97d
+70451	b2_1	rader 70451 b M=143360 K=18 fuse (stockham 143360 dif [8 7 5 4 4 4 8]) (stockham 143360 dit [8 8 8 5 7 8])	57852737d5610bc905b6d6cb35f8eefae0d2eea952399f28be3fe93fb0ad6bab
+70451	b2_2	rader 70451 b M=143360 K=18 fuse (stockham 143360 dif [8 7 5 4 4 4 8]) (stockham 143360 dit [8 8 8 5 7 8])	57852737d5610bc905b6d6cb35f8eefae0d2eea952399f28be3fe93fb0ad6bab
+70451	b2_3	rader 70451 b M=143360 K=18 fuse (stockham 143360 dif [8 7 5 4 4 4 8]) (stockham 143360 dit [8 8 8 5 7 8])	57852737d5610bc905b6d6cb35f8eefae0d2eea952399f28be3fe93fb0ad6bab
+70451	copy_1	rader 70451 b M=143360 K=18 fuse (stockham 143360 dif [8 7 5 4 4 4 8]) (stockham 143360 dit [8 8 8 5 7 8])	57852737d5610bc905b6d6cb35f8eefae0d2eea952399f28be3fe93fb0ad6bab
+70451	copy_2	rader 70451 b M=143360 K=18 fuse (stockham 143360 dif [8 7 5 4 4 4 8]) (stockham 143360 dit [8 8 8 5 7 8])	57852737d5610bc905b6d6cb35f8eefae0d2eea952399f28be3fe93fb0ad6bab
+70451	copy_3	rader 70451 b M=143360 K=18 fuse (stockham 143360 dif [8 7 5 4 4 4 8]) (stockham 143360 dit [8 8 8 5 7 8])	57852737d5610bc905b6d6cb35f8eefae0d2eea952399f28be3fe93fb0ad6bab
+74384	b2_1	stockham 74384 dit [4649 4 4] (rader 4649 b M=9408 K=14 fuse (stockham 9408 dif [8 7 7 3 8]) (stockham 9408 dit [3 7 7 8 8]))	c9150458a4d64e7d0181866c71b7c5540d5136185b548d14265194db9edccf0c
+74384	b2_2	stockham 74384 dit [4649 4 4] (rader 4649 b M=9408 K=14 fuse (stockham 9408 dif [8 7 7 3 8]) (stockham 9408 dit [3 7 7 8 8]))	c9150458a4d64e7d0181866c71b7c5540d5136185b548d14265194db9edccf0c
+74384	b2_3	stockham 74384 dit [4649 4 4] (rader 4649 b M=9408 K=14 fuse (stockham 9408 dif [8 7 7 3 8]) (stockham 9408 dit [3 7 7 8 8]))	c9150458a4d64e7d0181866c71b7c5540d5136185b548d14265194db9edccf0c
+74384	copy_1	stockham 74384 dit [4649 4 4] (rader 4649 b M=9408 K=14 fuse (stockham 9408 dif [8 7 7 3 8]) (stockham 9408 dit [3 7 7 8 8]))	c9150458a4d64e7d0181866c71b7c5540d5136185b548d14265194db9edccf0c
+74384	copy_2	stockham 74384 dit [4649 4 4] (rader 4649 b M=9408 K=14 fuse (stockham 9408 dif [8 7 7 3 8]) (stockham 9408 dit [3 7 7 8 8]))	c9150458a4d64e7d0181866c71b7c5540d5136185b548d14265194db9edccf0c
+74384	copy_3	stockham 74384 dit [4649 4 4] (rader 4649 b M=9408 K=14 fuse (stockham 9408 dif [8 7 7 3 8]) (stockham 9408 dit [3 7 7 8 8]))	c9150458a4d64e7d0181866c71b7c5540d5136185b548d14265194db9edccf0c
+96491	b2_1	gt 96491 scratch (rader 2053 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [3 5 5 7 8])) (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8]))	f2e29e7728513d5eace49fafea70a3e0a7f1ce8a5213521cfbb0cdd47649e2f2
+96491	b2_2	gt 96491 scratch (rader 2053 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [3 5 5 7 8])) (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8]))	f2e29e7728513d5eace49fafea70a3e0a7f1ce8a5213521cfbb0cdd47649e2f2
+96491	b2_3	gt 96491 scratch (rader 2053 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [3 5 5 7 8])) (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8]))	f2e29e7728513d5eace49fafea70a3e0a7f1ce8a5213521cfbb0cdd47649e2f2
+96491	copy_1	gt 96491 scratch (rader 2053 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [3 5 5 7 8])) (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8]))	f2e29e7728513d5eace49fafea70a3e0a7f1ce8a5213521cfbb0cdd47649e2f2
+96491	copy_2	gt 96491 scratch (rader 2053 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [3 5 5 7 8])) (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8]))	f2e29e7728513d5eace49fafea70a3e0a7f1ce8a5213521cfbb0cdd47649e2f2
+96491	copy_3	gt 96491 scratch (rader 2053 b M=4200 K=13 fuse (stockham 4200 dif [7 5 5 3 8]) (stockham 4200 dit [3 5 5 7 8])) (rader 47 b M=96 K=7 fuse (stockham 96 dif [4 3 8]) (stockham 96 dit [3 4 8]))	f2e29e7728513d5eace49fafea70a3e0a7f1ce8a5213521cfbb0cdd47649e2f2
+101833	b2_1	rader 101833 b M=204800 K=18 fuse (stockham 204800 dif [8 8 5 5 4 4 8]) (stockham 204800 dit [8 8 5 5 4 4 8])	aa700834f454430446d281b9272154e9e95a59384819e32d3729e48b30339101
+101833	b2_2	rader 101833 b M=204800 K=18 fuse (stockham 204800 dif [8 8 5 5 4 4 8]) (stockham 204800 dit [8 8 5 5 4 4 8])	aa700834f454430446d281b9272154e9e95a59384819e32d3729e48b30339101
+101833	b2_3	rader 101833 b M=204800 K=18 fuse (stockham 204800 dif [8 8 5 5 4 4 8]) (stockham 204800 dit [8 8 5 5 4 4 8])	aa700834f454430446d281b9272154e9e95a59384819e32d3729e48b30339101
+101833	copy_1	rader 101833 b M=204800 K=18 fuse (stockham 204800 dif [8 8 5 5 4 4 8]) (stockham 204800 dit [8 8 5 5 4 4 8])	aa700834f454430446d281b9272154e9e95a59384819e32d3729e48b30339101
+101833	copy_2	rader 101833 b M=204800 K=18 fuse (stockham 204800 dif [8 8 5 5 4 4 8]) (stockham 204800 dit [8 8 5 5 4 4 8])	aa700834f454430446d281b9272154e9e95a59384819e32d3729e48b30339101
+101833	copy_3	rader 101833 b M=204800 K=18 fuse (stockham 204800 dif [8 8 5 5 4 4 8]) (stockham 204800 dit [8 8 5 5 4 4 8])	aa700834f454430446d281b9272154e9e95a59384819e32d3729e48b30339101
+113400	b2_1	stockham 113400 dif [7 5 5 3 3 3 3 8]	188cdc2928d9ea330776c7ea0953b3827425b204e65126013ece31dc181d9319
+113400	b2_2	stockham 113400 dif [7 5 5 3 3 3 3 8]	188cdc2928d9ea330776c7ea0953b3827425b204e65126013ece31dc181d9319
+113400	b2_3	stockham 113400 dif [7 5 5 3 3 3 3 8]	188cdc2928d9ea330776c7ea0953b3827425b204e65126013ece31dc181d9319
+113400	copy_1	stockham 113400 dif [7 5 5 3 3 3 3 8]	188cdc2928d9ea330776c7ea0953b3827425b204e65126013ece31dc181d9319
+113400	copy_2	stockham 113400 dif [7 5 5 3 3 3 3 8]	188cdc2928d9ea330776c7ea0953b3827425b204e65126013ece31dc181d9319
+113400	copy_3	stockham 113400 dif [7 5 5 3 3 3 3 8]	188cdc2928d9ea330776c7ea0953b3827425b204e65126013ece31dc181d9319
+121501	b2_1	rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])	b9c9da9de0ace0fead73e71959198be415905e2edfbb55214875da4893bf35cc
+121501	b2_2	rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])	b9c9da9de0ace0fead73e71959198be415905e2edfbb55214875da4893bf35cc
+121501	b2_3	rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])	b9c9da9de0ace0fead73e71959198be415905e2edfbb55214875da4893bf35cc
+121501	copy_1	rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])	b9c9da9de0ace0fead73e71959198be415905e2edfbb55214875da4893bf35cc
+121501	copy_2	rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])	b9c9da9de0ace0fead73e71959198be415905e2edfbb55214875da4893bf35cc
+121501	copy_3	rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])	b9c9da9de0ace0fead73e71959198be415905e2edfbb55214875da4893bf35cc
+125441	b2_1	rader 125441 a M=125440 K=17 fuse (adapter 125440 to_scratch (stockham 125440 dif [7 7 5 4 4 4 8])) (stockham 125440 dit [8 8 7 7 5 8])	b1e4c2745f4a783df45b29d3dc5249abf435be8b96b4743d7529b79320350f9e
+125441	b2_2	rader 125441 a M=125440 K=17 fuse (adapter 125440 to_scratch (stockham 125440 dif [7 7 5 4 4 4 8])) (stockham 125440 dit [8 8 7 7 5 8])	b1e4c2745f4a783df45b29d3dc5249abf435be8b96b4743d7529b79320350f9e
+125441	b2_3	rader 125441 a M=125440 K=17 fuse (adapter 125440 to_scratch (stockham 125440 dif [7 7 5 4 4 4 8])) (stockham 125440 dit [8 8 7 7 5 8])	b1e4c2745f4a783df45b29d3dc5249abf435be8b96b4743d7529b79320350f9e
+125441	copy_1	rader 125441 a M=125440 K=17 fuse (adapter 125440 to_scratch (stockham 125440 dif [7 7 5 4 4 4 8])) (stockham 125440 dit [8 8 7 7 5 8])	b1e4c2745f4a783df45b29d3dc5249abf435be8b96b4743d7529b79320350f9e
+125441	copy_2	rader 125441 a M=125440 K=17 fuse (adapter 125440 to_scratch (stockham 125440 dif [7 7 5 4 4 4 8])) (stockham 125440 dit [8 8 7 7 5 8])	b1e4c2745f4a783df45b29d3dc5249abf435be8b96b4743d7529b79320350f9e
+125441	copy_3	rader 125441 a M=125440 K=17 fuse (adapter 125440 to_scratch (stockham 125440 dif [7 7 5 4 4 4 8])) (stockham 125440 dit [8 8 7 7 5 8])	b1e4c2745f4a783df45b29d3dc5249abf435be8b96b4743d7529b79320350f9e
+140263	b2_1	rader 140263 a M=140262 K=45 (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8])))) (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8]))))	eb5fd38717681d0171c8c28819d6979868c9a40fc4ff5b5994b07e5e6365d4dd
+140263	b2_2	rader 140263 a M=140262 K=45 (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8])))) (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8]))))	eb5fd38717681d0171c8c28819d6979868c9a40fc4ff5b5994b07e5e6365d4dd
+140263	b2_3	rader 140263 a M=140262 K=45 (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8])))) (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8]))))	eb5fd38717681d0171c8c28819d6979868c9a40fc4ff5b5994b07e5e6365d4dd
+140263	copy_1	rader 140263 a M=140262 K=45 (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8])))) (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8]))))	eb5fd38717681d0171c8c28819d6979868c9a40fc4ff5b5994b07e5e6365d4dd
+140263	copy_2	rader 140263 a M=140262 K=45 (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8])))) (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8]))))	eb5fd38717681d0171c8c28819d6979868c9a40fc4ff5b5994b07e5e6365d4dd
+140263	copy_3	rader 140263 a M=140262 K=45 (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8])))) (gt 140262 scratch (rader 241 a M=240 K=8 fuse (adapter 240 to_scratch (stockham 240 dif [5 3 16])) (stockham 240 dit [3 4 4 5])) (stockham 582 dif [3 2 97] (rader 97 a M=96 K=7 fuse (adapter 96 to_scratch (stockham 96 dif [4 3 8])) (stockham 96 dit [3 4 8]))))	eb5fd38717681d0171c8c28819d6979868c9a40fc4ff5b5994b07e5e6365d4dd
+144949	b2_1	stockham 144949 dit [20707 7] (rader 20707 b M=43904 K=16 fuse (stockham 43904 dif [8 7 7 7 16]) (stockham 43904 dit [7 7 7 8 16]))	47f8d34c5f6ed83de3809800f908541d3b69746f866167165771705afa8f0e52
+144949	b2_2	stockham 144949 dit [20707 7] (rader 20707 a M=20706 K=15 (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))) (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))))	925ccf46ed31b29d59e624d02b9d43b570511a660a58d61759b09cfc264ba3cd
+144949	b2_3	stockham 144949 dit [20707 7] (rader 20707 a M=20706 K=15 (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))) (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))))	925ccf46ed31b29d59e624d02b9d43b570511a660a58d61759b09cfc264ba3cd
+144949	copy_1	stockham 144949 dit [20707 7] (rader 20707 b M=43904 K=16 fuse (stockham 43904 dif [8 7 7 7 16]) (stockham 43904 dit [7 7 7 8 16]))	47f8d34c5f6ed83de3809800f908541d3b69746f866167165771705afa8f0e52
+144949	copy_2	stockham 144949 dit [20707 7] (rader 20707 a M=20706 K=15 (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))) (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))))	925ccf46ed31b29d59e624d02b9d43b570511a660a58d61759b09cfc264ba3cd
+144949	copy_3	stockham 144949 dit [20707 7] (rader 20707 a M=20706 K=15 (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))) (gt 20706 scratch (rader 29 a M=28 K=5 fuse (adapter 28 to_scratch (stockham 28 dif [7 4])) (stockham 28 dit [4 7])) (stockham 14 dit [7 2]) (stockham 51 dif [3 17] (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])))))	925ccf46ed31b29d59e624d02b9d43b570511a660a58d61759b09cfc264ba3cd
+165888	b2_1	stockham 165888 dif [8 8 4 3 3 3 3 8]	77cdafe0677ed3e2f92bcb81bc1237ae7f747738931190a96e6bd41df804396c
+165888	b2_2	stockham 165888 dif [8 8 4 3 3 3 3 8]	77cdafe0677ed3e2f92bcb81bc1237ae7f747738931190a96e6bd41df804396c
+165888	b2_3	stockham 165888 dif [8 8 4 3 3 3 3 8]	77cdafe0677ed3e2f92bcb81bc1237ae7f747738931190a96e6bd41df804396c
+165888	copy_1	stockham 165888 dif [8 8 4 3 3 3 3 8]	77cdafe0677ed3e2f92bcb81bc1237ae7f747738931190a96e6bd41df804396c
+165888	copy_2	stockham 165888 dif [8 8 4 3 3 3 3 8]	77cdafe0677ed3e2f92bcb81bc1237ae7f747738931190a96e6bd41df804396c
+165888	copy_3	stockham 165888 dif [8 8 4 3 3 3 3 8]	77cdafe0677ed3e2f92bcb81bc1237ae7f747738931190a96e6bd41df804396c
+172439	b2_1	rader 172439 a M=172438 K=42 (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4]))) (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4])))	9314ebdc6d26d7f870fe47a045b782c17d0aa3e6fb70a32b86e7c23989602fa5
+172439	b2_2	rader 172439 a M=172438 K=42 (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4]))) (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4])))	9314ebdc6d26d7f870fe47a045b782c17d0aa3e6fb70a32b86e7c23989602fa5
+172439	b2_3	rader 172439 a M=172438 K=42 (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (codelet 7) (stockham 218 dif [2 109] (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4])))) (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (codelet 7) (stockham 218 dif [2 109] (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4]))))	3be193f902738f80906476a4164554d1a5d4b1abf08c38ae5e0b72f57186d5fd
+172439	copy_1	rader 172439 a M=172438 K=42 (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4]))) (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4])))	9314ebdc6d26d7f870fe47a045b782c17d0aa3e6fb70a32b86e7c23989602fa5
+172439	copy_2	rader 172439 a M=172438 K=42 (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4]))) (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (stockham 14 dit [7 2]) (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4])))	9314ebdc6d26d7f870fe47a045b782c17d0aa3e6fb70a32b86e7c23989602fa5
+172439	copy_3	rader 172439 a M=172438 K=42 (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (codelet 7) (stockham 218 dif [2 109] (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4])))) (gt 172438 scratch (rader 113 a M=112 K=7 fuse (adapter 112 to_scratch (stockham 112 dif [7 16])) (stockham 112 dit [4 4 7])) (codelet 7) (stockham 218 dif [2 109] (rader 109 a M=108 K=7 fuse (adapter 108 to_scratch (stockham 108 dif [3 3 3 4])) (stockham 108 dit [3 3 3 4]))))	3be193f902738f80906476a4164554d1a5d4b1abf08c38ae5e0b72f57186d5fd
+204120	b2_1	stockham 204120 dif [7 5 3 3 3 3 3 3 8]	1fc48259beae30e217a84ca53ac847762dc1e5aaec4d848f8e9382eb189280f4
+204120	b2_2	stockham 204120 dif [7 5 3 3 3 3 3 3 8]	1fc48259beae30e217a84ca53ac847762dc1e5aaec4d848f8e9382eb189280f4
+204120	b2_3	stockham 204120 dif [7 5 3 3 3 3 3 3 8]	1fc48259beae30e217a84ca53ac847762dc1e5aaec4d848f8e9382eb189280f4
+204120	copy_1	stockham 204120 dif [7 5 3 3 3 3 3 3 8]	1fc48259beae30e217a84ca53ac847762dc1e5aaec4d848f8e9382eb189280f4
+204120	copy_2	stockham 204120 dif [7 5 3 3 3 3 3 3 8]	1fc48259beae30e217a84ca53ac847762dc1e5aaec4d848f8e9382eb189280f4
+204120	copy_3	stockham 204120 dif [7 5 3 3 3 3 3 3 8]	1fc48259beae30e217a84ca53ac847762dc1e5aaec4d848f8e9382eb189280f4
+211681	b2_1	rader 211681 a M=211680 K=18 (adapter 211680 to_scratch (stockham 211680 dif [7 7 5 4 3 3 3 8])) (stockham 211680 dif [7 7 5 4 3 3 3 8])	f0de685fb2a62f2ee25e889893621461cc634dfce2297a8e26f19c0d66f98376
+211681	b2_2	rader 211681 a M=211680 K=18 (adapter 211680 to_scratch (stockham 211680 dif [7 7 5 4 3 3 3 8])) (stockham 211680 dif [7 7 5 4 3 3 3 8])	f0de685fb2a62f2ee25e889893621461cc634dfce2297a8e26f19c0d66f98376
+211681	b2_3	rader 211681 a M=211680 K=18 (adapter 211680 to_scratch (stockham 211680 dif [7 7 5 4 3 3 3 8])) (stockham 211680 dif [7 7 5 4 3 3 3 8])	f0de685fb2a62f2ee25e889893621461cc634dfce2297a8e26f19c0d66f98376
+211681	copy_1	rader 211681 a M=211680 K=18 (adapter 211680 to_scratch (stockham 211680 dif [7 7 5 4 3 3 3 8])) (stockham 211680 dif [7 7 5 4 3 3 3 8])	f0de685fb2a62f2ee25e889893621461cc634dfce2297a8e26f19c0d66f98376
+211681	copy_2	rader 211681 a M=211680 K=18 (adapter 211680 to_scratch (stockham 211680 dif [7 7 5 4 3 3 3 8])) (stockham 211680 dif [7 7 5 4 3 3 3 8])	f0de685fb2a62f2ee25e889893621461cc634dfce2297a8e26f19c0d66f98376
+211681	copy_3	rader 211681 a M=211680 K=18 (adapter 211680 to_scratch (stockham 211680 dif [7 7 5 4 3 3 3 8])) (stockham 211680 dif [7 7 5 4 3 3 3 8])	f0de685fb2a62f2ee25e889893621461cc634dfce2297a8e26f19c0d66f98376
+214326	b2_1	stockham 214326 dif [7 7 3 3 3 3 3 3 3 2]	9a578f3bc20708dbf20a2980256e4f0cb647048188c16d9fbeee305c74b6319e
+214326	b2_2	stockham 214326 dif [7 7 3 3 3 3 3 3 2 3]	6af2260115f2038bf6f9885466820dd84c3e6ae7d684ebe488f89fe876aa6c61
+214326	b2_3	stockham 214326 dif [7 7 3 3 3 3 3 3 2 3]	6af2260115f2038bf6f9885466820dd84c3e6ae7d684ebe488f89fe876aa6c61
+214326	copy_1	stockham 214326 dif [7 7 3 3 3 3 3 3 3 2]	9a578f3bc20708dbf20a2980256e4f0cb647048188c16d9fbeee305c74b6319e
+214326	copy_2	stockham 214326 dif [7 7 3 3 3 3 3 3 2 3]	6af2260115f2038bf6f9885466820dd84c3e6ae7d684ebe488f89fe876aa6c61
+214326	copy_3	stockham 214326 dif [7 7 3 3 3 3 3 3 2 3]	6af2260115f2038bf6f9885466820dd84c3e6ae7d684ebe488f89fe876aa6c61
+216091	b2_1	rader 216091 a M=216090 K=18 fuse (adapter 216090 to_scratch (stockham 216090 dif [7 7 7 5 3 3 2 7])) (stockham 216090 dit [7 7 7 5 2 3 3 7])	167f32f372809ca4a4b10e4a89c88bdad2bb696f0d4dca0b2905e65944718852
+216091	b2_2	rader 216091 a M=216090 K=18 fuse (adapter 216090 to_scratch (stockham 216090 dif [7 7 7 5 3 3 2 7])) (stockham 216090 dit [7 7 7 5 2 3 3 7])	167f32f372809ca4a4b10e4a89c88bdad2bb696f0d4dca0b2905e65944718852
+216091	b2_3	rader 216091 a M=216090 K=18 fuse (adapter 216090 to_scratch (stockham 216090 dif [7 7 7 5 3 3 2 7])) (stockham 216090 dit [7 7 7 5 2 3 3 7])	167f32f372809ca4a4b10e4a89c88bdad2bb696f0d4dca0b2905e65944718852
+216091	copy_1	rader 216091 a M=216090 K=18 fuse (adapter 216090 to_scratch (stockham 216090 dif [7 7 7 5 3 3 2 7])) (stockham 216090 dit [7 7 7 5 2 3 3 7])	167f32f372809ca4a4b10e4a89c88bdad2bb696f0d4dca0b2905e65944718852
+216091	copy_2	rader 216091 a M=216090 K=18 fuse (adapter 216090 to_scratch (stockham 216090 dif [7 7 7 5 3 3 2 7])) (stockham 216090 dit [7 7 7 5 2 3 3 7])	167f32f372809ca4a4b10e4a89c88bdad2bb696f0d4dca0b2905e65944718852
+216091	copy_3	rader 216091 a M=216090 K=18 fuse (adapter 216090 to_scratch (stockham 216090 dif [7 7 7 5 3 3 2 7])) (stockham 216090 dit [7 7 7 5 2 3 3 7])	167f32f372809ca4a4b10e4a89c88bdad2bb696f0d4dca0b2905e65944718852
+235298	b2_1	stockham 235298 dif [7 7 7 7 7 2 7]	c779c029c0999a2d635423fde01e87b49d19cfcd4f5b337b9d64bff645e72633
+235298	b2_2	stockham 235298 dif [7 7 7 7 7 2 7]	c779c029c0999a2d635423fde01e87b49d19cfcd4f5b337b9d64bff645e72633
+235298	b2_3	stockham 235298 dif [7 7 7 7 7 2 7]	c779c029c0999a2d635423fde01e87b49d19cfcd4f5b337b9d64bff645e72633
+235298	copy_1	stockham 235298 dif [7 7 7 7 7 2 7]	c779c029c0999a2d635423fde01e87b49d19cfcd4f5b337b9d64bff645e72633
+235298	copy_2	stockham 235298 dif [7 7 7 7 7 2 7]	c779c029c0999a2d635423fde01e87b49d19cfcd4f5b337b9d64bff645e72633
+235298	copy_3	stockham 235298 dif [7 7 7 7 7 2 7]	c779c029c0999a2d635423fde01e87b49d19cfcd4f5b337b9d64bff645e72633
+236196	b2_1	stockham 236196 dif [4 3 3 3 3 3 3 3 3 3 3]	00506c86b90990f35f1a1aabb1fbda2bcc1f53244c81435c721302c5ce35bb3d
+236196	b2_2	stockham 236196 dif [4 3 3 3 3 3 3 3 3 3 3]	00506c86b90990f35f1a1aabb1fbda2bcc1f53244c81435c721302c5ce35bb3d
+236196	b2_3	stockham 236196 dif [4 3 3 3 3 3 3 3 3 3 3]	00506c86b90990f35f1a1aabb1fbda2bcc1f53244c81435c721302c5ce35bb3d
+236196	copy_1	stockham 236196 dif [4 3 3 3 3 3 3 3 3 3 3]	00506c86b90990f35f1a1aabb1fbda2bcc1f53244c81435c721302c5ce35bb3d
+236196	copy_2	stockham 236196 dif [4 3 3 3 3 3 3 3 3 3 3]	00506c86b90990f35f1a1aabb1fbda2bcc1f53244c81435c721302c5ce35bb3d
+236196	copy_3	stockham 236196 dif [4 3 3 3 3 3 3 3 3 3 3]	00506c86b90990f35f1a1aabb1fbda2bcc1f53244c81435c721302c5ce35bb3d
+247472	b2_1	stockham 247472 dit [15467 4 4] (rader 15467 b M=32768 K=15 fuse (stockham 32768 dit [8 8 8 8 8]) (stockham 32768 dit [8 8 8 8 8]))	f752d3297ddddc4b9ca186fa9a4fd1bd02f43c746d06d885b51a82afc2b48386
+247472	b2_2	stockham 247472 dit [15467 4 4] (rader 15467 b M=32768 K=15 fuse (stockham 32768 dit [8 8 8 8 8]) (stockham 32768 dit [8 8 8 8 8]))	f752d3297ddddc4b9ca186fa9a4fd1bd02f43c746d06d885b51a82afc2b48386
+247472	b2_3	stockham 247472 dit [15467 4 4] (rader 15467 b M=32768 K=15 fuse (stockham 32768 dit [8 8 8 8 8]) (stockham 32768 dit [8 8 8 8 8]))	f752d3297ddddc4b9ca186fa9a4fd1bd02f43c746d06d885b51a82afc2b48386
+247472	copy_1	stockham 247472 dit [15467 4 4] (rader 15467 b M=32768 K=15 fuse (stockham 32768 dit [8 8 8 8 8]) (stockham 32768 dit [8 8 8 8 8]))	f752d3297ddddc4b9ca186fa9a4fd1bd02f43c746d06d885b51a82afc2b48386
+247472	copy_2	stockham 247472 dit [15467 4 4] (rader 15467 b M=32768 K=15 fuse (stockham 32768 dit [8 8 8 8 8]) (stockham 32768 dit [8 8 8 8 8]))	f752d3297ddddc4b9ca186fa9a4fd1bd02f43c746d06d885b51a82afc2b48386
+247472	copy_3	stockham 247472 dit [15467 4 4] (rader 15467 b M=32768 K=15 fuse (stockham 32768 dit [8 8 8 8 8]) (stockham 32768 dit [8 8 8 8 8]))	f752d3297ddddc4b9ca186fa9a4fd1bd02f43c746d06d885b51a82afc2b48386
+285979	b2_1	rader 285979 b M=573440 K=20 fuse (stockham 573440 dif [8 8 8 7 5 4 8]) (stockham 573440 dit [8 8 8 5 4 7 8])	756d133911963106e25f1e1f036a27e59948e19ab12795892e69156c04494d3c
+285979	b2_2	rader 285979 b M=573440 K=20 fuse (stockham 573440 dif [8 8 8 7 5 4 8]) (stockham 573440 dit [8 8 8 5 4 7 8])	756d133911963106e25f1e1f036a27e59948e19ab12795892e69156c04494d3c
+285979	b2_3	rader 285979 b M=573440 K=20 fuse (stockham 573440 dif [8 8 8 7 5 4 8]) (stockham 573440 dit [8 8 8 5 4 7 8])	756d133911963106e25f1e1f036a27e59948e19ab12795892e69156c04494d3c
+285979	copy_1	rader 285979 b M=573440 K=20 fuse (stockham 573440 dif [8 8 8 7 5 4 8]) (stockham 573440 dit [8 8 8 5 4 7 8])	756d133911963106e25f1e1f036a27e59948e19ab12795892e69156c04494d3c
+285979	copy_2	rader 285979 b M=573440 K=20 fuse (stockham 573440 dif [8 8 8 7 5 4 8]) (stockham 573440 dit [8 8 8 5 4 7 8])	756d133911963106e25f1e1f036a27e59948e19ab12795892e69156c04494d3c
+285979	copy_3	rader 285979 b M=573440 K=20 fuse (stockham 573440 dif [8 8 8 7 5 4 8]) (stockham 573440 dit [8 8 8 5 4 7 8])	756d133911963106e25f1e1f036a27e59948e19ab12795892e69156c04494d3c
+306441	b2_1	stockham 306441 dit [34049 3 3] (bluestein 34049 M=68600 K=17 (stockham 68600 dif [7 7 7 5 5 8]) (stockham 68600 dif [7 7 7 5 5 8]))	02be1d60f5c1b4440e17b3d1aa38beac97f9125de8d4e37de22d6b39cfcfcb10
+306441	b2_2	stockham 306441 dit [34049 3 3] (bluestein 34049 M=68600 K=17 (stockham 68600 dif [7 7 7 5 5 8]) (stockham 68600 dif [7 7 7 5 5 8]))	02be1d60f5c1b4440e17b3d1aa38beac97f9125de8d4e37de22d6b39cfcfcb10
+306441	b2_3	stockham 306441 dit [34049 3 3] (bluestein 34049 M=68600 K=17 (stockham 68600 dif [7 7 7 5 5 8]) (stockham 68600 dif [7 7 7 5 5 8]))	02be1d60f5c1b4440e17b3d1aa38beac97f9125de8d4e37de22d6b39cfcfcb10
+306441	copy_1	stockham 306441 dit [34049 3 3] (bluestein 34049 M=68600 K=17 (stockham 68600 dif [7 7 7 5 5 8]) (stockham 68600 dif [7 7 7 5 5 8]))	02be1d60f5c1b4440e17b3d1aa38beac97f9125de8d4e37de22d6b39cfcfcb10
+306441	copy_2	stockham 306441 dit [34049 3 3] (bluestein 34049 M=68600 K=17 (stockham 68600 dif [7 7 7 5 5 8]) (stockham 68600 dif [7 7 7 5 5 8]))	02be1d60f5c1b4440e17b3d1aa38beac97f9125de8d4e37de22d6b39cfcfcb10
+306441	copy_3	stockham 306441 dit [34049 3 3] (bluestein 34049 M=68600 K=17 (stockham 68600 dif [7 7 7 5 5 8]) (stockham 68600 dif [7 7 7 5 5 8]))	02be1d60f5c1b4440e17b3d1aa38beac97f9125de8d4e37de22d6b39cfcfcb10
+317520	b2_1	stockham 317520 dif [7 7 5 3 3 3 3 16]	9238a0485091dab3926f378e04ba627450f4db7bcc6383c40cb8d6046fe85213
+317520	b2_2	stockham 317520 dif [7 7 5 3 3 3 3 16]	9238a0485091dab3926f378e04ba627450f4db7bcc6383c40cb8d6046fe85213
+317520	b2_3	stockham 317520 dif [7 7 5 3 3 3 3 16]	9238a0485091dab3926f378e04ba627450f4db7bcc6383c40cb8d6046fe85213
+317520	copy_1	stockham 317520 dif [7 7 5 3 3 3 3 16]	9238a0485091dab3926f378e04ba627450f4db7bcc6383c40cb8d6046fe85213
+317520	copy_2	stockham 317520 dif [7 7 5 3 3 3 3 16]	9238a0485091dab3926f378e04ba627450f4db7bcc6383c40cb8d6046fe85213
+317520	copy_3	stockham 317520 dif [7 7 5 3 3 3 3 16]	9238a0485091dab3926f378e04ba627450f4db7bcc6383c40cb8d6046fe85213
+393660	b2_1	stockham 393660 dif [5 3 3 3 3 3 3 3 3 3 4]	00b6bd6e276b728a2948584ba69e05573717b194db53c9aaf5c62f3087a68c90
+393660	b2_2	stockham 393660 dif [5 3 3 3 3 3 3 3 3 3 4]	00b6bd6e276b728a2948584ba69e05573717b194db53c9aaf5c62f3087a68c90
+393660	b2_3	stockham 393660 dif [5 3 3 3 3 3 3 3 3 3 4]	00b6bd6e276b728a2948584ba69e05573717b194db53c9aaf5c62f3087a68c90
+393660	copy_1	stockham 393660 dif [5 3 3 3 3 3 3 3 3 3 4]	00b6bd6e276b728a2948584ba69e05573717b194db53c9aaf5c62f3087a68c90
+393660	copy_2	stockham 393660 dif [5 3 3 3 3 3 3 3 3 3 4]	00b6bd6e276b728a2948584ba69e05573717b194db53c9aaf5c62f3087a68c90
+393660	copy_3	stockham 393660 dif [5 3 3 3 3 3 3 3 3 3 4]	00b6bd6e276b728a2948584ba69e05573717b194db53c9aaf5c62f3087a68c90
+404213	b2_1	rader 404213 b M=819200 K=20 fuse (stockham 819200 dif [8 8 8 8 5 5 8]) (stockham 819200 dit [8 8 8 5 5 8 8])	ba98634beae2cd89268d6d4fa7471fac4dbfe4ee3108341bea58b7af93829150
+404213	b2_2	rader 404213 b M=819200 K=20 fuse (stockham 819200 dif [8 8 8 8 5 5 8]) (stockham 819200 dit [8 8 8 5 5 8 8])	ba98634beae2cd89268d6d4fa7471fac4dbfe4ee3108341bea58b7af93829150
+404213	b2_3	rader 404213 b M=819200 K=20 fuse (stockham 819200 dif [8 8 8 8 5 5 8]) (stockham 819200 dit [8 8 8 5 5 8 8])	ba98634beae2cd89268d6d4fa7471fac4dbfe4ee3108341bea58b7af93829150
+404213	copy_1	rader 404213 b M=819200 K=20 fuse (stockham 819200 dif [8 8 8 8 5 5 8]) (stockham 819200 dit [8 8 8 5 5 8 8])	ba98634beae2cd89268d6d4fa7471fac4dbfe4ee3108341bea58b7af93829150
+404213	copy_2	rader 404213 b M=819200 K=20 fuse (stockham 819200 dif [8 8 8 8 5 5 8]) (stockham 819200 dit [8 8 8 5 5 8 8])	ba98634beae2cd89268d6d4fa7471fac4dbfe4ee3108341bea58b7af93829150
+404213	copy_3	rader 404213 b M=819200 K=20 fuse (stockham 819200 dif [8 8 8 8 5 5 8]) (stockham 819200 dit [8 8 8 5 5 8 8])	ba98634beae2cd89268d6d4fa7471fac4dbfe4ee3108341bea58b7af93829150
+420175	b2_1	stockham 420175 dif [7 7 7 7 5 5 7]	f1d92c9f96b22c925a243c85176f49f5faf4e28fb6a7bea25dc25ed65184655c
+420175	b2_2	stockham 420175 dif [7 7 7 7 5 5 7]	f1d92c9f96b22c925a243c85176f49f5faf4e28fb6a7bea25dc25ed65184655c
+420175	b2_3	stockham 420175 dif [7 7 7 7 5 5 7]	f1d92c9f96b22c925a243c85176f49f5faf4e28fb6a7bea25dc25ed65184655c
+420175	copy_1	stockham 420175 dif [7 7 7 7 5 5 7]	f1d92c9f96b22c925a243c85176f49f5faf4e28fb6a7bea25dc25ed65184655c
+420175	copy_2	stockham 420175 dif [7 7 7 7 5 5 7]	f1d92c9f96b22c925a243c85176f49f5faf4e28fb6a7bea25dc25ed65184655c
+420175	copy_3	stockham 420175 dif [7 7 7 7 5 5 7]	f1d92c9f96b22c925a243c85176f49f5faf4e28fb6a7bea25dc25ed65184655c
+437401	b2_1	rader 437401 a M=437400 K=19 (adapter 437400 to_scratch (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])) (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])	d2b0385eb439bc4db86c24e10082002653d4444925ac9fdd1504160a39a3a384
+437401	b2_2	rader 437401 a M=437400 K=19 (adapter 437400 to_scratch (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])) (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])	d2b0385eb439bc4db86c24e10082002653d4444925ac9fdd1504160a39a3a384
+437401	b2_3	rader 437401 a M=437400 K=19 (adapter 437400 to_scratch (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])) (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])	d2b0385eb439bc4db86c24e10082002653d4444925ac9fdd1504160a39a3a384
+437401	copy_1	rader 437401 a M=437400 K=19 (adapter 437400 to_scratch (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])) (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])	d2b0385eb439bc4db86c24e10082002653d4444925ac9fdd1504160a39a3a384
+437401	copy_2	rader 437401 a M=437400 K=19 (adapter 437400 to_scratch (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])) (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])	d2b0385eb439bc4db86c24e10082002653d4444925ac9fdd1504160a39a3a384
+437401	copy_3	rader 437401 a M=437400 K=19 (adapter 437400 to_scratch (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])) (stockham 437400 dif [5 5 3 3 3 3 3 3 3 8])	d2b0385eb439bc4db86c24e10082002653d4444925ac9fdd1504160a39a3a384
+465761	b2_1	rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])	4e98cd7d408498f53eb491cf799301e691304bb78d81fe19d86c6acef8cc554e
+465761	b2_2	rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])	4e98cd7d408498f53eb491cf799301e691304bb78d81fe19d86c6acef8cc554e
+465761	b2_3	rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])	4e98cd7d408498f53eb491cf799301e691304bb78d81fe19d86c6acef8cc554e
+465761	copy_1	rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])	4e98cd7d408498f53eb491cf799301e691304bb78d81fe19d86c6acef8cc554e
+465761	copy_2	rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])	4e98cd7d408498f53eb491cf799301e691304bb78d81fe19d86c6acef8cc554e
+465761	copy_3	rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])	4e98cd7d408498f53eb491cf799301e691304bb78d81fe19d86c6acef8cc554e
+500000	b2_1	stockham 500000 dif [5 5 5 5 5 5 4 8]	9b18aba9623e8ac188f560d45dc119bc5a8997e7ee7740600b03d3d745b1bab7
+500000	b2_2	stockham 500000 dif [5 5 5 5 5 5 4 8]	9b18aba9623e8ac188f560d45dc119bc5a8997e7ee7740600b03d3d745b1bab7
+500000	b2_3	stockham 500000 dif [5 5 5 5 5 5 4 8]	9b18aba9623e8ac188f560d45dc119bc5a8997e7ee7740600b03d3d745b1bab7
+500000	copy_1	stockham 500000 dif [5 5 5 5 5 5 4 8]	9b18aba9623e8ac188f560d45dc119bc5a8997e7ee7740600b03d3d745b1bab7
+500000	copy_2	stockham 500000 dif [5 5 5 5 5 5 4 8]	9b18aba9623e8ac188f560d45dc119bc5a8997e7ee7740600b03d3d745b1bab7
+500000	copy_3	stockham 500000 dif [5 5 5 5 5 5 4 8]	9b18aba9623e8ac188f560d45dc119bc5a8997e7ee7740600b03d3d745b1bab7
+516698	b2_1	gt 516698 scratch (rader 167 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])) (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])) (stockham 14 dit [7 2]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	9e30d9910d19d0b6a38f26fd21face45fceecc74dd9f74e245b39396f0e74018
+516698	b2_2	gt 516698 scratch (rader 167 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])) (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])) (stockham 14 dit [7 2]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	9e30d9910d19d0b6a38f26fd21face45fceecc74dd9f74e245b39396f0e74018
+516698	b2_3	gt 516698 scratch (rader 167 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])) (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])) (stockham 14 dit [7 2]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	9e30d9910d19d0b6a38f26fd21face45fceecc74dd9f74e245b39396f0e74018
+516698	copy_1	gt 516698 scratch (rader 167 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])) (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])) (stockham 14 dit [7 2]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	9e30d9910d19d0b6a38f26fd21face45fceecc74dd9f74e245b39396f0e74018
+516698	copy_2	gt 516698 scratch (rader 167 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])) (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])) (stockham 14 dit [7 2]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	9e30d9910d19d0b6a38f26fd21face45fceecc74dd9f74e245b39396f0e74018
+516698	copy_3	gt 516698 scratch (rader 167 b M=343 K=9 fuse (stockham 343 dif [7 7 7]) (stockham 343 dit [7 7 7])) (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])) (stockham 14 dit [7 2]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	9e30d9910d19d0b6a38f26fd21face45fceecc74dd9f74e245b39396f0e74018
+518616	b2_1	stockham 518616 dif [7 7 7 7 3 3 3 8]	56ba81d0c29577a64ae406d85c55f1e92d9d59981bdec7dc53a01fae71e2f1b4
+518616	b2_2	stockham 518616 dif [7 7 7 7 3 3 3 8]	56ba81d0c29577a64ae406d85c55f1e92d9d59981bdec7dc53a01fae71e2f1b4
+518616	b2_3	stockham 518616 dif [7 7 7 7 3 3 3 8]	56ba81d0c29577a64ae406d85c55f1e92d9d59981bdec7dc53a01fae71e2f1b4
+518616	copy_1	stockham 518616 dif [7 7 7 7 3 3 3 8]	56ba81d0c29577a64ae406d85c55f1e92d9d59981bdec7dc53a01fae71e2f1b4
+518616	copy_2	stockham 518616 dif [7 7 7 7 3 3 3 8]	56ba81d0c29577a64ae406d85c55f1e92d9d59981bdec7dc53a01fae71e2f1b4
+518616	copy_3	stockham 518616 dif [7 7 7 7 3 3 3 8]	56ba81d0c29577a64ae406d85c55f1e92d9d59981bdec7dc53a01fae71e2f1b4
+524288	b2_1	stockham 524288 dit [16 8 8 8 8 8]	faf13aa722dda90b3e7b1c73712d249081016900c3f77d4956e17b2c9f79143c
+524288	b2_2	stockham 524288 dit [16 8 8 8 8 8]	faf13aa722dda90b3e7b1c73712d249081016900c3f77d4956e17b2c9f79143c
+524288	b2_3	stockham 524288 dit [16 8 8 8 8 8]	faf13aa722dda90b3e7b1c73712d249081016900c3f77d4956e17b2c9f79143c
+524288	copy_1	stockham 524288 dit [16 8 8 8 8 8]	faf13aa722dda90b3e7b1c73712d249081016900c3f77d4956e17b2c9f79143c
+524288	copy_2	stockham 524288 dit [16 8 8 8 8 8]	faf13aa722dda90b3e7b1c73712d249081016900c3f77d4956e17b2c9f79143c
+524288	copy_3	stockham 524288 dit [16 8 8 8 8 8]	faf13aa722dda90b3e7b1c73712d249081016900c3f77d4956e17b2c9f79143c
+555179	b2_1	gt 555179 scratch (rader 17909 b M=35840 K=16 fuse (stockham 35840 dit [16 5 7 8 8]) (stockham 35840 dit [4 4 5 7 8 8])) (rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [3 2 5])) (stockham 30 dit [2 3 5]))	6371da0107fb5e608a3bb93cf733e27d61b7e567dd9ce34924cabd1cd71caf43
+555179	b2_2	gt 555179 scratch (rader 17909 b M=35840 K=16 fuse (stockham 35840 dit [16 5 7 8 8]) (stockham 35840 dit [4 4 5 7 8 8])) (rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [3 2 5])) (stockham 30 dit [2 3 5]))	6371da0107fb5e608a3bb93cf733e27d61b7e567dd9ce34924cabd1cd71caf43
+555179	b2_3	gt 555179 scratch (rader 17909 b M=35840 K=16 fuse (stockham 35840 dit [16 5 7 8 8]) (stockham 35840 dit [4 4 5 7 8 8])) (rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [3 2 5])) (stockham 30 dit [2 3 5]))	6371da0107fb5e608a3bb93cf733e27d61b7e567dd9ce34924cabd1cd71caf43
+555179	copy_1	gt 555179 scratch (rader 17909 b M=35840 K=16 fuse (stockham 35840 dit [16 5 7 8 8]) (stockham 35840 dit [4 4 5 7 8 8])) (rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [3 2 5])) (stockham 30 dit [2 3 5]))	6371da0107fb5e608a3bb93cf733e27d61b7e567dd9ce34924cabd1cd71caf43
+555179	copy_2	gt 555179 scratch (rader 17909 b M=35840 K=16 fuse (stockham 35840 dit [16 5 7 8 8]) (stockham 35840 dit [4 4 5 7 8 8])) (rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [3 2 5])) (stockham 30 dit [2 3 5]))	6371da0107fb5e608a3bb93cf733e27d61b7e567dd9ce34924cabd1cd71caf43
+555179	copy_3	gt 555179 scratch (rader 17909 b M=35840 K=16 fuse (stockham 35840 dit [16 5 7 8 8]) (stockham 35840 dit [4 4 5 7 8 8])) (rader 31 a M=30 K=5 fuse (adapter 30 to_scratch (stockham 30 dif [3 2 5])) (stockham 30 dit [2 3 5]))	6371da0107fb5e608a3bb93cf733e27d61b7e567dd9ce34924cabd1cd71caf43
+604801	b2_1	rader 604801 a M=604800 K=20 fuse (adapter 604800 to_scratch (stockham 604800 dif [8 7 5 5 3 3 3 16])) (stockham 604800 dit [8 16 5 3 3 3 5 7])	35e8d6bd6409e0d484d0a187f9ea3a8b231476ee4b7f60a7f54ebe92dc6bcb84
+604801	b2_2	rader 604801 a M=604800 K=20 (adapter 604800 to_scratch (stockham 604800 dif [8 7 5 5 3 3 3 16])) (stockham 604800 dif [8 7 5 5 3 3 3 16])	4c12d591fac417ad3b75111fcca011df2761b960b7f934a32461bbd7ceb1664f
+604801	b2_3	rader 604801 a M=604800 K=20 fuse (adapter 604800 to_scratch (stockham 604800 dif [8 7 5 5 3 3 3 16])) (stockham 604800 dit [8 16 5 3 3 3 5 7])	35e8d6bd6409e0d484d0a187f9ea3a8b231476ee4b7f60a7f54ebe92dc6bcb84
+604801	copy_1	rader 604801 a M=604800 K=20 fuse (adapter 604800 to_scratch (stockham 604800 dif [8 7 5 5 3 3 3 16])) (stockham 604800 dit [8 16 5 3 3 3 5 7])	35e8d6bd6409e0d484d0a187f9ea3a8b231476ee4b7f60a7f54ebe92dc6bcb84
+604801	copy_2	rader 604801 a M=604800 K=20 (adapter 604800 to_scratch (stockham 604800 dif [8 7 5 5 3 3 3 16])) (stockham 604800 dif [8 7 5 5 3 3 3 16])	4c12d591fac417ad3b75111fcca011df2761b960b7f934a32461bbd7ceb1664f
+604801	copy_3	rader 604801 a M=604800 K=20 fuse (adapter 604800 to_scratch (stockham 604800 dif [8 7 5 5 3 3 3 16])) (stockham 604800 dit [8 16 5 3 3 3 5 7])	35e8d6bd6409e0d484d0a187f9ea3a8b231476ee4b7f60a7f54ebe92dc6bcb84
+663552	b2_1	stockham 663552 dit [16 8 8 3 3 3 3 8]	b6996470e622e9d7644e749f76ba7078890ab320ac91c7e049eed901cba300ee
+663552	b2_2	stockham 663552 dit [16 8 8 3 3 3 3 8]	b6996470e622e9d7644e749f76ba7078890ab320ac91c7e049eed901cba300ee
+663552	b2_3	stockham 663552 dit [16 8 8 3 3 3 3 8]	b6996470e622e9d7644e749f76ba7078890ab320ac91c7e049eed901cba300ee
+663552	copy_1	stockham 663552 dit [16 8 8 3 3 3 3 8]	b6996470e622e9d7644e749f76ba7078890ab320ac91c7e049eed901cba300ee
+663552	copy_2	stockham 663552 dit [16 8 8 3 3 3 3 8]	b6996470e622e9d7644e749f76ba7078890ab320ac91c7e049eed901cba300ee
+663552	copy_3	stockham 663552 dit [16 8 8 3 3 3 3 8]	b6996470e622e9d7644e749f76ba7078890ab320ac91c7e049eed901cba300ee
+714420	b2_1	stockham 714420 dif [7 7 5 3 3 3 3 3 3 4]	8b559cee5eee9752e9e7bd3587daf75b41b3abcb39753e9bd92eb4abcd713589
+714420	b2_2	stockham 714420 dif [7 7 5 3 3 3 3 3 3 4]	8b559cee5eee9752e9e7bd3587daf75b41b3abcb39753e9bd92eb4abcd713589
+714420	b2_3	stockham 714420 dif [7 7 5 3 3 3 3 3 3 4]	8b559cee5eee9752e9e7bd3587daf75b41b3abcb39753e9bd92eb4abcd713589
+714420	copy_1	stockham 714420 dif [7 7 5 3 3 3 3 3 3 4]	8b559cee5eee9752e9e7bd3587daf75b41b3abcb39753e9bd92eb4abcd713589
+714420	copy_2	stockham 714420 dif [7 7 5 3 3 3 3 3 3 4]	8b559cee5eee9752e9e7bd3587daf75b41b3abcb39753e9bd92eb4abcd713589
+714420	copy_3	stockham 714420 dif [7 7 5 3 3 3 3 3 3 4]	8b559cee5eee9752e9e7bd3587daf75b41b3abcb39753e9bd92eb4abcd713589
+785033	b2_1	rader 785033 b M=1605632 K=21 fuse (stockham 1605632 dif [8 8 8 8 7 7 8]) (stockham 1605632 dit [8 8 8 7 7 8 8])	cd4a2e7c5bc0221a44b534c2fb69de9b161c3e5d781bea515df010b98dfbc828
+785033	b2_2	rader 785033 b M=1605632 K=21 fuse (stockham 1605632 dif [8 8 8 8 7 7 8]) (stockham 1605632 dit [8 8 8 7 7 8 8])	cd4a2e7c5bc0221a44b534c2fb69de9b161c3e5d781bea515df010b98dfbc828
+785033	b2_3	rader 785033 b M=1605632 K=21 fuse (stockham 1605632 dif [8 8 8 8 7 7 8]) (stockham 1605632 dit [8 8 8 7 7 8 8])	cd4a2e7c5bc0221a44b534c2fb69de9b161c3e5d781bea515df010b98dfbc828
+785033	copy_1	rader 785033 b M=1605632 K=21 fuse (stockham 1605632 dif [8 8 8 8 7 7 8]) (stockham 1605632 dit [8 8 8 7 7 8 8])	cd4a2e7c5bc0221a44b534c2fb69de9b161c3e5d781bea515df010b98dfbc828
+785033	copy_2	rader 785033 b M=1605632 K=21 fuse (stockham 1605632 dif [8 8 8 8 7 7 8]) (stockham 1605632 dit [8 8 8 7 7 8 8])	cd4a2e7c5bc0221a44b534c2fb69de9b161c3e5d781bea515df010b98dfbc828
+785033	copy_3	rader 785033 b M=1605632 K=21 fuse (stockham 1605632 dif [8 8 8 8 7 7 8]) (stockham 1605632 dit [8 8 8 7 7 8 8])	cd4a2e7c5bc0221a44b534c2fb69de9b161c3e5d781bea515df010b98dfbc828
+966056	b2_1	gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	104f6ab7d7a949e661d6e33d1ea4059160510621bfec05c599230b4c8160693c
+966056	b2_2	gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	104f6ab7d7a949e661d6e33d1ea4059160510621bfec05c599230b4c8160693c
+966056	b2_3	gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	104f6ab7d7a949e661d6e33d1ea4059160510621bfec05c599230b4c8160693c
+966056	copy_1	gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	104f6ab7d7a949e661d6e33d1ea4059160510621bfec05c599230b4c8160693c
+966056	copy_2	gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	104f6ab7d7a949e661d6e33d1ea4059160510621bfec05c599230b4c8160693c
+966056	copy_3	gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))	104f6ab7d7a949e661d6e33d1ea4059160510621bfec05c599230b4c8160693c
+1048576	b2_1	stockham 1048576 dit [8 8 8 8 4 8 8]	709ba87f543518166791d4d8e49102a41bd180266c2327e8adf10a5c1aa16739
+1048576	b2_2	stockham 1048576 dit [8 8 8 8 4 8 8]	709ba87f543518166791d4d8e49102a41bd180266c2327e8adf10a5c1aa16739
+1048576	b2_3	stockham 1048576 dit [8 8 8 8 4 8 8]	709ba87f543518166791d4d8e49102a41bd180266c2327e8adf10a5c1aa16739
+1048576	copy_1	stockham 1048576 dit [8 8 8 8 4 8 8]	709ba87f543518166791d4d8e49102a41bd180266c2327e8adf10a5c1aa16739
+1048576	copy_2	stockham 1048576 dit [8 8 8 8 4 8 8]	709ba87f543518166791d4d8e49102a41bd180266c2327e8adf10a5c1aa16739
+1048576	copy_3	stockham 1048576 dit [8 8 8 8 4 8 8]	709ba87f543518166791d4d8e49102a41bd180266c2327e8adf10a5c1aa16739

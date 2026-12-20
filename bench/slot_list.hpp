@@ -14,6 +14,8 @@
 //   - E1-E3, T1-T3: those, and B0, B1, B1′, B2⁻ (B2_1's coefficients, the length as its state),
 //     the audit sample, and vDSP at every length it accepts. B3m and B4's plans come from E0 and
 //     T0, which plan by timing: they are not this tool's.
+//   - the null control of docs/prereg.md §5, a rehearsal of S1: B2_1..3 and copy_1..3, each b2_f's
+//     line again.
 // A planner with no plan at a length (it throws planner::unlowerable) gets no line there, and a
 // note says so: fcp_slot then has no candidate for that role, as for any role a list leaves out.
 #pragma once
@@ -57,12 +59,15 @@ struct list_request {
     // A list that leaves candidates out: some θ not given, fewer than all 64 audit places, or no
     // vDSP in an E or T slot. For smoke runs and tests; no slot of record times one.
     bool partial = false;
+    // The null control's list (docs/gate.md §6): B2_1..3, and copy_f with B2_f's plan again.
+    bool null_control = false;
 };
 
 // "" when q may be made, else why not, before anything is planned:
 //   - not E0 or T0, which take no list;
 //   - at least one length, each a train length of t, and each once;
 //   - an S slot: no audit place and no vDSP rule;
+//   - the null control: S1, all three θ of B2, none of B1′-fit, and not partial;
 //   - at most kAuditPlans audit places;
 //   - unless partial: all six θ, and in an E or T slot all kAuditPlans audit places and a vDSP
 //   rule.
@@ -86,11 +91,11 @@ struct named_planner {
 std::vector<named_planner> planners_of(const list_request &q);
 
 // The list q asks for. Role order within a length: b0, b1, b1prime, b1fit_1..3, b2_1..3, b2minus,
-// audit_00 .. , vdsp. Every planner plans forward and out of place, as fcp_slot times its plans.
-// Throws std::invalid_argument for a request that request_refusal refuses; std::logic_error when
-// a planner's tree, written as text and read back, does not lower to the bytes of the planner's
-// own plan; and what the planners throw besides planner::unlowerable. It lowers one plan at a time
-// and keeps no blob.
+// audit_00 .. , vdsp, or in the null control's b2_1..3, copy_1..3. Every planner plans forward and
+// out of place, as fcp_slot times its plans. Throws std::invalid_argument for a request that
+// request_refusal refuses; std::logic_error when a planner's tree, written as text and read back,
+// does not lower to the bytes of the planner's own plan; and what the planners throw besides
+// planner::unlowerable. It lowers one plan at a time and keeps no blob.
 made_list make_list(const length_table &t, const list_request &q);
 
 // p's tree at n as text, or "no plan: <why>" when it has none.

@@ -20,6 +20,7 @@ rehearsals, and refuse an eval attempt wherever its files are.
 fcp_read --check --list FILE DIR...
 fcp_read --tables --list FILE [--b2_1 THETA] --out OUT DIR1 DIR2 DIR3
 fcp_read --parts --out OUT DIR...
+fcp_read --null-control --list FILE --out OUT DIR
 fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 ```
 
@@ -29,6 +30,8 @@ fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 - `--tables` takes a slot's three attempts in order. `--b2_1` is B2_1's θ file, needed for E and T
   slots; its SHA-256 must be the one the list's comments give.
 - `--parts` takes parts of E0 or T0.
+- `--null-control` takes the null control's one attempt and writes an S slot's tables from it, read
+  as S1, S2 and S3 ([gate.md](gate.md) §6).
 - `OUT` must not exist. No table is written unless every attempt reads back.
 - It prints counts and verdicts, never a time.
 

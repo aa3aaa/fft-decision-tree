@@ -267,3 +267,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   16 lengths, and how long each should take (E0's nine lengths, about 31 hours). Counting what E0
   writes found that a part kept every piece's file to its end, up to 1.2 TB; each file now goes
   after its plan's last batch. None of the three has run.
+- the null control's session ([gate.md](gate.md) §6): `fcp_slotlist --null-control` makes its list,
+  `fcp_slot` never shares its copies, and `fcp_read --null-control` gives the gate its tables. It is
+  tested on a fake machine and has not run.

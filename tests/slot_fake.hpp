@@ -102,6 +102,14 @@ inline std::vector<list_row> eval_rows(std::uint64_t n)
     return v;
 }
 
+// The null control's list for n: b2_1 and b2_2 one plan, b2_3 another, and a copy of each.
+inline std::vector<list_row> null_rows(std::uint64_t n)
+{
+    const planner::tree b = plan_k(n, 1), c = plan_k(n, 2);
+    return {row_of("b2_1", b),   row_of("b2_2", b),   row_of("b2_3", c),
+            row_of("copy_1", b), row_of("copy_2", b), row_of("copy_3", c)};
+}
+
 inline std::vector<list_row> two_lengths(bool gate)
 {
     std::vector<list_row> v;
@@ -156,6 +164,7 @@ struct machine {
     bool preflight_out_ok = true, start_out_ok = true, push_ok = true;
     std::string throw_for; // make_factory throws for this key
     std::string zero_for;  // this key's calls take no time, so its probe finds no m
+    double copies = 1;     // the null control's copies take this many times their plan's time
     bool sentinel_throws = false, begin_throws = false;
     std::vector<check> checks{{"ac_power", true, "AC"},
                               {"bench_lock", true, "/Users/someone/.fcp-bench.lock held"},
@@ -351,8 +360,9 @@ inline hooks fake_hooks(machine &m)
         // Each candidate its own speed: the twin's equals b2_1's plan.
         const double call_s = c.key == m.zero_for
                                   ? 0.0
-                                  : 2e-6 + 1e-9 * static_cast<double>(c.n) +
-                                        1e-8 * static_cast<double>(c.tree.size() % 7);
+                                  : (copy_role(c.key) ? m.copies : 1.0) *
+                                        (2e-6 + 1e-9 * static_cast<double>(c.n) +
+                                         1e-8 * static_cast<double>(c.tree.size() % 7));
         return fake_factory(m, c.key, call_s);
     };
     return h;

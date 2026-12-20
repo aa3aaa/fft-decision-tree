@@ -6,6 +6,7 @@
 //   fcp_read --check --list FILE DIR...
 //   fcp_read --tables --list FILE [--b2_1 THETA] --out OUT DIR1 DIR2 DIR3
 //   fcp_read --parts --out OUT DIR...
+//   fcp_read --null-control --list FILE --out OUT DIR
 // Eval mode, from GitHub's record branches and tags, once the set's times may be read:
 //   fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 //
@@ -44,6 +45,7 @@ int usage(const std::string &why)
                  "usage: fcp_read --check --list FILE DIR...\n"
                  "       fcp_read --tables --list FILE [--b2_1 THETA] --out OUT DIR1 DIR2 DIR3\n"
                  "       fcp_read --parts --out OUT DIR...\n"
+                 "       fcp_read --null-control --list FILE --out OUT DIR\n"
                  "       fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]\n",
                  why.c_str());
     return 2;
@@ -126,9 +128,9 @@ int main(int argc, char **argv)
     const std::vector<std::string> args(argv + 1, argv + argc);
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
-        if (a == "--check" || a == "--tables" || a == "--parts") {
+        if (a == "--check" || a == "--tables" || a == "--parts" || a == "--null-control") {
             if (!mode.empty()) {
-                return usage("one of --check, --tables and --parts");
+                return usage("one of --check, --tables, --parts and --null-control");
             }
             mode = a;
         } else if (a == "--list" || a == "--b2_1" || a == "--out" || a == "--eval" ||
@@ -177,18 +179,22 @@ int main(int argc, char **argv)
     if (!remote.empty()) {
         return usage("--remote goes with --eval");
     }
-    const bool parts = mode == "--parts", tables = mode == "--tables";
+    const bool parts = mode == "--parts", tables = mode == "--tables",
+               null_control = mode == "--null-control";
     if (mode.empty()) {
-        return usage("--check, --tables, --parts or --eval");
+        return usage("--check, --tables, --parts, --null-control or --eval");
     }
-    if (dirs.empty() || (tables && dirs.size() != 3)) {
-        return usage(tables ? "--tables takes a slot's three attempts" : "no attempt's directory");
+    if (dirs.empty() || (tables && dirs.size() != 3) || (null_control && dirs.size() != 1)) {
+        return usage(tables         ? "--tables takes a slot's three attempts"
+                     : null_control ? "--null-control takes its one attempt"
+                                    : "no attempt's directory");
     }
     if (list.empty() != parts || out.empty() != (mode == "--check") ||
         (!theta_path.empty() && !tables)) {
-        return usage(mode + (parts    ? " takes --out alone"
-                             : tables ? " takes --list, --out and --b2_1"
-                                      : " takes --list alone"));
+        return usage(mode + (parts          ? " takes --out alone"
+                             : tables       ? " takes --list, --out and --b2_1"
+                             : null_control ? " takes --list and --out"
+                                            : " takes --list alone"));
     }
 
     std::vector<slot::list_row> rows;
@@ -238,6 +244,9 @@ int main(int argc, char **argv)
             print_attempt(d, v.back());
         }
         where.clear();
+        if (null_control) {
+            return write_tables(out, reader::null_control_tables(v[0], rows));
+        }
         if (!tables) {
             return 0;
         }

@@ -17,6 +17,10 @@ also take vDSP's entry-point rule, so its session ([vdsp.md](vdsp.md) §4) comes
 
 Order: the vDSP rule's session, S1, E0, E1. S1 needs neither of the others.
 
+The **null control** of `docs/prereg.md` §5 is a session of its own, not a rehearsal, though it runs
+as one of S1: all 160 train lengths, B2_1 to 3, a second copy of each, and the twin
+([gate.md](gate.md) §6). `model-v1` needs it too. It can run at any point.
+
 ## 2. The plan lists
 
 - **S1:** `results/dev/rehearsal-lists/s1.tsv`, made by
@@ -45,12 +49,17 @@ Order: the vDSP rule's session, S1, E0, E1. S1 needs neither of the others.
   the ten planners' at every length, 870 of the 1 024 audit plans (the others have no plan, as
   their notes say), and vDSP's at 16384.
 
+- **The null control's:** `results/dev/rehearsal-lists/null-control.tsv`, B2_1 to 3's lines of S1's
+  list, each twice: 960 lines. The 160 lengths have 174 distinct plans of B2's, so with the copies
+  and the twin a length has 5.1 candidates on average.
+
 ## 3. How long
 
 | Session | Expected hours | From |
 |---|---|---|
 | vDSP's rule | 0.1 | 16 plans, 11 rounds |
 | S1 | 0.8 | Stage B's batch times at the same lengths, 31 rounds |
+| Null control | 1.0 | as S1 |
 | E0 | 31 | below |
 | E1 | 1.1 | as S1; over all 160 train lengths it would be about 13 |
 

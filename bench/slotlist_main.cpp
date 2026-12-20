@@ -6,10 +6,16 @@
 //                [--b1fit_1 THETA] [--b1fit_2 THETA] [--b1fit_3 THETA]
 //                [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]
 //
+//   fcp_slotlist --null-control --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
+//                --b2_1 THETA --b2_2 THETA --b2_3 THETA
+//
 //   fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
 //                --b2_1 THETA ... --b1fit_3 THETA
 //
-// The second form writes fcp_accuracy's input instead: every model-v1 planner's tree and all 64
+// The second form is the list of the null control (docs/gate.md section 6): a rehearsal of S1 in
+// which a second copy of each B2_f's plan plays B1'-fit_f.
+//
+// The third form writes fcp_accuracy's input instead: every model-v1 planner's tree and all 64
 // audit places at each length, those with no plan included (docs/accuracy.md section 5).
 //
 // SLOT is S1-S3, E1-E3 or T1-T3. Every length must be a train length (bench/slot_list.hpp). --audit
@@ -50,6 +56,9 @@ int usage(const std::string &why)
                  "                    [--b2_1 THETA] [--b2_2 THETA] [--b2_3 THETA]\n"
                  "                    [--b1fit_1 THETA] [--b1fit_2 THETA] [--b1fit_3 THETA]\n"
                  "                    [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]\n"
+                 "       fcp_slotlist --null-control --rehearsal --out FILE (--n N[,N...] | "
+                 "--lengths FILE)...\n"
+                 "                    --b2_1 THETA --b2_2 THETA --b2_3 THETA\n"
                  "       fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | "
                  "--lengths FILE)...\n"
                  "                    --b2_1 THETA ... --b1fit_3 THETA\n",
@@ -131,6 +140,8 @@ int main(int argc, char **argv)
             q.partial = true;
         } else if (a == "--for-accuracy") {
             for_accuracy = true;
+        } else if (a == "--null-control") {
+            q.null_control = true;
         } else if (!has_value) {
             return usage(a + " needs a value, or is not an option");
         } else if (a == "--slot") {
@@ -216,7 +227,8 @@ int main(int argc, char **argv)
         return usage("--rehearsal is required: lists are made for rehearsals only so far");
     }
     if (for_accuracy) {
-        if (!slot_name.empty() || audit_given || vdsp_given || q.partial || out.empty()) {
+        if (!slot_name.empty() || audit_given || vdsp_given || q.partial || q.null_control ||
+            out.empty()) {
             return usage("--for-accuracy takes --out, the lengths and all six θ, and no other "
                          "option");
         }
@@ -229,6 +241,13 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "fcp_slotlist: %s; nothing written\n", e.what());
             return 1;
         }
+    }
+    if (q.null_control) {
+        if (!slot_name.empty()) {
+            return usage("--null-control is a rehearsal of S1: it takes no --slot");
+        }
+        slot_name = name_of(slot_id::s1);
+        q.slot = slot_id::s1;
     }
     if (slot_name.empty() || out.empty() || q.lengths.empty()) {
         return usage("--slot, --out and at least one length are required");
@@ -247,7 +266,9 @@ int main(int argc, char **argv)
         made = make_list(table, q);
         std::vector<std::string> comments{
             "fcp_slotlist: " + name_of(q.slot) + " rehearsal list" +
-                (q.partial ? ", partial: it leaves candidates out" : ""),
+                (q.partial        ? ", partial: it leaves candidates out"
+                 : q.null_control ? ", the null control: copy_f is b2_f's plan again"
+                                  : ""),
             "lengths " + std::to_string(q.lengths.size()) + ", audit places " +
                 std::to_string(q.audit) + ", vdsp " + name_of(q.vdsp)};
         for (const theta_input &t : thetas) {

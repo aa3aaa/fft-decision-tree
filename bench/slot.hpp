@@ -85,10 +85,16 @@ enum class mode : std::uint8_t { rehearsal, eval };
 // ---- The plan list ------------------------------------------------------------------------------
 
 // The roles a list may name: the planners as analysis/outcomes.hpp names them (b0, b1, b1prime,
-// b1fit_1..3, b2_1..3, b2minus, b3m, b4), the audit plans audit_00 to audit_63, and vdsp.
+// b1fit_1..3, b2_1..3, b2minus, b3m, b4), the audit plans audit_00 to audit_63, vdsp, and the null
+// control's copy_1..3.
 bool role_ok(const std::string &role);
 // b1fit_1..3 and b2_1..3: the six an S slot times, besides the twin.
 bool gate_role(const std::string &role);
+// copy_1..3, the null control's (docs/prereg.md §5): copy_f is a second copy of b2_f's plan, never
+// shared with another candidate, and plays b1fit_f in the gate's table. played_role gives b1fit_f
+// for it, and any other role as it is.
+bool copy_role(const std::string &role);
+std::string played_role(const std::string &role);
 
 // A line of a slot's plan list: n, role, the tree in its canonical text (planner::to_text) and the
 // SHA-256 of its blob, lowered forward and out of place (§3, Ledger: "each plan's tree and the
@@ -127,7 +133,9 @@ using drop_set = std::set<std::pair<std::uint64_t, std::string>>;
 //   length, vdsp. b3m and b4 may be left out: a length with no valid E0 or T0 part has no plan of
 //   theirs (§3, Slots);
 // - every (n, role) once;
-// - an S slot's roles are gate roles; other slots may name any role;
+// - an S slot's roles are gate roles; other slots may name any role but the null control's;
+// - a list with a copy_f is the null control's (is_null_control): a rehearsal of S1 in which every
+//   n has b2_1..3 and copy_1..3, and no other role, with copy_f's plan b2_f's;
 // - vdsp only outside S slots, at most once per n, with "vdsp:dft" or "vdsp:fft", "-" for its
 //   SHA-256, and an entry point that vDSP takes at n (vdsp::accepts);
 // - every other line's tree is one of n, lowers forward and out of place, and its blob's SHA-256
@@ -136,13 +144,17 @@ using drop_set = std::set<std::pair<std::uint64_t, std::string>>;
 std::string check_list(const length_table &t, slot_id s, mode m, const std::vector<list_row> &rows,
                        const drop_set &drops = {});
 
+// Whether a list is the null control's: any of its roles is a copy_f.
+bool is_null_control(const std::vector<list_row> &rows);
+
 // The list's rows by length, ascending.
 std::map<std::uint64_t, std::vector<list_row>> by_length(const std::vector<list_row> &rows);
 
 // ---- Candidates ---------------------------------------------------------------------------------
 
 // One timed candidate of a length (§3, Candidates): the plans of one n with the same bytes share
-// it, keyed by their SHA-256; vDSP's line is keyed "vdsp"; the A/A twin is keyed "twin".
+// it, keyed by their SHA-256; vDSP's line is keyed "vdsp"; the A/A twin is keyed "twin"; and each
+// of the null control's copies is keyed by its role.
 struct candidate_spec {
     std::uint64_t n = 0;
     std::string key;
@@ -181,12 +193,13 @@ std::string times_header();
 std::string times_line(slot_id s, const cell_row &c);
 // gate-times.tsv (docs/gate.md §1), S slots only: per length, n, its class, the session, then T in
 // ns of b1fit_1..3, b2_1..3 and the twin, NA where the cell is missing or the role is not listed.
+// The null control's copy_f stands in b1fit_f's column.
 std::string gate_times_header();
 std::string gate_times_line(slot_id s, std::uint64_t n, const std::vector<cell_row> &cells_of_n);
 
 // Whether a length is missing for void rule (c): for an S slot, missing for the gate (a listed
-// b1fit_f or b2_f, or the twin, is missing); for the others, missing for G (a listed b1fit_1 or
-// b2_1, or the twin). A length with none of these listed is not missing.
+// b1fit_f or b2_f, the copy_f that plays b1fit_f, or the twin, is missing); for the others, missing
+// for G (a listed b1fit_1 or b2_1, or the twin). A length with none of these listed is not missing.
 bool length_missing(slot_id s, const std::vector<cell_row> &cells_of_n);
 
 // ---- Void rules (b) and (c) ---------------------------------------------------------------------

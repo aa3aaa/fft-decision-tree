@@ -276,7 +276,76 @@ TEST(SlotList, VdspLinesOutsideTheGateOnly)
     EXPECT_THROW(blob_of({n, "vdsp", "vdsp:fft", "-"}), std::invalid_argument);
 }
 
+TEST(SlotList, TheNullControlTimesB2AndASecondCopyOfEach)
+{
+    const std::vector<std::uint64_t> n = train_from(10, 2);
+    std::vector<list_row> good = null_rows(n[0]);
+    for (const list_row &r : null_rows(n[1])) {
+        good.push_back(r);
+    }
+    std::istringstream in(text_of(good));
+    EXPECT_EQ(read_list(in).size(), good.size());
+    EXPECT_TRUE(is_null_control(good));
+    EXPECT_FALSE(is_null_control(two_lengths(true)));
+    EXPECT_FALSE(role_ok("copy_0"));
+    EXPECT_FALSE(role_ok("copy_4"));
+    EXPECT_FALSE(gate_role("copy_1"));
+    EXPECT_EQ(played_role("copy_2"), "b1fit_2");
+    EXPECT_EQ(played_role("b2_2"), "b2_2");
+
+    auto why = [](const std::vector<list_row> &v, slot_id s = slot_id::s1) {
+        return check_list(table(), s, mode::rehearsal, v);
+    };
+    auto has = [](const std::string &got, const std::string &want) {
+        EXPECT_NE(got.find(want), std::string::npos) << "wanted: " << want << "\ngot: " << got;
+    };
+    EXPECT_EQ(why(good), "");
+    // One session, S1's, on train lengths.
+    for (const slot_id s : {slot_id::s2, slot_id::s3, slot_id::e1, slot_id::t1}) {
+        has(why(good, s), "a rehearsal of S1");
+    }
+    has(check_list(made_up(), slot_id::s1, mode::eval, good), "a rehearsal of S1");
+    // Every copy beside its b2_f, with its plan, and nothing else.
+    for (std::size_t i = 0; i < good.size(); ++i) {
+        std::vector<list_row> v = good;
+        v.erase(v.begin() + static_cast<std::ptrdiff_t>(i));
+        has(why(v), "n = " + std::to_string(good[i].n) + " has no " + good[i].role);
+    }
+    std::vector<list_row> v = good;
+    v[3] = row_of("copy_1", plan_k(n[0], 2));
+    has(why(v), "copy_1's plan is not b2_1's");
+    for (const char *role : {"b1fit_1", "b0", "b2minus", "audit_00"}) {
+        v = good;
+        v.push_back(row_of(role, plan_k(n[0], 1)));
+        has(why(v), "b2_1..3 and copy_1..3 only");
+    }
+}
+
 // ---- Candidates ---------------------------------------------------------------------------------
+
+TEST(SlotCandidates, ANullControlsCopyIsNeverShared)
+{
+    // b2_1 and b2_2 are one plan, as in a slot: one candidate. Their copies are two more, and the
+    // twin a third.
+    const std::uint64_t n = train_from(10, 1)[0];
+    const std::vector<candidate_spec> c = candidates_of(null_rows(n));
+    std::map<std::string, candidate_spec> by_key;
+    for (const candidate_spec &s : c) {
+        by_key[s.key] = s;
+    }
+    ASSERT_EQ(c.size(), 6u);
+    ASSERT_EQ(by_key.size(), 6u);
+    const std::string b = sha_of(plan_k(n, 1)), d = sha_of(plan_k(n, 2));
+    EXPECT_EQ(by_key[b].roles, (std::vector<std::string>{"b2_1", "b2_2"}));
+    EXPECT_EQ(by_key[d].roles, (std::vector<std::string>{"b2_3"}));
+    for (const auto &[copy, sha] :
+         std::map<std::string, std::string>{{"copy_1", b}, {"copy_2", b}, {"copy_3", d}}) {
+        EXPECT_EQ(by_key[copy].roles, (std::vector<std::string>{copy}));
+        EXPECT_EQ(by_key[copy].sha256, sha);
+        EXPECT_EQ(by_key[copy].tree, by_key[sha].tree);
+    }
+    EXPECT_EQ(c.back().key, kTwinKey);
+}
 
 TEST(SlotCandidates, SharedBytesShareOneCandidateAndTheTwinComesLast)
 {
@@ -382,6 +451,23 @@ TEST(SlotVoid, MissingForTheGateOrForG)
     EXPECT_TRUE(length_missing(slot_id::t2, cells(false, false, true)));
     // A missing audit plan is not.
     EXPECT_FALSE(length_missing(slot_id::e3, {cell_of(n, a, {"audit_05"}, true)}));
+}
+
+TEST(SlotRows, ANullControlsCopyPlaysB1fit)
+{
+    const std::uint64_t n = 1024;
+    const std::string b(64, 'b');
+    auto cells = [&](bool copy_missing) {
+        return std::vector<cell_row>{cell_of(n, b, {"b2_1", "b2_2", "b2_3"}, false, 1500.5),
+                                     cell_of(n, "copy_1", {"copy_1"}, false, 1501.0),
+                                     cell_of(n, "copy_2", {"copy_2"}, copy_missing, 1502.0),
+                                     cell_of(n, "copy_3", {"copy_3"}, false, 1503.0),
+                                     cell_of(n, kTwinKey, {}, false, 1499.0)};
+    };
+    EXPECT_EQ(gate_times_line(slot_id::s1, n, cells(false)),
+              "1024\tpow2\tS1\t1501\t1502\t1503\t1500.5\t1500.5\t1500.5\t1499");
+    EXPECT_FALSE(length_missing(slot_id::s1, cells(false)));
+    EXPECT_TRUE(length_missing(slot_id::s1, cells(true)));
 }
 
 TEST(SlotVoid, TheThresholdsAreStrict)
