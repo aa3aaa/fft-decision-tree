@@ -274,3 +274,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   the test lengths, and stays locked until step 1 of §2 is on `main`; `fcp_freeze` writes
   `eval-args.tsv` and `builds.tsv`, and checks a commit before it is tagged; `fcp_vdsp_accuracy`
   gives vDSP's error column. They have run on no test length.
+- the report of void and stopped attempts ([reader.md](reader.md) §6), which §3 of the prereg asks
+  for: `fcp_read --eval` lists every attempt of a set and gives each its tables on the lengths it
+  completed, read up to the point where it was cut off. Tested on a fake machine.

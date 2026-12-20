@@ -116,57 +116,144 @@ void check_binary(const le::view &v, slot_id s, const file_source &f)
     }
 }
 
+// An attempt of the set on record, and what reading it gave.
+struct on_record {
+    const le::attempt *of = nullptr;
+    bool session = false;
+    attempt read;
+    std::string no; // why it could not be read
+};
+
+std::string in_one_line(std::string s)
+{
+    std::replace_if(s.begin(), s.end(), [](char c) { return c == '\t' || c == '\n'; }, ' ');
+    return s;
+}
+
+// attempts.tsv: every attempt of the set (§3 has each reported), with its counts for (b) and (c)
+// and where its statistics are.
+constexpr const char *kAttemptsHeader =
+    "slot\tattempt\toutcome\tlengths\tcompleted\tmissing\tlogical_batches\tstill_flagged\t"
+    "batches_not_run\tstatistics\twhy";
+
+std::string attempts_line(const on_record &x, const std::string &statistics)
+{
+    std::string s = slot::name_of(x.of->result.slot) + "\t" + std::to_string(x.of->result.attempt) +
+                    "\t" + launch::name_of(x.of->result.what);
+    if (x.no.empty()) {
+        const slot::void_check &v = x.read.verdict;
+        for (const std::size_t k :
+             {static_cast<std::size_t>(v.lengths), completed(x.read).size(),
+              static_cast<std::size_t>(v.missing), static_cast<std::size_t>(v.logical_batches),
+              static_cast<std::size_t>(v.still_flagged), static_cast<std::size_t>(v.not_run)}) {
+            s += "\t" + std::to_string(k);
+        }
+    } else {
+        s += "\tNA\tNA\tNA\tNA\tNA\tNA";
+    }
+    const std::string &why = x.of->result.why;
+    return s + "\t" + in_one_line(statistics) + "\t" + (why.empty() ? "-" : in_one_line(why)) +
+           "\n";
+}
+
+// Every attempt of the set's slots, in the order of the slots and then of their numbers, each held
+// to its ledger and to the tags' files. A session that does not read back stops the command; a void
+// or stopped attempt that does not is reported so.
+std::vector<on_record> read_attempts(const le::sources &from, const le::view &v,
+                                     const std::vector<slot_id> &slots,
+                                     const std::vector<slot::list_row> &rows,
+                                     const std::string &list_sha, const std::string &accuracy_sha,
+                                     const std::string &theta_sha, std::string &where)
+{
+    std::vector<on_record> out;
+    for (const slot_id s : slots) {
+        for (const le::attempt &a : v.w.attempts) {
+            if (a.result.slot != s) {
+                continue;
+            }
+            on_record x;
+            x.of = &a;
+            x.session = a.result.what == launch::outcome::valid;
+            where = who(a) + ": ";
+            try {
+                const file_source f = files_at(from.git, a);
+                same_sha(f, "accuracy_sha256", accuracy_sha);
+                if (!theta_sha.empty()) {
+                    same_sha(f, "b2_1_sha256", theta_sha);
+                }
+                check_binary(v, s, f);
+                x.read = read_attempt(f, rows, list_sha, reading::eval);
+            } catch (const std::invalid_argument &e) {
+                if (x.session) {
+                    throw;
+                }
+                x.no = e.what();
+            }
+            where.clear();
+            out.push_back(std::move(x));
+        }
+    }
+    std::stable_sort(out.begin(), out.end(), [](const on_record &a, const on_record &b) {
+        return std::pair(a.of->result.slot, a.of->result.attempt) <
+               std::pair(b.of->result.slot, b.of->result.attempt);
+    });
+    return out;
+}
+
 void read_sessions(const le::sources &from, const le::view &v, const std::vector<slot_id> &slots,
                    const std::vector<le::slot_arg> &args, eval_reading &out, std::string &where)
 {
-    std::array<attempt, 3> sessions;
-    std::string list, theta;
-    const std::string accuracy = input(from.git, v.w, slots[0], args, "--accuracy");
     const bool gate = slot::is_gate(slots[0]);
-    if (!gate) {
-        theta = input(from.git, v.w, slots[0], args, "--b2_1");
-    }
-    std::vector<slot::list_row> rows;
-    for (std::size_t k = 0; k < slots.size(); ++k) {
-        const slot_id s = slots[k];
-        const auto a = std::find_if(v.w.attempts.begin(), v.w.attempts.end(), [&](const auto &x) {
-            return x.result.slot == s && x.result.what == launch::outcome::valid;
-        });
-        if (a == v.w.attempts.end()) {
-            refuse(slot::name_of(s) + " ended without a session: " + le::state_of(s, v.w).why +
-                   (gate ? ". The gate does not pass"
-                         : ". Every outcome that needs it is reported as not computed") +
-                   " (docs/prereg.md section 3, Attempts)");
-        }
-        const std::string text = input(from.git, v.w, s, args, "--list");
-        if (k == 0) {
-            list = text;
-            std::istringstream in(list);
-            rows = slot::read_list(in);
-            if (const std::string no = le::choices_refusal(from.git, v.w, args, s, rows);
-                !no.empty()) {
-                refuse(no);
-            }
-        } else if (text != list) {
+    const std::string accuracy = input(from.git, v.w, slots[0], args, "--accuracy");
+    const std::string theta = gate ? "" : input(from.git, v.w, slots[0], args, "--b2_1");
+    const std::string list = input(from.git, v.w, slots[0], args, "--list");
+    for (const slot_id s : slots) {
+        if (input(from.git, v.w, s, args, "--list") != list) {
             refuse(slot::name_of(s) + "'s plan list is not " + slot::name_of(slots[0]) + "'s");
         }
-        where = who(*a) + ": ";
-        const file_source f = files_at(from.git, *a);
-        same_sha(f, "accuracy_sha256", sha_of(accuracy));
-        if (!gate) {
-            same_sha(f, "b2_1_sha256", sha_of(theta));
-        }
-        check_binary(v, s, f);
-        sessions[k] = read_attempt(f, rows, sha_of(list), reading::eval);
-        const slot::void_check &c = sessions[k].verdict;
-        const std::string no = written_refusal(sessions[k]);
-        out.said.push_back(who(*a) + ": its files are what its " +
-                           std::to_string(sessions[k].ledger_lines) +
-                           " ledger lines give; lengths missing " + std::to_string(c.missing) +
-                           " of " + std::to_string(c.lengths) + "; as written, " +
-                           (no.empty() ? "(b) and (c) do not hold" : no));
-        where.clear();
     }
+    std::istringstream in(list);
+    const std::vector<slot::list_row> rows = slot::read_list(in);
+    if (const std::string no = le::choices_refusal(from.git, v.w, args, slots[0], rows);
+        !no.empty()) {
+        refuse(no);
+    }
+    const std::vector<on_record> all = read_attempts(
+        from, v, slots, rows, sha_of(list), sha_of(accuracy), gate ? "" : sha_of(theta), where);
+
+    std::array<const attempt *, 3> sessions{};
+    for (const on_record &x : all) {
+        if (x.session) {
+            const auto k = std::find(slots.begin(), slots.end(), x.of->result.slot);
+            sessions.at(static_cast<std::size_t>(k - slots.begin())) = &x.read;
+        }
+        if (!x.no.empty()) {
+            out.said.push_back(who(*x.of) + ": " + launch::name_of(x.of->result.what) +
+                               ", and it could not be read: " + x.no);
+            continue;
+        }
+        const slot::void_check &c = x.read.verdict;
+        const std::string no = written_refusal(x.read);
+        out.said.push_back(who(*x.of) + ": " + launch::name_of(x.of->result.what) +
+                           ", its files are what its " + std::to_string(x.read.ledger_lines) +
+                           " ledger lines give; lengths completed " +
+                           std::to_string(completed(x.read).size()) + " of " +
+                           std::to_string(c.lengths) + ", missing " + std::to_string(c.missing) +
+                           "; as written, " + (no.empty() ? "(b) and (c) do not hold" : no));
+    }
+    bool whole_set = true;
+    for (std::size_t k = 0; k < slots.size(); ++k) {
+        if (sessions.at(k) == nullptr) {
+            whole_set = false;
+            out.said.push_back(slot::name_of(slots[k]) +
+                               " ended without a session: " + le::state_of(slots[k], v.w).why +
+                               (gate
+                                    ? ". The gate does not pass"
+                                    : ". Every outcome that needs it is reported as not computed") +
+                               " (docs/prereg.md section 3, Attempts)");
+        }
+    }
+
     std::istringstream acc(accuracy);
     frozen_accuracy file{slot::eval_lengths(*from.table, slots[0]), slot::read_accuracy(acc),
                          false};
@@ -181,10 +268,42 @@ void read_sessions(const le::sources &from, const le::view &v, const std::vector
     }
     std::optional<planner::model::theta> th;
     if (!gate) {
-        std::istringstream in(theta);
-        th = planner::model::parse_theta(in);
+        std::istringstream t(theta);
+        th = planner::model::parse_theta(t);
     }
-    out.tables = tables_of(sessions, rows, th ? &*th : nullptr, &file);
+    if (whole_set) {
+        out.tables =
+            tables_of({*sessions[0], *sessions[1], *sessions[2]}, rows, th ? &*th : nullptr, &file);
+    }
+
+    // The attempts that are no session, and the sessions of a set that has no tables of its own.
+    std::string table = std::string(kAttemptsHeader) + "\n", plans;
+    if (!gate) {
+        plans =
+            whole_set ? out.tables.at("plans.tsv") : plans_table(rows, *th, 4096, file.no_choices);
+    }
+    for (const on_record &x : all) {
+        if (!x.no.empty()) {
+            table += attempts_line(x, "not read: " + x.no);
+        } else if (x.session && whole_set) {
+            table += attempts_line(x, "the set's");
+        } else if (completed(x.read).empty()) {
+            table += attempts_line(x, "none: it completed no length");
+        } else {
+            std::string with;
+            for (std::size_t k = 0; k < slots.size(); ++k) {
+                const bool own = slots[k] == x.read.slot || sessions.at(k) == nullptr;
+                const attempt &a = own ? x.read : *sessions.at(k);
+                with += (with.empty() ? "" : " ") + slot::name_of(a.slot) + "-" +
+                        std::to_string(a.number);
+            }
+            table += attempts_line(x, with);
+            for (auto &[name, text] : beside_tables(x.read, sessions, rows, plans, file)) {
+                out.tables[who(*x.of) + "." + name] = std::move(text);
+            }
+        }
+    }
+    out.tables["attempts.tsv"] = table;
 }
 
 void read_parts(const le::sources &from, const le::view &v, slot_id s,
@@ -192,13 +311,19 @@ void read_parts(const le::sources &from, const le::view &v, slot_id s,
 {
     const std::string accuracy = sha_of(input(from.git, v.w, s, args, "--accuracy"));
     std::vector<part> parts;
-    std::string table = "n\tattempt\twhy\n";
+    std::string table = "n\tattempt\twhy\n", tries = "n\tattempt\toutcome\twhy\n";
     const std::vector<std::uint64_t> &lengths = s == slot_id::e0 ? v.w.test_a : v.w.test_b;
     for (const std::uint64_t n : lengths) {
         const le::attempt *session = nullptr;
         std::string why = "no attempt";
         for (const le::attempt &a : v.w.attempts) {
-            if (a.result.slot != s || a.result.n != n || session != nullptr) {
+            if (a.result.slot != s || a.result.n != n) {
+                continue;
+            }
+            tries += std::to_string(n) + "\t" + std::to_string(a.result.attempt) + "\t" +
+                     launch::name_of(a.result.what) + "\t" +
+                     (a.result.why.empty() ? "-" : in_one_line(a.result.why)) + "\n";
+            if (session != nullptr) {
                 continue;
             }
             if (a.result.what == launch::outcome::valid) {
@@ -223,6 +348,7 @@ void read_parts(const le::sources &from, const le::view &v, slot_id s,
     const std::size_t of = parts.size();
     out.tables = part_tables(std::move(parts));
     out.tables["parts.tsv"] = table;
+    out.tables["attempts.tsv"] = tries;
     out.said.push_back(slot::name_of(s) + ": " + std::to_string(of) + " of " +
                        std::to_string(lengths.size()) + " lengths have a valid part");
     // §3, Slots: a slot of parts that ended early gives no plan and no planning time. What the

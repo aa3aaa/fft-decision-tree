@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -426,14 +427,14 @@ aa::key_values start_of(const file_source &f, reading as, slot::slot_id &slot, i
     return start;
 }
 
+constexpr const char *kCutOff =
+    "no end record: the attempt was cut off. fcp_launch --push-record settles it under rule (d)";
+
+// The end record, empty when the attempt was cut off before it wrote one.
 aa::key_values end_of(const file_source &f)
 {
-    const std::optional<std::string> text = f("end.tsv");
-    if (!text || launch::value_of(launch::parse_kv(*text), "exit").empty()) {
-        refuse("no end record: the attempt was cut off. fcp_launch --push-record settles it under "
-               "rule (d)");
-    }
-    return launch::parse_kv(*text);
+    const aa::key_values end = launch::parse_kv(f("end.tsv").value_or(""));
+    return launch::value_of(end, "exit").empty() ? aa::key_values{} : end;
 }
 
 // What the launcher makes of the attempt's files: valid, void or stopped.
@@ -492,8 +493,33 @@ std::vector<try_row> read_tries(const std::string &text)
     return out;
 }
 
-// Every window of waits.tsv belongs to the wait before one try, which counts them.
-void check_waits(const std::string &text, const std::vector<try_row> &tries)
+// What is left of a file that was cut off, up to its last whole line.
+std::string whole_lines(const std::string &text)
+{
+    return text.substr(0, text.rfind('\n') + 1);
+}
+
+// The tries of an attempt that was cut off, less those of the length it was in. fcp_slot writes a
+// length's cells once its last try has ended, so a length is complete when cells.tsv has them all.
+std::vector<try_row> completed_tries(std::vector<try_row> tries, const std::string &cells,
+                                     const std::map<std::uint64_t, std::vector<list_row>> &lengths)
+{
+    std::map<std::uint64_t, std::size_t> rows;
+    for (const std::string &line : lines_of("cells.tsv", cells, cell_row::header())) {
+        ++rows[whole(line.substr(0, line.find('\t')), "cells.tsv: n")];
+    }
+    std::erase_if(tries, [&](const try_row &t) {
+        const auto l = lengths.find(t.n);
+        const auto r = rows.find(t.n);
+        return l != lengths.end() &&
+               (r == rows.end() || r->second != slot::candidates_of(l->second).size());
+    });
+    return tries;
+}
+
+// Every window of waits.tsv belongs to the wait before one try, which counts them. An attempt that
+// was cut off has windows of tries that it lacks.
+void check_waits(const std::string &text, const std::vector<try_row> &tries, bool cut_off)
 {
     std::map<std::pair<std::uint64_t, int>, int> windows;
     for (const std::string &line : lines_of("waits.tsv", text, slot::wait_row::header())) {
@@ -513,16 +539,17 @@ void check_waits(const std::string &text, const std::vector<try_row> &tries)
         }
         windows.erase({t.n, t.attempt});
     }
-    if (!windows.empty()) {
+    if (!windows.empty() && !cut_off) {
         refuse("waits.tsv has a wait before no try of tries.tsv");
     }
 }
 
 // A file against what the ledger gives; the first line that differs is named by number, since a
-// line can hold a time.
-void same(const std::string &name, const std::string &has, const std::string &gives)
+// line can hold a time. An attempt that was cut off may have more than its complete lengths give.
+void same(const std::string &name, const std::string &has, const std::string &gives,
+          bool cut_off = false)
 {
-    if (has == gives) {
+    if (has == gives || (cut_off && has.rfind(gives, 0) == 0)) {
         return;
     }
     const std::vector<std::string> a = split(has, '\n'), b = split(gives, '\n');
@@ -551,11 +578,22 @@ attempt read_attempt(const file_source &f, const std::vector<list_row> &rows,
     if (r.rounds != (a.smoke ? slot::kSmokeRounds : slot::kRounds)) {
         refuse("start.tsv: " + std::to_string(r.rounds) + " rounds");
     }
-    const aa::key_values end = end_of(f);
-    a.tries = read_tries(need(f, "tries.tsv"));
-    check_waits(need(f, "waits.tsv"), a.tries);
-
     const std::map<std::uint64_t, std::vector<list_row>> lengths = slot::by_length(rows);
+    const aa::key_values end = end_of(f);
+    const bool cut_off = end.empty();
+    if (cut_off) {
+        // The launcher's verdict first: without one, nothing of the attempt is settled.
+        if (judged_of(f, a.slot, a.number, start, end).what == launch::outcome::unresolved) {
+            refuse(kCutOff);
+        }
+        a.tries = completed_tries(read_tries(whole_lines(need(f, "tries.tsv"))),
+                                  whole_lines(need(f, "cells.tsv")), lengths);
+        check_waits(whole_lines(need(f, "waits.tsv")), a.tries, true);
+    } else {
+        a.tries = read_tries(need(f, "tries.tsv"));
+        check_waits(need(f, "waits.tsv"), a.tries, false);
+    }
+
     int logical = 0, still = 0, not_run = 0;
     slot::void_check::written_check first;
     std::string order, times = slot::times_header() + "\n",
@@ -646,11 +684,11 @@ attempt read_attempt(const file_source &f, const std::vector<list_row> &rows,
     }
     const std::string exit = launch::value_of(end, "exit");
     a.complete = done == lengths.size() && exit == "0";
-    if ((done == lengths.size()) != (exit == "0")) {
+    if (!cut_off && (done == lengths.size()) != (exit == "0")) {
         refuse("end.tsv: exit " + exit + " with " + std::to_string(done) + " of " +
                std::to_string(lengths.size()) + " lengths in tries.tsv");
     }
-    if (launch::value_of(end, "length_order") != (order.empty() ? kNA : order)) {
+    if (!cut_off && launch::value_of(end, "length_order") != (order.empty() ? kNA : order)) {
         refuse("end.tsv: length_order is not tries.tsv's");
     }
 
@@ -662,10 +700,12 @@ attempt read_attempt(const file_source &f, const std::vector<list_row> &rows,
     for (const cell_row &c : a.cells) {
         cells += c.format() + "\n";
     }
-    same("cells.tsv", need(f, "cells.tsv"), cells);
-    same("times.tsv", need(f, "times.tsv"), times);
-    same("gate-times.tsv", need(f, "gate-times.tsv"), gate_times);
-    same("void.tsv", need(f, "void.tsv"), kv_text(slot::void_lines(a.verdict)));
+    same("cells.tsv", need(f, "cells.tsv"), cells, cut_off);
+    same("times.tsv", need(f, "times.tsv"), times, cut_off);
+    same("gate-times.tsv", need(f, "gate-times.tsv"), gate_times, cut_off);
+    if (!cut_off) { // void.tsv is written at the end
+        same("void.tsv", need(f, "void.tsv"), kv_text(slot::void_lines(a.verdict)));
+    }
 
     const launch::judged j = judged_of(f, a.slot, a.number, start, end);
     a.outcome = launch::name_of(j.what);
@@ -810,10 +850,31 @@ std::string plans_table(const std::vector<list_row> &rows, const planner::model:
 
 namespace {
 
+// The rows of a plans table at these lengths: a plan's place among its n's plans stays.
+std::string plans_at(const std::string &plans, const std::set<std::uint64_t> &lengths)
+{
+    std::string out;
+    for (const std::string &line : split(whole_lines(plans), '\n')) {
+        const std::string n = line.substr(0, line.find('\t'));
+        if (!line.empty() && (out.empty() || lengths.count(whole(n, "plans.tsv: n")) != 0)) {
+            out += line + "\n";
+        }
+    }
+    return out;
+}
+
+// An attempt that is reported beside its slot's result: the table of its set's plans, and the
+// lengths it completed, which the set's tables keep.
+struct beside {
+    const std::string *plans = nullptr;
+    const std::set<std::uint64_t> *lengths = nullptr;
+};
+
 std::map<std::string, std::string> set_tables(const std::array<attempt, 3> &a,
                                               const std::vector<list_row> &rows,
                                               const planner::model::theta *b2_1,
-                                              const frozen_accuracy *accuracy)
+                                              const frozen_accuracy *accuracy,
+                                              const beside *only = nullptr)
 {
     const std::string set = slot::name_of(a[0].slot).substr(0, 1);
     const bool gate = slot::is_gate(a[0].slot);
@@ -832,7 +893,8 @@ std::map<std::string, std::string> set_tables(const std::array<attempt, 3> &a,
         if (a[s].smoke) {
             refuse(who + " is a smoke run, which has no session");
         }
-        if (a[s].outcome != launch::name_of(launch::outcome::valid) || !a[s].verdict.judged) {
+        if (only == nullptr &&
+            (a[s].outcome != launch::name_of(launch::outcome::valid) || !a[s].verdict.judged)) {
             refuse(who + " is no session: " + a[s].outcome +
                    (a[s].why.empty() ? "" : " (" + a[s].why + ")"));
         }
@@ -889,7 +951,9 @@ std::map<std::string, std::string> set_tables(const std::array<attempt, 3> &a,
     };
 
     std::map<std::string, std::string> out;
-    out["sessions.tsv"] = sessions;
+    if (only == nullptr) {
+        out["sessions.tsv"] = sessions;
+    }
     // What the accuracy file leaves out at the slot's lengths, by (n, role).
     std::map<std::pair<std::uint64_t, std::string>, std::string> left_out;
     if (accuracy != nullptr) {
@@ -919,7 +983,7 @@ std::map<std::string, std::string> set_tables(const std::array<attempt, 3> &a,
         }
         const std::string name = gate_table ? "gate-times" : "times";
         out[name + ".tsv"] = table(false, gate_table);
-        if (written) {
+        if (written && only == nullptr) {
             out[name + "-written.tsv"] = table(true, gate_table);
         }
     }
@@ -966,12 +1030,14 @@ std::map<std::string, std::string> set_tables(const std::array<attempt, 3> &a,
         }
     }
     if (!gate) {
-        if (b2_1 == nullptr) {
+        if (only == nullptr && b2_1 == nullptr) {
             refuse("an E or T slot's plans table needs B2_1's θ");
         }
         namespace ao = analysis::outcomes;
         out["plans.tsv"] =
-            plans_table(rows, *b2_1, 4096, accuracy != nullptr && accuracy->no_choices);
+            only != nullptr
+                ? plans_at(*only->plans, *only->lengths)
+                : plans_table(rows, *b2_1, 4096, accuracy != nullptr && accuracy->no_choices);
         std::istringstream p(out["plans.tsv"]);
         const std::vector<ao::plan_row> plans = ao::parse_plans(p);
         for (const auto &[file, text] : out) {
@@ -996,6 +1062,44 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                "--null-control");
     }
     return set_tables(a, rows, b2_1, accuracy);
+}
+
+std::set<std::uint64_t> completed(const attempt &a)
+{
+    std::set<std::uint64_t> n;
+    for (const cell_row &c : a.cells) {
+        n.insert(c.spec.n);
+    }
+    return n;
+}
+
+std::map<std::string, std::string> beside_tables(const attempt &a,
+                                                 const std::array<const attempt *, 3> &sessions,
+                                                 const std::vector<list_row> &rows,
+                                                 const std::string &plans,
+                                                 const frozen_accuracy &accuracy)
+{
+    const std::set<std::uint64_t> of = completed(a);
+    if (of.empty()) {
+        refuse(slot::name_of(a.slot) + "-" + std::to_string(a.number) + " completed no length");
+    }
+    std::array<attempt, 3> set;
+    for (std::size_t k = 0; k < set.size(); ++k) {
+        // slot_id has S1 to S3, E1 to E3 and T1 to T3 in this order, three each.
+        const auto s = static_cast<slot::slot_id>(static_cast<std::size_t>(a.slot) / 3 * 3 + k);
+        set[k] = s == a.slot || sessions[k] == nullptr ? a : *sessions[k];
+        set[k].slot = s; // an attempt in a slot with no session too
+        std::erase_if(set[k].cells, [&](const cell_row &c) { return of.count(c.spec.n) == 0; });
+    }
+    std::vector<list_row> rows_at;
+    std::copy_if(rows.begin(), rows.end(), std::back_inserter(rows_at),
+                 [&](const list_row &r) { return of.count(r.n) != 0; });
+    frozen_accuracy at = accuracy;
+    std::erase_if(at.lengths, [&](std::uint64_t n) { return of.count(n) == 0; });
+    const beside only{&plans, &of};
+    std::map<std::string, std::string> out = set_tables(set, rows_at, nullptr, &at, &only);
+    out.erase("accuracy.tsv"); // the set's says it
+    return out;
 }
 
 std::map<std::string, std::string> null_control_tables(const attempt &a,

@@ -26,6 +26,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -85,7 +86,8 @@ enum class reading : std::uint8_t { rehearsal, eval };
 // An S, E or T attempt from its files and its plan list, whose bytes have list_sha256. Throws
 // std::invalid_argument, naming the file, when:
 // - the start record is not `as`'s, or names another list;
-// - there is no end record: the attempt was cut off, and rule (d) is the launcher's to settle;
+// - there is no end record, so the attempt was cut off, and the launcher has not settled it under
+//   rule (d). One that it has settled is read up to the last length it completed;
 // - the ledger cannot be replayed;
 // - cells.tsv, times.tsv, gate-times.tsv or void.tsv is not, byte for byte, what the ledger gives,
 //   or tries.tsv or waits.tsv disagrees with it.
@@ -133,6 +135,21 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
                                              const std::vector<slot::list_row> &rows,
                                              const planner::model::theta *b2_1,
                                              const frozen_accuracy *accuracy = nullptr);
+
+// The lengths an attempt completed.
+std::set<std::uint64_t> completed(const attempt &a);
+
+// The tables of an attempt that docs/prereg.md §3 has reported beside its slot's result (one that
+// was void or stopped, or the session of a set that has a slot with none), on the lengths it
+// completed: times.tsv and plans.tsv, or gate-times.tsv and excluded.tsv, or for T all four, for
+// the statistics of §6 or §5. It stands in its own slot's place among the set's three sessions, and
+// in that of a slot with no session (null). `plans` is plans_table's text for the whole list, empty
+// for S. Throws std::invalid_argument for an attempt that completed no length.
+std::map<std::string, std::string> beside_tables(const attempt &a,
+                                                 const std::array<const attempt *, 3> &sessions,
+                                                 const std::vector<slot::list_row> &rows,
+                                                 const std::string &plans,
+                                                 const frozen_accuracy &accuracy);
 
 // The null control's tables (docs/prereg.md §5, docs/gate.md §6): its one session, a valid
 // rehearsal of S1 on the null control's list, read three times, as S1, S2 and S3, each copy_f in
