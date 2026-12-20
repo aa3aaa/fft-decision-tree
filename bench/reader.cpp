@@ -1127,6 +1127,8 @@ constexpr const char *kPlansHeader = "n\trole\ttree\tsha256";
 
 struct in_context_try {
     bool untimed = false, rerun = false;
+    int batch = 0;
+    unsigned flags = 0;
     double frequency_hz = 0;
 };
 
@@ -1145,10 +1147,12 @@ std::vector<in_context_try> tries_in(const std::string &s)
             refuse("a batch try \"" + one + "\"");
         }
         in_context_try t;
+        t.batch = small(f[0].substr(1, dot - 1), "a batch try's batch");
         t.rerun = small(f[0].substr(dot + 1), "a batch try's number") != 0;
         if (f.size() == 2 && f[1] == "untimed") {
             t.untimed = true;
         } else if (f.size() == 4) {
+            t.flags = static_cast<unsigned>(small(f[2], "a batch try's flags"));
             t.frequency_hz = real(f[3], "a batch try's frequency") * 1e9;
         } else {
             refuse("a batch try \"" + one + "\"");
@@ -1156,6 +1160,26 @@ std::vector<in_context_try> tries_in(const std::string &s)
         out.push_back(t);
     }
     return out;
+}
+
+// A piece's try carries flag 2 exactly when its part's rule gives it and its frequency is more than
+// tol from the reference. The ledger rounds the frequency to 0.1 MHz, so a try within that of the
+// edge is not judged.
+void check_piece_flag2(const std::string &file, const in_context_try &t, double ref, double tol,
+                       bool flag2)
+{
+    const bool f2 = (t.flags & kFlagFrequency) != 0;
+    if (!flag2) {
+        if (f2) {
+            refuse(file + ": a piece's try with flag 2, which the part's pieces did not take");
+        }
+        return;
+    }
+    const double beyond = std::fabs(t.frequency_hz - ref) - tol * ref;
+    if (std::fabs(beyond) > 1e5 && f2 != (beyond > 0)) {
+        refuse(file + ": a piece's try at " + fixed(t.frequency_hz / 1e9, 4) + " GHz " +
+               (f2 ? "with" : "without") + " flag 2");
+    }
 }
 
 } // namespace
@@ -1187,6 +1211,17 @@ part read_part(const file_source &f, reading as)
         real(value(start, "batch_pause_s", "start.tsv"), "batch_pause_s", true) * 1e9;
     const double ref =
         real(value(start, "reference_frequency_hz", "start.tsv"), "reference_frequency_hz");
+    // Entry 15: pieces take flag 2 from the start record that says so. A part without the key ran
+    // before it, under entry 9's flags 1, 3 and 5.
+    const auto flags_key = std::find_if(
+        start.begin(), start.end(), [](const auto &kv) { return kv.first == "timer_piece_flags"; });
+    p.piece_flags = flags_key == start.end() ? "1,3,5" : flags_key->second;
+    if (p.piece_flags != "1,3,5" && p.piece_flags != "1,2,3,5") {
+        refuse("start.tsv: timer_piece_flags " + p.piece_flags);
+    }
+    const bool flag2 = p.piece_flags == "1,2,3,5";
+    const double tol =
+        flag2 ? real(value(start, "frequency_tol", "start.tsv"), "frequency_tol") : 0.0;
 
     int spins = 0;
     for (int k = 1;; ++k) {
@@ -1223,14 +1258,25 @@ part read_part(const file_source &f, reading as)
                 continue;
             }
             frequency_count &count = what == "piece" ? p.pieces : p.roots;
+            std::map<int, unsigned> last; // each batch's last try's flags
             for (const in_context_try &t : tries) {
                 if (t.untimed) {
                     continue;
                 }
                 const bool off = std::fabs(t.frequency_hz - ref) > kPieceFrequencyTol * ref;
+                const bool f2 = (t.flags & kFlagFrequency) != 0;
+                check_piece_flag2(file, t, ref, tol, flag2);
                 (t.rerun ? count.rerun : count.first) += 1;
                 (t.rerun ? count.rerun_off : count.first_off) += off ? 1 : 0;
+                (t.rerun ? count.rerun_flag2 : count.first_flag2) += f2 ? 1 : 0;
+                last[t.batch] = t.flags;
             }
+            int stood = 0;
+            for (const auto &[batch, flags] : last) {
+                count.still_flag2 += (flags & kFlagFrequency) != 0 ? 1 : 0;
+                stood += flags == 0 ? 1 : 0;
+            }
+            count.no_batch += !last.empty() && stood == 0 ? 1 : 0;
         }
     }
 
@@ -1295,15 +1341,19 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
     std::sort(parts.begin(), parts.end(), [](const part &a, const part &b) { return a.n < b.n; });
     std::string planning = "n\tclass\trole\tsha256\tmeasured_ns\tspins\tless_spins_ns\tnote\n";
     std::string freq = "n\twhat\tfirst_tries\tfirst_off\tfirst_share\treruns\treruns_off\t"
-                       "reruns_share\n";
+                       "reruns_share\tfirst_flag2\treruns_flag2\tstill_flag2\tno_batch\t"
+                       "piece_flags\n";
     const auto share = [](int off, int of) {
         return of == 0 ? kNA : fixed(static_cast<double>(off) / of, 6);
     };
-    const auto line = [&](const std::string &n, const char *what, const frequency_count &c) {
+    const auto line = [&](const std::string &n, const char *what, const frequency_count &c,
+                          const std::string &flags) {
         freq += n + "\t" + what + "\t" + std::to_string(c.first) + "\t" +
                 std::to_string(c.first_off) + "\t" + share(c.first_off, c.first) + "\t" +
                 std::to_string(c.rerun) + "\t" + std::to_string(c.rerun_off) + "\t" +
-                share(c.rerun_off, c.rerun) + "\n";
+                share(c.rerun_off, c.rerun) + "\t" + std::to_string(c.first_flag2) + "\t" +
+                std::to_string(c.rerun_flag2) + "\t" + std::to_string(c.still_flag2) + "\t" +
+                std::to_string(c.no_batch) + "\t" + flags + "\n";
     };
     std::string choices = std::string(kPlansHeader) + "\n",
                 failed = std::string(kChecksHeader) + "\n",
@@ -1314,7 +1364,12 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
         to.first_off += c.first_off;
         to.rerun += c.rerun;
         to.rerun_off += c.rerun_off;
+        to.first_flag2 += c.first_flag2;
+        to.rerun_flag2 += c.rerun_flag2;
+        to.still_flag2 += c.still_flag2;
+        to.no_batch += c.no_batch;
     };
+    std::string all_flags; // the parts' one rule, or mixed
     for (std::size_t i = 0; i < parts.size(); ++i) {
         const part &p = parts[i];
         if (i > 0 && parts[i - 1].n == p.n) {
@@ -1330,13 +1385,14 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
         for (const std::string &l : p.failed) {
             failed += l + "\n";
         }
-        line(std::to_string(p.n), "piece", p.pieces);
-        line(std::to_string(p.n), "root", p.roots);
+        line(std::to_string(p.n), "piece", p.pieces, p.piece_flags);
+        line(std::to_string(p.n), "root", p.roots, p.piece_flags);
         add(pieces, p.pieces);
         add(roots, p.roots);
+        all_flags = i == 0 || all_flags == p.piece_flags ? p.piece_flags : "mixed";
     }
-    line("all", "piece", pieces);
-    line("all", "root", roots);
+    line("all", "piece", pieces, all_flags.empty() ? kNA : all_flags);
+    line("all", "root", roots, all_flags.empty() ? kNA : all_flags);
     return {{"planning.tsv", planning},
             {"piece-frequency.tsv", freq},
             {"choices.tsv", choices},

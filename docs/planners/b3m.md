@@ -186,7 +186,10 @@ says:
   power of two whose batch takes 100 µs; then 3 batches (`build_and_time`). Each of the four is
   built afresh after one untimed call; `docs/prereg.md` §3's Memory rule places the buffers each
   time.
-  - **A piece**, or a tree B3m times whole at the root: no spin; flags 1, 3 and 5.
+  - **A piece**, or a tree B3m times whole at the root: no spin; flags 1, 2, 3 and 5. Flag 2 since
+    entry 15: its 10% keeps the low clock level, 0.916 of the reference, that a batch with no spin
+    runs at, and catches a batch under it. Before entry 15 a piece took flags 1, 3 and 5. Each
+    part's start record names its pieces' flags (`timer_piece_flags`).
   - **A plan of B4's**, timed whole: entry 4's 100 ms spins, in the probe and before each batch;
     flags 1, 2, 3 and 5 (D5).
   - A flagged batch is re-run at once, after a fresh untimed call, up to 3 times.

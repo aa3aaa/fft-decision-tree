@@ -164,9 +164,12 @@ std::string theta_sha_in(const std::string &list_text);
 // ---- E0's and T0's parts ------------------------------------------------------------------------
 
 // B3m's batches in one part (deviation 9's report): how many, and how many were more than 2% from
-// the part's preflight reference frequency, first tries and re-runs apart.
+// the part's preflight reference frequency, first tries and re-runs apart. Entry 15's report beside
+// it: the tries that carried flag 2, first tries and re-runs apart; the batches still flagged on it
+// after their re-runs; and the lines left with no time because every batch stayed flagged.
 struct frequency_count {
     int first = 0, first_off = 0, rerun = 0, rerun_off = 0;
+    int first_flag2 = 0, rerun_flag2 = 0, still_flag2 = 0, no_batch = 0;
 };
 
 struct part {
@@ -175,6 +178,7 @@ struct part {
     // planning.tsv's rows, each with the time less 0.1 s per spin (deviation 4's second report).
     std::vector<std::string> planning;
     frequency_count pieces, roots;    // B3m's pieces, and its trees timed whole as pieces
+    std::string piece_flags;          // the flags its pieces took: "1,3,5" (entry 9), "1,2,3,5"
     std::vector<std::string> choices; // plans.tsv's rows: B3m's and B4's choices that passed §4
     std::vector<std::string> failed;  // checks.tsv's rows that did not
     std::string left_out;             // left-out.tsv's row
@@ -182,7 +186,9 @@ struct part {
 
 // A part of E0 or T0 that ran to its end. Throws std::invalid_argument for another slot's files, a
 // part that stopped, spins in planning.tsv that the ledger does not give, a plan in plans.tsv that
-// checks.tsv does not pass, or in eval mode a rehearsed ledger line.
+// checks.tsv does not pass, in eval mode a rehearsed ledger line, or a piece's try whose flag 2 is
+// not what its frequency and the part's rule give. A part whose start record has no
+// timer_piece_flags ran before entry 15: its pieces took flags 1, 3 and 5.
 part read_part(const file_source &f, reading as = reading::rehearsal);
 
 // planning.tsv and piece-frequency.tsv over the parts, in ascending n; choices.tsv, B3m's and B4's

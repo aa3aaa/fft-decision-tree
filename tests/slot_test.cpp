@@ -1798,6 +1798,7 @@ TEST(SlotPart, EachPlannerIsCalledOnceUntimedThenThreeTimesTimed)
     EXPECT_EQ(machine::value(g.m.start, "planning_runs"), "3");
     EXPECT_EQ(machine::value(g.m.start, "time_limit_s"), "none");
     EXPECT_EQ(machine::value(g.m.start, "timer_pause_s"), "0.100");
+    EXPECT_EQ(machine::value(g.m.start, "timer_piece_flags"), "1,2,3,5"); // entry 15
     EXPECT_EQ(machine::value(g.m.start, "build"), "1");
     ASSERT_EQ(d.run.power.size(), 3u); // the gate, before the planners, and the last
     EXPECT_EQ(d.run.power[1].kind, "length_start");

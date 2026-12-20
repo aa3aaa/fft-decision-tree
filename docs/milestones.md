@@ -187,7 +187,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   the DP first reached it, with ZEROs where rules I1 and F1 need them. The core loads and runs every
   one at the train lengths 10 to 256. The in-context timer (b3m.md §7) times them on the harness:
   a probe and 3 batches, no spin, flags 1, 3 and 5, with B4's plans whole under entry 4's spins and
-  flag 2 as well. In rehearsal mode a plan that holds a test length runs untimed, its B1′ count
+  flag 2 as well. From entry 15 (21 Dec) the pieces take flag 2 too: E0's rehearsal at 404213 had
+  14% of its pieces timed in batches well under the low clock, which no flag caught. In rehearsal
+  mode a plan that holds a test length runs untimed, its B1′ count
   times D4's constant (θ0's, 0.0370 ns) standing in (§8). Both are tested on a fake clock; E0's
   parts run them (below).
 - B4 ([planners/b4.md](planners/b4.md)): every plan timed whole at 5,000 plans or fewer, else every

@@ -42,9 +42,10 @@ inline constexpr double kRehearsalNsPerCount = 0.037039344683345424;
 
 // ---- One plan, timed ----------------------------------------------------------------------------
 
-// Entry 9: a piece of B3m's, and a tree B3m times whole at the root, are timed with no spin and
-// take flags 1, 3 and 5; a plan of B4's is timed with entry 4's spins and takes flags 1, 2, 3
-// and 5.
+// Entry 9: a piece of B3m's, and a tree B3m times whole at the root, are timed with no spin; a
+// plan of B4's is timed with entry 4's spins. Both take flags 1, 2, 3 and 5: entry 15 gave pieces
+// flag 2, whose 10% keeps the low clock level a batch with no spin runs at (0.916 of the
+// reference).
 enum class procedure : std::uint8_t { piece, whole };
 
 struct timer_config {
@@ -55,7 +56,7 @@ struct timer_config {
     thresholds th; // flags 2 and 3
 };
 
-// The flags a batch of p takes.
+// The flags a batch of p takes: the same for both since entry 15.
 unsigned flags_of(procedure p);
 
 // One batch try. flags holds only the flags p takes.
