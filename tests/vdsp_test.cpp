@@ -5,6 +5,7 @@
 #include "plan_instance.hpp"
 #include "prereg_lengths.hpp"
 #include "vdsp.hpp"
+#include "vdsp_accuracy.hpp"
 
 #include <gtest/gtest.h>
 
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -42,19 +44,6 @@ bool power_of_two(std::uint64_t n)
 std::vector<std::uint64_t> train_lengths()
 {
     return prereg::lengths_in(1, std::uint64_t{1} << 20, prereg::split::train);
-}
-
-// The wrapper as a runner of check_plan.hpp: the output arrays start as fill, so an output vDSP
-// never writes shows up as a NaN.
-test::runner runner_of(const bench::vdsp::transform &t)
-{
-    return [&t](const ref::vec &x, double fill) {
-        ref::vec y;
-        y.re.assign(x.re.size(), fill);
-        y.im.assign(x.im.size(), fill);
-        t(x.re.data(), x.im.data(), y.re.data(), y.im.data());
-        return y;
-    };
 }
 
 TEST(Vdsp, TakesTheTrainLengthsItsHeaderSays)
@@ -99,11 +88,32 @@ TEST(Vdsp, MatchesTheReference)
             }
             for (bool inverse : {false, true}) {
                 const bench::vdsp::transform t(n, e, inverse);
-                const double err = test::max_error(runner_of(t), *r, inverse);
+                const double err = test::max_error(test::runner_of(t), *r, inverse);
                 EXPECT_LT(err, 1e-13) << n << " " << bench::vdsp::name(e) << " inverse " << inverse;
             }
         }
     }
+}
+
+TEST(Vdsp, ItsErrorColumnNamesTheRulesEntryPoint)
+{
+    for (const std::uint64_t n : {11u, 192u, 1024u}) {
+        prereg::require_non_test(n);
+    }
+    auto line = [](std::uint64_t n, bool fft_first) {
+        std::istringstream in(test::vdsp_error_line(n, fft_first));
+        std::string at, e;
+        double err = -1;
+        in >> at >> e >> err;
+        EXPECT_EQ(at, std::to_string(n));
+        EXPECT_GT(err, 0);
+        EXPECT_LT(err, 1e-14);
+        return e;
+    };
+    EXPECT_EQ(line(1024, true), "fft");
+    EXPECT_EQ(line(1024, false), "dft");
+    EXPECT_EQ(line(192, true), "dft"); // no power of two: the DFT routine alone takes it
+    EXPECT_EQ(test::vdsp_error_line(11, true), "");
 }
 
 TEST(Vdsp, LeavesItsInputAlone)

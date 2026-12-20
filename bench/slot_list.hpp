@@ -61,11 +61,16 @@ struct list_request {
     bool partial = false;
     // The null control's list (docs/gate.md §6): B2_1..3, and copy_f with B2_f's plan again.
     bool null_control = false;
+    // A slot of record's list (docs/prereg.md §2, the model freeze): every test-A length for S and
+    // E slots, every test-B length for T, and no other. Whoever sets it has read the θ and the vDSP
+    // rule from step 1's commit (bench/freeze.hpp).
+    bool eval = false;
 };
 
 // "" when q may be made, else why not, before anything is planned:
 //   - not E0 or T0, which take no list;
-//   - at least one length, each a train length of t, and each once;
+//   - at least one length, each a train length of t, and each once; in eval mode, exactly the
+//     slot's set (eval_lengths), and neither partial nor the null control;
 //   - an S slot: no audit place and no vDSP rule;
 //   - the null control: S1, all three θ of B2, none of B1′-fit, and not partial;
 //   - at most kAuditPlans audit places;
@@ -104,9 +109,24 @@ std::string tree_or_why(const named_planner &p, std::uint64_t n);
 // What fcp_accuracy checks at step 2 of the model freeze (§2), as its input "n role tree": at each
 // of q's lengths the ten model-v1 planners' trees and all 64 audit places, or "no plan: <why>" for
 // a planner with none and for a place past the length's last plan. Throws std::invalid_argument
-// when one of the six θ is missing or a length is not a train length of t: step 2 alone plans test
-// lengths, and it is not built yet. q's slot, audit places and vDSP rule are not read.
+// when one of the six θ is missing or a length is not a train length of t. With q.eval it is step
+// 2's own: q names no length, and the lengths are all of test-A and test-B. q's slot, audit places
+// and vDSP rule are not read.
 std::string accuracy_plans(const length_table &t, const list_request &q);
+
+// B3m's and B4's lines (role b3m or b4: E0's or T0's choices, fcp_read's choices.tsv) put into m at
+// their lengths, after the other roles. Throws std::invalid_argument for another role, or a length
+// that m has no line of.
+void add_choices(made_list &m, const std::vector<list_row> &choices);
+
+struct accuracy_line; // bench/accuracy_file.hpp
+
+// m without the lines that accuracy-model-v1.tsv leaves out (a plan that failed §4), each with a
+// note; a planner or audit place with no plan has no line already. drops gets every (n, role) of
+// the file at m's lengths that did not pass. Throws std::logic_error when the file has no line for
+// one of m's, or another plan: the planners gave step 2 something else. B3m's, B4's and vDSP's
+// lines have none there and stay.
+void drop_failures(made_list &m, const std::vector<accuracy_line> &file, drop_set &drops);
 
 // A list's text: each comment as a "# " line, then the header "n role tree sha256", then the rows.
 // Throws std::invalid_argument for a comment with a line break.

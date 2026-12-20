@@ -176,8 +176,7 @@ and these differences:
 ## 8. Not yet
 
 - `eval-args.tsv`, `builds.tsv`, `accuracy-model-v1.tsv` and the slots' plan lists themselves, at
-  the model freeze, and test lengths in `fcp_slotlist`.
-- E1's (T1's) list from S1's planners and E0's (T0's) choices.
+  the model freeze. The tools that make them are built ([freeze.md](freeze.md)).
 - A fix of the launcher or the preflight, run from a commit on `post-freeze` (§2).
 - How a person settles an unresolved attempt. Today any later change to its files would also count
   as a late push.

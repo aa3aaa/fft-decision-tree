@@ -1,6 +1,7 @@
 // fcp_slotlist's logic (bench/slot_list.hpp).
 #include "slot_list.hpp"
 
+#include "accuracy_file.hpp"
 #include "audit.hpp"
 #include "b2.hpp"
 #include "digest.hpp"
@@ -151,9 +152,19 @@ std::string request_refusal(const length_table &t, const list_request &q)
     if (q.lengths.empty()) {
         return "no length";
     }
+    if (q.eval) {
+        std::vector<std::uint64_t> asked = q.lengths;
+        std::sort(asked.begin(), asked.end());
+        if (asked != eval_lengths(t, q.slot)) {
+            return "a list of record has exactly " + name_of(q.slot) + "'s lengths, each once";
+        }
+        if (q.partial || q.null_control) {
+            return "a list of record leaves nothing out, and the null control is a rehearsal";
+        }
+    }
     std::set<std::uint64_t> seen;
     for (const std::uint64_t n : q.lengths) {
-        if (t.of(n) != split::train) {
+        if (!q.eval && t.of(n) != split::train) {
             return "n " + std::to_string(n) +
                    " is not a train length: lists are made for rehearsals only, and no fitted "
                    "planner runs on a test length before step 1 of docs/prereg.md §2";
@@ -299,12 +310,25 @@ std::string tree_or_why(const named_planner &p, std::uint64_t n)
 std::string accuracy_plans(const length_table &t, const list_request &asked)
 {
     list_request q = asked;
-    q.slot = slot_id::e1;
     q.audit = kAuditPlans;
     q.vdsp = vdsp_rule::dft;
     q.partial = false;
-    if (const std::string why = request_refusal(t, q); !why.empty()) {
-        throw std::invalid_argument(why);
+    if (q.eval && !q.lengths.empty()) {
+        throw std::invalid_argument("step 2 checks every test length: it takes no length");
+    }
+    std::vector<std::uint64_t> all;
+    for (const slot_id s : {slot_id::e1, slot_id::t1}) {
+        if (q.eval) {
+            q.lengths = eval_lengths(t, s);
+            all.insert(all.end(), q.lengths.begin(), q.lengths.end());
+        }
+        q.slot = s;
+        if (const std::string why = request_refusal(t, q); !why.empty()) {
+            throw std::invalid_argument(why);
+        }
+    }
+    if (q.eval) {
+        q.lengths = all;
     }
     std::sort(q.lengths.begin(), q.lengths.end());
     planner::space::plan_space space;
@@ -330,6 +354,62 @@ std::string accuracy_plans(const length_table &t, const list_request &asked)
         }
     }
     return out;
+}
+
+void add_choices(made_list &m, const std::vector<list_row> &choices)
+{
+    std::set<std::uint64_t> lengths;
+    for (const list_row &r : m.rows) {
+        lengths.insert(r.n);
+    }
+    for (const list_row &r : choices) {
+        if (r.role != "b3m" && r.role != "b4") {
+            throw std::invalid_argument("the choices have a line of " + at(r.role, r.n) +
+                                        ": they are b3m's and b4's");
+        }
+        if (lengths.count(r.n) == 0) {
+            throw std::invalid_argument("the choices have " + at(r.role, r.n) +
+                                        ", which is no length of this list");
+        }
+        m.rows.push_back(r);
+    }
+    std::stable_sort(m.rows.begin(), m.rows.end(),
+                     [](const list_row &a, const list_row &b) { return a.n < b.n; });
+}
+
+void drop_failures(made_list &m, const std::vector<accuracy_line> &file, drop_set &drops)
+{
+    std::set<std::uint64_t> lengths;
+    for (const list_row &r : m.rows) {
+        lengths.insert(r.n);
+    }
+    std::map<std::pair<std::uint64_t, std::string>, const accuracy_line *> of;
+    for (const accuracy_line &a : file) {
+        of[{a.n, a.role}] = &a;
+        if (a.verdict != "pass" && lengths.count(a.n) != 0) {
+            drops.emplace(a.n, a.role);
+        }
+    }
+    std::vector<list_row> kept;
+    for (list_row &r : m.rows) {
+        if (r.role == "b3m" || r.role == "b4" || r.role == kVdspKey) {
+            kept.push_back(std::move(r));
+            continue;
+        }
+        const auto a = of.find({r.n, r.role});
+        if (a == of.end() || a->second->sha256 != r.sha256) {
+            throw std::logic_error("accuracy-model-v1.tsv has " +
+                                   std::string(a == of.end() ? "no line" : "another plan") +
+                                   " for " + at(r.role, r.n));
+        }
+        if (a->second->verdict == "pass") {
+            kept.push_back(std::move(r));
+        } else {
+            m.notes.push_back(at(r.role, r.n) + ": left out (accuracy: " + a->second->verdict +
+                              ")");
+        }
+    }
+    m.rows = std::move(kept);
 }
 
 std::string list_text(const std::vector<std::string> &comments, const std::vector<list_row> &rows)

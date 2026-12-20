@@ -298,10 +298,16 @@ if(APPLE)
   gtest_discover_tests(fcp_bench_tests DISCOVERY_MODE PRE_TEST)
   # The vDSP wrapper on train lengths, against §4's reference: it runs vDSP, and times nothing.
   add_executable(fcp_vdsp_tests vdsp_test.cpp)
-  target_link_libraries(fcp_vdsp_tests PRIVATE fcp_vdsp_lib fcp_ref GTest::gtest_main)
+  target_link_libraries(fcp_vdsp_tests PRIVATE fcp_vdsp_lib fcp_planner fcp_core fcp_ref
+                                                GTest::gtest_main)
   target_compile_options(fcp_vdsp_tests PRIVATE ${FCP_WARNINGS})
   target_compile_definitions(fcp_vdsp_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
   gtest_discover_tests(fcp_vdsp_tests DISCOVERY_MODE PRE_TEST)
+  # vDSP's error column (docs/vdsp.md section 4), which step 2 of the model freeze runs.
+  add_executable(fcp_vdsp_accuracy vdsp_accuracy_main.cpp)
+  target_link_libraries(fcp_vdsp_accuracy PRIVATE fcp_freeze_lib fcp_vdsp_lib fcp_planner fcp_core
+                                                  fcp_ref)
+  target_compile_options(fcp_vdsp_accuracy PRIVATE ${FCP_WARNINGS})
   # fcp_clockdiag's logic and runners, with fakes only: nothing here times a transform.
   add_executable(fcp_clockdiag_tests clockdiag_test.cpp)
   target_link_libraries(fcp_clockdiag_tests PRIVATE fcp_clockdiag_lib GTest::gtest_main)
@@ -373,7 +379,14 @@ if(APPLE)
     PRIVATE FCP_PROVENANCE_SCRIPT="${PROJECT_SOURCE_DIR}/tools/check_provenance.sh")
   target_compile_options(fcp_reader_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_reader_tests DISCOVERY_MODE PRE_TEST)
-  # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.
+  # The model freeze, on a bare repository in a temporary directory and a made-up length table: it
+  # plans and lowers small train plans, and times nothing.
+  add_executable(fcp_freeze_tests freeze_test.cpp)
+  target_link_libraries(fcp_freeze_tests PRIVATE fcp_freeze_lib fcp_core fcp_ref GTest::gtest_main)
+  target_compile_definitions(fcp_freeze_tests
+    PRIVATE FCP_PROVENANCE_SCRIPT="${PROJECT_SOURCE_DIR}/tools/check_provenance.sh")
+  target_compile_options(fcp_freeze_tests PRIVATE ${FCP_WARNINGS})
+  gtest_discover_tests(fcp_freeze_tests DISCOVERY_MODE PRE_TEST)
   # B3m's and B4's in-context timer with a fake clock: it runs piece plans, and times nothing.
   add_executable(fcp_in_context_tests in_context_test.cpp)
   target_link_libraries(fcp_in_context_tests PRIVATE fcp_in_context_lib GTest::gtest_main)
@@ -381,6 +394,7 @@ if(APPLE)
     FCP_THETA0="${PROJECT_SOURCE_DIR}/results/dev/stage-a-prior/theta0.txt")
   target_compile_options(fcp_in_context_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_in_context_tests DISCOVERY_MODE PRE_TEST)
+  # fcp_fit on made-up times: it lowers train plans and fits, and times nothing.
   add_executable(fcp_fits_tests fits_test.cpp)
   target_link_libraries(fcp_fits_tests PRIVATE fcp_fits_lib GTest::gtest_main)
   target_compile_options(fcp_fits_tests PRIVATE ${FCP_WARNINGS})
