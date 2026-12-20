@@ -1,0 +1,115 @@
+# The rehearsals
+
+Status: **prepared, not run.** `docs/prereg.md` §2 asks for three before `model-v1`: an S slot, E0
+and E1, through the launcher ([launch.md](launch.md)), on train lengths. This page says what each
+runs on, how long it should take and what it writes. The results will go here.
+
+## 1. What each one runs
+
+| Rehearsal | Lengths | Candidates | Build |
+|---|---|---|---|
+| S1 | all 160 train lengths | B1′-fit_1 to 3, B2_1 to 3 and the twin | 1 |
+| E0 | the nine of `docs/prereg.md` §2 | B3m's pieces and B4's plans, and every planner's planning | 1 |
+| E1 | 16 train lengths (§2 below) | all of E1's: ten planners, 64 audit plans, vDSP, B3m and B4 where E0 planned, and the twin | 1 |
+
+The fitted planners take the six fits of [fit.md](fit.md) §6, `results/dev/stage-b-fits/`. E0 and E1
+also take vDSP's entry-point rule, so its session ([vdsp.md](vdsp.md) §4) comes first.
+
+Order: the vDSP rule's session, S1, E0, E1. S1 needs neither of the others.
+
+## 2. The plan lists
+
+- **S1:** `results/dev/rehearsal-lists/s1.tsv`, made by
+
+  ```
+  fcp_slotlist --slot S1 --rehearsal --out results/dev/rehearsal-lists/s1.tsv \
+      --lengths TRAIN --b1fit_1 results/dev/stage-b-fits/b1fit_1.txt ... \
+      --b2_3 results/dev/stage-b-fits/b2_3.txt
+  ```
+
+  where `TRAIN` holds the 160 train lengths of `results/prereg/lengths.tsv`, one a line. Every
+  planner has a plan at every length: 960 lines, 353 distinct plans. Plans with the same bytes are
+  timed once, so with the twin a length has 3.2 candidates on average.
+- **E1's lengths:** `results/dev/rehearsal-lists/e1-lengths.txt`, every tenth train length in
+  ascending order, from the 9th. The author fixed the number, 16, on 7 Dec; the prereg fixes lengths
+  for E0 only. They were chosen from the table of lengths, before any rehearsal. Of the ten places a
+  tenth could start from, this one has:
+  - four lengths in each size band, so void rule (c) is worked out on every band;
+  - all six classes;
+  - 16384, which vDSP takes by either entry point;
+  - 465761 and 966056, two of E0's nine, so that B3m's and B4's plans go from E0 into E1's list as
+    they will in the real slots.
+- **E1's list** can only be made once the vDSP rule and E0's choices are known. It is
+  `fcp_slotlist`'s for these lengths, with the lines of `choices.tsv` (`fcp_read --parts`,
+  [reader.md](reader.md) §4) at 465761 and 966056 added. Made without those lines, it has 1 031:
+  the ten planners' at every length, 870 of the 1 024 audit plans (the others have no plan, as
+  their notes say), and vDSP's at 16384.
+
+## 3. How long
+
+| Session | Expected hours | From |
+|---|---|---|
+| vDSP's rule | 0.1 | 16 plans, 11 rounds |
+| S1 | 0.8 | Stage B's batch times at the same lengths, 31 rounds |
+| E0 | 31 | below |
+| E1 | 1.1 | as S1; over all 160 train lengths it would be about 13 |
+
+**E0, length by length.** "Timing" is each piece's probe and three batches, each after an untimed
+call, at the times θ0 predicts. "Set-up" is the rest of the work on a piece: building its plan,
+writing its file, and reading, loading and filling its buffers four times. It was measured on one
+piece in 997, with no transform run.
+
+| N | Pieces | Timing (h) | Set-up (h) | Both (h) |
+|---|---|---|---|---|
+| 216091 | 167 301 | 0.33 | 0.16 | 0.5 |
+| 404213 | 327 851 | 1.22 | 0.53 | 1.7 |
+| 437401 | 274 457 | 1.05 | 0.52 | 1.6 |
+| 465761 | 525 071 | 2.27 | 0.99 | 3.3 |
+| 516698 | 525 417 | 2.66 | 1.09 | 3.7 |
+| 555179 | 279 245 | 1.51 | 0.73 | 2.2 |
+| 604801 | 685 656 | 3.04 | 1.34 | 4.4 |
+| 785033 | 247 759 | 1.76 | 0.73 | 2.5 |
+| 966056 | 772 537 | 6.71 | 2.94 | 9.7 |
+| all nine | 3 805 294 | 20.5 | 9.0 | 29.6 |
+
+- Planning adds 0.7 hours over the nine. Each planner plans four times, and one call of a fitted
+  planner takes from 4 s at 216091 to 21 s at 966056.
+- B4's plans whole add minutes: at most 603 plans at a length, each with four spins of 0.1 s.
+- Re-runs are not counted.
+- **A part is one attempt and cannot be carried on**, so 966056 needs about ten quiet hours in a
+  row.
+- **The real E0 is about as large per length.** The 160 train lengths, which share the 158 test-A
+  lengths' design, have 9.9 million pieces and 26.8 hours of timing by the same count. With the
+  set-up in the same proportion that is nearly 40 hours, in parts of up to about ten. Each part
+  that voids under (d) is timed again.
+
+## 4. What E0 writes
+
+- **Plan files.** `docs/prereg.md` §3 keeps each blob in a file, read before each of its batches.
+  Until 20 Dec a part kept every file to its end: 76 GB at 216091 and 1.2 TB at 966056, on a disk
+  of 251 GB. Each file now goes after its plan's last batch, so a part has one at a time.
+- **The SSD.** The files of the nine parts still come to 4.0 TB, and macOS writes each one to the
+  disk even when it is removed at once: 2.0 GB written and removed moved the disk's own counter by
+  2.0 GB, for files of 1 to 30 MB. So the rehearsal sets `TMPDIR`, where the files go, to a
+  512 MB RAM disk for E0's run: 4 GB written there moved the counter by 1 MB. Either way the
+  batches read their bytes from memory, since a file just written is still cached.
+- **The ledger.** One line for each piece, about 240 bytes: 0.9 GB over the nine, in files below
+  50 MB, and about 0.16 GB compressed as git keeps and pushes it.
+
+## 5. Running them
+
+Each is one launcher run, or for E0 as many as it takes, since a length with a valid part on record
+is passed over ([launch.md](launch.md) §4):
+
+```
+fcp_launch --rehearsal --series r1 --slot S1 --list results/dev/rehearsal-lists/s1.tsv \
+    --records DIR --max-load15 1.5
+fcp_launch --rehearsal --series r1 --slot E0 --n N[,N...] --records DIR \
+    --estimate results/dev/stage-a-prior/theta0.txt [the six θ files] --vdsp RULE --max-load15 1.5
+fcp_launch --rehearsal --series r1 --slot E1 --list E1-LIST --records DIR --max-load15 1.5
+```
+
+- `--max-load15 1.5`, not the tool's 1.00, as in Stage A and B: this Mac idles above 1.00
+  ([stage-a.md](stage-a.md)).
+- An attempt that a person stops ends its slot in that series. What is left then runs in a new
+  series, `r2`.

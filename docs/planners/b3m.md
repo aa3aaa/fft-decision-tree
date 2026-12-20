@@ -249,8 +249,10 @@ than a tool of their own. PR E's first piece, `fcp_slot` ([../slot.md](../slot.m
 E and T slots. Its third piece runs one part of E0 or T0 (`fcp_slot --slot E0`,
 [../slot.md](../slot.md) §9). It gives each length's timer:
 - the session's preflight reference, for flag 2 on B4's plans;
-- `plan_file_factory` over a `blob_dir`, so each plan's blob is read from its file before each
-  batch (`docs/prereg.md` §3's Memory rule);
+- a file of its own for each plan (`blob_dir::transient`), read before each batch
+  (`docs/prereg.md` §3's Memory rule) and removed after the plan's last one. Until 20 Dec a part
+  kept every file to its end: 76 GB at 216091, the smallest of E0's rehearsal lengths, and 1.2 TB
+  at 966056 ([../rehearsals.md](../rehearsals.md) §4);
 - θ0's prediction as `estimate_ns`, for a rehearsed plan's m;
 - the ledger, written as it goes, split below 50 MB a file as `fcp_slot` splits its own.
 

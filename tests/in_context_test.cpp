@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -459,6 +460,36 @@ TEST(InContext, RehearsalPlansTrainLengthsAndEvalModeTestLengths)
     h.estimate_ns = nullptr;
     EXPECT_THROW(timer(n, options(), h, g.rng), std::invalid_argument);
     EXPECT_NO_THROW(timer(n, options(), g.hooks(), g.rng));
+}
+
+TEST(InContext, APlansFileGoesBeforeTheNextPlanIsWritten)
+{
+    // As fcp_slot's part gives the timer its plans (bench/slot_main.cpp). Kept to the part's end,
+    // the files of E0's longest rehearsal length would come to 1.2 TB.
+    namespace fs = std::filesystem;
+    const std::uint64_t n = train(100, 256).front();
+    const blob_dir dir;
+    const auto files = [&dir] {
+        return std::distance(fs::directory_iterator(dir.path()), fs::directory_iterator{});
+    };
+    rig g;
+    std::size_t made = 0;
+    timer_hooks h = g.hooks();
+    h.make_factory = [&](std::shared_ptr<const std::vector<std::uint8_t>> blob) {
+        EXPECT_EQ(files(), 0) << "before plan " << made;
+        const std::string name = "p" + std::to_string(++made) + ".blob";
+        return fake_factory(g.r, name, dir.transient(name, *blob));
+    };
+    h.ledger = [&](const ledger_line &l) {
+        EXPECT_EQ(files(), l.hash == 0 ? 0 : 1);
+        g.ledger.push_back(l);
+    };
+    timer t(n, options(), h, g.rng);
+    ASSERT_TRUE(pm::b3m(n, false, false, t).planned);
+    t.set_wholes(procedure::whole);
+    ASSERT_FALSE(pm::b4(n, false, false, t).ranked.empty());
+    EXPECT_GT(made, 100u);
+    EXPECT_EQ(files(), 0);
 }
 
 TEST(InContext, B3mAndB4PlanThroughTheTimerEachPieceTimedOnce)

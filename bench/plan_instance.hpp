@@ -54,7 +54,7 @@ factory plan_factory(std::shared_ptr<const std::vector<std::uint8_t>> blob);
 factory plan_file_factory(std::string path, std::uint64_t size);
 
 // Writes blob to dir/name, a file that must not exist yet, and returns its path. Throws
-// std::runtime_error if it exists, or if it cannot be written whole.
+// std::runtime_error if it exists, or if it cannot be written whole; the part written is removed.
 std::string write_blob_file(const std::string &dir, const std::string &name,
                             const std::vector<std::uint8_t> &blob);
 
@@ -73,6 +73,11 @@ class blob_dir {
     }
     // write_blob_file(path(), name, blob), remembered for the removal.
     std::string write(const std::string &name, const std::vector<std::uint8_t> &blob);
+    // plan_file_factory over dir/name, a file of its own that goes when the factory and its last
+    // copy do, not when the directory does. For plans timed one after another and never again: one
+    // part of E0 times hundreds of thousands of pieces, over 1 TB of files at the largest lengths
+    // if each stayed (docs/planners/b3m.md section 9). The factory must not outlive the directory.
+    factory transient(const std::string &name, const std::vector<std::uint8_t> &blob) const;
 
   private:
     std::string path_;

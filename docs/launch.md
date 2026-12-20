@@ -70,6 +70,8 @@ fcp_launch --rehearsal --series e0r1 --slot E0 \
   --records DIR --estimate results/dev/stage-a-prior/theta0.txt [θ files and --vdsp]
 ```
 
+[rehearsals.md](rehearsals.md) has every rehearsal's lists, hours and commands.
+
 ## 2. Records
 
 - **A branch per slot and series:** `rehearsal/<series>/<slot>` on the remote. Its first commit's

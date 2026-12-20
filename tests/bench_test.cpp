@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
@@ -1289,6 +1290,38 @@ TEST(Harness, BlobFilesAreNeverOverwrittenAndGoWithTheirDirectory)
     }
     EXPECT_EQ(std::fopen(path.c_str(), "rb"), nullptr);
     EXPECT_EQ(std::fopen(dir_path.c_str(), "rb"), nullptr);
+}
+
+TEST(Harness, ATransientFileGoesWithTheLastCopyOfItsFactory)
+{
+    namespace fs = std::filesystem;
+    const auto blob = blob_of(64);
+    ref::SplitMix64 rng(5);
+    std::string dir_path;
+    {
+        const blob_dir dir;
+        dir_path = dir.path();
+        const fs::path file = fs::path(dir_path) / "p1.blob";
+        factory kept;
+        {
+            const factory f = dir.transient("p1.blob", *blob);
+            EXPECT_EQ(fs::file_size(file), blob->size());
+            EXPECT_THROW(dir.transient("p1.blob", *blob), std::runtime_error);
+            EXPECT_TRUE(fs::exists(file)); // the refused one left it alone
+            kept = f;
+        }
+        // Every make() reads the file, whichever copy of the factory it is called on.
+        for (int i = 0; i < 2; ++i) {
+            instance inst = kept(rng);
+            EXPECT_FALSE(inst.layout.empty());
+            inst.release();
+        }
+        EXPECT_TRUE(fs::exists(file));
+        kept = nullptr;
+        EXPECT_FALSE(fs::exists(file));
+        EXPECT_TRUE(fs::is_empty(dir_path));
+    }
+    EXPECT_FALSE(fs::exists(dir_path));
 }
 
 } // namespace
