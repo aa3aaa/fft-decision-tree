@@ -55,7 +55,8 @@ The list is tab-separated, with `#` comment lines allowed. Its header is `n role
 one line per (n, role). This is §3's plan-list form: each plan's tree, and the SHA-256 of its blob,
 which the tool rebuilds and checks.
 - **role:** a planner as `docs/outcomes.md` names them (`b0`, `b1`, `b1prime`, `b1fit_1..3`,
-  `b2_1..3`, `b2minus`, `b3m`, `b4`), an audit plan (`audit_00` to `audit_63`), or `vdsp`.
+  `b2_1..3`, `b2minus`, `b3m`, `b4`), an audit plan (`audit_00` to `audit_63`), `vdsp`, or one of
+  the null control's `copy_1..3` ([gate.md](gate.md) §6).
 - **tree:** the canonical text (`planner::to_text`). vDSP's line has `vdsp:dft` or `vdsp:fft`
   instead: its entry point at n.
 - **sha256:** of the tree's blob, lowered forward and out of place as Stage B lowers plans. vDSP's
@@ -66,6 +67,8 @@ Before anything runs, the tool refuses the list unless all of these hold:
   listed in full ([eval.md](eval.md) §6);
 - every (n, role) appears once;
 - an S slot names only `b1fit_1..3` and `b2_1..3`;
+- a list with a `copy_f` is the null control's: a rehearsal of S1 in which every length has
+  `b2_1..3` and `copy_1..3` and nothing else, each `copy_f` with `b2_f`'s plan;
 - a vDSP line is not in an S slot, and vDSP takes its entry point at n;
 - every other tree is one of n, lowers, and its blob's SHA-256 is the listed one.
 
@@ -76,9 +79,11 @@ second time. `fcp_slotlist` (§8) makes lists.
 
 At each length, plans with the same bytes share one candidate, keyed by their SHA-256 (§3,
 Candidates). vDSP's candidate is keyed `vdsp`. When `b2_1` is listed, the **twin** is added: a
-second copy of B2_1's plan, keyed `twin`, with its own buffers at its own offsets. The candidates
-of a length run in ascending key order, then the twin. The order of the rounds is shuffled, but the
-order of the probes and of the rng's draws follows this order.
+second copy of B2_1's plan, keyed `twin`, with its own buffers at its own offsets. The null
+control's `copy_f` is keyed by its role, so it is never shared: it has its own file, buffers and
+probe, as B1′-fit_f has in a slot. The candidates of a length run in ascending key order, then the
+twin. The order of the rounds is shuffled, but the order of the probes and of the rng's draws
+follows this order.
 
 B2_1's candidate is probed first, and the twin takes its m (§3, Unit). Every other candidate is
 probed by `run_length`, before round 1.
@@ -205,8 +210,6 @@ sentinel's reference frequency is preflight output, which the start record holds
 - The watchdog's time, fixed at `model-v1` from the rehearsals' longest waits. The watchdog itself
   is the launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that
   hangs inside one call among them (§9, reading 5).
-- A session for the null control of `docs/prereg.md` §5, in which a second copy of each B2_f's plan
-  is timed ([gate.md](gate.md) §5). Only B2_1 has its twin.
 
 ## 7. Readings
 
@@ -255,10 +258,14 @@ fcp_slotlist --slot SLOT --rehearsal --out FILE (--n N[,N...] | --lengths FILE).
              [--b2_1 THETA] [--b2_2 THETA] [--b2_3 THETA]
              [--b1fit_1 THETA] [--b1fit_2 THETA] [--b1fit_3 THETA]
              [--vdsp none|dft|fft-else-dft] [--audit K] [--partial]
+fcp_slotlist --null-control --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
+             --b2_1 THETA --b2_2 THETA --b2_3 THETA
 fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
              --b2_1 THETA ... --b1fit_3 THETA
 ```
 
+- **`--null-control`** writes the null control's list ([gate.md](gate.md) §6): `b2_1..3`, then the
+  same three lines as `copy_1..3`.
 - **`--for-accuracy`** writes `fcp_accuracy`'s input in place of a slot's list: at each length the
   ten planners' trees and the 64 audit places, a place with no plan among them
   ([accuracy.md](accuracy.md) §5).

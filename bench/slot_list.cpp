@@ -172,6 +172,18 @@ std::string request_refusal(const length_table &t, const list_request &q)
     if (gate && q.vdsp != vdsp_rule::none) {
         return name_of(q.slot) + " does not time vDSP";
     }
+    if (q.null_control) {
+        if (q.slot != slot_id::s1 || q.partial) {
+            return "the null control is a whole rehearsal of S1";
+        }
+        for (std::size_t f = 0; f < 3; ++f) {
+            if (!q.b2[f] || q.b1fit[f]) {
+                return "the null control takes the θ of B2_1..3, and none of B1′-fit's, whose "
+                       "place B2_f's second copy takes";
+            }
+        }
+        return "";
+    }
     if (!q.partial) {
         for (std::size_t f = 0; f < 3; ++f) {
             if (!q.b2[f] || !q.b1fit[f]) {
@@ -242,8 +254,18 @@ made_list make_list(const length_table &t, const list_request &q)
     const std::vector<named_planner> planners = planners_of(q);
     for (const std::uint64_t n : lengths) {
         length_lines lines(n, out);
+        const std::size_t first = out.rows.size();
         for (const named_planner &p : planners) {
             lines.planner(p.role, [n, &p] { return p.plan(n); });
+        }
+        if (q.null_control) {
+            // b2_1..3's lines again, as copy_1..3.
+            const std::vector<list_row> b2(out.rows.begin() + static_cast<std::ptrdiff_t>(first),
+                                           out.rows.end());
+            for (list_row r : b2) {
+                r.role = std::string("copy_") + r.role.back();
+                out.rows.push_back(std::move(r));
+            }
         }
         if (q.audit > 0) {
             if (!space) {

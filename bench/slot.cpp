@@ -33,6 +33,8 @@ constexpr std::array<std::string_view, 12> kPlannerRoles{"b0",      "b1",      "
                                                          "b2_3",    "b2minus", "b3m",     "b4"};
 constexpr std::array<std::string_view, 6> kGateRoles{"b1fit_1", "b1fit_2", "b1fit_3",
                                                      "b2_1",    "b2_2",    "b2_3"};
+// The null control's (docs/prereg.md §5): copy_f is b2_f's plan again, in b1fit_f's place.
+constexpr std::array<std::string_view, 3> kCopyRoles{"copy_1", "copy_2", "copy_3"};
 constexpr std::array<std::string_view, 11> kSlotNames{"S1", "S2", "S3", "E1", "E2", "E3",
                                                       "T1", "T2", "T3", "E0", "T0"};
 
@@ -111,7 +113,7 @@ bool is_part(slot_id s)
 
 bool role_ok(const std::string &role)
 {
-    if (role == kVdspKey ||
+    if (role == kVdspKey || copy_role(role) ||
         std::find(kPlannerRoles.begin(), kPlannerRoles.end(), role) != kPlannerRoles.end()) {
         return true;
     }
@@ -124,6 +126,22 @@ bool role_ok(const std::string &role)
 bool gate_role(const std::string &role)
 {
     return std::find(kGateRoles.begin(), kGateRoles.end(), role) != kGateRoles.end();
+}
+
+bool copy_role(const std::string &role)
+{
+    return std::find(kCopyRoles.begin(), kCopyRoles.end(), role) != kCopyRoles.end();
+}
+
+std::string played_role(const std::string &role)
+{
+    return copy_role(role) ? std::string("b1fit_") + role.back() : role;
+}
+
+bool is_null_control(const std::vector<list_row> &rows)
+{
+    return std::any_of(rows.begin(), rows.end(),
+                       [](const list_row &r) { return copy_role(r.role); });
 }
 
 std::vector<list_row> read_list(std::istream &in)
@@ -152,7 +170,7 @@ std::vector<list_row> read_list(std::istream &in)
         }
         if (!role_ok(f[1])) {
             throw std::invalid_argument(where + "the role \"" + f[1] + "\" is not a planner's, " +
-                                        "audit_00 to audit_63 or vdsp");
+                                        "audit_00 to audit_63, vdsp or copy_1 to copy_3");
         }
         if (!sha_ok(f[3])) {
             throw std::invalid_argument(where + "the SHA-256 is not 64 lowercase hex digits or -");
@@ -178,6 +196,30 @@ std::vector<std::uint8_t> blob_of(const list_row &r)
 }
 
 namespace {
+
+// "" when the null control's list has every copy of every length beside its b2_f, and nothing else.
+// Each (n, role) is already known to be there once, at a train length.
+std::string null_control_refusal(const std::vector<list_row> &rows)
+{
+    for (const auto &[n, of_n] : by_length(rows)) {
+        std::map<std::string, std::string> sha; // by role
+        for (const list_row &r : of_n) {
+            sha[r.role] = r.sha256;
+        }
+        for (const std::string f : {"1", "2", "3"}) {
+            const auto b2 = sha.find("b2_" + f), copy = sha.find("copy_" + f);
+            if (b2 == sha.end() || copy == sha.end()) {
+                return "n = " + std::to_string(n) + " has no " +
+                       (b2 == sha.end() ? "b2_" : "copy_") + f +
+                       ": the null control times b2_1..3 and a second copy of each";
+            }
+            if (b2->second != copy->second) {
+                return "n = " + std::to_string(n) + ": copy_" + f + "'s plan is not b2_" + f + "'s";
+            }
+        }
+    }
+    return "";
+}
 
 // The roles an eval slot must time at n (check_list).
 std::vector<std::string> full_roles(slot_id s, std::uint64_t n)
@@ -212,6 +254,10 @@ std::string check_list(const length_table &t, slot_id s, mode m, const std::vect
     }
     const bool eval = m == mode::eval;
     const split want = !eval ? split::train : name_of(s)[0] == 'T' ? split::test_b : split::test_a;
+    const bool null_control = is_null_control(rows);
+    if (null_control && (eval || s != slot_id::s1)) {
+        return "copy_1..3 are the null control's, which is a rehearsal of S1";
+    }
     const char *what = !eval                   ? "a train length (rehearsal mode)"
                        : want == split::test_b ? "a test-B length (eval mode)"
                                                : "a test-A length (eval mode)";
@@ -226,8 +272,11 @@ std::string check_list(const length_table &t, slot_id s, mode m, const std::vect
         if (!seen.emplace(r.n, r.role).second) {
             return at(r) + " is listed twice";
         }
-        if (is_gate(s) && !gate_role(r.role)) {
-            return at(r) + ": " + name_of(s) + " times b1fit_1..3 and b2_1..3 only";
+        if (null_control ? !copy_role(r.role) && r.role.rfind("b2_", 0) != 0
+                         : is_gate(s) && !gate_role(r.role)) {
+            return at(r) + ": " +
+                   (null_control ? "the null control times b2_1..3 and copy_1..3 only"
+                                 : name_of(s) + " times b1fit_1..3 and b2_1..3 only");
         }
         if (is_vdsp_row(r)) {
             if (r.sha256 != "-") {
@@ -261,7 +310,7 @@ std::string check_list(const length_table &t, slot_id s, mode m, const std::vect
         }
     }
     if (!eval) {
-        return "";
+        return null_control ? null_control_refusal(rows) : "";
     }
     // §3, Attempts: every length of the set, with the slot's full candidate set.
     for (std::uint64_t n = 1; n <= kMaxListedN; ++n) {
@@ -294,7 +343,9 @@ std::vector<candidate_spec> candidates_of(const std::vector<list_row> &rows_of_n
     std::map<std::string, candidate_spec> by_key;
     const list_row *b2_1 = nullptr;
     for (const list_row &r : rows_of_n) {
-        const std::string key = is_vdsp_row(r) ? std::string(kVdspKey) : r.sha256;
+        const std::string key = is_vdsp_row(r)      ? std::string(kVdspKey)
+                                : copy_role(r.role) ? r.role
+                                                    : r.sha256;
         candidate_spec &c = by_key[key];
         if (c.roles.empty()) {
             c.n = r.n;
@@ -405,9 +456,11 @@ std::string gate_times_line(slot_id s, std::uint64_t n, const std::vector<cell_r
 {
     auto T_of = [&](const std::string &role) {
         for (const cell_row &c : cells_of_n) {
-            const bool is = role == kTwinKey ? c.spec.key == kTwinKey
-                                             : std::find(c.spec.roles.begin(), c.spec.roles.end(),
-                                                         role) != c.spec.roles.end();
+            const bool is =
+                role == kTwinKey
+                    ? c.spec.key == kTwinKey
+                    : std::any_of(c.spec.roles.begin(), c.spec.roles.end(),
+                                  [&](const std::string &r) { return played_role(r) == role; });
             if (is) {
                 if (c.missing || std::isnan(c.T)) {
                     return kNA;
@@ -436,7 +489,7 @@ bool length_missing(slot_id s, const std::vector<cell_row> &cells_of_n)
             return true;
         }
         for (const std::string &r : c.spec.roles) {
-            if (is_gate(s) ? gate_role(r) : (r == "b1fit_1" || r == "b2_1")) {
+            if (is_gate(s) ? gate_role(played_role(r)) : (r == "b1fit_1" || r == "b2_1")) {
                 return true;
             }
         }
@@ -1019,6 +1072,10 @@ aa::key_values start_record(const options &o, const std::vector<list_row> &rows,
     }
     kv.emplace_back("plans", std::to_string(rows.size()));
     kv.emplace_back("candidates", std::to_string(candidates));
+    if (is_null_control(rows)) {
+        kv.emplace_back("null_control",
+                        "1 (docs/prereg.md section 5: copy_f is b2_f's plan again)");
+    }
     kv.emplace_back("placement", "forward, out of place");
     kv.emplace_back("length_rule",
                     !o.eval ? "a train length of results/prereg/lengths.tsv (rehearsal)"

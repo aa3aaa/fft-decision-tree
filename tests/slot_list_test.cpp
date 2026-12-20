@@ -172,6 +172,41 @@ TEST(SlotListMaker, AGateListHasTheSixFittedPlanners)
     }
 }
 
+TEST(SlotListMaker, TheNullControlsListHasB2sPlansTwice)
+{
+    const std::vector<std::uint64_t> ns = train_from(10, 3);
+    list_request q = full_request(slot_id::s1, ns);
+    q.null_control = true;
+    EXPECT_NE(request_refusal(table(), q).find("none of B1′-fit's"), std::string::npos);
+    q.b1fit = {};
+    EXPECT_EQ(request_refusal(table(), q), "");
+    const made_list m = make_list(table(), q);
+    expect_checked(m, slot_id::s1);
+    for (const auto &[n, rows] : by_length(m.rows)) {
+        ASSERT_EQ(roles_at(m, n),
+                  (std::vector<std::string>{"b2_1", "b2_2", "b2_3", "copy_1", "copy_2", "copy_3"}));
+        for (std::size_t f = 0; f < 3; ++f) {
+            EXPECT_EQ(rows[f + 3].tree, rows[f].tree);
+            EXPECT_EQ(rows[f + 3].sha256, rows[f].sha256);
+        }
+    }
+    list_request bad = q;
+    bad.slot = slot_id::s2;
+    EXPECT_NE(request_refusal(table(), bad).find("rehearsal of S1"), std::string::npos);
+    bad = q;
+    bad.partial = true;
+    EXPECT_NE(request_refusal(table(), bad).find("rehearsal of S1"), std::string::npos);
+    bad = q;
+    bad.b2[1].reset();
+    EXPECT_NE(request_refusal(table(), bad).find("B2_1..3"), std::string::npos);
+    bad = q;
+    bad.audit = 1;
+    EXPECT_NE(request_refusal(table(), bad), "");
+    bad = q;
+    bad.lengths = {first_unlisted(10)};
+    EXPECT_NE(request_refusal(table(), bad).find("is not a train length"), std::string::npos);
+}
+
 TEST(SlotListMaker, ThePlannersAreTheListsInItsOrder)
 {
     // E0's and T0's parts time these calls (bench/part.hpp); a list holds their trees.

@@ -95,14 +95,42 @@ The ctest tests:
 
 ## 5. Not yet
 
-- **The null control's run** (§5). It runs the gate code on one train session in which a second
-  copy of each B2_f's plan plays B1′-fit_f. `fcp_slot` gives plans with the same bytes one
-  candidate, so it cannot make that session yet.
+- **The null control's run** (§6). Its session, list and reading are built; it has not run.
 - **The secondary outcomes of §6** (G, regret, τ_b, the sign tests) are in [outcomes.md](outcomes.md).
   `fcp_gate --above-64` gives the gate statistics with N ≤ 64 removed, which §6 reports, and
   `--without` test-B's without N = 8 or without deviation 10's 18 lengths.
 
-## 6. A reading: the null control's nine conditions
+## 6. The null control
+
+§5 runs the gate code on one train session in which a second copy of each B2_f's plan plays
+B1′-fit_f. Every r is then A/A, and none of the nine conditions may pass.
+
+- **The session** is a rehearsal of S1 on a list of its own, `fcp_slotlist --null-control`'s
+  ([slot.md](slot.md) §8). Each length has `b2_1..3` and `copy_1..3`, where `copy_f` is B2_f's plan
+  again. `fcp_slot` gives plans with the same bytes one candidate, but never a copy: it is loaded,
+  placed and probed on its own, as B1′-fit_f is. With the twin, a length has five to seven
+  candidates.
+- **Its tables** come from `fcp_read --null-control`, which checks the attempt against its ledger
+  and puts each `copy_f` in `b1fit_f`'s column. No other command takes its list, and this one takes
+  no other.
+- **The commands**, with the 160 train lengths, one a line, in `TRAIN`:
+
+  ```
+  fcp_slotlist --null-control --rehearsal --out results/dev/rehearsal-lists/null-control.tsv \
+      --lengths TRAIN --b2_1 results/dev/stage-b-fits/b2_1.txt ... --b2_3 ...
+  fcp_launch --rehearsal --series null1 --slot S1 --records DIR --max-load15 1.5 \
+      --list results/dev/rehearsal-lists/null-control.tsv
+  fcp_read --null-control --list results/dev/rehearsal-lists/null-control.tsv --out OUT \
+      DIR/S1-K
+  fcp_gate --times OUT/gate-times.tsv --expect none
+  ```
+
+  The session, its tables and the gate's report are committed under `results/prereg/` before
+  `model-v1` (§2).
+- **A test** runs a made-up session through all of it. With copies as fast as their plans, no
+  condition passes. With copies 10% slower, all nine do, so the copies are what r is made of.
+
+**A reading: nine conditions from one session.**
 
 §5 runs the null control on "one train session" and says "none of the 9 conditions may pass", but
 one session gives only three, f = 1 to 3. Settled on 19 Dec 2026, by the review that

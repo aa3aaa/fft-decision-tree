@@ -808,10 +808,12 @@ std::string plans_table(const std::vector<list_row> &rows, const planner::model:
     return out;
 }
 
-std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
-                                             const std::vector<list_row> &rows,
-                                             const planner::model::theta *b2_1,
-                                             const frozen_accuracy *accuracy)
+namespace {
+
+std::map<std::string, std::string> set_tables(const std::array<attempt, 3> &a,
+                                              const std::vector<list_row> &rows,
+                                              const planner::model::theta *b2_1,
+                                              const frozen_accuracy *accuracy)
 {
     const std::string set = slot::name_of(a[0].slot).substr(0, 1);
     const bool gate = slot::is_gate(a[0].slot);
@@ -932,8 +934,9 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
             std::string none, failed;
             for (const std::string_view c : analysis::kCandidateNames) {
                 if (c == analysis::kCandidateNames[analysis::twin] ||
-                    std::any_of(of_n.begin(), of_n.end(),
-                                [&](const list_row &r) { return r.role == c; })) {
+                    std::any_of(of_n.begin(), of_n.end(), [&](const list_row &r) {
+                        return slot::played_role(r.role) == c;
+                    })) {
                     continue;
                 }
                 const auto why = left_out.find({n, std::string(c)});
@@ -979,6 +982,35 @@ std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
         }
     }
     return out;
+}
+
+} // namespace
+
+std::map<std::string, std::string> tables_of(const std::array<attempt, 3> &a,
+                                             const std::vector<list_row> &rows,
+                                             const planner::model::theta *b2_1,
+                                             const frozen_accuracy *accuracy)
+{
+    if (slot::is_null_control(rows)) {
+        refuse("the plan list is the null control's, whose one session is no slot's: read it with "
+               "--null-control");
+    }
+    return set_tables(a, rows, b2_1, accuracy);
+}
+
+std::map<std::string, std::string> null_control_tables(const attempt &a,
+                                                       const std::vector<list_row> &rows)
+{
+    if (!slot::is_null_control(rows)) {
+        refuse("the plan list is not the null control's: it has no copy_1..3");
+    }
+    if (a.slot != slot::slot_id::s1) {
+        refuse("the null control is a rehearsal of S1, not of " + slot::name_of(a.slot));
+    }
+    std::array<attempt, 3> thrice{a, a, a};
+    thrice[1].slot = slot::slot_id::s2;
+    thrice[2].slot = slot::slot_id::s3;
+    return set_tables(thrice, rows, nullptr, nullptr);
 }
 
 // ---- E0's and T0's parts ------------------------------------------------------------------------

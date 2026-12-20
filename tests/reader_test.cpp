@@ -641,6 +641,59 @@ TEST(ReaderTables, GateTablesWithTheLengthsThatHaveNoPlan)
               lost == n ? 9u : 8u);
 }
 
+// The null control (docs/prereg.md §5): one session of S1, read three times.
+TEST(ReaderTables, TheNullControlsOneSessionGoesThroughTheGate)
+{
+    std::vector<list_row> rows;
+    for (const std::uint64_t n : train_from(10, 10)) {
+        for (const list_row &r : null_rows(n)) {
+            rows.push_back(r);
+        }
+    }
+    auto gate_of = [&](double copies) {
+        machine m;
+        m.copies = copies;
+        run_data d;
+        const attempt a = round_trip(m, rehearsal(slot_id::s1), d, rows);
+        EXPECT_NE(value_of(m.start, "null_control"), "");
+        const file_map t = reader::null_control_tables(a, rows);
+        EXPECT_EQ(t.size(), 4u);
+        EXPECT_EQ(t.at("excluded.tsv"), "n\treason\n");
+        EXPECT_EQ(t.at("gate-times.tsv"), t.at("gate-times-written.tsv"));
+        const std::vector<std::string> s = lines_in(t.at("sessions.tsv"));
+        EXPECT_EQ(s.size(), 4u);
+        for (std::size_t i = 1; i < s.size(); ++i) {
+            EXPECT_EQ(s[i].substr(0, 5), "S" + std::to_string(i) + "\t3\t"); // the one attempt, 3
+        }
+        std::istringstream in(t.at("gate-times.tsv"));
+        const analysis::gate_set set = analysis::gate_set_of(analysis::parse_times(in));
+        EXPECT_EQ(set.rows.size(), 10u);
+        return analysis::gate(set.rows, 200);
+    };
+    const analysis::gate_stats null = gate_of(1);
+    EXPECT_EQ(null.lengths, 10u);
+    EXPECT_EQ(null.conditions, 0);
+    // r comes from the copies: were they 10% slower, all nine conditions would pass.
+    const analysis::gate_stats slow = gate_of(1.1);
+    EXPECT_EQ(slow.conditions, 9);
+    EXPECT_NEAR(slow.D[0][0], std::log(1.1), 0.01);
+
+    // Neither reader takes the other's list, and the null control is S1's alone.
+    std::uint64_t none = 0;
+    const std::vector<list_row> gate = ten_lengths(true);
+    const std::array<attempt, 3> a =
+        sessions({slot_id::s1, slot_id::s2, slot_id::s3}, gate, false, &none);
+    EXPECT_THROW(reader::null_control_tables(a[0], gate), std::invalid_argument);
+    EXPECT_THROW(reader::null_control_tables(a[1], rows), std::invalid_argument);
+    EXPECT_THROW(reader::tables_of(a, rows, nullptr), std::invalid_argument);
+    // A void session is none.
+    machine m;
+    m.f_plans = 3.0e9;
+    run_data d;
+    const attempt bad = round_trip(m, rehearsal(slot_id::s1), d, rows);
+    EXPECT_THROW(reader::null_control_tables(bad, rows), std::invalid_argument);
+}
+
 TEST(ReaderTables, OnlyValidSessionsMakeTables)
 {
     const std::vector<list_row> rows = two_lengths(false);
