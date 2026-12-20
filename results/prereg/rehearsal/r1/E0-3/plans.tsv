@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 216091, attempt 3, rehearsal: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+216091	b3m	rader 216091 a M=216090 K=18 (stockham 216090 dit [7 7 21 210] (codelet 7) (codelet 7) (gt 21 scratch (codelet 3) (codelet 7)) (gt 210 scratch (codelet 2) (codelet 3) (codelet 5) (codelet 7))) (stockham 216090 dit [7 7 21 210] (codelet 7) (codelet 7) (gt 21 scratch (codelet 3) (codelet 7)) (gt 210 scratch (codelet 2) (codelet 3) (codelet 5) (codelet 7)))	f56d867644e5508a332cef7518dbbe77543013ef1f86bd82e288483353d3b022
+216091	b4	bluestein 216091 M=439040 K=19 (stockham 439040 dif [8 8 7 7 5 4 7]) (stockham 439040 dif [8 8 7 7 5 4 7])	21009456cf9a0c13f772a2196ab43c56a9d7b6e320fd0a5d5af437c21c11c06d
