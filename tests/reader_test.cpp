@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -256,6 +257,105 @@ TEST(Reader, AnAttemptThatStoppedOnItsOwnErrorReadsBackUpToTheStop)
 }
 
 // ---- Files it refuses ---------------------------------------------------------------------------
+
+// The files as they are when the attempt is cut off inside its second length: no end record, an
+// empty void.tsv, the second length's ledger begun, and half a line where a write was under way.
+file_map cut_off(file_map f, const run_data &d, const std::string &launch_tsv)
+{
+    f.erase("end.tsv");
+    f["void.tsv"] = "key\tvalue\n";
+    const std::string second = std::to_string(d.order.at(1));
+    for (const char *name : {"cells.tsv", "times.tsv", "gate-times.tsv", "tries.tsv"}) {
+        std::vector<std::string> kept;
+        for (const std::string &l : lines_in(f.at(name))) {
+            std::istringstream fields(l);
+            std::string n;
+            for (int k = std::string(name) == "tries.tsv" ? 2 : 0; k >= 0; --k) {
+                std::getline(fields, n, '\t');
+            }
+            if (n != second) {
+                kept.push_back(l);
+            }
+        }
+        f[name] = joined(kept);
+    }
+    f["cells.tsv"] += second + "\tb0";
+    f.erase(ledger_name(d.order[1], 2));
+    if (!launch_tsv.empty()) {
+        f["launch.tsv"] = "key\tvalue\n" + launch_tsv;
+    }
+    return f;
+}
+
+TEST(Reader, AnAttemptThatWasCutOffReadsBackUpToTheLengthItWasIn)
+{
+    for (const bool gate : {false, true}) {
+        const std::vector<list_row> rows = two_lengths(gate);
+        machine m;
+        run_data d;
+        ASSERT_EQ(drive(m, rehearsal(gate ? slot_id::s1 : slot_id::e1), d, rows), 0);
+        const file_map whole = files_of(m, d, 0);
+        const std::string ctrl_c = "fcp_slot_exit\tsignal 2\n";
+        const file_map f = cut_off(whole, d, ctrl_c);
+        const attempt a = read(f, rows);
+        EXPECT_FALSE(a.complete);
+        EXPECT_FALSE(a.verdict.judged);
+        EXPECT_EQ(a.outcome, launch::name_of(launch::outcome::stopped));
+        EXPECT_EQ(reader::completed(a), std::set<std::uint64_t>{d.order[0]});
+        std::vector<cell_row> first;
+        std::copy_if(d.cells.begin(), d.cells.end(), std::back_inserter(first),
+                     [&](const cell_row &c) { return c.spec.n == d.order[0]; });
+        EXPECT_EQ(rows_text(a.cells), rows_text(first));
+
+        const auto refused = [&](const file_map &g, const std::string &why) {
+            try {
+                read(g, rows);
+                ADD_FAILURE() << "read: " << why;
+            } catch (const std::invalid_argument &e) {
+                EXPECT_NE(std::string(e.what()).find(why), std::string::npos) << e.what();
+            }
+        };
+        refused(cut_off(whole, d, ""), "no end record"); // nobody has settled it
+        file_map g = f;
+        change(g, "cells.tsv", "\ttwin\t", "\ttwix\t");
+        refused(g, "cells.tsv is not what the ledger gives, from line ");
+        // The second length's line of tries.tsv went to disk with one only of its cells.
+        g = f;
+        g["tries.tsv"] = whole.at("tries.tsv");
+        const std::string &cells = whole.at("cells.tsv");
+        const std::size_t at = cells.find("\n" + std::to_string(d.order[1]) + "\t") + 1;
+        g["cells.tsv"] = cells.substr(0, cells.find('\n', at) + 1);
+        EXPECT_EQ(reader::completed(read(g, rows)), std::set<std::uint64_t>{d.order[0]});
+        // Its cells went to disk and its line of tries.tsv did not: the length does not count.
+        g = f;
+        g["tries.tsv"] = try_row::header() + "\n";
+        EXPECT_TRUE(reader::completed(read(g, rows)).empty());
+    }
+}
+
+TEST(Reader, AnAttemptThatWasCutOffInAWaitHasNotCompletedThatLength)
+{
+    // The first length is lost whole, and the attempt ends in the wait before its second try.
+    const std::vector<list_row> rows = two_lengths(false);
+    machine m;
+    m.busy = {{m.t0, m.t0 + ticks_for(600.0)}};
+    run_data d;
+    ASSERT_EQ(drive(m, rehearsal(slot_id::e1), d, rows), 0);
+    ASSERT_TRUE(d.tries.at(0).lost);
+    ASSERT_FALSE(d.waits.empty());
+    file_map f = files_of(m, d, 0);
+    f.erase("end.tsv");
+    f["void.tsv"] = "key\tvalue\n";
+    f["launch.tsv"] = "key\tvalue\nfcp_slot_exit\tsignal 2\n";
+    for (const char *name : {"cells.tsv", "times.tsv", "gate-times.tsv"}) {
+        f[name] = lines_in(f.at(name)).front() + "\n";
+    }
+    const std::vector<std::string> tries = lines_in(f.at("tries.tsv"));
+    f["tries.tsv"] = joined({tries[0], tries[1]});
+    const attempt a = read(f, rows);
+    EXPECT_TRUE(a.tries.empty());
+    EXPECT_TRUE(reader::completed(a).empty());
+}
 
 TEST(Reader, RefusesFilesThatAreNotTheLedgers)
 {
@@ -890,6 +990,7 @@ struct eval_rig {
     const std::string build1 = std::string(64, 'b'), build2 = std::string(64, '2');
     long long clock = launch::at("2027-01-01T10:00:00Z");
     int attempts = 0;
+    run_data last; // the last run's
 
     explicit eval_rig(std::map<std::string, std::string> in,
                       const std::string &args = launch::args_text())
@@ -936,6 +1037,7 @@ struct eval_rig {
         };
         EXPECT_EQ(run_slot(made_up(), o, rows, "/Users/someone", m.t0, h, d), 0);
         file_map f = files_of(m, d, 0);
+        last = d;
         if (build_of(s) == 2) {
             change(f, "start.tsv", build1, build2);
         }
@@ -1041,10 +1143,106 @@ TEST(ReaderEval, TheGatesTablesOnceItsTimesMayBeRead)
     EXPECT_EQ(
         analysis::gate_set_of(analysis::parse_times(in), analysis::parse_excluded(ex)).rows.size(),
         1u);
-    ASSERT_EQ(r.said.size(), 3u);
-    EXPECT_NE(r.said[1].find("S2-3: its files are what its"), std::string::npos) << r.said[1];
+    ASSERT_EQ(r.said.size(), 4u);
+    const std::string void_bc = launch::name_of(launch::outcome::void_bc);
+    EXPECT_EQ(r.said[1].rfind("S2-2: " + void_bc + ", its files are what its", 0), 0u) << r.said[1];
+    EXPECT_EQ(r.said[2].rfind("S2-3: valid, its files are what its", 0), 0u) << r.said[2];
+    // The void attempt is reported beside its slot's session: it stands in S2's place.
+    const std::vector<std::string> t = lines_in(r.tables.at("attempts.tsv"));
+    ASSERT_EQ(t.size(), 5u);
+    EXPECT_EQ(t[2].rfind("S2\t2\t" + void_bc + "\t2\t2\t2\t", 0), 0u) << t[2];
+    EXPECT_NE(t[2].find("\tS1-1 S2-2 S3-4\tvoid.tsv: void_b_or_c 1"), std::string::npos) << t[2];
+    EXPECT_NE(t[3].find("\tthe set's\t-"), std::string::npos) << t[3];
+    EXPECT_EQ(r.tables.at("S2-2.excluded.tsv"), r.tables.at("excluded.tsv"));
+    std::istringstream beside(r.tables.at("S2-2.gate-times.tsv")),
+        same(r.tables.at("S2-2.excluded.tsv"));
+    const analysis::gate_set b =
+        analysis::gate_set_of(analysis::parse_times(beside), analysis::parse_excluded(same));
+    EXPECT_TRUE(b.rows.empty());
+    EXPECT_EQ(b.out.size(), 2u);
     EXPECT_NE(e.read("E", r).find("blind until E3"), std::string::npos);
     EXPECT_NE(e.read("S4", r).find("is not S, E, T, E0 or T0"), std::string::npos);
+}
+
+// The lines of a times table for one session and one n, and those of n alone for session "".
+std::vector<std::string> lines_at(const std::string &text, const std::string &n,
+                                  const std::string &session, bool gate)
+{
+    std::vector<std::string> v;
+    for (const std::string &l : lines_in(text)) {
+        std::istringstream in(l);
+        std::string a, b, c;
+        in >> a >> b >> c;
+        if (a == n && (session.empty() || (gate ? c : b) == session)) {
+            v.push_back(l);
+        }
+    }
+    return v;
+}
+
+TEST(ReaderEval, ASlotThatEndedWithoutASession)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<list_row> rows = two_lengths(true);
+    const std::string list = text_of(rows);
+    eval_rig e(made_up_inputs(rows, accuracy_of({})));
+    const file_map s1 = e.run(slot_id::s1, rows, list);
+    e.push(slot_id::s1, s1);
+    // S2 ends by Ctrl-C in its second length: it gets no further attempt.
+    file_map f = e.run(slot_id::s2, rows, list);
+    const run_data d = e.last;
+    e.clock += 7200;
+    f = cut_off(f, d, "fcp_slot_exit\tsignal 2\nended_utc\t" + rule_d::utc_of(e.clock - 60) + "\n");
+    e.g.push_files("S2", e.attempts, f, e.clock);
+    const file_map s3 = e.run(slot_id::s3, rows, list);
+    e.push(slot_id::s3, s3);
+
+    reader::eval_reading r;
+    ASSERT_EQ(e.read("S", r), "");
+    EXPECT_EQ(std::count_if(r.said.begin(), r.said.end(),
+                            [](const std::string &s) {
+                                return s.rfind("S2 ended without a session: ", 0) == 0 &&
+                                       s.find("The gate does not pass") != std::string::npos;
+                            }),
+              1);
+    std::vector<std::string> names;
+    for (const auto &[name, text] : r.tables) {
+        names.push_back(name);
+    }
+    EXPECT_EQ(names, (std::vector<std::string>{"S1-1.excluded.tsv", "S1-1.gate-times.tsv",
+                                               "S2-2.excluded.tsv", "S2-2.gate-times.tsv",
+                                               "S3-3.excluded.tsv", "S3-3.gate-times.tsv",
+                                               "attempts.tsv"}));
+    const std::vector<std::string> t = lines_in(r.tables.at("attempts.tsv"));
+    ASSERT_EQ(t.size(), 4u);
+    EXPECT_NE(t[1].find("\tS1-1 S1-1 S3-3\t-"), std::string::npos) << t[1];
+    EXPECT_EQ(t[2].rfind("S2\t2\t" + launch::name_of(launch::outcome::stopped) + "\t2\t1\t0\t", 0),
+              0u)
+        << t[2];
+    EXPECT_NE(t[2].find("\tS1-1 S2-2 S3-3\tSIGINT ended fcp_slot"), std::string::npos) << t[2];
+    EXPECT_NE(t[3].find("\tS1-1 S3-3 S3-3\t-"), std::string::npos) << t[3];
+
+    // S2's one length, with S1's and S3's times of it and none of the other's.
+    const std::string n0 = std::to_string(d.order[0]), n1 = std::to_string(d.order[1]);
+    const std::string &b = r.tables.at("S2-2.gate-times.tsv");
+    EXPECT_EQ(lines_at(b, n0, "S1", true), lines_at(s1.at("gate-times.tsv"), n0, "S1", true));
+    EXPECT_EQ(lines_at(b, n0, "S2", true), lines_at(f.at("gate-times.tsv"), n0, "S2", true));
+    EXPECT_EQ(lines_at(b, n0, "S3", true), lines_at(s3.at("gate-times.tsv"), n0, "S3", true));
+    EXPECT_EQ(lines_at(b, n0, "", true).size(), 3u);
+    EXPECT_TRUE(lines_at(b, n1, "", true).empty());
+    // The gate takes the two tables as fcp_gate reads them.
+    std::istringstream times(b), ex(r.tables.at("S2-2.excluded.tsv"));
+    const analysis::gate_set set =
+        analysis::gate_set_of(analysis::parse_times(times), analysis::parse_excluded(ex));
+    EXPECT_EQ(analysis::gate(set.rows, 40).lengths, 1u);
+    // S1's own report: its two lengths, its times in S2's place as well.
+    const std::string &c = r.tables.at("S1-1.gate-times.tsv");
+    EXPECT_EQ(lines_at(c, n1, "", true).size(), 3u);
+    std::string as_s2 = lines_at(c, n1, "S1", true).at(0);
+    as_s2.replace(as_s2.find("\tS1\t"), 4, "\tS2\t");
+    EXPECT_EQ(lines_at(c, n1, "S2", true), std::vector<std::string>{as_s2});
 }
 
 TEST(ReaderEval, RefusesASessionThatDidNotRunOnTheTagsFiles)
@@ -1291,6 +1489,68 @@ TEST(ReaderEval, TheEvalTablesFromEvalV1sPlanList)
     EXPECT_EQ(r.tables.at("accuracy.tsv"), "n\trole\tverdict\n");
 }
 
+TEST(ReaderEval, AVoidAttemptOfEWithItsOwnPlansAndTimes)
+{
+    if (launch::no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    const std::vector<list_row> rows = rows_of_e(), gate = two_lengths(true);
+    const std::string list = list_of_e(rows);
+    eval_rig e(made_up_inputs(gate, accuracy_of({})));
+    for (const slot_id s : {slot_id::s1, slot_id::s2, slot_id::s3}) {
+        e.push(s, e.run(s, gate, text_of(gate)));
+    }
+    e.commit("results/eval", {{"e.tsv", list}}, "eval-v1");
+    // The watchdog ends E1-4 in its second length, and E1-5 is the session. E2-6's files are not
+    // its ledger's; E2-7 is the session. E3-8 ends in its first length, and E3-9 is the session.
+    const auto by_watchdog = [&](slot_id s, bool spoilt, bool in_first = false) {
+        file_map f = e.run(s, rows, list);
+        e.clock += 7200;
+        f = cut_off(f, e.last,
+                    "watchdog\tfired\nwatchdog_s\t600\nended_utc\t" + rule_d::utc_of(e.clock - 60) +
+                        "\n");
+        if (spoilt) {
+            change(f, "times.tsv", "\ttwin\t", "\ttwin\t9");
+        }
+        for (const char *name : {"cells.tsv", "times.tsv", "tries.tsv"}) {
+            f[name] = in_first ? lines_in(f.at(name)).front() + "\n" : f.at(name);
+        }
+        e.g.push_files(name_of(s), e.attempts, f, e.clock);
+        return f;
+    };
+    const file_map lost = by_watchdog(slot_id::e1, false);
+    const std::string n0 = std::to_string(e.last.order[0]);
+    e.push(slot_id::e1, e.run(slot_id::e1, rows, list));
+    by_watchdog(slot_id::e2, true);
+    e.push(slot_id::e2, e.run(slot_id::e2, rows, list));
+    by_watchdog(slot_id::e3, false, true);
+    e.push(slot_id::e3, e.run(slot_id::e3, rows, list));
+    reader::eval_reading r;
+    ASSERT_EQ(e.read("E", r), "");
+
+    const std::vector<std::string> t = lines_in(r.tables.at("attempts.tsv"));
+    ASSERT_EQ(t.size(), 7u);
+    EXPECT_NE(t[1].find("\tE1-4 E2-7 E3-9\tthe watchdog stopped fcp_slot"), std::string::npos)
+        << t[1];
+    EXPECT_NE(t[3].find("\tNA\tnot read: times.tsv is not what the ledger gives"),
+              std::string::npos)
+        << t[3];
+    EXPECT_NE(t[5].find("\tnone: it completed no length\tthe watchdog"), std::string::npos) << t[5];
+    EXPECT_EQ(r.tables.count("E2-6.times.tsv") + r.tables.count("E3-8.times.tsv"), 0u);
+    EXPECT_EQ(r.tables.count("E1-4.accuracy.tsv") + r.tables.count("E1-4.sessions.tsv"), 0u);
+    // Its tables are those of the one length it completed, and the plans keep their places.
+    EXPECT_EQ(lines_at(r.tables.at("E1-4.plans.tsv"), n0, "", false),
+              lines_at(r.tables.at("plans.tsv"), n0, "", false));
+    EXPECT_EQ(lines_at(r.tables.at("E1-4.times.tsv"), n0, "E1", false),
+              lines_at(lost.at("times.tsv"), n0, "E1", false));
+    std::istringstream p(r.tables.at("E1-4.plans.tsv")), q(r.tables.at("E1-4.times.tsv"));
+    const analysis::outcomes::dataset d = analysis::outcomes::dataset_of(
+        analysis::outcomes::parse_plans(p), analysis::outcomes::parse_times(q));
+    ASSERT_EQ(d.lengths.size(), 1u);
+    EXPECT_EQ(std::to_string(d.lengths[0].n), n0);
+    EXPECT_TRUE(d.lengths[0].present_all("twin"));
+}
+
 TEST(ReaderEval, E0sPartsAndTheLengthsWithNone)
 {
     if (launch::no_git()) {
@@ -1308,6 +1568,10 @@ TEST(ReaderEval, E0sPartsAndTheLengthsWithNone)
     const std::string N0 = std::to_string(n[0]), N1 = std::to_string(n[1]);
     EXPECT_EQ(r.tables.at("parts.tsv"), "n\tattempt\twhy\n" + N0 + "\t1\t-\n" + N1 +
                                             "\tnone\tvoid under (d): past its time limit\n");
+    const std::string lost = "\tvoid under (d)\tpast its time limit\n";
+    EXPECT_EQ(r.tables.at("attempts.tsv"), "n\tattempt\toutcome\twhy\n" + N0 + "\t1\tvalid\t-\n" +
+                                               N1 + "\t2" + lost + N1 + "\t3" + lost + N1 + "\t4" +
+                                               lost);
     EXPECT_EQ(r.tables.at("choices.tsv"),
               "n\trole\ttree\tsha256\n" + N0 + "\tb3m\tT\tbb\n" + N0 + "\tb4\tT\tbb\n");
     EXPECT_EQ(r.said, std::vector<std::string>{"E0: 1 of 2 lengths have a valid part"});
@@ -1362,8 +1626,8 @@ TEST(ReaderEval, NoTablesFromAnE0ThatEndedEarlyOrRanOnOtherFiles)
     for (const auto &kv : r.tables) {
         files.push_back(kv.first);
     }
-    EXPECT_EQ(files, (std::vector<std::string>{"failed-checks.tsv", "left-out.tsv", "parts.tsv",
-                                               "piece-frequency.tsv"}));
+    EXPECT_EQ(files, (std::vector<std::string>{"attempts.tsv", "failed-checks.tsv", "left-out.tsv",
+                                               "parts.tsv", "piece-frequency.tsv"}));
     ASSERT_EQ(r.said.size(), 2u);
     EXPECT_EQ(r.said[1].rfind("E0 ended early: E0-2 ", 0), 0u) << r.said[1];
 }

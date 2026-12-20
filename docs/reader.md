@@ -26,7 +26,8 @@ fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 
 - `DIR` is one attempt's directory, as [slot.md](slot.md) §5 lists it. `--list` is the plan list
   it ran on, whose SHA-256 must be the one in each start record.
-- `--check` takes any attempts of S, E and T slots, smoke runs among them, and writes nothing.
+- `--check` takes any attempts of S, E and T slots, smoke runs among them and those that were cut
+  off (§2), and writes nothing.
 - `--tables` takes a slot's three attempts in order. `--b2_1` is B2_1's θ file, needed for E and T
   slots; its SHA-256 must be the one the list's comments give.
 - `--parts` takes parts of E0 or T0.
@@ -68,8 +69,11 @@ written apart from `run_length`, so a slip in one shows as a disagreement betwee
   reference to 0.001 ns. A batch that close to a threshold could get the other flag here. The
   reader would then refuse the attempt, not change a number.
 
-An attempt with no end record is refused: the launcher settles those under rule (d)
-([launch.md](launch.md) §3).
+**An attempt with no end record** was cut off. The launcher settles those under rule (d)
+([launch.md](launch.md) §3), and the reader refuses one until it has. After that it reads the
+attempt up to the last length it completed, which is one whose cells are all in `cells.tsv`.
+`fcp_slot` writes those when the length's last try has ended. The files may go on past that point,
+but they must open with what the ledger gives for the lengths before it.
 
 ## 3. The tables
 
@@ -120,8 +124,8 @@ All three attempts must be valid: complete, not a smoke run, and not void.
    pushed ([eval.md](eval.md) §3). Until then the command stops, and has opened only the records
    that the launcher itself reads to judge an attempt.
 3. **The sessions**: each slot's valid attempt, or every valid part of E0 or T0, from its record
-   branch as GitHub has it. A slot of S, E or T that ended without one stops the command with the
-   reason, since every table of the set needs all three sessions.
+   branch as GitHub has it. When a slot of S, E or T ended without one, the command says so with the
+   reason and writes none of §3's tables, since each needs all three sessions.
 4. **The inputs**: the plan list, B2_1's θ, the accuracy file and `builds.tsv`, each from the commit
    that a slot reads it from ([eval.md](eval.md) §5). Each start record must name the same SHA-256
    for them and for the binary, and the three sessions must share one plan list. E's and T's must
@@ -141,7 +145,39 @@ off what uses best_N, B3m, B4 or planning time, and nothing else:
 It prints counts and verdicts, never a time, and writes nothing unless everything fits. A message
 that names a line of a file does so by its number.
 
-## 6. Not yet
+## 6. Every attempt is reported
 
-- **The statistics of void and stopped attempts**, which §3 asks to report beside the sessions, and
-  those of the valid sessions of a set that has a slot with none.
+`docs/prereg.md` §3 has each void or stopped attempt reported beside its slot's result, with its
+reason and with the statistics of §5 or §6 on the lengths it completed. `--eval` writes what that
+needs.
+
+**`attempts.tsv`** lists every attempt of the set:
+- S, E and T: its outcome and reason, its counts for (b) and (c), how many lengths it completed, and
+  in `statistics` where its statistics are.
+- E0 and T0: its length, outcome and reason. A part has one length, which a void or stopped part did
+  not complete, so it has no statistics.
+
+**The tables of an attempt** carry its name: `S2-4.gate-times.tsv` and `S2-4.excluded.tsv` for
+`fcp_gate`, `E1-7.times.tsv` and `E1-7.plans.tsv` for `fcp_outcomes`, and all four for a T slot.
+They hold only the lengths that it completed.
+
+**A reading: three sessions for one attempt.** §5 and §6 define their statistics on three sessions,
+and an attempt is one. Settled on 20 Dec 2026, before any eval attempt:
+- **It stands in its own slot's place**, with the sessions of the other two slots. So the held-out
+  best of §6 still comes from the other two, and the attempt's numbers are beside those that its
+  slot's session gives.
+- **It also stands in for a slot that has no session.** `statistics` names the three, for example
+  `S1-1 S2-2 S2-2`.
+- **The sessions of a set that has a slot with none** are reported in the same way, since the set
+  has no tables of its own.
+
+**What such a report is worth.** It is descriptive, and no verdict in it is the study's:
+- `fcp_gate` prints "gate pass" or "gate fail" for these tables too. The gate's verdict comes from
+  `gate-times.tsv` alone, and without a session in each slot the gate does not pass.
+- An attempt that stands in two places or three is compared with itself. Its best_N is then chosen
+  partly on the times it is compared on, which makes regret too high and G too close to 0. The
+  claims and the calibration count its rounds more than once.
+- There is no `-written` table for it.
+
+**An attempt that cannot be read** (its files do not agree with its ledger, or a write failed) has
+the reason in `statistics`. It does not stop the rest. A session that cannot be read does.
