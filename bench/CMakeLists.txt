@@ -186,9 +186,18 @@ if(TARGET fcp_planner)
   add_executable(fcp_launch launch_main.cpp)
   target_link_libraries(fcp_launch PRIVATE fcp_launch_lib)
   target_compile_options(fcp_launch PRIVATE ${FCP_WARNINGS})
+  # The model freeze (docs/freeze.md): step 1's commit, which the test lengths' lists wait for, the
+  # files made from it, and the check before the tag model-v1. Untimed.
+  add_library(fcp_freeze_lib STATIC freeze.cpp)
+  target_link_libraries(fcp_freeze_lib PUBLIC fcp_launch_lib fcp_analysis)
+  target_include_directories(fcp_freeze_lib PUBLIC ${PROJECT_SOURCE_DIR}/planner)
+  target_compile_options(fcp_freeze_lib PRIVATE ${FCP_WARNINGS})
+  add_executable(fcp_freeze freeze_main.cpp)
+  target_link_libraries(fcp_freeze PRIVATE fcp_freeze_lib)
+  target_compile_options(fcp_freeze PRIVATE ${FCP_WARNINGS})
   # The list maker (docs/slot.md section 8): a slot's plan list from the planners, untimed.
   add_executable(fcp_slotlist slotlist_main.cpp)
-  target_link_libraries(fcp_slotlist PRIVATE fcp_slot_lib)
+  target_link_libraries(fcp_slotlist PRIVATE fcp_freeze_lib)
   target_include_directories(fcp_slotlist PRIVATE ${PROJECT_SOURCE_DIR}/planner)
   target_compile_options(fcp_slotlist PRIVATE ${FCP_WARNINGS})
 

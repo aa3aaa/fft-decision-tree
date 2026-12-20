@@ -262,15 +262,22 @@ fcp_slotlist --null-control --rehearsal --out FILE (--n N[,N...] | --lengths FIL
              --b2_1 THETA --b2_2 THETA --b2_3 THETA
 fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
              --b2_1 THETA ... --b1fit_3 THETA
+fcp_slotlist --eval (--for-accuracy | --slot SLOT [--choices FILE]) --out FILE
 ```
 
+- **`--eval`** makes the model freeze's files, on the test lengths ([freeze.md](freeze.md)). It
+  takes the θ, the lengths, the vDSP rule and the accuracy file from step 1's commit, and refuses
+  until that commit is on GitHub's `main`. Its slot lists leave out the plans that failed the
+  accuracy check.
+- **`--choices`** adds B3m's and B4's lines to an E or T slot's list, from `fcp_read`'s
+  `choices.tsv`.
 - **`--null-control`** writes the null control's list ([gate.md](gate.md) §6): `b2_1..3`, then the
   same three lines as `copy_1..3`.
 - **`--for-accuracy`** writes `fcp_accuracy`'s input in place of a slot's list: at each length the
   ten planners' trees and the 64 audit places, a place with no plan among them
   ([accuracy.md](accuracy.md) §5).
-- **Lengths:** every one must be a train length, checked before any planner runs: no fitted
-  planner (B2, B2⁻, B1′-fit, Stage A's prior) runs on a test length before step 1 of §2.
+- **Lengths:** without `--eval`, every one must be a train length, checked before any planner runs:
+  no fitted planner (B2, B2⁻, B1′-fit, Stage A's prior) runs on a test length before step 1 of §2.
   `--lengths` reads one per line, with `#` comments.
 - **What it lists**, per length, in this order:
 
@@ -281,7 +288,7 @@ fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | --lengths FIL
 
   `b2minus` is B2⁻ with B2_1's θ. `fcp_fit` writes each θ file (`--out-b2`, `--out-b1fit`). The
   audit places are `fcp_audit`'s sample: SplitMix64 restarted at `kAuditSeed` for each length.
-  B3m's and B4's lines come from E0 and T0, which plan by timing. They are not this tool's.
+  B3m's and B4's lines come from E0 and T0, which plan by timing: `--choices` adds them last.
 - **A full list** needs all six θ and, in an E or T slot, all 64 audit places and a `--vdsp` rule.
   `--partial` lifts those three, for smoke runs and tests; its list says so in its first line.
 - **vDSP's entry point:** `model-v1` fixes the rule from train timings. Until then `--vdsp` says

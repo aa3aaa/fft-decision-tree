@@ -12,22 +12,32 @@
 //   fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | --lengths FILE)...
 //                --b2_1 THETA ... --b1fit_3 THETA
 //
+//   fcp_slotlist --eval (--for-accuracy | --slot SLOT [--choices FILE]) --out FILE
+//
 // The second form is the list of the null control (docs/gate.md section 6): a rehearsal of S1 in
 // which a second copy of each B2_f's plan plays B1'-fit_f.
 //
 // The third form writes fcp_accuracy's input instead: every model-v1 planner's tree and all 64
 // audit places at each length, those with no plan included (docs/accuracy.md section 5).
 //
-// SLOT is S1-S3, E1-E3 or T1-T3. Every length must be a train length (bench/slot_list.hpp). --audit
-// defaults to 64 in E and T slots and 0 in S slots. --partial allows a list that leaves candidates
-// out (smoke runs). The list is checked as fcp_slot checks it before it is written, and FILE must
-// not exist.
+// The fourth form is the model freeze's (docs/freeze.md): the test lengths themselves. Its θ, its
+// vDSP rule and its accuracy file come from the commit the checkout is at, never from an option or
+// the working tree, and it refuses until step 1 of docs/prereg.md section 2 is on GitHub
+// (bench/freeze.hpp).
+//
+// --choices adds B3m's and B4's plans, from fcp_read's choices.tsv, to an E or T slot's list.
+//
+// SLOT is S1-S3, E1-E3 or T1-T3. In the first three, every length must be a train length
+// (bench/slot_list.hpp). --audit defaults to 64 in E and T slots and 0 in S slots. --partial allows
+// a list that leaves candidates out (smoke runs). The list is checked as fcp_slot checks it before
+// it is written, and FILE must not exist.
 //
 // Exit status: 0 written; 1 a planner failed, or the list made fails fcp_slot's check (a bug);
 // 2 a usage error, a refusal or an unreadable input; 3 the list cannot be written.
 #include "clockdiag.hpp"
 #include "digest.hpp"
 #include "explain.hpp"
+#include "freeze.hpp"
 #include "lengths.hpp"
 #include "slot.hpp"
 #include "slot_list.hpp"
@@ -61,7 +71,9 @@ int usage(const std::string &why)
                  "                    --b2_1 THETA --b2_2 THETA --b2_3 THETA\n"
                  "       fcp_slotlist --for-accuracy --rehearsal --out FILE (--n N[,N...] | "
                  "--lengths FILE)...\n"
-                 "                    --b2_1 THETA ... --b1fit_3 THETA\n",
+                 "                    --b2_1 THETA ... --b1fit_3 THETA\n"
+                 "       fcp_slotlist --eval (--for-accuracy | --slot SLOT [--choices FILE]) "
+                 "--out FILE\n",
                  why.c_str());
     return 2;
 }
@@ -125,6 +137,8 @@ int main(int argc, char **argv)
     const std::string home = home_env != nullptr ? home_env : "";
     list_request q;
     std::string slot_name, out;
+    std::string choices_path;
+    std::vector<list_row> choices;
     bool rehearsal = false, audit_given = false, for_accuracy = false, vdsp_given = false;
     std::vector<theta_input> thetas;
     std::vector<std::string> args(argv + 1, argv + argc);
@@ -134,8 +148,7 @@ int main(int argc, char **argv)
         if (a == "--rehearsal") {
             rehearsal = true;
         } else if (a == "--eval") {
-            return usage("the eval slots' lists are made at the model freeze, and from E0's and "
-                         "T0's plans; that is not built yet");
+            q.eval = true;
         } else if (a == "--partial") {
             q.partial = true;
         } else if (a == "--for-accuracy") {
@@ -149,6 +162,14 @@ int main(int argc, char **argv)
             if (!parse_slot(slot_name, q.slot)) {
                 return usage("--slot takes S1-S3, E1-E3 or T1-T3; E0 and T0 plan by timing, "
                              "which is the launcher's E0 step");
+            }
+        } else if (a == "--choices") {
+            choices_path = args[++i];
+            std::ifstream in(choices_path);
+            try {
+                choices = read_list(in);
+            } catch (const std::exception &e) {
+                return usage("--choices " + choices_path + ": " + e.what());
             }
         } else if (a == "--out") {
             out = args[++i];
@@ -223,12 +244,29 @@ int main(int argc, char **argv)
             return usage("unknown option " + a);
         }
     }
-    if (!rehearsal) {
-        return usage("--rehearsal is required: lists are made for rehearsals only so far");
+    if (rehearsal == q.eval) {
+        return usage("it takes --rehearsal or --eval");
+    }
+    fcp::bench::launch::git_store git;
+    fcp::bench::freeze::step1 frozen;
+    if (q.eval) {
+        if (!thetas.empty() || !q.lengths.empty() || audit_given || vdsp_given || q.partial ||
+            q.null_control) {
+            return usage("--eval takes --for-accuracy or --slot, --choices and --out: everything "
+                         "else comes from step 1's commit");
+        }
+        if (std::string why; !fcp::bench::freeze::read_step1(git, frozen, why)) {
+            std::fprintf(stderr, "fcp_slotlist: %s\n", why.c_str());
+            return 2;
+        }
+        for (std::size_t f = 0; f < 3; ++f) {
+            q.b2[f] = frozen.b2[f];
+            q.b1fit[f] = frozen.b1fit[f];
+        }
     }
     if (for_accuracy) {
         if (!slot_name.empty() || audit_given || vdsp_given || q.partial || q.null_control ||
-            out.empty()) {
+            !choices_path.empty() || out.empty()) {
             return usage("--for-accuracy takes --out, the lengths and all six θ, and no other "
                          "option");
         }
@@ -249,13 +287,19 @@ int main(int argc, char **argv)
         slot_name = name_of(slot_id::s1);
         q.slot = slot_id::s1;
     }
+    const length_table &table = length_table::builtin();
+    if (q.eval && !slot_name.empty()) {
+        if (is_part(q.slot)) {
+            return usage(slot_name + " plans B3m and B4 in parts and takes no list");
+        }
+        q = fcp::bench::freeze::request_of(frozen, table, q.slot);
+    }
     if (slot_name.empty() || out.empty() || q.lengths.empty()) {
         return usage("--slot, --out and at least one length are required");
     }
-    if (!audit_given) {
+    if (!q.eval && !audit_given) {
         q.audit = is_gate(q.slot) ? 0 : kAuditPlans;
     }
-    const length_table &table = length_table::builtin();
     if (const std::string why = request_refusal(table, q); !why.empty()) {
         return usage(why);
     }
@@ -263,9 +307,15 @@ int main(int argc, char **argv)
     made_list made;
     std::string text;
     try {
-        made = make_list(table, q);
+        if (q.eval) {
+            made = fcp::bench::freeze::list_of_record(git, frozen, table, q.slot, choices);
+        } else {
+            made = make_list(table, q);
+            add_choices(made, choices);
+        }
         std::vector<std::string> comments{
-            "fcp_slotlist: " + name_of(q.slot) + " rehearsal list" +
+            "fcp_slotlist: " + name_of(q.slot) +
+                (q.eval ? " list of record, from " + frozen.commit : " rehearsal list") +
                 (q.partial        ? ", partial: it leaves candidates out"
                  : q.null_control ? ", the null control: copy_f is b2_f's plan again"
                                   : ""),
@@ -274,6 +324,11 @@ int main(int argc, char **argv)
         for (const theta_input &t : thetas) {
             comments.push_back(t.role + " theta " + clockdiag::redact_home(t.path, home) +
                                " sha256 " + t.sha256);
+        }
+        comments.insert(comments.end(), frozen.fits.begin(), frozen.fits.end());
+        if (!choices.empty()) {
+            comments.push_back("b3m and b4: " + std::to_string(choices.size()) + " plans of " +
+                               clockdiag::redact_home(choices_path, home));
         }
         for (const std::string &n : made.notes) {
             comments.push_back("note: " + n);
@@ -295,7 +350,8 @@ int main(int argc, char **argv)
         if (made.rows.empty()) {
             throw std::logic_error("no planner has a plan at any length asked");
         }
-        if (const std::string why = check_list(table, q.slot, mode::rehearsal, read);
+        // list_of_record has checked an eval list, with the accuracy file's dropped lines.
+        if (const std::string why = q.eval ? "" : check_list(table, q.slot, mode::rehearsal, read);
             !why.empty()) {
             throw std::logic_error("fcp_slot's check refuses the list made: " + why);
         }

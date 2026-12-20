@@ -104,11 +104,12 @@ would need more than the 64 tables the format takes. §4 below keeps them as "no
 Step 2 of the model freeze writes `accuracy-model-v1.tsv` with two commands, one after the other:
 
 ```
-fcp_slotlist --for-accuracy --out PLANS --lengths FILE --b2_1 THETA ... --b1fit_3 THETA
+fcp_slotlist --eval --for-accuracy --out PLANS
 fcp_accuracy --plans PLANS --out results/prereg/accuracy-model-v1.tsv
 ```
 
-For now `fcp_slotlist` also needs `--rehearsal`, and takes train lengths only
+The first takes the fits from step 1's commit, and refuses before there is one
+([freeze.md](freeze.md) §1). With `--rehearsal` it takes train lengths and the fits as options
 ([slot.md](slot.md) §8).
 
 **What the file holds.** For each length, 74 lines: the ten planners that have plan bytes (`b0`,
