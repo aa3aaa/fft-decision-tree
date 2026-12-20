@@ -175,11 +175,46 @@ TEST(InContext, TheTimeIsTheMiddleOfThreeTheMeanOfTwoOrTheOne)
     EXPECT_THROW(combine({1.0, 2.0, 3.0, 4.0}), std::invalid_argument);
 }
 
-TEST(InContext, PiecesTakeFlagsOneThreeAndFiveAndPlansWholeTwoAsWell)
+TEST(InContext, PiecesAndPlansWholeTakeFlagsOneTwoThreeAndFive)
 {
-    EXPECT_EQ(flags_of(procedure::piece), unsigned{kFlagOffPCore | kFlagContext | kFlagPageout});
-    EXPECT_EQ(flags_of(procedure::whole),
-              unsigned{kFlagOffPCore | kFlagFrequency | kFlagContext | kFlagPageout});
+    // Entry 15: pieces take flag 2 as well.
+    const unsigned all{kFlagOffPCore | kFlagFrequency | kFlagContext | kFlagPageout};
+    EXPECT_EQ(flags_of(procedure::piece), all);
+    EXPECT_EQ(flags_of(procedure::whole), all);
+}
+
+TEST(InContext, APieceAtTheLowClockIsNotFlaggedAndOneUnderItIs)
+{
+    // The low clock level is 0.916 of the reference (deviation 4), inside flag 2's 10%. Batch 0
+    // runs there and stands. Batch 1 runs at 0.89 of it and is re-run at once; its re-run stands.
+    // Batch 2 runs at 0.5 of it, as in E0's rehearsal at 404213, four times: it is left out.
+    recorder r;
+    r.script = [](const std::string &, int k, batch &b) {
+        if (k == 7) {
+            b.frequency_hz = 0.916 * 4.4e9;
+        } else if (k == 8) {
+            b.frequency_hz = 0.89 * 4.4e9;
+        } else if (k >= 10 && k <= 13) {
+            b.frequency_hz = 0.5 * 4.4e9;
+        }
+    };
+    ref::SplitMix64 rng(1);
+    const timing t = time_plan({"p", fake_factory(r, "p"), 0}, procedure::piece, rng,
+                               timer_config{}, kRef, fake_env(r));
+    ASSERT_EQ(t.tries.size(), 7u);
+    EXPECT_EQ(t.tries[0].b.flags, 0u);
+    EXPECT_EQ(t.tries[1].index, 1);
+    EXPECT_EQ(t.tries[1].b.flags, unsigned{kFlagFrequency});
+    EXPECT_EQ(t.tries[2].index, 1);
+    EXPECT_EQ(t.tries[2].attempt, 1);
+    EXPECT_EQ(t.tries[2].b.flags, 0u);
+    for (std::size_t a = 0; a < 4; ++a) {
+        EXPECT_EQ(t.tries[3 + a].index, 2);
+        EXPECT_EQ(t.tries[3 + a].attempt, static_cast<int>(a));
+        EXPECT_EQ(t.tries[3 + a].b.flags, unsigned{kFlagFrequency});
+    }
+    ASSERT_TRUE(t.ns.has_value());
+    EXPECT_NEAR(*t.ns, 2000.0, 1e-6); // the mean of the two left
 }
 
 TEST(InContext, APieceIsAProbeAndThreeBatchesEachAfterAnUntimedCallWithNoSpin)
@@ -238,8 +273,9 @@ TEST(InContext, AFlaggedBatchIsReRunAtOnceUpToThreeTimesAndLeftOutIfStillFlagged
     recorder r;
     r.call_ns["p"] = 2000;
     // Time calls 0 to 6 are the probe's. Batch 0: its first try switches context (flag 3), its
-    // re-run is clean at 3000 ns. Batch 1: four tries, each paging out (flag 5). Batch 2: clean,
-    // but off the reference clock (flag 2), which a piece does not take.
+    // re-run is clean at 3000 ns. Batch 1: four tries, each paging out (flag 5). Batch 2: its first
+    // try is off the reference clock (flag 2), which a piece takes since entry 15; its re-run is
+    // clean.
     r.script = [](const std::string &, int k, batch &b) {
         if (k == 7) {
             b.csw = 1;
@@ -254,7 +290,7 @@ TEST(InContext, AFlaggedBatchIsReRunAtOnceUpToThreeTimesAndLeftOutIfStillFlagged
     ref::SplitMix64 rng(1);
     const timing t = time_plan({"p", fake_factory(r, "p"), 0}, procedure::piece, rng,
                                timer_config{}, kRef, fake_env(r));
-    ASSERT_EQ(t.tries.size(), 7u);
+    ASSERT_EQ(t.tries.size(), 8u);
     EXPECT_EQ(t.tries[0].b.flags, unsigned{kFlagContext});
     EXPECT_EQ(t.tries[1].attempt, 1);
     EXPECT_EQ(t.tries[1].b.flags, 0u);
@@ -264,14 +300,17 @@ TEST(InContext, AFlaggedBatchIsReRunAtOnceUpToThreeTimesAndLeftOutIfStillFlagged
         EXPECT_EQ(t.tries[2 + a].b.flags, unsigned{kFlagPageout});
     }
     EXPECT_EQ(t.tries[6].index, 2);
-    EXPECT_EQ(t.tries[6].b.flags, 0u);
+    EXPECT_EQ(t.tries[6].b.flags, unsigned{kFlagFrequency});
+    EXPECT_EQ(t.tries[7].index, 2);
+    EXPECT_EQ(t.tries[7].attempt, 1);
+    EXPECT_EQ(t.tries[7].b.flags, 0u);
     // Each re-run is a fresh build with its own untimed call.
-    EXPECT_EQ(r.count("make p"), 1u + 7u);
-    EXPECT_EQ(r.count("run p"), 1u + 7u);
+    EXPECT_EQ(r.count("make p"), 1u + 8u);
+    EXPECT_EQ(r.count("run p"), 1u + 8u);
     ASSERT_TRUE(t.ns.has_value());
     EXPECT_NEAR(*t.ns, 2500.0, 1e-6); // the mean of the two left: 3000 and 2000
 
-    // The same clock-off batch is a flag for a plan timed whole, so B4 re-runs it.
+    // The same clock-off batch is a flag for a plan timed whole too, so B4 re-runs it.
     recorder w;
     w.script = [](const std::string &, int k, batch &b) {
         if (k == 7) {

@@ -954,3 +954,65 @@ E0 and T0 have no rounds, and are not affected. No test length has been timed.
   not known afterwards. The report says so.
 
 B3m has timed train lengths only in smoke runs, and no test length has been timed.
+
+## 15. B3m's pieces take flag 2
+
+**What changed.** Entry 9 says that a piece's batches "take flags 1, 3 and 5", and that "Flag 2 is
+not applied to them: its reference is the top clock, which a batch with no spin before it may not
+hold." From this entry, in E0, T0 and their rehearsals, a piece's batches take flag 2 as well, at
+its value at `model-v1`. So do the trees that B3m times whole at the root, which entry 9 times as
+pieces are. A batch flagged on it is handled as entry 9 says for the other flags: it is re-run at
+once, after a fresh untimed call, up to 3 times, and a piece whose batches all stay flagged has no
+time. Nothing else in entry 9 changes. B4's batches take flag 2 already.
+
+The report keeps entry 9's share of piece batches more than 2% from the reference. Next to it, it
+gives the piece batches that carried flag 2, first tries and re-runs apart, those still flagged
+after their re-runs, and the pieces left with no time for want of a batch.
+
+The rehearsal's parts at 216091 and 404213 ran before this entry. They are kept, and reported under
+entry 9 alone. E0's other seven rehearsal lengths run under this entry.
+
+**Why.** Entry 9 left flag 2 off when its value was 2%, and a batch with no spin runs at the clock's
+low level, 4.043 GHz, about 8% under the reference. Since 16 Dec its value is 10%
+(`docs/stage-b.md` §8), which keeps the low level: at 216091, 0.45% of the rehearsal's 345 075
+piece batch tries fell outside it.
+- **The clock fell further.** At 404213, 15.3% of the 706 475 tries were more than 10% under the
+  reference, some at under half of it, and 32 336 of the 234 048 timed pieces took their time
+  from a batch more than 3% under the low level. Flags 1, 3 and 5 caught none of these batches,
+  so none was re-run.
+- **It came and went.** In ledger order, the share of slow tries rose from 1% to 10% over the
+  part's first half, reached about 55% for a tenth of the part, then stayed near 13%. It was the
+  same at every context size, so it does not come from the plans' memory traffic. The power log
+  shows no sleep, wake, adapter or thermal event in those hours. The system log shows Spotlight's
+  indexer, `mds_stores`, logging about 100 times its usual volume from 06:40 to 07:00, near the
+  peak, and macOS's media analysis in bursts through the part. S1 and the null control, run from
+  02:02 to 04:41 that night, had 24 batches more than 3% under the low level in all. Other
+  programs' work is the likeliest cause, and E0 has no flag for it. The Mac is a fanless MacBook
+  Air M4, so heat is not ruled out. Neither was tested.
+- **Why it matters.** A piece's time from such a batch can be twice too long. B3m sums its pieces'
+  times, so a slow stretch can steer its choice. E0's parts run for up to about ten hours, at
+  lengths up to 966 056. Every batch of a whole plan in the S, E and T slots takes flag 2; this
+  gives pieces the same check.
+- **What it reads.** Flag 2 reads the clock a batch ran at, its cycles over its span, and not its
+  time per call. No candidate's time decides a re-run.
+
+**What it costs.**
+- **More pieces may have no time.** At 404213 a try outside the band was followed by another 62% of
+  the time, and 12 106 pieces had every try outside it. In such a stretch re-runs often stay
+  flagged. A piece with no time leaves out every candidate whose pieces include its list (entry 9),
+  and each is listed (entry 14). If none is left at N's root, B3m has no plan at N.
+- **Longer parts.** Each re-run adds an untimed call and a batch. The rest of E0's rehearsal
+  measures how much.
+
+**Results it can affect.**
+- **B3m's choices** at every test length, and B4's through B3m's children (entry 11), with every
+  outcome that entry 9 lists as following from them. T itself is not: each plan B3m chooses is
+  timed again in E1 to E3 (T1 to T3) under the full procedure.
+- **The candidates B3m leaves out** at each N, and the N where it has no plan.
+- **Planning time and break-even calls**, through the re-runs.
+- **The rehearsal's duration**, and through it the time limit of one E0 or T0 part.
+- **Entry 9 alone.** B3m makes its choices as it runs, from the batches it has. No E0 or T0 runs
+  under entry 9 alone, so outcomes under it cannot be computed, and the report says so next to
+  each.
+
+No test length has been timed.

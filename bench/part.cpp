@@ -50,6 +50,18 @@ std::string sig(double v)
     return buf;
 }
 
+// A flag set as the flags' numbers, 1 to 6, comma-separated: "1,2,3,5".
+std::string flag_numbers(unsigned flags)
+{
+    std::string out;
+    for (unsigned bit = 0; bit < 6; ++bit) {
+        if (((flags >> bit) & 1U) != 0) {
+            out += (out.empty() ? "" : ",") + std::to_string(bit + 1);
+        }
+    }
+    return out;
+}
+
 double median(std::vector<double> v)
 {
     if (v.empty()) {
@@ -180,6 +192,9 @@ aa::key_values part_start_record(const options &o, const binary_facts &bin,
     kv.emplace_back("timer_max_reruns", std::to_string(tc.max_reruns));
     kv.emplace_back("timer_pause_s", fmt(tc.pause_s, 3));
     kv.emplace_back("timer_probe_min_ns", fmt(tc.probe_min_ns, 0));
+    // Entry 15: the flags a piece's batches take, which the reader checks each try against.
+    kv.emplace_back("timer_piece_flags",
+                    flag_numbers(in_context::flags_of(in_context::procedure::piece)));
     kv.emplace_back("rehearsal_ns_per_count", o.eval ? "none (eval mode rehearses no plan)"
                                                      : sig(in_context::kRehearsalNsPerCount));
     kv.emplace_back("planning_runs", std::to_string(kPlanningRuns));

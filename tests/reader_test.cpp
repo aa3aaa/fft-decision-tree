@@ -865,7 +865,7 @@ file_map a_part(std::uint64_t n)
     f["ledger-" + N + "-1.tsv"] =
         "n\twhat\tpiece\tcontext\tmaps\thash\theader\tops\tzeros\trehearsed\tm\tprobe\tns\tps"
         "\ttries\tnone\n" +
-        line("piece", "-", "5", "b0.0:1.0:0:4.4000;b1.0:1.0:2:4.0000;b1.1:1.0:0:4.3500") +
+        line("piece", "-", "5", "b0.0:1.0:0:4.4000;b1.0:1.0:4:4.0000;b1.1:1.0:0:4.3500") +
         line("piece", "node 9", "5", "b0.0:untimed;b1.0:untimed") +
         line("root", "-", "5", "b0.0:1.0:0:4.4890;b1.0:1.0:0:4.4870");
     f["ledger-" + N + "-2.tsv"] =
@@ -906,7 +906,9 @@ TEST(ReaderParts, PlanningLessTheSpinsAndThePiecesFrequencies)
               std::string::npos);
     EXPECT_NE(planning.find("192\tsmooth\tb1\t-\tNA\t0\tNA\tno plan\n"), std::string::npos);
     EXPECT_LT(planning.find("\n192\t"), planning.find("\n1024\t"));
-    EXPECT_NE(t.at("piece-frequency.tsv").find("all\tpiece\t4\t2\t0.500000\t2\t0\t0.000000\n"),
+    // Parts from before entry 15: their pieces took flags 1, 3 and 5, and none carries flag 2.
+    EXPECT_NE(t.at("piece-frequency.tsv")
+                  .find("all\tpiece\t4\t2\t0.500000\t2\t0\t0.000000\t0\t0\t0\t0\t1,3,5\n"),
               std::string::npos)
         << t.at("piece-frequency.tsv");
     EXPECT_EQ(t.at("choices.tsv"), "n\trole\ttree\tsha256\n192\tb3m\tT\tbb\n192\tb4\tT\tbb\n"
@@ -974,6 +976,78 @@ TEST(ReaderParts, RefusesAPartThatStoppedOrWhoseSpinsDoNotAddUp)
     f = a_part(192);
     change(f, "checks.tsv", "\tb4\t0", "\tb2_1\t0");
     refused(f, "checks.tsv: a line that is not the part's");
+    // Entry 15. A part from before it has no piece with flag 2.
+    f = a_part(192);
+    change(f, "ledger-192-1.tsv", "b1.0:1.0:4:4.0000", "b1.0:1.0:2:4.0000");
+    refused(f, "flag 2, which the part's pieces did not take");
+    f = a_part(192);
+    change(f, "start.tsv", "\nn\t", "\ntimer_piece_flags\t1,2\nn\t");
+    refused(f, "timer_piece_flags 1,2");
+    // From it, a try's flag 2 is what its frequency gives: the edge is 3.96 GHz.
+    const auto from_entry_15 = [] {
+        file_map g = a_part(192);
+        g["start.tsv"] += "timer_piece_flags\t1,2,3,5\nfrequency_tol\t0.1\n";
+        return g;
+    };
+    f = from_entry_15();
+    change(f, "ledger-192-1.tsv", "b1.0:1.0:4:4.0000", "b1.0:1.0:0:3.9000");
+    refused(f, "a piece's try at 3.9000 GHz without flag 2");
+    f = from_entry_15();
+    change(f, "ledger-192-1.tsv", "b0.0:1.0:0:4.4000", "b0.0:1.0:2:4.0300");
+    refused(f, "a piece's try at 4.0300 GHz with flag 2");
+    for (const char *edge : {"b0.0:1.0:0:3.9600", "b0.0:1.0:2:3.9600"}) {
+        f = from_entry_15(); // within the ledger's rounding of the edge: not judged
+        change(f, "ledger-192-1.tsv", "b0.0:1.0:0:4.4000", edge);
+        EXPECT_NO_THROW(part_of(f)) << edge;
+    }
+}
+
+TEST(ReaderParts, FromEntryFifteenPiecesTakeFlagTwoAndTheReportCountsIt)
+{
+    file_map f = a_part(192);
+    f["start.tsv"] += "timer_piece_flags\t1,2,3,5\nfrequency_tol\t0.1\n";
+    std::string &l = f["ledger-192-1.tsv"];
+    // A piece: batch 0 at the low clock (0.916 of 4.4 GHz) stands; batch 1 is under 3.96 GHz and
+    // its re-run stands; batch 2 stays under it through its 3 re-runs.
+    const std::string piece = "b0.0:1.0:0:4.4000;b1.0:1.0:4:4.0000;b1.1:1.0:0:4.3500";
+    l.replace(l.find(piece), piece.size(),
+              "b0.0:1.0:0:4.0300;b1.0:1.0:2:3.9000;b1.1:1.0:0:4.0300;b2.0:1.0:2:3.0000;"
+              "b2.1:1.0:2:2.5000;b2.2:1.0:2:2.5000;b2.3:1.0:2:2.5000");
+    // A root tree whose two batches both stay flagged: it has no time for want of a batch.
+    const std::string root = "b0.0:1.0:0:4.4890;b1.0:1.0:0:4.4870";
+    std::string slow;
+    for (int b = 0; b < 2; ++b) {
+        for (int a = 0; a < 4; ++a) {
+            slow += (slow.empty() ? "b" : ";b") + std::to_string(b) + "." + std::to_string(a) +
+                    ":1.0:2:2.0000";
+        }
+    }
+    l.replace(l.find(root), root.size(), slow);
+    const reader::part p = part_of(f);
+    EXPECT_EQ(p.piece_flags, "1,2,3,5");
+    EXPECT_EQ(p.pieces.first, 3);
+    EXPECT_EQ(p.pieces.first_flag2, 2);
+    EXPECT_EQ(p.pieces.rerun, 4);
+    EXPECT_EQ(p.pieces.rerun_flag2, 3);
+    EXPECT_EQ(p.pieces.still_flag2, 1);
+    EXPECT_EQ(p.pieces.no_batch, 0);
+    EXPECT_EQ(p.roots.first_flag2, 2);
+    EXPECT_EQ(p.roots.rerun_flag2, 6);
+    EXPECT_EQ(p.roots.still_flag2, 2);
+    EXPECT_EQ(p.roots.no_batch, 1);
+    const file_map t = reader::part_tables({p});
+    const std::string &freq = t.at("piece-frequency.tsv");
+    EXPECT_NE(freq.find("192\tpiece\t3\t3\t1.000000\t4\t4\t1.000000\t2\t3\t1\t0\t1,2,3,5\n"),
+              std::string::npos)
+        << freq;
+    EXPECT_NE(freq.find("192\troot\t2\t2\t1.000000\t6\t6\t1.000000\t2\t6\t2\t1\t1,2,3,5\n"),
+              std::string::npos)
+        << freq;
+    // Parts under both rules: the rows over all of them say so.
+    const std::string both =
+        reader::part_tables({part_of(a_part(1024)), p}).at("piece-frequency.tsv");
+    EXPECT_NE(both.find("all\tpiece\t5\t"), std::string::npos) << both;
+    EXPECT_NE(both.find("\tmixed\n"), std::string::npos) << both;
 }
 
 // ---- Eval mode, from the stand-in for GitHub ----------------------------------------------------

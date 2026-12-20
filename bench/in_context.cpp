@@ -145,9 +145,9 @@ std::string ledger_text(const ledger_line &l)
            or_dash(tries) + "\t" + or_dash(l.none);
 }
 
-unsigned flags_of(procedure p)
+unsigned flags_of(procedure)
 {
-    return p == procedure::whole ? kBatchFlags : kBatchFlags & ~unsigned{kFlagFrequency};
+    return kBatchFlags; // entry 15: pieces take flag 2 as well
 }
 
 std::optional<double> combine(std::vector<double> ns)

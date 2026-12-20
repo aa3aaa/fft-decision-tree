@@ -104,7 +104,7 @@ All three attempts must be valid: complete, not a smoke run, and not void.
 | File | What |
 |---|---|
 | `planning.tsv` | every part's planning times in ascending n, as measured, and less 0.1 s per spin (deviation 4's second report) |
-| `piece-frequency.tsv` | per part and over all of them: how many of B3m's batches ran more than 2% from the part's preflight reference, first tries and re-runs apart (deviation 9's report) |
+| `piece-frequency.tsv` | per part and over all of them: how many of B3m's batches ran more than 2% from the part's preflight reference, first tries and re-runs apart (deviation 9's report); beside it, the tries that carried flag 2, first tries and re-runs apart, the batches still flagged on it, the pieces with no time because every batch stayed flagged, and the flags the part's pieces took (entry 15's report) |
 | `choices.tsv` | B3m's and B4's choices that passed §4, as plan list lines: for E1's (T1's) list |
 | `failed-checks.tsv` | the choices that did not pass, with their error and bound |
 | `left-out.tsv` | per part: the pieces B3m asked about and the plans B4 timed, and what each left out for want of a time or of a plan (deviations 6, 9 and 14) |
@@ -114,6 +114,11 @@ All three attempts must be valid: complete, not a smoke run, and not void.
   of its batch tries, and must be `planning.tsv`'s.
 - Pieces are counted in `piece` rows. Trees that B3m timed whole, at the root, have rows of their
   own (`root`). Rehearsed batches have no frequency and are left out.
+- **Flag 2 is checked.** A part's pieces took flags 1, 2, 3 and 5 if its start record says so in
+  `timer_piece_flags`, and flags 1, 3 and 5 if it has no such key: it ran before entry 15. Every
+  timed try must then carry flag 2 exactly when its frequency is more than `frequency_tol` from the
+  reference, or never. A try within 0.1 MHz of that edge, the ledger's rounding, is not judged. The
+  rows over all parts say `mixed` when parts ran under both.
 
 ## 5. Eval mode
 
