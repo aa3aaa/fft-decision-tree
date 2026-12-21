@@ -9,6 +9,7 @@
 #include "eval_read.hpp"
 #include "eval_stand_in.hpp"
 #include "gate.hpp"
+#include "in_context.hpp"
 #include "launch.hpp"
 #include "outcomes.hpp"
 #include "slot_fake.hpp"
@@ -899,12 +900,17 @@ TEST(ReaderParts, PlanningLessTheSpinsAndThePiecesFrequencies)
     // 7 spins of 0.1 s: two probes and five batch tries.
     const file_map t = reader::part_tables({part_of(a_part(1024)), p});
     const std::string &planning = t.at("planning.tsv");
-    EXPECT_NE(planning.find("192\tsmooth\tb4\tbb\t700003000.000\t7\t3000.000\t-\n"),
+    // Parts from before entry 16 had no wait: less the waits is as measured.
+    EXPECT_NE(planning.find("192\tsmooth\tb4\tbb\t700003000.000\t7\t3000.000\t0\t"
+                            "700003000.000\t-\n"),
               std::string::npos)
         << planning;
-    EXPECT_NE(planning.find("192\tsmooth\tb0\taa\t14250.000\t0\t14250.000\t-\n"),
+    EXPECT_NE(planning.find("192\tsmooth\tb0\taa\t14250.000\t0\t14250.000\t0\t14250.000\t-\n"),
               std::string::npos);
-    EXPECT_NE(planning.find("192\tsmooth\tb1\t-\tNA\t0\tNA\tno plan\n"), std::string::npos);
+    EXPECT_NE(planning.find("192\tsmooth\tb1\t-\tNA\t0\tNA\t0\tNA\tno plan\n"), std::string::npos);
+    EXPECT_NE(t.at("plan-waits.tsv").find("all\twhole\t0\t0\t0\t0\t0\t0\t0\t0\tnone\n"),
+              std::string::npos)
+        << t.at("plan-waits.tsv");
     EXPECT_LT(planning.find("\n192\t"), planning.find("\n1024\t"));
     // Parts from before entry 15: their pieces took flags 1, 3 and 5, and none carries flag 2.
     EXPECT_NE(t.at("piece-frequency.tsv")
@@ -1000,6 +1006,178 @@ TEST(ReaderParts, RefusesAPartThatStoppedOrWhoseSpinsDoNotAddUp)
         change(f, "ledger-192-1.tsv", "b0.0:1.0:0:4.4000", edge);
         EXPECT_NO_THROW(part_of(f)) << edge;
     }
+}
+
+// A part under entry 16: each timing a ledger line with its host load, the wait before it and
+// whether it counts. A piece timed again for its load; a root tree timed again for want of a batch,
+// then for its load after a wait that reached the limit, its third timing counting with flag 4; a
+// plan of B4's whose host load was unknown.
+file_map a_part16(std::uint64_t n)
+{
+    const std::string N = std::to_string(n);
+    file_map f = a_part(n);
+    f["start.tsv"] += "timer_piece_flags\t1,2,3,5\nfrequency_tol\t0.1\nmax_host_load\t0.5\n"
+                      "timer_load_window_s\t1.000\ntimer_wait_window_s\t1.000\n"
+                      "timer_quiet_windows\t5\ntimer_wait_max_s\t1800.000\ntimer_timings\t3\n";
+    f["planning.tsv"] = "n\trole\tsha256\tmedian_ns\tns\tspins\twait_ms\tnote\n" + N +
+                        "\tb0\taa\t14250.000\t1;2;3\t0\t0\t-\n" + N +
+                        "\tb3m\tbb\t1900000000000.000\t1900000000000.000\t0\t1811012\t-\n" + N +
+                        "\tb4_own\tbb\t7000000000.000\t7000000000.000\t7\t5000\t-\n" + N +
+                        "\tb4\tbb\t1907000000000.000\t1907000000000.000\t7\t1816012\t-\n" + N +
+                        "\tb1\t-\tNA\tNA\t0\t0\tno plan\n";
+    const std::string mid = "\tc\t-\t0011223344556677\t" + N + "\t1\t0\t";
+    const auto line = [&](const std::string &what, const std::string &piece,
+                          const std::string &rehearsed, const std::string &tries,
+                          const std::string &ns, const std::string &tail) {
+        return N + "\t" + what + "\t" + piece + mid + rehearsed + "\t64\t5\t" + ns + "\t" +
+               (ns == "NA" ? "NA" : "1000") + "\t" + tries + "\t" +
+               (ns == "NA" ? "no batch left" : "-") + "\t" + tail + "\n";
+    };
+    const std::string header = in_context::ledger_header() + "\n";
+    const std::string clean = "b0.0:1.0:0:4.4000;b1.0:1.0:0:4.4000;b2.0:1.0:0:4.4000";
+    f["ledger-" + N + "-1.tsv"] =
+        header + line("piece", "p", "-", clean, "1.000", "1\t0.900\t-\t0") +
+        line("piece", "p", "-", clean, "1.000", "2\t0.100\tquiet:5012:5\t1") +
+        line("piece", "q", "node 9", "b0.0:untimed;b1.0:untimed", "1.000", "1\t-\t-\t1") +
+        line("root", "r", "-", "b0.0:1.0:2:3.0000;b0.1:1.0:2:3.0000", "NA", "1\t0.200\t-\t0") +
+        line("root", "r", "-", clean, "1.000", "2\t0.800\ttimeout:1800000:1800\t0") +
+        line("root", "r", "-", clean, "1.000", "3\t0.900\tquiet:6000:6\t1");
+    f["ledger-" + N + "-2.tsv"] =
+        header + line("whole", "w", "header 9", "b0.0:untimed", "1.000", "1\t-\t-\t1") +
+        line("whole", "v", "-", "b0.0:1.0:0:4.4;b1.0:1.0:0:4.4", "1.000", "1\tNA\t-\t0") +
+        line("whole", "v", "-", "b0.0:1.0:0:4.4;b1.0:1.0:4:4.4;b1.1:1.0:0:4.4", "1.000",
+             "2\t0.300\tquiet:5000:5\t1");
+    return f;
+}
+
+TEST(ReaderParts, FromEntrySixteenEachTimingIsALineAndTheWaitsAreReported)
+{
+    const reader::part p = part_of(a_part16(192));
+    EXPECT_EQ(p.load_rule, "entry 16");
+    EXPECT_EQ(p.piece_load.timings, 2);
+    EXPECT_EQ(p.piece_load.flag4, 1);
+    EXPECT_EQ(p.piece_load.again_load, 1);
+    EXPECT_EQ(p.root_load.again_no_batch, 1);
+    EXPECT_EQ(p.root_load.timeouts, 1);
+    EXPECT_EQ(p.root_load.counted_flag4, 1);
+    EXPECT_EQ(p.whole_load.flag4, 1); // its host load unknown
+    // The root tree's first timing had no batch, but it was timed again: it is not left out.
+    EXPECT_EQ(p.roots.no_batch, 0);
+    EXPECT_EQ(p.roots.first_flag2, 1);
+    EXPECT_EQ(p.roots.rerun_flag2, 1);
+    const file_map t = reader::part_tables({part_of(a_part(1024)), p});
+    const std::string &w = t.at("plan-waits.tsv");
+    EXPECT_EQ(w, "n\twhat\ttimings\tflag4\tagain_load\tagain_no_batch\twaits\twait_ms\ttimeouts\t"
+                 "counted_flag4\tload_rule\n"
+                 "192\tpiece\t2\t1\t1\t0\t1\t5012\t0\t0\tentry 16\n"
+                 "192\troot\t3\t2\t1\t1\t2\t1806000\t1\t1\tentry 16\n"
+                 "192\twhole\t2\t1\t1\t0\t1\t5000\t0\t0\tentry 16\n"
+                 "1024\tpiece\t0\t0\t0\t0\t0\t0\t0\t0\tnone\n"
+                 "1024\troot\t0\t0\t0\t0\t0\t0\t0\t0\tnone\n"
+                 "1024\twhole\t0\t0\t0\t0\t0\t0\t0\t0\tnone\n"
+                 "all\tpiece\t2\t1\t1\t0\t1\t5012\t0\t0\tmixed\n"
+                 "all\troot\t3\t2\t1\t1\t2\t1806000\t1\t1\tmixed\n"
+                 "all\twhole\t2\t1\t1\t0\t1\t5000\t0\t0\tmixed\n");
+    // Planning time as measured, less the spins (entry 4) and less the waits (entry 16).
+    const std::string &planning = t.at("planning.tsv");
+    EXPECT_NE(
+        planning.find("192\tsmooth\tb3m\tbb\t1900000000000.000\t0\t1900000000000.000\t1811012\t"
+                      "88988000000.000\t-\n"),
+        std::string::npos)
+        << planning;
+    EXPECT_NE(
+        planning.find("192\tsmooth\tb4\tbb\t1907000000000.000\t7\t1906300000000.000\t1816012\t"
+                      "90988000000.000\t-\n"),
+        std::string::npos);
+    EXPECT_NE(planning.find("1024\tpow2\tb4\tbb\t700003000.000\t7\t3000.000\t0\t700003000.000\t-"),
+              std::string::npos);
+}
+
+TEST(ReaderParts, FromEntrySixteenALineThatBreaksItsRuleIsRefused)
+{
+    auto refused = [](const file_map &f, const std::string &why) {
+        try {
+            part_of(f);
+            ADD_FAILURE() << "read, wanted: " << why;
+        } catch (const std::invalid_argument &e) {
+            EXPECT_NE(std::string(e.what()).find(why), std::string::npos) << e.what();
+        }
+    };
+    const std::string one = "ledger-192-1.tsv", two = "ledger-192-2.tsv";
+    file_map f = a_part16(192);
+    change(f, one, "1\t0.900\t-\t0", "1\t0.400\t-\t0");
+    refused(f, "a timing with host load 0.400 and a batch that is timed again (timing 1 of 3)");
+    f = a_part16(192);
+    change(f, one, "1\t0.200\t-\t0", "1\t0.200\t-\t1");
+    refused(f, "a timing with no batch that is not timed again");
+    f = a_part16(192);
+    change(f, two, "1\tNA\t-\t0", "1\tNA\t-\t1");
+    refused(f, "a timing with host load NA that is not timed again");
+    f = a_part16(192);
+    change(f, one, "quiet:5012:5", "quiet:5012:4");
+    refused(f, "a wait \"quiet:5012:4\" that its rule does not end");
+    f = a_part16(192);
+    change(f, one, "timeout:1800000:1800", "timeout:1799999:1800");
+    refused(f, "that its rule does not end");
+    f = a_part16(192);
+    change(f, one, "2\t0.100\tquiet:5012:5\t1", "3\t0.100\tquiet:5012:5\t1");
+    refused(f, "a plan timed again whose next timing does not follow it");
+    f = a_part16(192);
+    change(f, one, "3\t0.900\tquiet:6000:6\t1", "4\t0.900\tquiet:6000:6\t1");
+    refused(f, "a timing 4 of 3");
+    f = a_part16(192);
+    change(f, one, "1\t0.900\t-\t0", "1\t0.900\tquiet:5000:5\t0");
+    refused(f, "a first timing after a wait");
+    f = a_part16(192);
+    change(f, one, "2\t0.100\tquiet:5012:5\t1", "2\t0.100\t-\t1");
+    refused(f, "a timing again with no wait before it");
+    f = a_part16(192);
+    change(f, one, "2\t0.100\tquiet:5012:5\t1", "2\t-\tquiet:5012:5\t1");
+    refused(f, "a timed line with no host load");
+    f = a_part16(192);
+    change(f, one, "1\t-\t-\t1", "1\t0.100\t-\t1");
+    refused(f, "a line with no timing that has a host load");
+    f = a_part16(192);
+    change(f, two, "quiet:5000:5", "slept:5000:5");
+    refused(f, "a wait \"slept:5000:5\"");
+    f = a_part16(192); // the ledger ends with a plan still to be timed again
+    f[two] = f[two].substr(0, f[two].rfind("192\twhole\tv"));
+    change(f, "planning.tsv", "\t5000\t-", "\t0\t-");
+    change(f, "planning.tsv", "\t1816012\t-", "\t1811012\t-");
+    change(f, "planning.tsv", "\t7\t", "\t3\t");
+    change(f, "planning.tsv", "\t7\t", "\t3\t");
+    refused(f, "the ledger ends before a plan timed again is timed: whole v");
+    f = a_part16(192);
+    change(f, "planning.tsv", "\t1811012\t-", "\t1811013\t-");
+    refused(f, "the waits are not the ledger's 1816012 ms");
+    f = a_part16(192);
+    change(f, "planning.tsv", "\t14250.000\t1;2;3\t0\t0\t-", "\t9000000.000\t1;2;3\t0\t5\t-");
+    refused(f, "the waits are not the ledger's");
+    f = a_part16(192); // each window spins at least a second
+    change(f, one, "quiet:5012:5", "quiet:4998:5");
+    refused(f, "a wait \"quiet:4998:5\" shorter than its windows");
+    f = a_part16(192);
+    change(f, one, "NA\tb0.0:1.0:2:3.0000;b0.1:1.0:2:3.0000\tno batch left",
+           "NA\tb0.0:1.0:2:3.0000;b0.1:1.0:2:3.0000\t-");
+    refused(f, "a timed line whose none is \"-\", not \"no batch left\"");
+    f = a_part16(192); // the ledger writes a load exactly: just over h is over it
+    change(f, one, "1\t0.900\t-\t0", "1\t0.5003\t-\t0");
+    EXPECT_EQ(part_of(f).piece_load.flag4, 1);
+    change(f, one, "1\t0.5003\t-\t0", "1\t0.5003\t-\t1");
+    refused(f, "a timing with host load 0.5003 that is not timed again");
+    f = a_part16(192); // waits inside a time are not longer than it
+    change(f, "planning.tsv", "\t7000000000.000\t7000000000.000\t",
+           "\t4000000000.000\t4000000000.000\t");
+    refused(f, "planning.tsv: b4_own's waits are longer than its time");
+    f = a_part16(192); // the old planning.tsv with entry 16's ledger
+    change(f, "planning.tsv", "\tspins\twait_ms\tnote", "\tspins\tnote");
+    refused(f, "planning.tsv");
+    f = a_part16(192);
+    change(f, "start.tsv", "timer_quiet_windows\t5", "timer_quiet_windows\t0");
+    refused(f, "entry 16's values");
+    f = a_part(192); // a part from before entry 16 with its columns
+    f[one] = a_part16(192)[one];
+    refused(f, one);
 }
 
 TEST(ReaderParts, FromEntryFifteenPiecesTakeFlagTwoAndTheReportCountsIt)
@@ -1700,8 +1878,9 @@ TEST(ReaderEval, NoTablesFromAnE0ThatEndedEarlyOrRanOnOtherFiles)
     for (const auto &kv : r.tables) {
         files.push_back(kv.first);
     }
-    EXPECT_EQ(files, (std::vector<std::string>{"attempts.tsv", "failed-checks.tsv", "left-out.tsv",
-                                               "parts.tsv", "piece-frequency.tsv"}));
+    EXPECT_EQ(files,
+              (std::vector<std::string>{"attempts.tsv", "failed-checks.tsv", "left-out.tsv",
+                                        "parts.tsv", "piece-frequency.tsv", "plan-waits.tsv"}));
     ASSERT_EQ(r.said.size(), 2u);
     EXPECT_EQ(r.said[1].rfind("E0 ended early: E0-2 ", 0), 0u) << r.said[1];
 }

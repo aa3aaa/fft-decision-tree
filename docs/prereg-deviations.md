@@ -1016,3 +1016,73 @@ piece batch tries fell outside it.
   each.
 
 No test length has been timed.
+
+## 16. A plan timed while other programs work is timed again once the Mac is quiet
+
+**What changed.** Flag 4 (§3) is a round flag, and E0 and T0 have no rounds, so nothing the
+in-context timer times there is checked for other programs' work. From this entry, in E0, T0 and
+their rehearsals, every plan that timer times takes such a check: B3m's pieces and the trees it
+times whole at the root, and B4's plans timed whole.
+- **The check.** When a plan's last batch ends, host load is read as flag 4's is, over the window
+  that ends then and lasts the longer of the plan's timing, from its probe, and 1 s. Above h, the
+  timing carries flag 4.
+- **The wait.** A timing with flag 4, or one that left its plan no batch (entries 9 and 15), is
+  followed by a wait. The timer spins, as a round's pause does, in windows of 1 s, each with its
+  host load read the same way. The wait ends once 5 windows in a row were at or under h, or after
+  30 minutes; a window that ends past them still counts.
+- **The next timing.** The plan is then timed again, from its probe, with the part's generator
+  going on from where it was. A plan is timed at most 3 times. Only its last timing counts: its
+  batches give its time as entry 9 says, and a third timing counts even with flag 4.
+- **What decides.** The host load and the batches' flags alone. No plan's time is read to decide
+  it.
+- **The record.** Every timing is a line of the ledger, with its host load and the wait before
+  it. The report gives, for each part, the timings with flag 4, the plans timed again and why, the
+  waits, their seconds and those that reached 30 minutes, and the plans whose counted timing
+  carried flag 4.
+- **The watchdog.** No batch ends during a wait, so each window that ends counts as a batch ending
+  for rule (d)'s watchdog, as in entry 13.
+
+The window, the number of quiet windows, the wait's limit and the number of timings are fixed at
+`model-v1`, like h. Rehearsal parts run before this entry's code are kept as they ran: so far
+those at 216091 and 404213.
+
+**Why.**
+- **E0 has no check for other programs.** The S, E and T slots have flag 4. In S1 and the null
+  control, run from 02:02 to 04:41 on 21 Dec, 74 of 5 063 and 60 of 5 023 round tries took it, in
+  41 and 38 bursts more than 10 s apart, about 30 to 37 an hour. Entry 15 found that the slow
+  pieces at 404213 most likely came from other programs' work.
+- **Flag 2 sees only the clock.** Work on the other P-cores shares their cache and the memory
+  with a piece, and can slow it at a normal clock. At 404213 the pieces whose three batches all ran
+  inside flag 2's band spread about as much in the busy stretch as elsewhere: the median gap
+  between a piece's fastest and slowest batch was 1.2% to 1.6% in every twentieth of the part. So
+  the night shows no sign of this. The check guards against it.
+- **A re-run at once falls in the same stretch.** At 404213, 12 106 of the 234 038 timed pieces
+  (5.2%) had all three batches more than 10% under the reference. Under entry 15 each would be
+  re-run within milliseconds, while the Mac was still busy, and could be left with no time. Timed
+  again once the Mac is quiet, it can keep one.
+- **Spinning, not sleeping.** After a sleep the scheduler can leave the thread on an E-core for
+  seconds, which is why entry 13 spins 10 s after its waits. A wait spent spinning keeps the thread
+  on its P-core and as busy as it is while B3m plans, so the next timing starts as the others do.
+
+**What it costs.**
+- **Longer parts.** On a night like 21 Dec, about 30 to 37 waits an hour of 5 to 10 s each: 2.5 to
+  6 minutes an hour, 4% to 10%. A long stretch of other programs' work is waited out. Stage B's
+  runs saw two of Spotlight's tasks each morning, of about 1 and 1.5 hours (entry 13). A plan
+  waits at most about an hour, so such a stretch can stall a part for as long as it lasts.
+- **The time limit of one E0 or T0 part** is still to be set from the rehearsals. The lengths
+  they run under this entry include the waits, so the limit will too.
+
+**Results it can affect.**
+- **B3m's and B4's choices** at every test length, with every outcome that entry 9 lists as
+  following from them. T itself is not: each plan they choose is timed again in E1 to E3 (T1 to
+  T3) under the full procedure.
+- **The candidates B3m leaves out** at each N, and the N where it has no plan.
+- **Planning time and break-even calls.** The waits and the timings again fall inside B3m's and
+  B4's planning. Both are reported as measured, and as measured less the waits, counted from the
+  ledger, as entry 4 reports its spins.
+- **The part's duration**, and through it the time limit of one E0 or T0 part.
+- **Entry 15 alone.** B3m and B4 make their choices as they run, from the timings they have. No
+  E0 or T0 runs under entry 15 alone, so outcomes under it cannot be computed, and the report says
+  so next to each.
+
+No test length has been timed.

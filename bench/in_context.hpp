@@ -14,6 +14,7 @@
 
 #include "harness.hpp"
 #include "lengths.hpp"
+#include "quiet.hpp"
 
 #include "b3m.hpp"
 #include "dp_costs.hpp"
@@ -22,6 +23,7 @@
 #include "fcp/planner/tree.hpp"
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -53,7 +55,17 @@ struct timer_config {
     int max_reruns = 3;   // a flagged batch is re-run at once, up to this many times
     double pause_s = 0.1; // procedure::whole: entry 4's spin, in the probe and before a batch
     double probe_min_ns = 100e3;
-    thresholds th; // flags 2 and 3
+    thresholds th; // flags 2 and 3, and flag 4's h for entry 16
+    // Entry 16: a timed plan's host load is read over the window that ends with its last batch and
+    // lasts the longer of its timing and load_window_s, as flag 4's is. Over h, or with no batch
+    // left, it is timed again after a wait spent spinning in windows of wait_window_s, which ends
+    // once quiet_windows in a row are at or under h or wait_max_s has passed. A plan is timed at
+    // most `timings` times; the last counts, even with flag 4.
+    double load_window_s = 1.0;
+    double wait_window_s = 1.0;
+    int quiet_windows = 5;
+    double wait_max_s = 30 * 60.0;
+    int timings = 3;
 };
 
 // The flags a batch of p takes: the same for both since entry 15.
@@ -91,6 +103,44 @@ timing time_plan(const candidate &c, procedure p, ref::SplitMix64 &rng, const ti
 // its untimed call. No spin (none is a measurement), no flag and no re-run. ns is stand_in_ns.
 timing rehearse_plan(const candidate &c, ref::SplitMix64 &rng, const timer_config &cfg,
                      double estimate_ns, double stand_in_ns);
+
+// ---- Host load (entry 16) -----------------------------------------------------------------------
+
+// One reading of the clock and the CPU counters, together.
+struct load_sample {
+    std::uint64_t t = 0;
+    cpu_ticks c;
+};
+
+// The samples a timing's host load is read over, oldest first. The window of a timing that starts
+// at `from` and ends with `end` opens at the latest sample at or before `from` that is at least
+// window_s before `end`: flag 4's rule (bench/harness.cpp), with samples where it takes them at
+// rounds' ends. A later window never opens at an older sample, so those are dropped.
+class load_history {
+  public:
+    void add(const load_sample &s)
+    {
+        s_.push_back(s);
+    }
+    // Host load in cores from that sample to `end`, which is then added. Infinity, above every h,
+    // when no sample is old enough or a counter read failed: flag 4's rule.
+    double read(std::uint64_t from, const load_sample &end, double window_s);
+    std::size_t size() const
+    {
+        return s_.size();
+    }
+
+  private:
+    std::deque<load_sample> s_;
+};
+
+// The wait before a plan is timed again: the timer spins in windows of cfg.wait_window_s from the
+// sample `last` on, each window's host load read over it alone, until cfg.quiet_windows in a row
+// are at most cfg.th.max_host_load, or until it has lasted cfg.wait_max_s; a window that ends past
+// that still counts. Each window's end is added to `history`, and `each`, when set, gets it.
+quiet_wait spin_until_quiet(const bench_env &e, const timer_config &cfg, load_sample last,
+                            load_history &history,
+                            const std::function<void(const quiet_window &)> &each = {});
 
 // ---- Rehearsal ----------------------------------------------------------------------------------
 
@@ -130,12 +180,22 @@ struct ledger_line {
     std::string rehearsed; // test_length_in's reason; "" when timed
     timing t;
     std::string none; // why there is no time: no plan, or no batch left; "" when timed
+    // Entry 16. Each timing of a plan is a line: its number from 1, its host load (read only for a
+    // timed plan; infinity when unknown), the wait before it, and whether it counts (the plan's
+    // last timing) or the plan is timed again.
+    int timing = 1;
+    bool load_read = false;
+    double load = 0;
+    quiet_wait wait; // end "none" before a first timing
+    bool counts = true;
 };
 
 // The ledger's columns, tab-separated, and a line as text. Empty strings are written "-", a value
 // that is missing NA. hash is 16 hex digits. ns is the time per call (3 decimals) and ps the time
 // the DP took. tries lists every batch try, ';'-separated, as b<batch>.<attempt>:<ns per
-// call>:<flags as a number>:<GHz, 4 decimals>, or b<batch>.0:untimed for a rehearsed batch.
+// call>:<flags as a number>:<GHz, 4 decimals>, or b<batch>.0:untimed for a rehearsed batch. From
+// entry 16: timing; load in cores (3 decimals), "-" when not read and NA when unknown; wait as
+// <end>:<ms>:<windows>, "-" for none; counts, 1 or 0.
 std::string ledger_header();
 std::string ledger_text(const ledger_line &l);
 
@@ -147,6 +207,8 @@ struct timer_hooks {
     // tool). Eval mode rehearses nothing and does not need it.
     std::function<double(const format::plan &)> estimate_ns;
     std::function<void(const ledger_line &)> ledger;
+    // Each window of a wait as it ends (entry 16): no batch ends during one. Optional.
+    std::function<void(const quiet_window &)> window;
 };
 
 struct timer_options {
@@ -159,6 +221,8 @@ struct timer_options {
     procedure wholes = procedure::piece; // trees whole: B3m's root trees; procedure::whole for B4
     timer_config cfg;
     reference ref; // the session's preflight reference (flag 2)
+    // Entry 16: the first sample host load is read from; none, a sample as the timer is made.
+    std::optional<load_sample> since;
 };
 
 // The piece_timer B3m and B4 run with, for one length and direction: a piece is timed once per
@@ -166,6 +230,11 @@ struct timer_options {
 // it serves (entry 9: once per length in a rehearsal). Times are in ps, rounded. A tree whole is
 // rehearsed only when n or its header is a test length: a train plan is timed whole whatever its
 // nodes (docs/prereg.md section 2), so that is never in a rehearsal.
+//
+// A plan it times, not one it rehearses, takes entry 16's check: each timing is a ledger line with
+// its host load, and the plan is timed again after spin_until_quiet while its host load was over h
+// or it has no batch left, up to cfg.timings times. Its last timing gives its time. The waits'
+// windows go to the window hook, which can throw (the part's time limit), as the ledger hook can.
 //
 // Before a piece is run, its plan's own ops must have the shapes the DP costs (same_shapes): if
 // not, it throws std::logic_error, since the DP and the plan would disagree. A piece with no plan
@@ -195,6 +264,11 @@ class timer final : public planner::model::piece_timer {
     {
         return rehearsed_;
     }
+    // Entry 16: the timings after which a plan was timed again.
+    std::size_t again() const
+    {
+        return again_;
+    }
 
   private:
     std::optional<planner::model::cost_t> run(ledger_line &line, const format::plan &p,
@@ -206,7 +280,8 @@ class timer final : public planner::model::piece_timer {
     timer_hooks h_;
     ref::SplitMix64 &rng_;
     std::unordered_map<std::string, std::optional<planner::model::cost_t>> pieces_, wholes_;
-    std::size_t timed_ = 0, rehearsed_ = 0;
+    std::size_t timed_ = 0, rehearsed_ = 0, again_ = 0;
+    load_history history_;
 };
 
 } // namespace fcp::bench::in_context

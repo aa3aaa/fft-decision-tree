@@ -172,12 +172,25 @@ struct frequency_count {
     int first_flag2 = 0, rerun_flag2 = 0, still_flag2 = 0, no_batch = 0;
 };
 
+// Entry 16's report for one kind of ledger line (piece, root or whole) in one part: the timings,
+// those with flag 4 (host load over h, or unknown), the timings after which the plan was timed
+// again for its load and for want of a batch alone, the waits, their ms (each rounded as the
+// ledger has it) and those that reached the limit, and the plans whose counted timing had flag 4.
+struct load_count {
+    int timings = 0, flag4 = 0, again_load = 0, again_no_batch = 0;
+    int waits = 0, timeouts = 0, counted_flag4 = 0;
+    std::int64_t wait_ms = 0;
+};
+
 struct part {
     std::uint64_t n = 0;
     int number = 0;
-    // planning.tsv's rows, each with the time less 0.1 s per spin (deviation 4's second report).
+    // planning.tsv's rows, each with the time less 0.1 s per spin (deviation 4's second report)
+    // and less its waits (entry 16's).
     std::vector<std::string> planning;
-    frequency_count pieces, roots;    // B3m's pieces, and its trees timed whole as pieces
+    frequency_count pieces, roots; // B3m's pieces, and its trees timed whole as pieces
+    load_count piece_load, root_load, whole_load; // entry 16's, by kind of line
+    std::string load_rule;            // "entry 16"; "none" for a part that ran before it
     std::string piece_flags;          // the flags its pieces took: "1,3,5" (entry 9), "1,2,3,5"
     std::vector<std::string> choices; // plans.tsv's rows: B3m's and B4's choices that passed §4
     std::vector<std::string> failed;  // checks.tsv's rows that did not
@@ -189,11 +202,19 @@ struct part {
 // checks.tsv does not pass, in eval mode a rehearsed ledger line, or a piece's try whose flag 2 is
 // not what its frequency and the part's rule give. A part whose start record has no
 // timer_piece_flags ran before entry 15: its pieces took flags 1, 3 and 5.
+//
+// A part whose start record has timer_timings ran under entry 16, and its ledger has entry 16's
+// columns. Each line is checked against the rule: a timed line has a host load, which gives its
+// flag 4 against max_host_load; a plan is timed again exactly when its timing had flag 4 or no
+// batch and was not its last allowed; a timing again follows its plan's previous one at once,
+// after a wait that ended quiet (at least timer_quiet_windows windows) or at timer_wait_max_s.
+// planning.tsv's waits must be the ledger's: B3m's and B4's own add to it, and B4's is both. A part
+// without the key ran before entry 16, with neither the columns nor any wait.
 part read_part(const file_source &f, reading as = reading::rehearsal);
 
-// planning.tsv and piece-frequency.tsv over the parts, in ascending n; choices.tsv, B3m's and B4's
-// lines of E1's (T1's) plan list; and failed-checks.tsv, the plans of theirs that failed §4. Throws
-// std::invalid_argument for two parts of one n.
+// planning.tsv, piece-frequency.tsv and plan-waits.tsv (entry 16) over the parts, in ascending n;
+// choices.tsv, B3m's and B4's lines of E1's (T1's) plan list; and failed-checks.tsv, the plans of
+// theirs that failed §4. Throws std::invalid_argument for two parts of one n.
 std::map<std::string, std::string> part_tables(std::vector<part> parts);
 
 } // namespace fcp::bench::reader

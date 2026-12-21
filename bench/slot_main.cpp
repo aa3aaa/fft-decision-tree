@@ -715,6 +715,9 @@ int run_part_attempt(const slot::options &o, const slot_inputs &inputs, std::uin
 
     slot::hooks h = system_hooks(io);
     add_input_hooks(h, o, inputs, {o.n}, io);
+    h.alive = [&io] {
+        io.beat();
+    }; // entry 16: a wait's windows, in which no ledger line is written
 
     slot::list_request q;
     q.slot = o.slot;

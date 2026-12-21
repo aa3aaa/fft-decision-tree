@@ -1121,7 +1121,12 @@ std::map<std::string, std::string> null_control_tables(const attempt &a,
 
 namespace {
 
-constexpr const char *kPlanningHeader = "n\trole\tsha256\tmedian_ns\tns\tspins\tnote";
+constexpr const char *kPlanningHeader = "n\trole\tsha256\tmedian_ns\tns\tspins\twait_ms\tnote";
+// Before entry 16: planning.tsv without waits, and the ledger without its four columns.
+constexpr const char *kPlanningHeader15 = "n\trole\tsha256\tmedian_ns\tns\tspins\tnote";
+constexpr const char *kLedgerHeader15 =
+    "n\twhat\tpiece\tcontext\tmaps\thash\theader\tops\tzeros\trehearsed\tm\tprobe\tns\tps\ttries"
+    "\tnone";
 constexpr const char *kChecksHeader = "n\trole\trank\tsha256\tL\tbound\terror\tverdict";
 constexpr const char *kPlansHeader = "n\trole\ttree\tsha256";
 
@@ -1182,6 +1187,115 @@ void check_piece_flag2(const std::string &file, const in_context_try &t, double 
     }
 }
 
+// Entry 16's values, from a part's start record.
+struct load_rule {
+    double h = 0, wait_max_s = 0, wait_window_s = 0;
+    int quiet_windows = 0, timings = 0;
+};
+
+// One wait in the ledger's wait column: <end>:<ms>:<windows>.
+struct ledger_wait {
+    std::string end;
+    std::int64_t ms = 0;
+    int windows = 0;
+};
+
+ledger_wait wait_in(const std::string &file, const std::string &s)
+{
+    const std::vector<std::string> f = split(s, ':');
+    if (f.size() != 3 || (f[0] != "quiet" && f[0] != "timeout")) {
+        refuse(file + ": a wait \"" + s + "\"");
+    }
+    return {f[0], static_cast<std::int64_t>(whole(f[1], file + ": a wait's ms")),
+            small(f[2], file + ": a wait's windows")};
+}
+
+// The plan a line timed, which its next timing, if any, must time again.
+struct timed_plan {
+    std::string what, piece, context, hash;
+    int timing = 0;
+};
+
+// Checks a line in entry 16's columns against its rule and counts it; `open` is the plan whose next
+// timing this line must be, if any, and becomes this line's plan when it is timed again.
+void check_load_line(const std::string &file, const std::vector<std::string> &c, const load_rule &r,
+                     std::optional<timed_plan> &open, load_count &count)
+{
+    const timed_plan here{c[1], c[2], c[3], c[5], small(c[16], file + ": timing")};
+    const bool rehearsed = c[9] != "-";
+    const bool has_plan = c[5] != kNA;
+    const std::string &load = c[17];
+    const bool counts = c[19] == "1";
+    if (c[19] != "0" && c[19] != "1") {
+        refuse(file + ": counts \"" + c[19] + "\"");
+    }
+    if (here.timing < 1 || here.timing > r.timings) {
+        refuse(file + ": a timing " + c[16] + " of " + std::to_string(r.timings));
+    }
+    if (open) {
+        if (here.what != open->what || here.piece != open->piece || here.context != open->context ||
+            here.hash != open->hash || here.timing != open->timing + 1) {
+            refuse(file + ": a plan timed again whose next timing does not follow it");
+        }
+    } else if (here.timing != 1) {
+        refuse(file + ": a timing " + c[16] + " that follows no timing of its plan");
+    }
+    open.reset();
+    if ((here.timing == 1) != (c[18] == "-")) {
+        refuse(file + ": " +
+               (here.timing == 1 ? "a first timing after a wait"
+                                 : "a timing again with no wait before it"));
+    }
+    if (here.timing > 1) {
+        const ledger_wait w = wait_in(file, c[18]);
+        if (w.windows < 1 || (w.end == "quiet" && w.windows < r.quiet_windows) ||
+            (w.end == "timeout" && w.ms < std::llround(r.wait_max_s * 1000.0))) {
+            refuse(file + ": a wait \"" + c[18] + "\" that its rule does not end");
+        }
+        // Each window spins at least its length; the ms are rounded.
+        if (static_cast<double>(w.ms) + 1 < w.windows * r.wait_window_s * 1000.0) {
+            refuse(file + ": a wait \"" + c[18] + "\" shorter than its windows");
+        }
+        ++count.waits;
+        count.timeouts += w.end == "timeout" ? 1 : 0;
+        count.wait_ms += w.ms;
+    }
+    if (rehearsed || !has_plan) {
+        if (load != "-" || !counts || here.timing != 1) {
+            refuse(file + ": a line with no timing that has a host load, or is timed again");
+        }
+        return;
+    }
+    if (load == "-") {
+        refuse(file + ": a timed line with no host load");
+    }
+    // What a timed plan lacks, as the timer writes it.
+    const std::string none = c[12] != kNA   ? "-"
+                             : c[10] == kNA ? "no m: the probe found none"
+                                            : "no batch left";
+    if (c[15] != none) {
+        refuse(file + ": a timed line whose none is \"" + c[15] + "\", not \"" + none + "\"");
+    }
+    const bool flag4 = load == kNA || real(load, file + ": a host load") > r.h;
+    const bool lost = c[10] != kNA && c[12] == kNA;
+    const bool again = (flag4 || lost) && here.timing < r.timings;
+    if (counts == again) {
+        const std::string reason = flag4  ? "host load " + load
+                                   : lost ? std::string("no batch")
+                                          : "host load " + load + " and a batch";
+        refuse(file + ": a timing with " + reason + (again ? " that is not" : " that is") +
+               " timed again (timing " + c[16] + " of " + std::to_string(r.timings) + ")");
+    }
+    ++count.timings;
+    count.flag4 += flag4 ? 1 : 0;
+    if (again) {
+        (flag4 ? count.again_load : count.again_no_batch) += 1;
+        open = here;
+    } else {
+        count.counted_flag4 += flag4 ? 1 : 0;
+    }
+}
+
 } // namespace
 
 part read_part(const file_source &f, reading as)
@@ -1222,6 +1336,24 @@ part read_part(const file_source &f, reading as)
     const bool flag2 = p.piece_flags == "1,2,3,5";
     const double tol =
         flag2 ? real(value(start, "frequency_tol", "start.tsv"), "frequency_tol") : 0.0;
+    // Entry 16: its columns and waits from the start record that gives its values.
+    const bool entry16 = !launch::value_of(start, "timer_timings").empty();
+    p.load_rule = entry16 ? "entry 16" : "none";
+    load_rule rule;
+    if (entry16) {
+        rule.h = real(value(start, "max_host_load", "start.tsv"), "max_host_load", true);
+        rule.wait_max_s = real(value(start, "timer_wait_max_s", "start.tsv"), "timer_wait_max_s");
+        rule.wait_window_s =
+            real(value(start, "timer_wait_window_s", "start.tsv"), "timer_wait_window_s");
+        rule.quiet_windows =
+            small(value(start, "timer_quiet_windows", "start.tsv"), "timer_quiet_windows");
+        rule.timings = small(value(start, "timer_timings", "start.tsv"), "timer_timings");
+        if (rule.timings < 1 || rule.quiet_windows < 1 || !(rule.wait_window_s > 0)) {
+            refuse("start.tsv: entry 16's values");
+        }
+    }
+    const std::size_t columns = entry16 ? 20 : 16;
+    std::optional<timed_plan> open; // a plan timed again, whose next timing comes next
 
     int spins = 0;
     for (int k = 1;; ++k) {
@@ -1233,14 +1365,22 @@ part read_part(const file_source &f, reading as)
             }
             break;
         }
-        for (const std::string &line : lines_of(file, *text, in_context::ledger_header())) {
+        for (const std::string &line :
+             lines_of(file, *text, entry16 ? in_context::ledger_header() : kLedgerHeader15)) {
             const std::vector<std::string> c = split(line, '\t');
-            if (c.size() != 16 || whole(c[0], file + ": n") != p.n) {
+            if (c.size() != columns || whole(c[0], file + ": n") != p.n) {
                 refuse(file + ": a line that is not the part's");
             }
             const std::string &what = c[1];
             if (what != "piece" && what != "root" && what != "whole") {
                 refuse(file + ": a line of kind " + what);
+            }
+            const bool counted = !entry16 || c[19] == "1";
+            if (entry16) {
+                check_load_line(file, c, rule, open,
+                                what == "piece"  ? p.piece_load
+                                : what == "root" ? p.root_load
+                                                 : p.whole_load);
             }
             const bool rehearsed = c[9] != "-";
             if (rehearsed && as == reading::eval) {
@@ -1276,27 +1416,53 @@ part read_part(const file_source &f, reading as)
                 count.still_flag2 += (flags & kFlagFrequency) != 0 ? 1 : 0;
                 stood += flags == 0 ? 1 : 0;
             }
-            count.no_batch += !last.empty() && stood == 0 ? 1 : 0;
+            count.no_batch += counted && !last.empty() && stood == 0 ? 1 : 0;
         }
+    }
+    if (open) {
+        refuse("the ledger ends before a plan timed again is timed: " + open->what + " " +
+               open->piece);
     }
 
     std::map<std::string, int> spins_of_role;
-    for (const std::string &line :
-         lines_of("planning.tsv", need(f, "planning.tsv"), kPlanningHeader)) {
+    std::map<std::string, std::int64_t> waits_of_role;
+    for (const std::string &line : lines_of("planning.tsv", need(f, "planning.tsv"),
+                                            entry16 ? kPlanningHeader : kPlanningHeader15)) {
         const std::vector<std::string> c = split(line, '\t');
-        if (c.size() != 7 || whole(c[0], "planning.tsv: n") != p.n) {
+        if (c.size() != (entry16 ? 8U : 7U) || whole(c[0], "planning.tsv: n") != p.n) {
             refuse("planning.tsv: a line that is not the part's");
         }
         const int s = small(c[5], "planning.tsv: spins");
         spins_of_role[c[1]] = s;
-        const std::string less =
-            c[3] == kNA ? kNA : fixed(real(c[3], "planning.tsv: median_ns") - s * pause_ns, 3);
+        const std::int64_t w =
+            entry16 ? static_cast<std::int64_t>(whole(c[6], "planning.tsv: wait_ms")) : 0;
+        waits_of_role[c[1]] = w;
+        const bool measured = c[3] != kNA;
+        const double ns = measured ? real(c[3], "planning.tsv: median_ns") : 0;
+        if (static_cast<double>(w) * 1e6 > ns + 0.5e6) { // each wait was rounded to ms
+            refuse("planning.tsv: " + c[1] + "'s waits are longer than its time");
+        }
+        const std::string less = measured ? fixed(ns - s * pause_ns, 3) : kNA;
+        const std::string less_waits = measured ? fixed(ns - static_cast<double>(w) * 1e6, 3) : kNA;
         p.planning.push_back(c[0] + "\t" + slot::class_of(p.n) + "\t" + c[1] + "\t" + c[2] + "\t" +
-                             c[3] + "\t" + c[5] + "\t" + less + "\t" + c[6]);
+                             c[3] + "\t" + c[5] + "\t" + less + "\t" + std::to_string(w) + "\t" +
+                             less_waits + "\t" + c.back());
     }
     if (spins_of_role.count("b4") == 0 || spins_of_role["b4"] != spins ||
         spins_of_role["b4_own"] != spins) {
         refuse("planning.tsv: B4's spins are not the ledger's " + std::to_string(spins));
+    }
+    // Entry 16: the waits fall in B3m's planning and in B4's own, and B4's as written is both.
+    const std::int64_t ledger_waits =
+        p.piece_load.wait_ms + p.root_load.wait_ms + p.whole_load.wait_ms;
+    std::int64_t other_waits = 0;
+    for (const auto &[role, w] : waits_of_role) {
+        other_waits += role == "b3m" || role == "b4_own" || role == "b4" ? 0 : w;
+    }
+    if (other_waits != 0 || waits_of_role["b3m"] + waits_of_role["b4_own"] != ledger_waits ||
+        waits_of_role["b4"] != ledger_waits) {
+        refuse("planning.tsv: the waits are not the ledger's " + std::to_string(ledger_waits) +
+               " ms");
     }
 
     // B3m's choice (rank 0) and B4's plans in time order up to the first that passes, and the two
@@ -1339,7 +1505,30 @@ part read_part(const file_source &f, reading as)
 std::map<std::string, std::string> part_tables(std::vector<part> parts)
 {
     std::sort(parts.begin(), parts.end(), [](const part &a, const part &b) { return a.n < b.n; });
-    std::string planning = "n\tclass\trole\tsha256\tmeasured_ns\tspins\tless_spins_ns\tnote\n";
+    std::string planning = "n\tclass\trole\tsha256\tmeasured_ns\tspins\tless_spins_ns\twait_ms\t"
+                           "less_waits_ns\tnote\n";
+    std::string waits = "n\twhat\ttimings\tflag4\tagain_load\tagain_no_batch\twaits\twait_ms\t"
+                        "timeouts\tcounted_flag4\tload_rule\n";
+    const auto wait_line = [&](const std::string &n, const char *what, const load_count &c,
+                               const std::string &rule) {
+        waits += n + "\t" + what + "\t" + std::to_string(c.timings) + "\t" +
+                 std::to_string(c.flag4) + "\t" + std::to_string(c.again_load) + "\t" +
+                 std::to_string(c.again_no_batch) + "\t" + std::to_string(c.waits) + "\t" +
+                 std::to_string(c.wait_ms) + "\t" + std::to_string(c.timeouts) + "\t" +
+                 std::to_string(c.counted_flag4) + "\t" + rule + "\n";
+    };
+    const auto add_load = [](load_count &to, const load_count &c) {
+        to.timings += c.timings;
+        to.flag4 += c.flag4;
+        to.again_load += c.again_load;
+        to.again_no_batch += c.again_no_batch;
+        to.waits += c.waits;
+        to.timeouts += c.timeouts;
+        to.counted_flag4 += c.counted_flag4;
+        to.wait_ms += c.wait_ms;
+    };
+    load_count piece_load, root_load, whole_load;
+    std::string all_rules; // the parts' one load rule, or mixed
     std::string freq = "n\twhat\tfirst_tries\tfirst_off\tfirst_share\treruns\treruns_off\t"
                        "reruns_share\tfirst_flag2\treruns_flag2\tstill_flag2\tno_batch\t"
                        "piece_flags\n";
@@ -1390,14 +1579,22 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
         add(pieces, p.pieces);
         add(roots, p.roots);
         all_flags = i == 0 || all_flags == p.piece_flags ? p.piece_flags : "mixed";
+        wait_line(std::to_string(p.n), "piece", p.piece_load, p.load_rule);
+        wait_line(std::to_string(p.n), "root", p.root_load, p.load_rule);
+        wait_line(std::to_string(p.n), "whole", p.whole_load, p.load_rule);
+        add_load(piece_load, p.piece_load);
+        add_load(root_load, p.root_load);
+        add_load(whole_load, p.whole_load);
+        all_rules = i == 0 || all_rules == p.load_rule ? p.load_rule : "mixed";
     }
     line("all", "piece", pieces, all_flags.empty() ? kNA : all_flags);
     line("all", "root", roots, all_flags.empty() ? kNA : all_flags);
-    return {{"planning.tsv", planning},
-            {"piece-frequency.tsv", freq},
-            {"choices.tsv", choices},
-            {"failed-checks.tsv", failed},
-            {"left-out.tsv", left_out}};
+    const std::string rules = all_rules.empty() ? kNA : all_rules;
+    wait_line("all", "piece", piece_load, rules);
+    wait_line("all", "root", root_load, rules);
+    wait_line("all", "whole", whole_load, rules);
+    return {{"planning.tsv", planning}, {"piece-frequency.tsv", freq}, {"plan-waits.tsv", waits},
+            {"choices.tsv", choices},   {"failed-checks.tsv", failed}, {"left-out.tsv", left_out}};
 }
 
 } // namespace fcp::bench::reader

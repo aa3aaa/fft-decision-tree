@@ -103,11 +103,12 @@ All three attempts must be valid: complete, not a smoke run, and not void.
 
 | File | What |
 |---|---|
-| `planning.tsv` | every part's planning times in ascending n, as measured, and less 0.1 s per spin (deviation 4's second report) |
+| `planning.tsv` | every part's planning times in ascending n, as measured, less 0.1 s per spin (deviation 4's second report), and less the waits (entry 16), with the waits' ms |
 | `piece-frequency.tsv` | per part and over all of them: how many of B3m's batches ran more than 2% from the part's preflight reference, first tries and re-runs apart (deviation 9's report); beside it, the tries that carried flag 2, first tries and re-runs apart, the batches still flagged on it, the pieces with no time because every batch stayed flagged, and the flags the part's pieces took (entry 15's report) |
 | `choices.tsv` | B3m's and B4's choices that passed §4, as plan list lines: for E1's (T1's) list |
 | `failed-checks.tsv` | the choices that did not pass, with their error and bound |
 | `left-out.tsv` | per part: the pieces B3m asked about and the plans B4 timed, and what each left out for want of a time or of a plan (deviations 6, 9 and 14) |
+| `plan-waits.tsv` | per part and kind of line (`piece`, `root`, `whole`), and over all parts: the timings, those with flag 4, the timings after which the plan was timed again for its host load and for want of a batch alone, the waits, their ms and those that reached 30 minutes, the plans whose counted timing had flag 4, and the part's rule: `entry 16`, or `none` before it (entry 16's report) |
 | `parts.tsv` | eval mode: each length of the slot with its valid part's attempt, or why it has none |
 
 - The spins are counted again from the ledger, one for each whole plan's probe and one before each
@@ -119,6 +120,21 @@ All three attempts must be valid: complete, not a smoke run, and not void.
   timed try must then carry flag 2 exactly when its frequency is more than `frequency_tol` from the
   reference, or never. A try within 0.1 MHz of that edge, the ledger's rounding, is not judged. The
   rows over all parts say `mixed` when parts ran under both.
+- **Entry 16 is checked** in a part whose start record has `timer_timings`; a part without it ran
+  before entry 16, and its ledger and `planning.tsv` lack the columns. Each line must keep the rule:
+  - a timed line has a host load, `NA` when unknown, which gives its flag 4 against
+    `max_host_load` (the ledger writes it exactly), and says what it lacks as the timer writes it;
+    a rehearsed line, or one with no plan, has no host load and is timed once;
+  - a plan is timed again exactly when its timing had flag 4 or no batch and was not its last
+    allowed (`timer_timings`);
+  - its next timing is the next line, the same plan with the next number, after a wait that ended
+    quiet, after at least `timer_quiet_windows` windows, or at `timer_wait_max_s`, and lasted at
+    least its windows' `timer_wait_window_s`; a first timing has no wait, and the ledger may not end
+    with a plan still to be timed again.
+- The waits fall in B3m's planning and in B4's own: theirs must add up to the ledger's, B4's as
+  written must be both, no other planner may have one, and none may be longer than its time.
+- Pieces left with no time are counted from the timing that counts, so a plan timed again after
+  having no batch is not among them.
 
 ## 5. Eval mode
 

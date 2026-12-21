@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -50,10 +51,25 @@ struct fake_ctx {
 // Logs "make <id>", "run <id>" (an untimed call), "spin <s>", "time <id> <m>" and
 // "release <id>"; the clock moves with spins and timed batches. A batch starts clean at 4.4 GHz,
 // call_ns per call; script edits it, given the candidate and its time-call index (from 0, probes
-// included).
+// included). The bench thread is busy all the time, and other programs fill `load` cores (entry
+// 16's host load), or load_at's at the clock's time in s, as the clock moves.
 struct recorder {
     std::vector<std::string> log;
     std::uint64_t t = ticks_for(1000.0);
+    double load = 0;
+    std::function<double(double)> load_at;
+    double other_ns = 0;
+    // Other programs filled `cores` from time 0 to the clock's start.
+    void loaded_since_zero(double cores)
+    {
+        other_ns = cores * ticks_to_ns(t);
+    }
+    void advance(std::uint64_t ticks)
+    {
+        const double cores = load_at ? load_at(ticks_to_ns(t) / 1e9) : load;
+        other_ns += cores * ticks_to_ns(ticks);
+        t += ticks;
+    }
     std::map<std::string, double> call_ns;
     double default_ns = 2000;
     std::map<std::string, int> time_calls;
@@ -125,17 +141,20 @@ bench_env fake_env(recorder &r)
             r.script(c->id, k, b);
         }
         ++k;
-        r.t += b.ticks;
+        r.advance(b.ticks);
         return b;
     };
     e.spin = [&r](double s) {
         r.log.push_back("spin " + std::to_string(s));
-        r.t += ticks_for(s);
+        r.advance(ticks_for(s));
     };
     e.now = [&r] { return r.t; };
-    e.cpu = [] {
-        ADD_FAILURE() << "the in-context timer reads no host load";
-        return cpu_ticks{};
+    e.cpu = [&r] {
+        // 10 CPUs in 10 ms ticks, the clock's time on each, from time 0.
+        const double ns = ticks_to_ns(r.t);
+        return cpu_ticks{static_cast<std::uint64_t>((ns + r.other_ns) / 1e7),
+                         static_cast<std::uint64_t>(10 * ns / 1e7), 10,
+                         static_cast<std::uint64_t>(ns), true};
     };
     return e;
 }
@@ -456,6 +475,9 @@ struct rig {
     }
 };
 
+// Host load is read from time 0, as a part reads it from its start (entry 16).
+const load_sample kSince{0, cpu_ticks{0, 0, 10, 0, true}};
+
 timer_options options(bool inverse = false)
 {
     timer_options o;
@@ -463,6 +485,7 @@ timer_options options(bool inverse = false)
     o.inverse = inverse;
     o.ref = kRef;
     o.cfg.pause_s = 0.1;
+    o.since = kSince;
     return o;
 }
 
@@ -683,7 +706,9 @@ TEST(InContext, ALedgerLineHasEveryTryWithItsFlagsAndFrequency)
     l.t.tries.push_back({0, 1, b, false});
     l.t.ns = 2000.0;
     EXPECT_EQ(ledger_header(), "n\twhat\tpiece\tcontext\tmaps\thash\theader\tops\tzeros\trehearsed"
-                               "\tm\tprobe\tns\tps\ttries\tnone");
+                               "\tm\tprobe\tns\tps\ttries\tnone\ttiming\tload\twait\tcounts");
+    l.load_read = true;
+    l.load = 0.1234;
     // The fake batch's time per call, as a whole number of ticks gives it.
     char per_call[32];
     std::snprintf(per_call, sizeof per_call, "%.3f", b.ns_per_call());
@@ -691,7 +716,16 @@ TEST(InContext, ALedgerLineHasEveryTryWithItsFlagsAndFrequency)
                               "in_place=0\t-\t0000000000abcdef\t24\t2\t1\t-\t64\t7\t2000.000\t"
                               "2000000\tb0.0:" +
                                   std::string(per_call) + ":4:4.4000;b0.1:" + per_call +
-                                  ":0:4.4000\t-");
+                                  ":0:4.4000\t-\t1\t0.1234\t-\t1");
+    // Entry 16: a plan timed again, after a wait, and one whose host load was unknown.
+    l.timing = 2;
+    l.wait = {"quiet", 5.0004, 5};
+    l.load = std::numeric_limits<double>::infinity();
+    l.counts = false;
+    const std::string again = ledger_text(l);
+    EXPECT_EQ(again.substr(again.find(":0:4.4000\t")), ":0:4.4000\t-\t2\tNA\tquiet:5000:5\t0");
+    l.wait = {"timeout", 1800.9996, 1801};
+    EXPECT_NE(ledger_text(l).find("\ttimeout:1801000:1801\t0"), std::string::npos);
 
     ledger_line r;
     r.n = 24;
@@ -704,14 +738,345 @@ TEST(InContext, ALedgerLineHasEveryTryWithItsFlagsAndFrequency)
     r.t.tries.push_back({0, 0, rb, true});
     r.t.ns = 0.5;
     const std::string text = ledger_text(r);
-    EXPECT_NE(text.find("\tradix 8\t2\t0\t0.500\t500\tb0.0:untimed\t-"), std::string::npos) << text;
+    EXPECT_NE(text.find("\tradix 8\t2\t0\t0.500\t500\tb0.0:untimed\t-\t1\t-\t-\t1"),
+              std::string::npos)
+        << text;
     ledger_line none;
     none.n = 24;
     none.what = "piece";
     none.none = "no plan: too big";
-    EXPECT_NE(ledger_text(none).find("\tNA\tNA\t0\t0\t-\tNA\t0\tNA\tNA\t-\tno plan: too big"),
-              std::string::npos)
+    EXPECT_NE(
+        ledger_text(none).find("\tNA\tNA\t0\t0\t-\tNA\t0\tNA\tNA\t-\tno plan: too big\t1\t-\t-\t1"),
+        std::string::npos)
         << ledger_text(none);
+}
+
+// ---- Entry 16: host load and the wait -----------------------------------------------------------
+
+// A sample at s seconds, with other programs' CPU time other_s since time 0 (10 CPUs, the bench
+// thread busy all the time), as the recorder's cpu() gives it.
+load_sample at(double s, double other_s)
+{
+    const double ns = s * 1e9;
+    return {ticks_for(s), cpu_ticks{static_cast<std::uint64_t>((ns + other_s * 1e9) / 1e7),
+                                    static_cast<std::uint64_t>(10 * ns / 1e7), 10,
+                                    static_cast<std::uint64_t>(ns), true}};
+}
+
+TEST(InContext, HostLoadIsReadFromTheLatestSampleASecondBeforeTheTimingEnds)
+{
+    load_history h;
+    h.add(at(0, 0));
+    h.add(at(0.5, 0));
+    // From 0.5 s to 1.6 s other programs ran 0.66 s: 0.6 cores. The sample at 0 is then dropped.
+    EXPECT_NEAR(h.read(ticks_for(1.2), at(1.6, 0.66), 1.0), 0.6, 1e-9);
+    EXPECT_EQ(h.size(), 2u);
+    // The window may not open after the timing starts, nor less than a second before it ends.
+    EXPECT_NEAR(h.read(ticks_for(1.7), at(1.8, 0.66), 1.0), 0.66 / 1.3, 1e-9);
+    // Over a longer timing it lasts the timing, from a sample at or before its start: none is left
+    // at or before 0.4 s, since time 0's was dropped.
+    EXPECT_TRUE(std::isinf(h.read(ticks_for(0.4), at(3.0, 0.66 + 2.5), 1.0)));
+    EXPECT_NEAR(h.read(ticks_for(1.8), at(4.0, 0.66 + 2.5), 1.0), 2.5 / 2.2, 1e-9);
+    load_history young;
+    young.add(at(1.0, 0));
+    EXPECT_TRUE(std::isinf(young.read(ticks_for(1.5), at(1.9, 0), 1.0)));
+    EXPECT_EQ(young.size(), 2u); // the end is added all the same
+    EXPECT_NEAR(young.read(ticks_for(2.0), at(2.0, 0.5), 1.0), 0.5, 1e-9);
+    load_sample failed = at(4.0, 0.5);
+    failed.c.ok = false;
+    EXPECT_TRUE(std::isinf(young.read(ticks_for(3.9), failed, 1.0)));
+}
+
+TEST(InContext, AWaitSpinsUntilFiveQuietWindowsInARowOrItsLimit)
+{
+    timer_config cfg;
+    const auto wait = [&cfg](recorder &r, std::vector<quiet_window> &seen) {
+        load_history h;
+        const bench_env e = fake_env(r);
+        const load_sample last{e.now(), e.cpu()};
+        h.add(last);
+        const quiet_wait w = spin_until_quiet(
+            e, cfg, last, h, [&seen](const quiet_window &q) { seen.push_back(q); });
+        EXPECT_EQ(h.size(), 1u + static_cast<std::size_t>(w.windows)); // each window's end
+        return w;
+    };
+    recorder busy_then_quiet;
+    busy_then_quiet.load_at = [](double s) { return s < 1002.0 ? 0.9 : 0.0; };
+    std::vector<quiet_window> seen;
+    quiet_wait w = wait(busy_then_quiet, seen);
+    EXPECT_EQ(w.end, "quiet");
+    EXPECT_EQ(w.windows, 7);
+    EXPECT_NEAR(w.seconds, 7.0, 1e-6);
+    EXPECT_EQ(busy_then_quiet.count("spin 1.000000"), 7u); // spent spinning, never sleeping
+    ASSERT_EQ(seen.size(), 7u);
+    EXPECT_NEAR(seen[0].host_load, 0.9, 1e-9);
+    EXPECT_EQ(seen[1].quiet, 0);
+    EXPECT_EQ(seen[2].quiet, 1);
+    EXPECT_EQ(seen[6].quiet, 5);
+    EXPECT_EQ(seen[6].index, 7);
+
+    recorder one_busy; // a busy window starts the count again
+    one_busy.load_at = [](double s) { return s >= 1002.0 && s < 1003.0 ? 0.6 : 0.0; };
+    seen.clear();
+    w = wait(one_busy, seen);
+    EXPECT_EQ(w.windows, 8);
+    EXPECT_EQ(seen[2].quiet, 0);
+
+    recorder always;
+    always.load = 0.51;
+    cfg.wait_max_s = 10;
+    seen.clear();
+    w = wait(always, seen);
+    EXPECT_EQ(w.end, "timeout");
+    EXPECT_EQ(w.windows, 10);
+    EXPECT_NEAR(w.seconds, 10.0, 1e-6);
+
+    recorder quiet; // at h exactly is quiet; a window that ends past the limit still counts
+    quiet.load = 0.5;
+    cfg.wait_max_s = 4.5;
+    seen.clear();
+    w = wait(quiet, seen);
+    EXPECT_EQ(w.end, "quiet");
+    EXPECT_EQ(w.windows, 5);
+}
+
+// The rig's leaf piece at n, its time as the DP gets it.
+std::optional<pm::cost_t> time_leaf(timer &t, std::uint64_t n)
+{
+    pm::piece_ref p;
+    p.kind = pm::piece_kind::leaf;
+    p.leaf = planner::candidate::direct;
+    p.c = pm::root_context(n, false);
+    pm::shape_list s;
+    pm::leaf_ops(p.leaf, p.c, s);
+    return t.piece(p, s);
+}
+
+TEST(InContext, APlanTimedWhileOtherProgramsWorkIsTimedAgainOnceTheMacIsQuiet)
+{
+    rig g;
+    g.r.load_at = [](double s) { return s < 1002.0 ? 0.9 : 0.0; };
+    g.r.loaded_since_zero(0.9);
+    int windows = 0;
+    timer_hooks h = g.hooks();
+    h.window = [&windows](const quiet_window &) { ++windows; };
+    const std::uint64_t n = train(10, 100).front();
+    timer t(n, options(), h, g.rng);
+    const auto a = time_leaf(t, n);
+    ASSERT_EQ(g.ledger.size(), 2u);
+    const ledger_line &first = g.ledger[0], &again = g.ledger[1];
+    EXPECT_EQ(first.timing, 1);
+    EXPECT_TRUE(first.load_read);
+    EXPECT_NEAR(first.load, 0.9, 0.01); // from the part's start, at time 0
+    EXPECT_FALSE(first.counts);
+    EXPECT_EQ(first.wait.end, "none");
+    EXPECT_TRUE(first.t.ns.has_value()); // its batches stood, but its host load was over h
+    EXPECT_EQ(again.timing, 2);
+    EXPECT_EQ(again.wait.end, "quiet");
+    EXPECT_EQ(again.wait.windows, 7);
+    EXPECT_EQ(windows, 7);
+    EXPECT_NEAR(again.load, 0.0, 0.01);
+    EXPECT_TRUE(again.counts);
+    ASSERT_TRUE(a.has_value());
+    EXPECT_EQ(*a, static_cast<pm::cost_t>(std::llround(*again.t.ns * 1000)));
+    EXPECT_EQ(t.timed(), 1u);
+    EXPECT_EQ(t.again(), 1u);
+    // From its probe: two probes' worth of batches, one per timing.
+    EXPECT_EQ(g.r.count("make "), 2u * (1u + 3u));
+    EXPECT_EQ(time_leaf(t, n), a); // timed once per list of shapes
+    EXPECT_EQ(g.ledger.size(), 2u);
+}
+
+TEST(InContext, APlanIsTimedAtMostThreeTimesAndItsLastTimingCountsEvenWithFlag4)
+{
+    rig g;
+    g.r.load = 0.9;
+    g.r.loaded_since_zero(0.9);
+    int windows = 0;
+    timer_hooks h = g.hooks();
+    h.window = [&windows](const quiet_window &) { ++windows; };
+    const std::uint64_t n = train(10, 100).front();
+    timer t(n, options(), h, g.rng);
+    const auto a = time_leaf(t, n);
+    ASSERT_EQ(g.ledger.size(), 3u);
+    for (int k = 0; k < 3; ++k) {
+        const ledger_line &l = g.ledger[static_cast<std::size_t>(k)];
+        EXPECT_EQ(l.timing, k + 1);
+        EXPECT_NEAR(l.load, 0.9, 0.01);
+        EXPECT_EQ(l.counts, k == 2);
+        EXPECT_EQ(l.wait.end, k == 0 ? "none" : "timeout");
+        if (k > 0) {
+            EXPECT_EQ(l.wait.windows, 1800);
+            EXPECT_NEAR(l.wait.seconds, 1800.0, 1e-6);
+        }
+    }
+    EXPECT_EQ(windows, 3600);
+    ASSERT_TRUE(a.has_value()); // the third timing's batches give the time
+    EXPECT_EQ(*a, static_cast<pm::cost_t>(std::llround(*g.ledger[2].t.ns * 1000)));
+    EXPECT_EQ(t.again(), 2u);
+}
+
+TEST(InContext, APlanLeftWithNoBatchIsTimedAgainAfterAWait)
+{
+    rig g;
+    bool slow = true; // every batch try of the first timing far under the reference: flag 2
+    g.r.script = [&slow](const std::string &, int, batch &b) {
+        if (slow) {
+            b.frequency_hz = 2.0e9;
+        }
+    };
+    timer_hooks h = g.hooks();
+    h.window = [&slow](const quiet_window &) { slow = false; };
+    const std::uint64_t n = train(10, 100).front();
+    timer t(n, options(), h, g.rng);
+    const auto a = time_leaf(t, n);
+    ASSERT_EQ(g.ledger.size(), 2u);
+    EXPECT_EQ(g.ledger[0].t.tries.size(), 12u);
+    EXPECT_FALSE(g.ledger[0].t.ns.has_value());
+    EXPECT_EQ(g.ledger[0].none, "no batch left");
+    EXPECT_NEAR(g.ledger[0].load, 0.0, 0.01); // not for its load
+    EXPECT_FALSE(g.ledger[0].counts);
+    EXPECT_EQ(g.ledger[1].wait.end, "quiet");
+    EXPECT_EQ(g.ledger[1].wait.windows, 5);
+    EXPECT_TRUE(g.ledger[1].none.empty());
+    EXPECT_TRUE(g.ledger[1].counts);
+    EXPECT_TRUE(a.has_value());
+
+    rig never; // still none after three timings: no time, as entry 9 says
+    never.r.script = [](const std::string &, int, batch &b) { b.frequency_hz = 2.0e9; };
+    timer u(n, options(), never.hooks(), never.rng);
+    EXPECT_FALSE(time_leaf(u, n).has_value());
+    ASSERT_EQ(never.ledger.size(), 3u);
+    EXPECT_TRUE(never.ledger[2].counts);
+    EXPECT_EQ(never.ledger[2].none, "no batch left");
+}
+
+TEST(InContext, TheTimerOpensWithASpinAndWithNoSampleASecondOldATimingTakesFlag4)
+{
+    const std::uint64_t n = train(10, 100).front();
+    {
+        // As a length opens in the harness: a sample, then a spin of the window, before any plan.
+        rig g;
+        timer_options o = options();
+        o.since.reset();
+        timer t(n, o, g.hooks(), g.rng);
+        EXPECT_EQ(g.r.log, std::vector<std::string>{"spin 1.000000"});
+        EXPECT_EQ(g.r.t, ticks_for(1001.0));
+        EXPECT_TRUE(time_leaf(t, n).has_value());
+        ASSERT_EQ(g.ledger.size(), 1u);
+        EXPECT_TRUE(g.ledger[0].counts);
+        EXPECT_NEAR(g.ledger[0].load, 0.0, 0.01);
+    }
+    // Flag 4's rule: with the only sample taken just now, no window lasts a second, so the timing
+    // is flagged and timed again after the wait.
+    rig g;
+    timer_options o = options();
+    o.since = at(1000.0, 0);
+    timer t(n, o, g.hooks(), g.rng);
+    EXPECT_TRUE(time_leaf(t, n).has_value());
+    ASSERT_EQ(g.ledger.size(), 2u);
+    EXPECT_TRUE(std::isinf(g.ledger[0].load));
+    EXPECT_FALSE(g.ledger[0].counts);
+    EXPECT_EQ(g.ledger[1].wait.windows, 5);
+    EXPECT_NEAR(g.ledger[1].load, 0.0, 0.01);
+}
+
+TEST(InContext, ATimingOfASecondOrMoreIsReadOverItselfFromItsProbe)
+{
+    // Other programs filled 4 cores until the clock's start, and none since. A call takes 0.6 s,
+    // so the timing lasts 2.4 s from its probe: read from the probe's sample it is quiet, where
+    // the start's sample a thousand seconds back would have given about 4.
+    rig g;
+    g.r.loaded_since_zero(4.0);
+    g.r.default_ns = 0.6e9;
+    const std::uint64_t n = train(10, 100).front();
+    timer t(n, options(), g.hooks(), g.rng);
+    EXPECT_TRUE(time_leaf(t, n).has_value());
+    ASSERT_EQ(g.ledger.size(), 1u);
+    EXPECT_GE(g.r.t, ticks_for(1002.0));
+    EXPECT_NEAR(g.ledger[0].load, 0.0, 0.01);
+    EXPECT_TRUE(g.ledger[0].counts);
+}
+
+// The ledger's load column of a line.
+std::string load_column(const ledger_line &l)
+{
+    std::vector<std::string> c;
+    std::string text = ledger_text(l) + "\t";
+    for (std::size_t a = 0, b; (b = text.find('\t', a)) != std::string::npos; a = b + 1) {
+        c.push_back(text.substr(a, b - a));
+    }
+    return c.at(17);
+}
+
+TEST(InContext, TheLedgerWritesAHostLoadSoThatItReadsBackAsItself)
+{
+    // Just over h: three decimals would write 0.500, which is not over it.
+    ledger_line l;
+    l.n = 24;
+    l.what = "piece";
+    l.load_read = true;
+    for (const double v : {0.5003, 0.1, 1.0 / 3.0, 0.50000000000000011, -0.004, 12.0, 1e-9}) {
+        l.load = v;
+        const std::string load = load_column(l);
+        EXPECT_EQ(std::strtod(load.c_str(), nullptr), v) << load;
+        EXPECT_GE(load.size() - load.find('.') - 1, 3u) << load;
+    }
+    l.load = 0.5003;
+    EXPECT_EQ(load_column(l), "0.5003");
+    l.load = 0.1;
+    EXPECT_EQ(load_column(l), "0.100");
+}
+
+TEST(InContext, AWindowHookThatThrowsStopsTheWaitAndRehearsedPlansReadNoLoad)
+{
+    rig g;
+    g.r.load = 0.9;
+    g.r.loaded_since_zero(0.9);
+    timer_hooks h = g.hooks();
+    int windows = 0;
+    h.window = [&windows](const quiet_window &) {
+        if (++windows == 2) {
+            throw std::runtime_error("past its time limit");
+        }
+    };
+    const std::uint64_t n = train(10, 100).front();
+    timer t(n, options(), h, g.rng);
+    EXPECT_THROW(time_leaf(t, n), std::runtime_error);
+    EXPECT_EQ(g.ledger.size(), 1u);
+    EXPECT_EQ(windows, 2);
+
+    timer_options bad = options();
+    bad.cfg.timings = 0;
+    EXPECT_THROW(timer(n, bad, g.hooks(), g.rng), std::invalid_argument);
+    bad = options();
+    bad.cfg.quiet_windows = 0;
+    EXPECT_THROW(timer(n, bad, g.hooks(), g.rng), std::invalid_argument);
+
+    // A rehearsal stands in for the plans that hold a test length: no clock, no counter, no load.
+    rig r;
+    r.r.load = 0.9;
+    std::uint64_t m = 0;
+    for (std::uint64_t k : train(10, 256)) {
+        if (m == 0 && k % 16 == 0) {
+            m = k;
+        }
+    }
+    ASSERT_NE(m, 0u);
+    timer tr(m, options(), r.hooks(), r.rng);
+    EXPECT_TRUE(pm::b3m(m, false, false, tr).planned);
+    std::size_t rehearsed = 0;
+    for (const ledger_line &l : r.ledger) {
+        if (!l.rehearsed.empty()) {
+            ++rehearsed;
+            EXPECT_FALSE(l.load_read) << l.piece;
+            EXPECT_EQ(l.timing, 1);
+            EXPECT_TRUE(l.counts);
+        } else if (l.t.m != 0) {
+            EXPECT_TRUE(l.load_read) << l.piece;
+        }
+    }
+    EXPECT_GT(rehearsed, 0u);
 }
 
 TEST(InContext, APieceWhosePlanIsNotItsShapesIsABugAndOneWithNoPlanHasNoTime)
