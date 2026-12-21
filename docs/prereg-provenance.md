@@ -40,6 +40,8 @@ is given from the activity log beside it.
 | deviation 14 pushed (branch `m4/deviation-14`, created at `49b31ad`) | — | `d49f4d6ed79c2491a1440b0fb197116ded952356` | 2026-12-19T09:14:35Z | activity log (branch creation) |
 | deviation 14 merged into `main` | merge `53cc953081b9a71186d4ac638d1ee336e36dc832` | `ad0609e081997bc6edafbfac250e8b8d59c14de3` | 2026-12-19T23:08:46Z | activity log (PR merge) |
 | deviation 15 pushed (branch `m4/piece-flag2`, created at `4b594d7`) | — | `4b594d73d4b49bde773ce4f09d1636108a057a0c` | 2026-12-20T23:17:42Z | activity log (branch creation) |
+| deviation 15 merged into `main` | merge `091aa24524c68b573cef26394483b4379311975e` | `4b594d73d4b49bde773ce4f09d1636108a057a0c` | 2026-12-20T23:40:37Z | activity log (PR merge) |
+| deviation 16 pushed (branch `m4/piece-load`, created at `63598c3`) | — | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T00:12:11Z | activity log (branch creation) |
 
 The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
