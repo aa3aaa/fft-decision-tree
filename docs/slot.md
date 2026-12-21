@@ -355,10 +355,10 @@ and:
 
 | File | What |
 |---|---|
-| `planning.tsv` | per planner: n, role, the plan's SHA-256, the median and the three timed calls in ns, the spins in them, and a note (no plan, or vDSP's entry point). Then three rows of one timed run each: `b3m`, `b4_own` (B4 after B3m, sharing its pieces) and `b4` (the two together). `b4_own` and `b4` carry the SHA-256 of B4's choice |
+| `planning.tsv` | per planner: n, role, the plan's SHA-256, the median and the three timed calls in ns, the spins in them, the ms of entry 16's waits in them, and a note (no plan, or vDSP's entry point). Then three rows of one timed run each: `b3m`, `b4_own` (B4 after B3m, sharing its pieces) and `b4` (the two together). `b4_own` and `b4` carry the SHA-256 of B4's choice |
 | `checks.tsv` | §4's check of B3m's choice (rank 0) and of B4's plans in time order: SHA-256, L, the bound, the largest error and the verdict |
 | `plans.tsv` | B3m's and B4's choices that passed §4, as a plan list (roles `b3m` and `b4`), which `fcp_slot` reads: for E1's (T1's) list |
-| `ledger-<n>-<part>.tsv` | the in-context timer's ledger, one line per piece or tree it ran (`in_context::ledger_header`), below 50 MB a file |
+| `ledger-<n>-<part>.tsv` | the in-context timer's ledger, one line per piece or tree it ran, and from entry 16 one per timing, with its host load, the wait before it and whether it counts (`in_context::ledger_header`), below 50 MB a file |
 
 A part's `void.tsv` holds (d) alone: whether the part stopped on an error or at its time limit,
 and why. A part whose opening stopped after its files were made (exit 1, 3, 4 or 5 before the
@@ -366,7 +366,8 @@ start record's push) says "no attempt started" there, with the reason: it is not
 Its `end.tsv` holds n, whether the attempt started and whether every step ran, why it stopped,
 the counts (planners, B3m's pieces, B4's timed plans and checks, the rank of B4's choice, the pieces
 and trees with no time in each of the two, B4's choices with no plan, ledger lines, timed and
-rehearsed plans, spins, batch re-runs), the end time, the wall time, the exit,
+rehearsed plans, spins, batch re-runs, and entry 16's timings again, waits, their ms and those
+that reached the limit), the end time, the wall time, the exit,
 the peak memory, the largest ledger file and the battery report. A part that stopped keeps the
 rows of the steps it finished, and its timer's counts.
 

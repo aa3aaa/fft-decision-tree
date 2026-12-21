@@ -1799,6 +1799,13 @@ TEST(SlotPart, EachPlannerIsCalledOnceUntimedThenThreeTimesTimed)
     EXPECT_EQ(machine::value(g.m.start, "time_limit_s"), "none");
     EXPECT_EQ(machine::value(g.m.start, "timer_pause_s"), "0.100");
     EXPECT_EQ(machine::value(g.m.start, "timer_piece_flags"), "1,2,3,5"); // entry 15
+    // Entry 16's values, with flag 4's h among the session's.
+    EXPECT_EQ(machine::value(g.m.start, "timer_load_window_s"), "1.000");
+    EXPECT_EQ(machine::value(g.m.start, "timer_wait_window_s"), "1.000");
+    EXPECT_EQ(machine::value(g.m.start, "timer_quiet_windows"), "5");
+    EXPECT_EQ(machine::value(g.m.start, "timer_wait_max_s"), "1800.000");
+    EXPECT_EQ(machine::value(g.m.start, "timer_timings"), "3");
+    EXPECT_FALSE(machine::value(g.m.start, "max_host_load").empty());
     EXPECT_EQ(machine::value(g.m.start, "build"), "1");
     ASSERT_EQ(d.run.power.size(), 3u); // the gate, before the planners, and the last
     EXPECT_EQ(d.run.power[1].kind, "length_start");
@@ -1832,8 +1839,9 @@ TEST(SlotPart, WhatB3mAndB4LeaveOutIsCounted)
     // Each has its ledger line (deviations 6 and 9).
     std::size_t pieces = 0, wholes = 0;
     for (const in_context::ledger_line &l : g.ledger) {
-        pieces += !l.none.empty() && l.what != "whole" ? 1 : 0;
-        wholes += !l.none.empty() && l.what == "whole" ? 1 : 0;
+        // A plan with no batch left is timed again (entry 16): its last timing counts.
+        pieces += l.counts && !l.none.empty() && l.what != "whole" ? 1 : 0;
+        wholes += l.counts && !l.none.empty() && l.what == "whole" ? 1 : 0;
     }
     EXPECT_GT(d.b3m_no_time, 0u);
     EXPECT_EQ(d.b3m_no_time, pieces);
@@ -2119,6 +2127,115 @@ TEST(SlotPart, APartPastItsTimeLimitStopsVoidUnderD)
     EXPECT_EQ(machine::value(end, "b4_choice_rank"), "none");
 }
 
+TEST(SlotPart, APlanTimedWhileOtherWorkRunsIsTimedAgainAndItsWaitIsInThePlanningTime)
+{
+    // Entry 16. Other work fills a core from the part's start to 2 s past its first planner call:
+    // B3m's first timed plan reads that load over the window from the part's start, waits it out
+    // in windows the watchdog hears, and is timed again once the Mac is quiet.
+    const options o = part_options(part_n());
+    std::uint64_t first_call = 0;
+    {
+        part_rig quiet;
+        part_data d;
+        ASSERT_EQ(drive_part(quiet, o, d), 0) << d.stopped;
+        first_call = quiet.first_call;
+        EXPECT_EQ(d.timed_again, 0u);
+        EXPECT_EQ(d.waits, 0u);
+        EXPECT_EQ(quiet.m.alive, 0);
+        for (const in_context::ledger_line &l : quiet.ledger) {
+            EXPECT_EQ(l.timing, 1);
+            EXPECT_TRUE(l.counts);
+            EXPECT_EQ(l.load_read, l.rehearsed.empty() && l.none.rfind("no plan", 0) != 0);
+            if (l.load_read) {
+                EXPECT_NEAR(l.load, 0.1, 0.02) << l.piece; // the fake's own background
+            }
+        }
+    }
+    part_rig g;
+    g.m.busy.push_back({g.m.t0, first_call + ticks_for(2.0)});
+    part_data d;
+    ASSERT_EQ(drive_part(g, o, d), 0) << d.stopped;
+    std::size_t again = 0, at = 0;
+    for (std::size_t k = 0; k < g.ledger.size(); ++k) {
+        if (!g.ledger[k].counts) {
+            ++again;
+            at = k;
+        }
+    }
+    ASSERT_EQ(again, 1u);
+    const in_context::ledger_line &first = g.ledger[at], &next = g.ledger[at + 1];
+    EXPECT_GT(first.load, 0.5);
+    EXPECT_EQ(next.piece, first.piece);
+    EXPECT_EQ(next.timing, 2);
+    EXPECT_EQ(next.wait.end, "quiet");
+    EXPECT_GE(next.wait.windows, 5);
+    EXPECT_LE(next.load, 0.5);
+    EXPECT_TRUE(next.counts);
+    EXPECT_EQ(g.m.alive, next.wait.windows); // each window counts as a batch ending
+    const std::int64_t ms = std::llround(next.wait.seconds * 1000.0);
+    EXPECT_EQ(d.timed_again, 1u);
+    EXPECT_EQ(d.waits, 1u);
+    EXPECT_EQ(d.wait_timeouts, 0u);
+    EXPECT_EQ(d.wait_ms, ms);
+    // The wait is inside B3m's planning time, and so in B4's as written; B4's own has none.
+    const planning_row &b3 = d.planning[d.planning.size() - 3];
+    const planning_row &own = d.planning[d.planning.size() - 2];
+    const planning_row &b4 = d.planning.back();
+    ASSERT_EQ(b3.role, "b3m");
+    EXPECT_EQ(b3.wait_ms, ms);
+    EXPECT_EQ(own.wait_ms, 0);
+    EXPECT_EQ(b4.wait_ms, ms);
+    EXPECT_GT(b3.ns[0], static_cast<double>(ms) * 1e6);
+    for (std::size_t k = 0; k + 3 < d.planning.size(); ++k) {
+        EXPECT_EQ(d.planning[k].wait_ms, 0) << d.planning[k].role;
+    }
+    const aa::key_values end = part_end_record(d, o.n, "2026-12-21T00:00:00Z", 1.0, 0);
+    EXPECT_EQ(machine::value(end, "timed_again"), "1");
+    EXPECT_EQ(machine::value(end, "waits"), "1");
+    EXPECT_EQ(machine::value(end, "wait_ms"), std::to_string(ms));
+    EXPECT_EQ(machine::value(end, "wait_timeouts"), "0");
+}
+
+TEST(SlotPart, APartNeedsTheWatchdogsHookBeforeAnythingRuns)
+{
+    // Entry 16's waits write no ledger line, so their windows beat the heartbeat through alive.
+    part_rig g;
+    hooks h = fake_hooks(g.m);
+    h.alive = nullptr;
+    part_data d;
+    EXPECT_THROW(
+        run_part(table(), part_options(part_n()), "/Users/someone", g.m.t0, h, g.hooks(), d),
+        std::logic_error);
+    EXPECT_EQ(g.m.start.size(), 0u);
+    EXPECT_TRUE(g.ledger.empty());
+}
+
+TEST(SlotPart, APartPastItsTimeLimitDuringAWaitStopsThere)
+{
+    // Other work that never ends: the wait would last 30 minutes, but the limit, checked at each
+    // window, stops the part a minute in.
+    options o = part_options(part_n());
+    std::uint64_t first_call = 0;
+    {
+        part_rig quiet;
+        part_data d;
+        ASSERT_EQ(drive_part(quiet, o, d), 0) << d.stopped;
+        first_call = quiet.first_call;
+    }
+    part_rig g;
+    g.m.busy.push_back({g.m.t0, ~0ULL});
+    o.time_limit_s = ticks_to_ns(first_call - g.m.t0) / 1e9 + 60;
+    part_data d;
+    EXPECT_EQ(drive_part(g, o, d), kTimeLimitExit);
+    EXPECT_NE(d.stopped.find("time limit"), std::string::npos) << d.stopped;
+    EXPECT_TRUE(d.void_d);
+    EXPECT_GE(g.m.alive, 55);
+    EXPECT_LE(g.m.alive, 61);
+    ASSERT_FALSE(g.ledger.empty());
+    EXPECT_FALSE(g.ledger.back().counts); // stopped in the wait after it
+    EXPECT_EQ(d.waits, 0u);               // no timing came after a wait
+}
+
 TEST(SlotPart, APlannerGivingOtherBytesStopsThePart)
 {
     part_rig g;
@@ -2231,11 +2348,13 @@ TEST(SlotPart, RowsAsText)
     r.role = "b0";
     r.sha256 = std::string(64, 'a');
     r.ns = {3.0, 1.0, 2.0};
-    EXPECT_EQ(r.format(), "48\tb0\t" + std::string(64, 'a') + "\t2.000\t3.000;1.000;2.000\t0\t-");
+    EXPECT_EQ(r.format(),
+              "48\tb0\t" + std::string(64, 'a') + "\t2.000\t3.000;1.000;2.000\t0\t0\t-");
     r.ns.clear();
     r.note = "no plan (a\tb)";
-    EXPECT_EQ(r.format(), "48\tb0\t" + std::string(64, 'a') + "\tNA\t-\t0\tno plan (a b)");
-    EXPECT_EQ(planning_row::header(), "n\trole\tsha256\tmedian_ns\tns\tspins\tnote");
+    r.wait_ms = 5012;
+    EXPECT_EQ(r.format(), "48\tb0\t" + std::string(64, 'a') + "\tNA\t-\t0\t5012\tno plan (a b)");
+    EXPECT_EQ(planning_row::header(), "n\trole\tsha256\tmedian_ns\tns\tspins\twait_ms\tnote");
     check_row c{48, "b4", 2, {std::string(64, 'b'), 3, 2e-15, 5e-17, "pass"}};
     EXPECT_EQ(c.format(), "48\tb4\t2\t" + std::string(64, 'b') + "\t3\t2e-15\t5e-17\tpass");
 }

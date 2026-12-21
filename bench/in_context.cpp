@@ -11,6 +11,8 @@
 #include <cinttypes>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -108,12 +110,24 @@ std::string or_dash(const std::string &s)
     return s.empty() ? "-" : s;
 }
 
+// v in fixed point with at least 3 decimals and as many more as reading it back with strtod needs
+// to give v itself: the reader then judges flag 4 on the value the timer judged.
+std::string exact(double v)
+{
+    for (int decimals = 3;; ++decimals) {
+        const std::string s = fixed(v, decimals);
+        if (std::strtod(s.c_str(), nullptr) == v || decimals >= 40) {
+            return s;
+        }
+    }
+}
+
 } // namespace
 
 std::string ledger_header()
 {
     return "n\twhat\tpiece\tcontext\tmaps\thash\theader\tops\tzeros\trehearsed\tm\tprobe\tns\tps"
-           "\ttries\tnone";
+           "\ttries\tnone\ttiming\tload\twait\tcounts";
 }
 
 std::string ledger_text(const ledger_line &l)
@@ -142,7 +156,18 @@ std::string ledger_text(const ledger_line &l)
            u(static_cast<std::uint64_t>(l.t.probe_doublings)) + "\t" +
            (timed ? fixed(*l.t.ns, 3) : "NA") + "\t" +
            (timed ? u(static_cast<std::uint64_t>(std::llround(*l.t.ns * 1000.0))) : "NA") + "\t" +
-           or_dash(tries) + "\t" + or_dash(l.none);
+           or_dash(tries) + "\t" + or_dash(l.none) + "\t" +
+           u(static_cast<std::uint64_t>(l.timing)) + "\t" +
+           (!l.load_read             ? std::string("-")
+            : !std::isfinite(l.load) ? std::string("NA")
+                                     : exact(l.load)) +
+           "\t" +
+           (l.wait.end == "none"
+                ? std::string("-")
+                : l.wait.end + ":" +
+                      u(static_cast<std::uint64_t>(std::llround(l.wait.seconds * 1000.0))) + ":" +
+                      u(static_cast<std::uint64_t>(l.wait.windows))) +
+           "\t" + (l.counts ? "1" : "0");
 }
 
 unsigned flags_of(procedure)
@@ -194,6 +219,52 @@ timing time_plan(const candidate &c, procedure p, ref::SplitMix64 &rng, const ti
     }
     t.ns = combine(std::move(left));
     return t;
+}
+
+double load_history::read(std::uint64_t from, const load_sample &end, double window_s)
+{
+    const double need_ns = window_s * 1e9;
+    const auto opens = [&](const load_sample &s) {
+        return s.t <= from && s.t <= end.t && ticks_to_ns(end.t - s.t) >= need_ns;
+    };
+    // The samples are in time order, so those that can open the window come first.
+    while (s_.size() >= 2 && opens(s_[1])) {
+        s_.pop_front();
+    }
+    const double load = !s_.empty() && opens(s_.front()) ? host_load(s_.front().c, end.c)
+                                                         : std::numeric_limits<double>::infinity();
+    s_.push_back(end);
+    return load;
+}
+
+quiet_wait spin_until_quiet(const bench_env &e, const timer_config &cfg, load_sample last,
+                            load_history &history,
+                            const std::function<void(const quiet_window &)> &each)
+{
+    quiet_wait w;
+    const std::uint64_t t0 = last.t;
+    int quiet = 0;
+    for (;;) {
+        e.spin(cfg.wait_window_s);
+        const load_sample next{e.now(), e.cpu()};
+        history.add(next);
+        ++w.windows;
+        const double load = host_load(last.c, next.c);
+        quiet = load <= cfg.th.max_host_load ? quiet + 1 : 0;
+        w.seconds = ticks_to_ns(next.t - t0) / 1e9;
+        last = next;
+        if (each) {
+            each({w.windows, load, quiet});
+        }
+        if (quiet >= cfg.quiet_windows) {
+            w.end = "quiet";
+            return w;
+        }
+        if (w.seconds >= cfg.wait_max_s) {
+            w.end = "timeout";
+            return w;
+        }
+    }
 }
 
 timing rehearse_plan(const candidate &c, ref::SplitMix64 &rng, const timer_config &cfg,
@@ -332,6 +403,18 @@ timer::timer(std::uint64_t n, const timer_options &o, timer_hooks h, ref::SplitM
     if (!h_.make_factory || (o_.rehearsal && !h_.estimate_ns) || !h_.ledger) {
         throw std::invalid_argument("fcp::bench::in_context::timer: a hook is missing");
     }
+    if (o_.cfg.timings < 1 || o_.cfg.quiet_windows < 1 || !(o_.cfg.wait_window_s > 0) ||
+        !(o_.cfg.load_window_s > 0) || !(o_.cfg.wait_max_s >= 0)) {
+        throw std::invalid_argument("fcp::bench::in_context::timer: entry 16's values");
+    }
+    // The history opens as a length's does in the harness: a sample, then a spin of the window, so
+    // that the first timing has a sample old enough behind it.
+    if (o_.since) {
+        history_.add(*o_.since);
+    } else {
+        history_.add({h_.env.now(), h_.env.cpu()});
+        h_.env.spin(o_.cfg.load_window_s);
+    }
 }
 
 std::optional<pm::cost_t> timer::piece(const pm::piece_ref &p, const pm::shape_list &s)
@@ -416,15 +499,38 @@ std::optional<pm::cost_t> timer::run(ledger_line &line, const format::plan &p,
                       0};
     if (!line.rehearsed.empty()) {
         line.t = rehearse_plan(c, rng_, o_.cfg, h_.estimate_ns(p), stand_in_ns(p));
+        history_.add({h_.env.now(), h_.env.cpu()}); // it ran: a sample for the windows after it
         ++rehearsed_;
+        if (!line.t.ns) {
+            line.none = "no m: the probe found none";
+        }
+        h_.ledger(line);
     } else {
-        line.t = time_plan(c, how, rng_, o_.cfg, o_.ref, h_.env);
         ++timed_;
+        // Entry 16: timed again after a wait while its host load was over h or it has no batch
+        // left, up to cfg.timings times; the last timing counts.
+        for (line.timing = 1;; ++line.timing) {
+            // A sample at the probe: a timing of the window or longer is read over itself.
+            const std::uint64_t from = h_.env.now();
+            history_.add({from, h_.env.cpu()});
+            line.t = time_plan(c, how, rng_, o_.cfg, o_.ref, h_.env);
+            const load_sample end{h_.env.now(), h_.env.cpu()};
+            line.load_read = true;
+            line.load = history_.read(from, end, o_.cfg.load_window_s);
+            const bool flag4 = !(line.load <= o_.cfg.th.max_host_load);
+            const bool lost = line.t.m != 0 && !line.t.ns;
+            line.counts = !(flag4 || lost) || line.timing >= o_.cfg.timings;
+            line.none = line.t.ns       ? ""
+                        : line.t.m == 0 ? "no m: the probe found none"
+                                        : "no batch left";
+            h_.ledger(line);
+            if (line.counts) {
+                break;
+            }
+            ++again_;
+            line.wait = spin_until_quiet(h_.env, o_.cfg, end, history_, h_.window);
+        }
     }
-    if (!line.t.ns) {
-        line.none = line.t.m == 0 ? "no m: the probe found none" : "no batch left";
-    }
-    h_.ledger(line);
     if (!line.t.ns) {
         return std::nullopt;
     }

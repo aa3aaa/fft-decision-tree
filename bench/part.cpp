@@ -83,7 +83,7 @@ std::string at(const std::string &role, std::uint64_t n)
 
 std::string planning_row::header()
 {
-    return "n\trole\tsha256\tmedian_ns\tns\tspins\tnote";
+    return "n\trole\tsha256\tmedian_ns\tns\tspins\twait_ms\tnote";
 }
 
 std::string planning_row::format() const
@@ -94,7 +94,7 @@ std::string planning_row::format() const
     }
     return std::to_string(n) + "\t" + role + "\t" + sha256 + "\t" +
            (ns.empty() ? kNA : fmt(median(ns), 3)) + "\t" + (runs.empty() ? "-" : runs) + "\t" +
-           std::to_string(spins) + "\t" + field(note);
+           std::to_string(spins) + "\t" + std::to_string(wait_ms) + "\t" + field(note);
 }
 
 std::string check_row::header()
@@ -195,6 +195,12 @@ aa::key_values part_start_record(const options &o, const binary_facts &bin,
     // Entry 15: the flags a piece's batches take, which the reader checks each try against.
     kv.emplace_back("timer_piece_flags",
                     flag_numbers(in_context::flags_of(in_context::procedure::piece)));
+    // Entry 16: the load check and the wait, with flag 4's h (max_host_load, above).
+    kv.emplace_back("timer_load_window_s", fmt(tc.load_window_s, 3));
+    kv.emplace_back("timer_wait_window_s", fmt(tc.wait_window_s, 3));
+    kv.emplace_back("timer_quiet_windows", std::to_string(tc.quiet_windows));
+    kv.emplace_back("timer_wait_max_s", fmt(tc.wait_max_s, 3));
+    kv.emplace_back("timer_timings", std::to_string(tc.timings));
     kv.emplace_back("rehearsal_ns_per_count", o.eval ? "none (eval mode rehearses no plan)"
                                                      : sig(in_context::kRehearsalNsPerCount));
     kv.emplace_back("planning_runs", std::to_string(kPlanningRuns));
@@ -244,6 +250,10 @@ aa::key_values part_end_record(const part_data &d, std::uint64_t n, const std::s
             {"rehearsed", std::to_string(d.rehearsed)},
             {"spins", std::to_string(d.spins)},
             {"batch_reruns", std::to_string(d.batch_reruns)},
+            {"timed_again", std::to_string(d.timed_again)},
+            {"waits", std::to_string(d.waits)},
+            {"wait_ms", std::to_string(d.wait_ms)},
+            {"wait_timeouts", std::to_string(d.wait_timeouts)},
             {"ended_utc", ended_utc},
             {"wall_s", fmt(wall_s, 3)},
             {"exit", std::to_string(exit)}};
@@ -285,6 +295,10 @@ int run_part(const length_table &t, const options &o, const std::string &home,
             h.say(clockdiag::redact_home(s, home));
         }
     };
+    if (!h.alive) {
+        // Entry 16's waits end no batch and write no ledger line: each window beats through it.
+        throw std::logic_error("run_part: a part needs hooks::alive");
+    }
     ref::SplitMix64 rng(seed_of(o));
     opened op;
     const start_values start = [&](const opened &got, aa::key_values &kv, std::string &why) {
@@ -328,6 +342,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
     std::vector<planning_row> after_checks;
     // The timer outlives the steps, so that a part that stops still counts what it ran.
     std::size_t spins = 0;
+    std::int64_t wait_ms = 0;
     std::optional<in_context::timer> tm;
     int exit = 0;
     try {
@@ -404,6 +419,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         to.inverse = false;
         to.wholes = in_context::procedure::piece;
         to.ref = d.run.sp.ref;
+        to.cfg.th = session_of(o).th; // the start record's thresholds, flag 4's h among them
         in_context::timer_hooks th;
         th.env = h.env;
         th.make_factory = p.make_factory;
@@ -413,7 +429,23 @@ int run_part(const length_table &t, const options &o, const std::string &home,
             spins += spins_of(l);
             d.spins += spins_of(l);
             d.batch_reruns += reruns_of(l);
+            if (l.wait.end != "none") {
+                const std::int64_t ms = std::llround(l.wait.seconds * 1000.0);
+                wait_ms += ms;
+                d.wait_ms += ms;
+                ++d.waits;
+                d.wait_timeouts += l.wait.end == "timeout" ? 1 : 0;
+            }
+            d.timed_again += l.counts ? 0 : 1;
             p.ledger(l);
+            check_limit();
+        };
+        // Entry 16: no batch ends during a wait, so each window counts as one for the watchdog,
+        // and the time limit is checked as at a ledger line.
+        th.window = [&](const quiet_window &) {
+            if (h.alive) {
+                h.alive();
+            }
             check_limit();
         };
         tm.emplace(n, to, th, rng);
@@ -425,6 +457,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         r3.role = "b3m";
         r3.ns.push_back(ns_since(a));
         r3.spins = spins;
+        r3.wait_ms = wait_ms;
         d.b3m_pieces = b3.pieces;
         if (b3.planned) {
             r3.sha256 = sha256_hex(format::serialize(b3.plan));
@@ -438,6 +471,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         p.flush(d);
 
         spins = 0;
+        wait_ms = 0;
         tm->set_wholes(in_context::procedure::whole);
         a = h.env.now();
         const pm::b4_result b4 = pm::b4(n, false, false, *tm);
@@ -446,11 +480,13 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         r4.role = "b4_own";
         r4.ns.push_back(ns_since(a));
         r4.spins = spins;
+        r4.wait_ms = wait_ms;
         planning_row rb;
         rb.n = n;
         rb.role = "b4";
         rb.ns.push_back(r3.ns.front() + r4.ns.front());
         rb.spins = r3.spins + r4.spins;
+        rb.wait_ms = r3.wait_ms + r4.wait_ms;
         d.b4_plans = b4.ranked.size();
         count_left_out(b3, b4, d);
         after_checks = {r4, rb};

@@ -196,6 +196,20 @@ says:
   - **The time** is per call, over the batches not still flagged: of 3 the middle one, of 2 their
     mean, of 1 that one. The DP takes it in ps, rounded. With no batch left, or no m (no batch of
     the probe reached 100 µs), the plan has no time (§4).
+- **Other programs' work** (entry 16), for every plan the timer times, not one it rehearses. When
+  its last batch ends, host load is read as flag 4's is (`load_history`): from the latest sample at
+  or before its probe that is at least 1 s before that end. The timer takes a sample at each probe
+  and as each plan it runs ends, so a timing of 1 s or more is read over itself. It opens as the
+  harness opens a length, with a sample and a spin of 1 s, before B3m's clock starts. h is the
+  session's (`max_host_load` in the start record), and the ledger writes a load with as many
+  decimals as reading it back needs to give the value the timer judged. Over h (0.5 cores), or
+  with no batch left, the plan is timed again from its probe after a wait (`spin_until_quiet`):
+  the timer spins in windows of 1 s until 5 in a row are at or under h, or for 30 minutes. A plan
+  is timed at most 3 times, and its last timing gives its time, even with flag 4. Each timing is a
+  ledger line with its host load, the wait before it and whether it counts. Each window of a wait
+  beats the watchdog's heartbeat and checks the part's time limit. The values are in the start
+  record (`timer_load_window_s`, `timer_wait_window_s`, `timer_quiet_windows`, `timer_wait_max_s`,
+  `timer_timings`).
 - **Before a piece runs**, its plan's own ops must have the shapes the DP costs (`same_shapes`).
   If not, the timer throws: the DP and the plan would disagree, which is a bug, not a piece with
   no time. A piece with no plan (`unlowerable`) has no time.

@@ -59,10 +59,12 @@ struct planning_row {
     std::string sha256 = "-"; // the plan's; "-" for none and for vDSP
     std::vector<double> ns;   // the timed calls' times, in order
     std::size_t spins = 0;    // deviation 4's spins in them, counted from the ledger
+    std::int64_t wait_ms = 0; // entry 16's waits in them, from the ledger, each rounded to ms
     std::string note;         // why there is no plan; "" with one
 
     static std::string header();
-    // n, role, sha256, the median of ns (3 decimals), ns ';'-separated, spins, note ("-" for "").
+    // n, role, sha256, the median of ns (3 decimals), ns ';'-separated, spins, wait_ms, note ("-"
+    // for "").
     std::string format() const;
 };
 
@@ -84,6 +86,10 @@ struct part_data {
     std::vector<list_row> plans;    // B3m's and B4's choices as plan-list lines (role b3m, b4)
     std::vector<std::string> notes; // a planner, B3m or B4 with no plan at n, and why
     std::size_t ledger_lines = 0, timed = 0, rehearsed = 0, spins = 0, batch_reruns = 0;
+    // Entry 16: the timings after which a plan was timed again, the waits, their total (each
+    // rounded to ms, as the ledger has them) and those that reached the limit.
+    std::size_t timed_again = 0, waits = 0, wait_timeouts = 0;
+    std::int64_t wait_ms = 0;
     std::size_t b3m_pieces = 0, b4_plans = 0;
     // What B3m and B4 left out (deviations 6 and 9): the pieces and root trees with no time, and
     // B4's plans or top-level choices that have no plan in format v1.
