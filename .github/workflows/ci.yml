@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       macos:
-        description: Run the macOS job
+        description: Run the macOS jobs
         type: boolean
         default: true
       exit_full:
@@ -123,7 +123,9 @@ jobs:
           cmake --preset ci-linux-asan
           grep -qx 'FCP_SANITIZE:BOOL=ON' build/ci-linux-asan/CMakeCache.txt
           cmake --build --preset ci-linux-asan
-          ctest --preset ci-linux-asan
+          # One test at a time, this step took up to 25 of the job's 30 minutes. The slowest test
+          # takes 95 to 121 s even so, and the presets stop one at 120 s: that limit is raised.
+          ctest --preset ci-linux-asan -j 4 --timeout 300
           tools/require_tests.sh ci-linux-asan canary_asan canary_ubsan core_is_instrumented \
             canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 fuzz_replay \
             ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
@@ -225,11 +227,17 @@ jobs:
       - run: cmake --build --preset ci-linux
       - run: ctest --preset ci-linux-exit-full -j 4 -I ${{ matrix.shard }},,4
 
-  # On main and on demand only: its minutes counted 10x while the repository was private. With the
-  # exit sweep the job took 17 of its old 20 minutes, so the limit is 30.
+  # On main and on demand only: its minutes counted 10x while the repository was private. No branch
+  # waits for it, so look at main's run after a merge. As one job it passed its 30 minutes on every
+  # push to main from 9 to 22 Dec 2026, and what came last did not run. Now each part is a job of
+  # its own, and the tests run three at a time (the runner has three cores).
   macos:
     needs: scope
     if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.macos) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.results_only != 'true')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [debug, asan, bounds-safety]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -257,11 +265,13 @@ jobs:
       - name: Toolchain
         run: command -v ninja >/dev/null || brew install ninja
       - name: Debug build and tests
+        if: matrix.part == 'debug'
         run: |
           cmake --preset dev
           cmake --build --preset dev
-          ctest --preset dev
+          ctest --preset dev -j 3 --timeout 300
       - name: Core is freestanding and vectorised (Mach-O, Release)
+        if: matrix.part == 'bounds-safety'
         # Built for the M4 but not run: the runner's CPU may lack instructions -mcpu=apple-m4 emits.
         run: |
           cmake --preset release
@@ -269,15 +279,17 @@ jobs:
           tools/check_freestanding.sh build/release/core/libfcp_core.a
           tools/check_vectorised.sh build/release/core/libfcp_core.a
       - name: ASan + UBSan (with canaries and the core instrumentation check)
+        if: matrix.part == 'asan'
         run: |
           cmake --preset asan
           grep -qx 'FCP_SANITIZE:BOOL=ON' build/asan/CMakeCache.txt
           cmake --build --preset asan
-          ctest --preset asan
+          ctest --preset asan -j 3 --timeout 300
           tools/require_tests.sh asan canary_asan canary_ubsan core_is_instrumented \
             canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 fuzz_replay \
             ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
       - name: -fbounds-safety core (with the trap canary and the fuzz replay)
+        if: matrix.part == 'bounds-safety'
         run: |
           cmake --preset bounds-safety
           grep -qx 'FCP_BOUNDS_SAFETY:BOOL=ON' build/bounds-safety/CMakeCache.txt
