@@ -36,7 +36,30 @@ env:
   FUZZ_SECONDS: "60"
 
 jobs:
+  # docs/prereg.md section 2: pushes that change only results/raw/, results/eval/ or
+  # docs/prereg-provenance.md run only the diff check and the provenance check, which are lint's.
+  # Every other job, and the rest of lint, asks this one. A job that does not run counts as passed
+  # for a required check, so each asks "is it not 'true'" under !cancelled(): when this job fails or
+  # says nothing, everything runs. A tag that needs a full run on such a commit dispatches one.
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      results_only: ${{ steps.scope.outputs.results_only }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # main's commits, to see where the branch left it
+          filter: blob:none
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: tools/ci_scope.sh "$EVENT" "$GITHUB_REF" "$BEFORE" "$GITHUB_SHA" >>"$GITHUB_OUTPUT"
+
   linux-clang:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.results_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -82,6 +105,8 @@ jobs:
         run: tools/check_freestanding.sh build/ci-linux/core/libfcp_core.a
 
   linux-sanitize:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.results_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -129,6 +154,8 @@ jobs:
   # itself, with the compile commands of the sanitizer build. Then the rule witnesses and the planner
   # bug injection, whose tables (docs/rule-witnesses.tsv, docs/planner-bugs.tsv) must be today's too.
   verifier:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.results_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -157,6 +184,8 @@ jobs:
   # CBMC's bounded proof of fcp_load, with its controls. The release package, pinned by its digest:
   # Ubuntu's own cbmc is several major versions older than the one the proof was written against.
   cbmc:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.results_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -199,7 +228,8 @@ jobs:
   # On main and on demand only: its minutes counted 10x while the repository was private. With the
   # exit sweep the job took 17 of its old 20 minutes, so the limit is 30.
   macos:
-    if: (github.event_name == 'workflow_dispatch' && inputs.macos) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: scope
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.macos) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.results_only != 'true')) }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -256,6 +286,8 @@ jobs:
           tools/require_tests.sh bounds-safety canary_bounds_safety fuzz_replay
 
   lint:
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -263,6 +295,7 @@ jobs:
         with:
           fetch-depth: 0 # the provenance check reads every commit
       - name: Tools
+        if: needs.scope.outputs.results_only != 'true'
         run: |
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y -qq ninja-build clang-18
@@ -279,28 +312,40 @@ jobs:
           tools/check_provenance.sh
           tools/check_provenance.sh --history
       - name: Self-tests of the checks
+        if: needs.scope.outputs.results_only != 'true'
         run: CC=clang-18 tools/selftest.sh
       - name: No golden file has changed since format v1 was frozen
+        if: needs.scope.outputs.results_only != 'true'
         run: tools/check_golden.sh
       - name: No frozen path differs from model-v1 until freeze-end
+        # A fix found during the freeze goes on the branch post-freeze, where docs/prereg.md
+        # section 5 has CI skip this check.
+        if: github.ref != 'refs/heads/post-freeze'
         run: tools/check_frozen.sh
       - name: Pre-registered lengths match their generator
+        if: needs.scope.outputs.results_only != 'true'
         run: python3 -I tools/gen_lengths.py --check
       - name: Codelets match their generator, and the generator's graphs are correct
+        if: needs.scope.outputs.results_only != 'true'
         run: |
           python3 -I tools/gen_codelets.py --check
           python3 -I tools/gen_codelets.py --selftest
       - name: Self-tests of the format model and the four lowerings
+        if: needs.scope.outputs.results_only != 'true'
         run: |
           python3 -I tools/fmt_model.py
           for f in tools/lowerings/lower_*.py; do python3 -I "$f"; done
       - name: z3 proves the bounds lemmas
+        if: needs.scope.outputs.results_only != 'true'
         run: CC=clang-18 tools/check_proofs.sh
       - name: Format
+        if: needs.scope.outputs.results_only != 'true'
         run: tools/check_format.sh
       - name: Core source rules
+        if: needs.scope.outputs.results_only != 'true'
         run: tools/check_core_rules.sh
       - name: clang-tidy 21 on the core
+        if: needs.scope.outputs.results_only != 'true'
         run: |
           "$CLANG_TIDY" --version
           # The gate relies on the out-of-bounds analyzer; fail if this clang-tidy lacks it.

@@ -283,3 +283,10 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the figures and tables, ahead of M5 ([figures.md](figures.md)): `tools/plot.py` draws the reports
   of `fcp_gate` and `fcp_outcomes`, as the prereg is written and with the deviations, and refuses a
   report that does not go with its times table. It has run on made-up tables only.
+- the three architecture case studies, ahead of M5 ([architecture-notes.md](architecture-notes.md)),
+  from Stage A's data and the release build's machine code: the floating-point units alone predict
+  the radix-8 loop to 3%, the stride sweep's cliff is the L1's 8 ways, and there is no cliff at a
+  page.
+- CI's short path (`docs/prereg.md` §2): a push that changes only `results/raw/`, `results/eval/` or
+  `docs/prereg-provenance.md` runs only the diff check and the provenance check
+  (`tools/ci_scope.sh`), and the branch `post-freeze` skips the diff check, as §5 has it.
