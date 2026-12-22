@@ -32,7 +32,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=266
+expected=279
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -1067,6 +1067,79 @@ frozen_prereg=$(sed -n '/git diff --quiet model-v1 --$/,/results\/prereg`/p' "$r
 frozen_script=$(sed -n 's/^paths="\(.*\)"$/\1/p' "$root/tools/check_frozen.sh")
 expect pass "frozen: the path list is docs/prereg.md's, word for word" \
     sh -c '[ -n "$1" ] && [ "$1" = "$2" ]' _ "$frozen_script" "$frozen_prereg"
+
+# ---- ci_scope.sh: which pushes run only the diff check and the provenance check ----------------
+S="$tmp/scope"
+# scope true|false EVENT REF BEFORE: ci_scope.sh's answer for the commit that $S is at.
+scope() {
+    [ "$(cd "$S" && tools/ci_scope.sh "$2" "$3" "$4" "$(git rev-parse HEAD)")" = "results_only=$1" ]
+}
+# branch NAME: a new branch that leaves main where origin/main is.
+branch() { git -C "$S" checkout -q -f -b "$1" refs/remotes/origin/main; }
+rm -rf "$S" && mkdir -p "$S/tools"
+cp "$root/tools/ci_scope.sh" "$S/tools/"
+git -C "$S" init -q
+git -C "$S" checkout -q -b main
+git -C "$S" add tools
+stage "$S" core/a.c 'a\n'
+stage "$S" results/prereg/lengths.tsv 'n\n'
+stage "$S" docs/prereg-provenance.md 'p\n'
+gcommit "$S" -m base
+main0=$(git -C "$S" rev-parse HEAD)
+git -C "$S" update-ref refs/remotes/origin/main "$main0"
+stage "$S" results/raw/S1-1/start.tsv 'x\n'
+gcommit "$S" -m 'main: a start record'
+main1=$(git -C "$S" rev-parse HEAD)
+expect pass "scope: main, a push of raw results" scope true push refs/heads/main "$main0"
+expect pass "scope: the same push by hand runs everything" \
+    scope false workflow_dispatch refs/heads/main "$main0"
+expect pass "scope: main, the commit before the push is not known" \
+    scope false push refs/heads/main 0000000000000000000000000000000000000000
+expect pass "scope: main, no commit before the push is given" scope false push refs/heads/main ''
+stage "$S" core/a.c 'b\n'
+stage "$S" results/raw/S1-1/end.tsv 'x\n'
+gcommit "$S" -m 'main: results and code'
+expect pass "scope: main, a push of results and code" scope false push refs/heads/main "$main1"
+branch raw/S1
+expect pass "scope: a branch with nothing on it" scope false push refs/heads/raw/S1 ''
+stage "$S" results/raw/S1-1/start.tsv 'x\n'
+stage "$S" results/eval/e-slots.tsv 'x\n'
+stage "$S" docs/prereg-provenance.md 'q\n'
+gcommit "$S" -m 'all three places'
+expect pass "scope: a branch that changes the three places alone" \
+    scope true push refs/heads/raw/S1 "$main0"
+branch mixed
+stage "$S" core/a.c 'c\n'
+gcommit "$S" -m code
+code=$(git -C "$S" rev-parse HEAD)
+stage "$S" results/raw/S1-1/start.tsv 'x\n'
+gcommit "$S" -m results
+expect pass "scope: a branch whose last push alone is results" \
+    scope false push refs/heads/mixed "$code"
+branch prereg
+stage "$S" results/prereg/lengths.tsv 'm\n'
+gcommit "$S" -m prereg
+expect pass "scope: a pre-registered file is not a result" scope false push refs/heads/prereg ''
+branch alike
+stage "$S" results/rawer/x.tsv 'x\n'
+gcommit "$S" -m alike
+expect pass "scope: a directory whose name only starts the same" scope false push refs/heads/alike ''
+branch moved
+mkdir -p "$S/results/raw"
+git -C "$S" mv core/a.c results/raw/a.c
+gcommit "$S" -m moved
+expect pass "scope: a source file moved among the results" scope false push refs/heads/moved ''
+git -C "$S" checkout -q -f --orphan alone "$main0"
+gcommit "$S" -m alone
+expect pass "scope: a branch with no commit in common with main" scope false push refs/heads/alone ''
+# The three places against the sentence of docs/prereg.md that names them.
+scope_prereg=$(tr '\n' ' ' <"$root/docs/prereg.md" | sed 's/  */ /g' |
+    sed -n 's/.*Pushes that change only \(.*\) run only the diff check and the provenance check.*/\1/p' |
+    tr -d '`,' | sed 's/ or / /')
+scope_script=$(tr '\n' ' ' <"$root/tools/ci_scope.sh" | grep -o "':(exclude)[^']*'" |
+    sed "s/':(exclude)//; s/'//" | tr '\n' ' ' | sed 's/ $//')
+expect pass "scope: the places are docs/prereg.md's" \
+    sh -c '[ -n "$1" ] && [ "$1" = "$2" ]' _ "$scope_script" "$scope_prereg"
 
 # ---- check_proofs.sh: a lemma, a control or a constant that no longer holds fails ------------
 P="$tmp/proofs"
