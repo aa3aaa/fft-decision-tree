@@ -1,0 +1,69 @@
+# What -fbounds-safety costs the core (docs/architecture-notes.md section 4): b2_1's plan at the 16
+# train lengths of results/dev/rehearsal-lists/e1-lengths.txt, run and loaded by the core and by the
+# same core with the checks (bench/bounds.hpp).
+#     fcp_stageb --plans bench/bounds_plans.tsv --out DIR
+n	id	tree
+26	run	bounds:run stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+26	run-checked	bounds:run-checked stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+26	load	bounds:load stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+26	load-checked	bounds:load-checked stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+72	run	bounds:run stockham 72 dit [8 3 3]
+72	run-checked	bounds:run-checked stockham 72 dit [8 3 3]
+72	load	bounds:load stockham 72 dit [8 3 3]
+72	load-checked	bounds:load-checked stockham 72 dit [8 3 3]
+127	run	bounds:run rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+127	run-checked	bounds:run-checked rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+127	load	bounds:load rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+127	load-checked	bounds:load-checked rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+245	run	bounds:run stockham 245 dif [7 5 7]
+245	run-checked	bounds:run-checked stockham 245 dif [7 5 7]
+245	load	bounds:load stockham 245 dif [7 5 7]
+245	load-checked	bounds:load-checked stockham 245 dif [7 5 7]
+500	run	bounds:run stockham 500 dif [5 5 5 4]
+500	run-checked	bounds:run-checked stockham 500 dif [5 5 5 4]
+500	load	bounds:load stockham 500 dif [5 5 5 4]
+500	load-checked	bounds:load-checked stockham 500 dif [5 5 5 4]
+839	run	bounds:run rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+839	run-checked	bounds:run-checked rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+839	load	bounds:load rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+839	load-checked	bounds:load-checked rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+1621	run	bounds:run rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+1621	run-checked	bounds:run-checked rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+1621	load	bounds:load rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+1621	load-checked	bounds:load-checked rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+3181	run	bounds:run rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+3181	run-checked	bounds:run-checked rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+3181	load	bounds:load rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+3181	load-checked	bounds:load-checked rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+7149	run	bounds:run stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+7149	run-checked	bounds:run-checked stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+7149	load	bounds:load stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+7149	load-checked	bounds:load-checked stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+16384	run	bounds:run stockham 16384 dit [8 8 8 4 8]
+16384	run-checked	bounds:run-checked stockham 16384 dit [8 8 8 4 8]
+16384	load	bounds:load stockham 16384 dit [8 8 8 4 8]
+16384	load-checked	bounds:load-checked stockham 16384 dit [8 8 8 4 8]
+30161	run	bounds:run rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+30161	run-checked	bounds:run-checked rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+30161	load	bounds:load rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+30161	load-checked	bounds:load-checked rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+54880	run	bounds:run stockham 54880 dif [7 7 7 5 4 8]
+54880	run-checked	bounds:run-checked stockham 54880 dif [7 7 7 5 4 8]
+54880	load	bounds:load stockham 54880 dif [7 7 7 5 4 8]
+54880	load-checked	bounds:load-checked stockham 54880 dif [7 7 7 5 4 8]
+121501	run	bounds:run rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+121501	run-checked	bounds:run-checked rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+121501	load	bounds:load rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+121501	load-checked	bounds:load-checked rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+235298	run	bounds:run stockham 235298 dif [7 7 7 7 7 2 7]
+235298	run-checked	bounds:run-checked stockham 235298 dif [7 7 7 7 7 2 7]
+235298	load	bounds:load stockham 235298 dif [7 7 7 7 7 2 7]
+235298	load-checked	bounds:load-checked stockham 235298 dif [7 7 7 7 7 2 7]
+465761	run	bounds:run rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+465761	run-checked	bounds:run-checked rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+465761	load	bounds:load rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+465761	load-checked	bounds:load-checked rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+966056	run	bounds:run gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+966056	run-checked	bounds:run-checked gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+966056	load	bounds:load gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+966056	load-checked	bounds:load-checked gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))

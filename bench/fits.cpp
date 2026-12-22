@@ -62,6 +62,10 @@ fit_pair fit_seed(const length_table &t, int f, const std::vector<stageb::plan_s
             throw std::invalid_argument("fits: " + key_of(p.n, p.id) +
                                         " is a vDSP entry point, not a training plan");
         }
+        if (stageb::is_bounds(p)) {
+            throw std::invalid_argument("fits: " + key_of(p.n, p.id) +
+                                        " is a bounds line, not a training plan");
+        }
     }
     std::map<std::string, const cell_line *> by_key;
     for (const cell_line &c : cells) {

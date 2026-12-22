@@ -110,6 +110,31 @@ if(TARGET fcp_planner)
     FCP_STAGEB_BUILD_TYPE="$<CONFIG>"
     FCP_STAGEB_NATIVE=$<BOOL:${FCP_NATIVE}>)
 
+  # The core once more, to time what -fbounds-safety costs (bounds.hpp): fcp_core's own sources and
+  # flags with -fbounds-safety after them, and each of its functions renamed, so that both link into
+  # fcp_stageb. The two warnings are off for the reasons CMakeLists.txt gives. The builds whose
+  # fcp_core is itself instrumented have nothing to compare, and there fcp_stageb refuses the lines
+  # that ask for it.
+  check_c_compiler_flag(-fbounds-safety FCP_HAS_BOUNDS_SAFETY)
+  if(FCP_HAS_BOUNDS_SAFETY AND NOT (FCP_SANITIZE OR FCP_FUZZ OR FCP_MSAN OR FCP_BOUNDS_SAFETY))
+    get_target_property(_core_srcs fcp_core SOURCES)
+    get_target_property(_core_dir fcp_core SOURCE_DIR)
+    list(TRANSFORM _core_srcs PREPEND "${_core_dir}/")
+    add_library(fcp_core_checked STATIC ${_core_srcs})
+    target_include_directories(fcp_core_checked PRIVATE ${PROJECT_SOURCE_DIR}/include)
+    target_compile_options(fcp_core_checked PRIVATE $<TARGET_PROPERTY:fcp_core,COMPILE_OPTIONS>
+      -fbounds-safety -Wno-pass-failed -Wno-frame-larger-than)
+    foreach(_f abi_version arena_size codelet_run execute load plan_flags plan_n plan_work
+               plan_work_elems status_name)
+      target_compile_definitions(fcp_core_checked PRIVATE fcp_${_f}=fcp_checked_${_f})
+    endforeach()
+    add_library(fcp_bounds_lib STATIC bounds.cpp)
+    target_link_libraries(fcp_bounds_lib PUBLIC fcp_bench PRIVATE fcp_core_checked)
+    target_compile_options(fcp_bounds_lib PRIVATE ${FCP_WARNINGS})
+    target_link_libraries(fcp_stageb PRIVATE fcp_bounds_lib)
+    target_compile_definitions(fcp_stageb PRIVATE FCP_STAGEB_BOUNDS=1)
+  endif()
+
   # The Stage A prior (docs/fit.md section 2): B2's coefficients fitted to Stage A's plan cases,
   # from a run's cases.tsv. It times nothing: the features come from the plans, the times from
   # the file.

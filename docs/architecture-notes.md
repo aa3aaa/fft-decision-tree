@@ -13,12 +13,16 @@ another reason than it gives, and the third not at all.
   of the L1 cache. No plan the model picks has such a loop, and the scratch adapter is not why.
 - **§3**: there is no cliff at a stride of a page, and the model's page coefficient is 0.
 
+**§4** is not one of the three: it is what `-fbounds-safety` costs the core, which
+[plan.md](plan.md) §5 asks for in its item 5. Its session is built and has not run.
+
 `tools/arch_notes.py` makes the tables:
 
 ```
 python3 -I tools/arch_notes.py codelets build/release/core/libfcp_core.a
 python3 -I tools/arch_notes.py sets
 python3 -I tools/arch_notes.py chase
+python3 -I tools/arch_notes.py bounds CELLS_TSV
 ```
 
 ## The machine
@@ -282,6 +286,47 @@ agrees with the sweep, and no plan above has such a loop.
 
 A clean test would chase one node per page, so that the pages grow and the lines hardly do. Stage A
 has no such case. The answer would change no plan, so none is planned.
+
+## 4. What `-fbounds-safety` costs
+
+Status: **built, not timed.** What is below comes from the machine code alone.
+
+CI's macOS job builds the core with Apple clang's `-fbounds-safety` and replays the C tests and the
+fuzz corpus on it ([guarantee.md](guarantee.md)). There every access through a pointer is checked
+against the length that `include/fcp/annot.h` gives it, and a failed check stops the program. The
+release build does without, because the loader has already checked the plan. This is what
+the second line of defence would cost.
+
+**What is compared.** `fcp_core_checked` has the sources and flags of the release core, with
+`-fbounds-safety` added and its functions renamed (`bench/CMakeLists.txt`). So both cores are in one
+program, and are timed in the same shuffled rounds. The plans are `b2_1`'s at the 16 train lengths
+of E1's rehearsal ([rehearsals.md](rehearsals.md) §2). Four things are timed at each: the plan's run
+and its load, on each core. The two cores give the same bits, and the checked one stops at a read
+outside IN (`tests/bounds_test.cpp`).
+
+**What to expect: the loss of the vector loops, not only the checks.** The release build's two
+archives hold:
+
+| Core | Instructions | Traps | Two-wide floating-point instructions |
+|---|---|---|---|
+| release | 58 195 | 0 | 5 676 |
+| with `-fbounds-safety` | 92 415 | 100 | 0 |
+
+Each check is an exit from the loop to a trap. The compiler does not vectorise a loop with more than
+one early exit, and says so for all 66 codelet loops that ask for it. So where the release core's
+loop does two butterflies at a time, this one does one, and checks every access as well.
+
+**The session** is `fcp_stageb`'s ([stage-b.md](stage-b.md) §2), 11 rounds a length:
+
+```
+mkdir results/dev/bounds-1
+build/release/bench/fcp_stageb --plans bench/bounds_plans.tsv --out results/dev/bounds-1 \
+    --max-load15 1.5
+python3 -I tools/arch_notes.py bounds results/dev/bounds-1/cells.tsv
+```
+
+The last line prints the table that goes here: each length's run and load, their ratios with the
+checks, and the geometric means.
 
 ## What these notes do not show
 

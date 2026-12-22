@@ -354,10 +354,29 @@ if(APPLE)
   add_executable(fcp_stageb_tests stageb_test.cpp)
   target_link_libraries(fcp_stageb_tests PRIVATE fcp_stageb_lib GTest::gtest_main)
   target_include_directories(fcp_stageb_tests PRIVATE ${PROJECT_SOURCE_DIR}/planner)
-  target_compile_definitions(fcp_stageb_tests
-    PRIVATE FCP_VDSP_RULE_PLANS="${PROJECT_SOURCE_DIR}/bench/vdsp_rule_plans.tsv")
+  target_compile_definitions(fcp_stageb_tests PRIVATE
+    FCP_VDSP_RULE_PLANS="${PROJECT_SOURCE_DIR}/bench/vdsp_rule_plans.tsv"
+    FCP_BOUNDS_PLANS="${PROJECT_SOURCE_DIR}/bench/bounds_plans.tsv"
+    FCP_E1_LENGTHS="${PROJECT_SOURCE_DIR}/results/dev/rehearsal-lists/e1-lengths.txt"
+    FCP_S1_LIST="${PROJECT_SOURCE_DIR}/results/dev/rehearsal-lists/s1.tsv")
   target_compile_options(fcp_stageb_tests PRIVATE ${FCP_WARNINGS})
   gtest_discover_tests(fcp_stageb_tests DISCOVERY_MODE PRE_TEST)
+  # The core with -fbounds-safety beside the core without (bench/bounds.hpp), where the build has
+  # both: the same bits, the checks live, and no function of one called by the other. It times
+  # nothing.
+  if(TARGET fcp_bounds_lib)
+    add_executable(fcp_bounds_tests bounds_test.cpp)
+    target_link_libraries(fcp_bounds_tests PRIVATE fcp_stageb_lib fcp_bounds_lib GTest::gtest_main)
+    target_compile_definitions(fcp_bounds_tests
+      PRIVATE FCP_BOUNDS_PLANS="${PROJECT_SOURCE_DIR}/bench/bounds_plans.tsv")
+    target_compile_options(fcp_bounds_tests PRIVATE ${FCP_WARNINGS})
+    gtest_discover_tests(fcp_bounds_tests DISCOVERY_MODE PRE_TEST)
+    # Every fcp_ name that the archive defines or needs is a renamed one. One left out would be
+    # linked to fcp_core's, and the session would time the wrong code without a sign of it.
+    add_test(NAME checked_core_stands_alone COMMAND sh -c
+      "! nm \"$0\" | grep -E ' [TU] _fcp_' | grep -v ' _fcp_checked_' && nm \"$0\" | grep -q ' T _fcp_checked_execute$'"
+      $<TARGET_FILE:fcp_core_checked>)
+  endif()
   # fcp_slot's list, candidates, void rules and driver on a fake clock: it lowers train plans, and
   # times nothing.
   add_executable(fcp_slot_tests slot_test.cpp slot_list_test.cpp accuracy_file_test.cpp)

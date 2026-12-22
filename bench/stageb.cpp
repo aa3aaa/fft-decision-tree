@@ -143,11 +143,32 @@ vdsp::entry vdsp_entry_of(const plan_spec &p)
     throw std::invalid_argument("\"" + p.tree + "\" is not vdsp:dft or vdsp:fft");
 }
 
+bool is_bounds(const plan_spec &p)
+{
+    return p.tree.rfind("bounds:", 0) == 0;
+}
+
+bounds_line bounds_line_of(const plan_spec &p)
+{
+    const std::size_t space = p.tree.find(' ');
+    if (is_bounds(p) && space != std::string::npos) {
+        if (const auto w = bounds::work_named(std::string_view(p.tree).substr(7, space - 7))) {
+            return {*w, {p.n, p.id, p.tree.substr(space + 1), p.group}};
+        }
+    }
+    throw std::invalid_argument("\"" + p.tree.substr(0, space) +
+                                "\" is not bounds:run, bounds:run-checked, bounds:load or "
+                                "bounds:load-checked before a tree");
+}
+
 format::plan plan_of(const plan_spec &p)
 {
     if (is_vdsp(p)) {
         throw std::invalid_argument(p.id + " is vDSP's " + p.tree.substr(5) +
                                     " entry point, which has no plan");
+    }
+    if (is_bounds(p)) {
+        throw std::invalid_argument(p.id + " is one side of the bounds checks' cost, not a plan");
     }
     const planner::tree t = planner::from_text(p.tree);
     if (t.n != p.n) {
@@ -224,6 +245,19 @@ std::string check_plans(const length_table &t, const std::vector<plan_spec> &pla
                 if (!fresh) {
                     return "n = " + std::to_string(n) + ": " + p.id +
                            " is the same entry point as " + it->second;
+                }
+                continue;
+            }
+            if (is_bounds(p)) {
+                try {
+                    plan_of(bounds_line_of(p).plan); // its tree is one of n, and lowers
+                } catch (const std::exception &ex) {
+                    return "n = " + std::to_string(n) + ", " + p.id + ": " + ex.what();
+                }
+                const auto [it, fresh] = entries.emplace(p.tree, p.id);
+                if (!fresh) {
+                    return "n = " + std::to_string(n) + ": " + p.id + " is the same line as " +
+                           it->second;
                 }
                 continue;
             }
