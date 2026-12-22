@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 437401, attempt 5, rehearsal: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+437401	b3m	rader 437401 a M=437400 K=19 fuse (stockham 437400 dif [8 5 3 3 3 5 3 3 3 3]) (stockham 437400 dit [5 87480] (codelet 5) (gt 87480 scratch (codelet 8) (stockham 10935 dit [5 3 3 3 3 3 3 3])))	4a58331cafbd2a5975d4120f265ab68c2418c9a4862758053a39abef525334ca
+437401	b4	rader 437401 a M=437400 K=19 fuse (stockham 437400 dif [8 5 3 3 3 5 3 3 3 3]) (stockham 437400 dit [5 87480] (codelet 5) (gt 87480 scratch (codelet 8) (stockham 10935 dit [5 3 3 3 3 3 3 3])))	4a58331cafbd2a5975d4120f265ab68c2418c9a4862758053a39abef525334ca
