@@ -55,6 +55,25 @@ if(NOT (FCP_SANITIZE OR FCP_MSAN OR FCP_FUZZ OR FCP_BOUNDS_SAFETY))
   add_test(NAME access_monitor_one
     COMMAND access_monitor --one ${CMAKE_CURRENT_SOURCE_DIR}/golden h1-magic.blob)
   set_tests_properties(access_monitor_one PROPERTIES PASS_REGULAR_EXPRESSION "^FCP_E_H1_HEADER, not run\n$")
+
+  # One plan run by several threads at once (thread_test.c): the core a third time, with
+  # ThreadSanitizer and its runtime. The control must be reported from inside the core.
+  add_library(fcp_core_tsan OBJECT ${_srcs})
+  target_include_directories(fcp_core_tsan PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  target_compile_options(fcp_core_tsan PRIVATE $<TARGET_PROPERTY:fcp_core,COMPILE_OPTIONS>
+    -fsanitize=thread -Wno-frame-larger-than -Wno-pass-failed)
+  find_package(Threads REQUIRED)
+  add_executable(thread_test thread_test.c $<TARGET_OBJECTS:fcp_core_tsan>)
+  target_include_directories(thread_test PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  target_compile_options(thread_test PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes -fsanitize=thread)
+  target_link_options(thread_test PRIVATE -fsanitize=thread)
+  target_link_libraries(thread_test PRIVATE Threads::Threads)
+  add_test(NAME thread_test COMMAND thread_test ${CMAKE_CURRENT_SOURCE_DIR}/golden)
+  add_test(NAME thread_test_control
+    COMMAND thread_test --race ${CMAKE_CURRENT_SOURCE_DIR}/golden)
+  set_tests_properties(thread_test_control PROPERTIES
+    PASS_REGULAR_EXPRESSION "ThreadSanitizer: data race[^#]*#0 (exec_|fcp_)"
+    ENVIRONMENT "TSAN_OPTIONS=abort_on_error=0")
 endif()
 
 # Null controls for the sanitizer builds: a planted bug per sanitizer that must be reported, and a
