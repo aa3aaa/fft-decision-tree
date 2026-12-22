@@ -92,6 +92,16 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
   that loads, the cut reached where it must be, a write past the arena, and three mutants that CBMC
   must catch.
 
+## CI on macOS
+
+- The macOS checks run on `main` and on demand only, and no branch waits for them. A fault that only
+  they would find is seen after the merge, by looking at `main`'s run.
+- From 9 to 22 Dec 2026 they did not finish. They were one job, and it reached its limit of 30
+  minutes on each push to `main`, or found no machine. The Debug tests ran, but the tests under ASan
+  and UBSan were cut short and the `-fbounds-safety` build never began. They are three jobs now. The
+  core itself had its last full pass on 7 Dec: `core/`, `include/`, `core_tests/` and `fuzz/` did
+  not change in between. The sanitizers on Linux ran on every push.
+
 ## Plan format v1 (M1)
 
 Limits accepted for v1, from the four lowerings (`docs/lowerings/`) and the format review:

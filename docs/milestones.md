@@ -294,6 +294,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   (`tools/ci_scope.sh`), and the branch `post-freeze` skips the diff check, as §5 has it.
 - GitHub's record of when a tag is pushed (`.github/workflows/tag.yml`), which §0 of the prereg
   asks for and GitHub does not keep by itself, and the evidence for `prereg-v1`'s
-  ([prereg-provenance.md](prereg-provenance.md)). No tag has been pushed since.
+  ([prereg-provenance.md](prereg-provenance.md)). A test tag on 22 Dec showed that it works.
 - the session that times what `-fbounds-safety` costs
   ([architecture-notes.md](architecture-notes.md) §4), left from M3. It has not run.

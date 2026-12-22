@@ -291,7 +291,7 @@ has no such case. The answer would change no plan, so none is planned.
 
 Status: **built, not timed.** What is below comes from the machine code alone.
 
-CI's macOS job builds the core with Apple clang's `-fbounds-safety` and replays the C tests and the
+CI's macOS part builds the core with Apple clang's `-fbounds-safety` and replays the C tests and the
 fuzz corpus on it ([guarantee.md](guarantee.md)). There every access through a pointer is checked
 against the length that `include/fcp/annot.h` gives it, and a failed check stops the program. The
 release build does without, because the loader has already checked the plan. This is what

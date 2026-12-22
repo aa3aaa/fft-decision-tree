@@ -15,8 +15,10 @@ gh api "repos/aa3aaa/fft-decision-tree/actions/runs?event=push&branch=TAG" \
     --jq '.workflow_runs[] | [.name, .head_sha, .created_at] | @tsv'
 ```
 
-GitHub takes the workflow from the tagged commit, and starts nothing when more than three tags are
-pushed at once. So each tag is pushed alone, on a commit that has the file. `prereg-v1` is older
+The workflow was tried with the tag `tag-record-test` on 22 Dec: the push began at 12:32:26Z and had
+ended by 12:32:28Z, by the pushing machine's clock, and GitHub created the run at 12:32:30Z. GitHub
+takes the workflow from the tagged commit, and starts nothing when more than three tags are pushed
+at once. So each tag is pushed alone, on a commit that has the file. `prereg-v1` is older
 than the workflow: two CI runs give its time, below the table.
 
 | What | Object | Commit | GitHub's time | Source |
@@ -53,6 +55,7 @@ than the workflow: two CI runs give its time, below the table.
 | deviation 15 merged into `main` | merge `091aa24524c68b573cef26394483b4379311975e` | `4b594d73d4b49bde773ce4f09d1636108a057a0c` | 2026-12-20T23:40:37Z | activity log (PR merge) |
 | deviation 16 pushed (branch `m4/piece-load`, created at `63598c3`) | — | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T00:12:11Z | activity log (branch creation) |
 | deviation 16 merged into `main` | merge `69ec3605bb6a97f19730cd571a0c2d15e7482ce5` | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T03:00:42Z | activity log (PR merge) |
+| tag `tag-record-test` (annotated), a test of the `tag` workflow: it freezes nothing and is none of §0's tags | `0569dd711bfec156550ab114d139c29f9ef51877` | `c10d5e1fcc9bd6ea989bac6415d2e3c6e30d0f42` | 2026-12-22T12:32:30Z | the `tag` workflow's run 51058292323 |
 
 **When `prereg-v1` was pushed.** At 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record. What GitHub has is the
