@@ -216,11 +216,16 @@ error_stats prediction_error(const dataset &d);
 // A row of fcp_read's planning.tsv, from E0 (T0): one planner's planning time at n.
 struct planning_row {
     std::uint64_t n = 0;
-    std::string role;    // a planner name, "vdsp", or "b4_own": B4 less the time of B3m before it
-    std::string sha256;  // of its plan; "-" when it has none
-    double measured = 0; // ns; NaN when NA
-    double less = 0;     // less 0.1 s for each spin in it (deviation 4)
+    std::string role;      // a planner name, "vdsp", or "b4_own": B4 less the time of B3m before it
+    std::string sha256;    // of its plan; "-" when it has none
+    double measured = 0;   // ns; NaN when NA
+    double less_spins = 0; // less 0.1 s for each spin in it (deviation 4)
+    double less_waits = 0; // less its waits for a quiet Mac (deviation 16)
 };
+// Which of the three a statistic takes. The deviations ask for each beside the time as measured.
+enum class planning_clock { measured, less_spins, less_waits };
+inline constexpr std::array<planning_clock, 3> kPlanningClocks{
+    planning_clock::measured, planning_clock::less_spins, planning_clock::less_waits};
 std::vector<planning_row> parse_planning(std::istream &in);
 
 // By n, then role. Refuses a row given twice, a role outside the above, a time that is not above 0,
@@ -244,7 +249,7 @@ struct planning_stats {
     double median = 0, lo = 0, hi = 0, p95 = 0; // ns
 };
 std::vector<planning_stats> planning_times(const dataset &d, const planning_table &t,
-                                           bool less_spins);
+                                           planning_clock clock);
 
 // One pair over the N of 𝒩_G where both are present in all three sessions. An N where both have the
 // same plan has equal calls by construction, so K is 0 or never there by the planning times alone;
@@ -258,7 +263,7 @@ struct break_even_stats {
     double median = 0, lo = 0, hi = 0, p95 = 0;
 };
 break_even_stats break_even_of(const dataset &d, const planning_table &t, const std::string &x,
-                               const std::string &y, bool less_spins, bool differing_only);
+                               const std::string &y, planning_clock clock, bool differing_only);
 // X and Y: what B2's planning pays against, then B3m and B4 (with and without B3m's time) over B2.
 inline constexpr std::array<std::array<std::string_view, 2>, 9> kBreakEvenPairs{
     {{"b2_1", "b0"},

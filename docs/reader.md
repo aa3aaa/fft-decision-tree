@@ -133,6 +133,8 @@ All three attempts must be valid: complete, not a smoke run, and not void.
     with a plan still to be timed again.
 - The waits fall in B3m's planning and in B4's own: theirs must add up to the ledger's, B4's as
   written must be both, no other planner may have one, and none may be longer than its time.
+- `planning.tsv` is read back by `fcp_outcomes`'s own parser before any file is written, as §3's
+  tables are.
 - Pieces left with no time are counted from the timing that counts, so a plan timed again after
   having no batch is not among them.
 
