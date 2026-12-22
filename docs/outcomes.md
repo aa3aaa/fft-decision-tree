@@ -217,7 +217,7 @@ fcp_outcomes --plans FILE --times FILE [--planning FILE]
 ```
 
 It prints the report for the set its times table holds. With test-A's tables beside test-B's, it
-adds the confirmation of G.
+adds the confirmation of G. `tools/plot.py` draws the reports ([figures.md](figures.md)).
 
 ## 8. Tests
 
