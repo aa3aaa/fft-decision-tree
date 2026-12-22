@@ -5,15 +5,25 @@ deviation, its commit SHA and GitHub's push time are added here, within a day an
 attempt runs. Times are UTC.
 
 The repository activity log (`GET /repos/{owner}/{repo}/activity`) records pushes to branches
-only, not tags, so a tag's time comes from the repository events feed (`GET
-/repos/{owner}/{repo}/events`, its `CreateEvent`), and the push of the tagged commit to `main`
-is given from the activity log beside it.
+only, not tags. The repository events feed was to give a tag's time, but it lists none here: on 22
+Dec 2026 its 300 events went back to 2 Dec and had 62 branches created, and neither `v0.2` nor
+`v0.3`, tagged on 4 and 6 Dec. So `.github/workflows/tag.yml`, added that day, runs on each push of
+a tag, and the time that GitHub created the run is the tag's:
+
+```
+gh api "repos/aa3aaa/fft-decision-tree/actions/runs?event=push&branch=TAG" \
+    --jq '.workflow_runs[] | [.name, .head_sha, .created_at] | @tsv'
+```
+
+GitHub takes the workflow from the tagged commit, and starts nothing when more than three tags are
+pushed at once. So each tag is pushed alone, on a commit that has the file. `prereg-v1` is older
+than the workflow: two CI runs give its time, below the table.
 
 | What | Object | Commit | GitHub's time | Source |
 |---|---|---|---|---|
 | `main` pushed with the pre-registration | — | `533669eb163cd2e7c9b3e2c6b7c989804b0c4b12` | 2026-11-26T17:18:44Z | activity log (push) |
 | CI green on that commit | run 45866652603 | `533669eb163cd2e7c9b3e2c6b7c989804b0c4b12` | started 2026-11-26T17:18:46Z | Actions |
-| tag `prereg-v1` (annotated) | `89ab43c783ab4d9b9963e17b53697621bafcc548` | `533669eb163cd2e7c9b3e2c6b7c989804b0c4b12` | pending: not yet in the events feed | events feed (`CreateEvent`) |
+| tag `prereg-v1` (annotated) | `89ab43c783ab4d9b9963e17b53697621bafcc548` | `533669eb163cd2e7c9b3e2c6b7c989804b0c4b12` | after 2026-11-26T17:18:52Z, by 17:29:01Z | the fetches of two CI runs (below) |
 | deviations 1–3 pushed (branch `m1/review-fixes`, created at `d773d6f`) | — | `afa3c826384174e4a38554ccc72c1206abc0127b`, `eba7a851274978432fdffa692f134311d4332f14`, `9e92edf5e7f86a5e0c2a666c2def5e15fde50d51` | 2026-11-26T23:46:22Z | activity log (branch creation) |
 | deviation 1 corrected (where the local copies were) | — | `4805b769130c22e7a25947ea9bbbef79586c2e58` | 2026-11-26T23:49:15Z | activity log (push) |
 | deviations merged into `main` | merge `361c0fa2710bdfc685f9344d7f8f58a8c5e823b4` | `d39ab1d521afd110591cc3fbec9cee5197e18b7e` | 2026-11-27T00:09:20Z | activity log (PR merge) |
@@ -44,8 +54,28 @@ is given from the activity log beside it.
 | deviation 16 pushed (branch `m4/piece-load`, created at `63598c3`) | — | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T00:12:11Z | activity log (branch creation) |
 | deviation 16 merged into `main` | merge `69ec3605bb6a97f19730cd571a0c2d15e7482ce5` | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T03:00:42Z | activity log (PR merge) |
 
-The tag was pushed at 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
-2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record.
+**When `prereg-v1` was pushed.** At 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
+2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record. What GitHub has is the
+log of CI's job `lint`, which fetches every branch and tag. Its runner, a machine of GitHub's, wrote
+in run 45866652603:
+
+```
+2026-11-26T17:18:52.7303419Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-11-26T17:18:53.1620368Z  * [new branch]      main       -> origin/main
+2026-11-26T17:18:53.1622259Z  * [new tag]         v0.0       -> v0.0
+```
+
+and in run 45868084040, the next one:
+
+```
+2026-11-26T17:29:00.8135548Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+2026-11-26T17:29:01.3478870Z  * [new branch]      main       -> origin/main
+2026-11-26T17:29:01.3480722Z  * [new tag]         prereg-v1  -> prereg-v1
+2026-11-26T17:29:01.3482365Z  * [new tag]         v0.0       -> v0.0
+```
+
+So the tag was not on GitHub at the first fetch, and was there at the second. The lines are copied
+here because GitHub deletes a run's log after 90 days. The row said "pending" until 22 Dec 2026.
 
 **What ran before the tag.** No program that times one plan's run had run before that push: the
 first, the harness's A/A check (`bench/aa_main.cpp`) on train lengths, first ran after the tag.

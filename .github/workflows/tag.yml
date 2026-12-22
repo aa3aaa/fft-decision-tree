@@ -1,0 +1,30 @@
+name: tag
+
+# GitHub's record of when a tag was pushed. docs/prereg.md section 0 asks for each tag's push time,
+# and GitHub's activity log lists branches only, so a run of this workflow is the record: GitHub
+# starts it on the push, and its created_at is GitHub's clock (docs/prereg-provenance.md says how to
+# read it). GitHub sends no event when more than three tags are pushed at once, and it takes this
+# file from the tagged commit: push one tag at a time, on a commit that has it.
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: The tag, its object and its commit
+        # A deletion runs nothing, but a tag pushed again would: created is then false.
+        env:
+          TAG: ${{ github.ref_name }}
+          OBJECT: ${{ github.event.after }}
+          CREATED: ${{ github.event.created }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          printf 'tag %s\nobject %s\ncommit %s\ncreated %s\nforced %s\n' \
+            "$TAG" "$OBJECT" "$GITHUB_SHA" "$CREATED" "$FORCED"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" "refs/tags/$TAG^{}"
