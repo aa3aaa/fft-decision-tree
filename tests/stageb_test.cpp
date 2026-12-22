@@ -295,6 +295,80 @@ TEST(StageBList, TheVdspRuleListIsBothEntryPointsAtEachTrainPowerOfTwo)
     EXPECT_EQ(want.size(), 16u);
 }
 
+TEST(StageBList, BoundsLinesAreLinesOfTheirOwn)
+{
+    // What -fbounds-safety costs (bench/bounds.hpp): four works on one plan, beside the plan.
+    const std::uint64_t n = 72;
+    ASSERT_EQ(table().of(n), split::train);
+    const std::string N = std::to_string(n), T = "stockham 72 dit [8 3 3]";
+    const std::vector<plan_spec> list =
+        parse({N + "\tplan\t" + T, N + "\ta\tbounds:run " + T, N + "\tb\tbounds:run-checked " + T,
+               N + "\tc\tbounds:load " + T, N + "\td\tbounds:load-checked " + T});
+    EXPECT_EQ(check_plans(table(), list), "");
+    EXPECT_FALSE(is_bounds(list[0]));
+    for (std::size_t i = 0; i < 4; ++i) {
+        ASSERT_TRUE(is_bounds(list[i + 1]));
+        const bounds_line b = bounds_line_of(list[i + 1]);
+        EXPECT_EQ(b.what, bounds::kWorks[i]);
+        EXPECT_EQ(b.plan.n, n);
+        EXPECT_EQ(b.plan.id, list[i + 1].id);
+        EXPECT_EQ(b.plan.tree, T);
+        EXPECT_NO_THROW(plan_of(b.plan));
+        // Whatever takes a list line for a plan refuses it, the fits among them.
+        EXPECT_THROW(plan_of(list[i + 1]), std::invalid_argument);
+    }
+    EXPECT_THROW(bounds_line_of(list[0]), std::invalid_argument);
+
+    const auto why = [&](const std::string &line) { return check_plans(table(), parse({line})); };
+    for (const char *t : {"bounds:walk stockham 72 dit [8 3 3]", "bounds:run", "bounds:run-checked",
+                          "bounds: stockham 72 dit [8 3 3]", "bounds:"}) {
+        EXPECT_NE(why(N + "\tx\t" + t).find("is not bounds:run, "), std::string::npos) << t;
+    }
+    EXPECT_NE(why(N + "\tx\tbounds:run stockham 26 dit [13 2]").find("n = 72, x: "),
+              std::string::npos);
+    EXPECT_NE(why(N + "\tx\tbounds:run bounds:run " + T).find("n = 72, x: "), std::string::npos);
+    EXPECT_NE(
+        check_plans(table(), parse({N + "\ta\tbounds:load " + T, N + "\tb\tbounds:load " + T}))
+            .find("b is the same line as a"),
+        std::string::npos);
+    const std::uint64_t u = std::uint64_t{1} << 21;
+    ASSERT_EQ(table().of(u), split::unlisted);
+    EXPECT_NE(why(std::to_string(u) + "\tx\tbounds:run codelet 2").find("not a train"),
+              std::string::npos);
+}
+
+TEST(StageBList, TheBoundsListIsTheFourWorksOnB2sPlansAtTheRehearsalsSixteenLengths)
+{
+    std::ifstream in(FCP_BOUNDS_PLANS), lengths(FCP_E1_LENGTHS), s1(FCP_S1_LIST);
+    ASSERT_TRUE(in && lengths && s1);
+    std::map<std::uint64_t, std::string> tree;
+    std::string line;
+    while (std::getline(s1, line)) {
+        const std::size_t a = line.find('\t');
+        if (a != std::string::npos && line.compare(a, 6, "\tb2_1\t") == 0) {
+            tree[std::stoull(line)] = line.substr(a + 6, line.rfind('\t') - a - 6);
+        }
+    }
+    std::vector<std::string> want;
+    while (std::getline(lengths, line)) {
+        if (!line.empty() && line[0] != '#') {
+            for (const bounds::work w : bounds::kWorks) {
+                const std::string name(bounds::name(w));
+                want.push_back(line + " " + name + " bounds:" + name + " " +
+                               tree.at(std::stoull(line)));
+            }
+        }
+    }
+    const std::vector<plan_spec> list = read_plans(in);
+    EXPECT_EQ(check_plans(table(), list), "");
+    std::vector<std::string> got;
+    for (const plan_spec &p : list) {
+        got.push_back(std::to_string(p.n) + " " + p.id + " " + p.tree);
+    }
+    EXPECT_EQ(got, want);
+    EXPECT_EQ(got.size(), 64u);
+}
+
 TEST(StageBList, SmokeIsTheFirstPlanOfEachLength)
 {
     const std::vector<plan_spec> v = few();

@@ -1,7 +1,8 @@
 # The figures and tables
 
 Status: **the figure and table code of M5**, built before any eval slot has run. `docs/prereg.md`
-§2 has it frozen at `analysis-frozen`, before T0. It has run on made-up tables only.
+§2 has it frozen at `analysis-frozen`, before T0. It has run on made-up tables, and on
+22 Dec 2026 on the null control's ([gate.md](gate.md) §6).
 
 - Code: `tools/plot.py` (Python's standard library alone; SVG and Markdown).
 - Test: `tests/plot_test.py`, run by CTest as `plot_draws_the_reports`.

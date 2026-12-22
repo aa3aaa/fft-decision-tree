@@ -241,6 +241,13 @@ TEST(Fits, Refusals)
     with_vdsp_cells.push_back({1024, "dft", "1000", "timed", "vdsp:dft"});
     EXPECT_THROW(fits::fit_seed(table(), 1, with_vdsp, with_vdsp_cells, theta0),
                  std::invalid_argument);
+    // One side of the bounds checks' cost, likewise.
+    with_vdsp.back() = {1024, "run", "bounds:run stockham 1024 dit [8 8 8 2]",
+                        with_vdsp.back().group};
+    ASSERT_EQ(stageb::check_plans(table(), with_vdsp), "");
+    with_vdsp_cells.back() = {1024, "run", "1000", "timed", with_vdsp.back().tree};
+    EXPECT_THROW(fits::fit_seed(table(), 1, with_vdsp, with_vdsp_cells, theta0),
+                 std::invalid_argument);
     // A prior that is not one.
     pm::theta bad = theta0;
     bad[0] = -1;

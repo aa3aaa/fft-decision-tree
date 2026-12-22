@@ -46,13 +46,19 @@ The list is tab-separated with the header `n id tree`. Lines starting with `#` a
   train timing that fixes the wrapper's entry-point rule, whose list is
   `bench/vdsp_rule_plans.tsv`. Such a line has no plan bytes, and `fcp_fit` refuses a list that
   holds one.
+- **The cost of the bounds checks:** `bounds:run TREE` times TREE's plan, and `bounds:load TREE` its
+  load; `bounds:run-checked TREE` and `bounds:load-checked TREE` do the same on the core built with
+  `-fbounds-safety` ([architecture-notes.md](architecture-notes.md) §4). The list is
+  `bench/bounds_plans.tsv`. `fcp_fit` refuses such a line too.
 
 Before the preflight, the tool refuses the list (exit 2) if any of these holds:
 - a length is not a train length;
 - an id appears twice at one length;
 - a tree is not one of its length, or has no plan in format v1;
 - a `vdsp:` tree names neither entry point, or one that vDSP does not take at its length;
-- two plans of one length have the same bytes, or one entry point appears twice at a length.
+- a `bounds:` line names none of the four, or its tree would be refused on its own;
+- two plans of one length have the same bytes, or one entry point or `bounds:` line appears twice at
+  a length.
   Plans are compared by a 64-bit FNV-1a hash of their bytes, and in full when two hashes match,
   so the check holds at most two plans' bytes at once (random plans reach 450 MB);
 - a length has more than 64 plans. 64 is the most the sample can hold: 16 top plans shared by

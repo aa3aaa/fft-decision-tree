@@ -6,14 +6,17 @@
             llvm-objdump; the counts belong to the compiler that built it)
   sets      the stride sweeps, with the L1 lines one inner loop puts in one set
   chase     the pointer chase, with the pages it covers
+  bounds    what -fbounds-safety costs, from the cells.tsv of a session over bench/bounds_plans.tsv
 
 Nothing here times anything.
 
 Usage: python3 -I tools/arch_notes.py codelets LIBFCP_CORE_A [OBJDUMP]
        python3 -I tools/arch_notes.py sets | chase
+       python3 -I tools/arch_notes.py bounds CELLS_TSV
 """
 import collections
 import csv
+import math
 import os
 import re
 import subprocess
@@ -134,6 +137,42 @@ def chase():
                                                number(row, "cycles_unit")))
 
 
+def bounds(path):
+    """Each length's run and load, without the checks and as a ratio with them. A length with one of
+    its four times missing has NA for the ratios that need it, and is left out of their means."""
+    works = ("run", "run-checked", "load", "load-checked")
+    times = {}
+    with open(path, encoding="utf-8") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            if row["id"] not in works or not row["tree"].startswith("bounds:%s " % row["id"]):
+                raise SystemExit("%s: n = %s, %s is not a line of bench/bounds_plans.tsv" % (
+                    path, row["n"], row["id"]))
+            at = times.setdefault(int(row["n"]), {})
+            if row["id"] in at:
+                raise SystemExit("%s: n = %s, %s twice" % (path, row["n"], row["id"]))
+            at[row["id"]] = float(row["T_ns"]) if row["status"] == "timed" else None
+    if not times:
+        raise SystemExit("%s: no cells" % path)
+    pairs = (("run-checked", "run"), ("load-checked", "load"), ("load", "run"))
+    kept = {p: [] for p in pairs}
+    print("| N | Run (ns) | with checks | Load (ns) | with checks | Load / run |")
+    print("|---|---|---|---|---|---|")
+    for n, at in sorted(times.items()):
+        ratio = {}
+        for top, bottom in pairs:
+            known = at.get(top) and at.get(bottom)
+            ratio[top, bottom] = at[top] / at[bottom] if known else None
+            if known:
+                kept[top, bottom].append(ratio[top, bottom])
+        cell = [("%.0f" % at[w]) if at.get(w) else "NA" for w in ("run", "load")]
+        r = [("%.2f" % ratio[p]) if ratio[p] else "NA" for p in pairs]
+        print("| %d | %s | %s | %s | %s | %s |" % (n, cell[0], r[0], cell[1], r[1], r[2]))
+    mean = ["%.2f" % math.exp(sum(map(math.log, v)) / len(v)) if v else "NA"
+            for v in kept.values()]
+    print("| geometric mean | | %s | | %s | %s |" % tuple(mean))
+    print("# lengths in the means: %s" % ", ".join(str(len(v)) for v in kept.values()))
+
+
 def main(argv):
     if len(argv) in (3, 4) and argv[1] == "codelets":
         codelets(argv[2], argv[3] if len(argv) == 4 else "llvm-objdump")
@@ -141,6 +180,8 @@ def main(argv):
         sets()
     elif argv[1:] == ["chase"]:
         chase()
+    elif len(argv) == 3 and argv[1] == "bounds":
+        bounds(argv[2])
     else:
         sys.exit(__doc__.split("\n\n")[-1])
 

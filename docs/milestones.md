@@ -97,7 +97,8 @@ The exit criteria are met:
 Two items of the plan's §5 came after the tag:
 
 - the cost of the `-fbounds-safety` build (item 5). The build itself runs in CI; its cost is a
-  timing, taken on a quiet machine, and is not yet taken;
+  timing, taken on a quiet machine. Its session is built
+  ([architecture-notes.md](architecture-notes.md) §4) and has not run;
 - CBMC's bounded proof of `fcp_load` (item 8), done on 6 Dec for blobs of at most 224 bytes
   (`tools/cbmc_load.py`). Its bound and what it leaves out are in
   [known-gaps.md](known-gaps.md).
@@ -282,7 +283,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   completed, read up to the point where it was cut off. Tested on a fake machine.
 - the figures and tables, ahead of M5 ([figures.md](figures.md)): `tools/plot.py` draws the reports
   of `fcp_gate` and `fcp_outcomes`, as the prereg is written and with the deviations, and refuses a
-  report that does not go with its times table. It has run on made-up tables only.
+  report that does not go with its times table. It has run on made-up tables, and on 22 Dec on the
+  null control's.
 - the three architecture case studies, ahead of M5 ([architecture-notes.md](architecture-notes.md)),
   from Stage A's data and the release build's machine code: the floating-point units alone predict
   the radix-8 loop to 3%, the stride sweep's cliff is the L1's 8 ways, and there is no cliff at a
@@ -290,3 +292,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - CI's short path (`docs/prereg.md` §2): a push that changes only `results/raw/`, `results/eval/` or
   `docs/prereg-provenance.md` runs only the diff check and the provenance check
   (`tools/ci_scope.sh`), and the branch `post-freeze` skips the diff check, as §5 has it.
+- GitHub's record of when a tag is pushed (`.github/workflows/tag.yml`), which §0 of the prereg
+  asks for and GitHub does not keep by itself, and the evidence for `prereg-v1`'s
+  ([prereg-provenance.md](prereg-provenance.md)). No tag has been pushed since.
+- the session that times what `-fbounds-safety` costs
+  ([architecture-notes.md](architecture-notes.md) §4), left from M3. It has not run.

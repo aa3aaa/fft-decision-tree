@@ -46,6 +46,9 @@
 #ifndef FCP_STAGEB_NATIVE
 #define FCP_STAGEB_NATIVE 0
 #endif
+#ifndef FCP_STAGEB_BOUNDS
+#define FCP_STAGEB_BOUNDS 0 // 1: this build has fcp_core_checked (bench/bounds.hpp)
+#endif
 
 namespace {
 
@@ -251,6 +254,14 @@ int run_session(const stageb::options &o, const std::vector<stageb::plan_spec> &
         if (stageb::is_vdsp(p)) {
             return vdsp::vdsp_factory(p.n, stageb::vdsp_entry_of(p));
         }
+#if FCP_STAGEB_BOUNDS
+        if (stageb::is_bounds(p)) {
+            const stageb::bounds_line b = stageb::bounds_line_of(p);
+            return bounds::work_factory(std::make_shared<const std::vector<std::uint8_t>>(
+                                            format::serialize(stageb::plan_of(b.plan))),
+                                        b.what);
+        }
+#endif
         // The plan goes away here, and its bytes once written: the batches read the file.
         const std::vector<std::uint8_t> blob = format::serialize(stageb::plan_of(p));
         return plan_file_factory(group_blobs->write(p.id + ".blob", blob), blob.size());

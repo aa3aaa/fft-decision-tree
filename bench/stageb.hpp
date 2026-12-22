@@ -12,6 +12,7 @@
 #pragma once
 
 #include "aa_config.hpp"
+#include "bounds.hpp"
 #include "fcp/plan.hpp"
 #include "harness.hpp"
 #include "lengths.hpp"
@@ -52,7 +53,7 @@ inline constexpr int kStoppedExit = 9;
 // ---- The plan list ------------------------------------------------------------------------------
 
 // A line of the plan list: n, id and the tree in its canonical text (planner::to_text), or one of
-// vDSP's entry points (below).
+// vDSP's entry points, or one side of the core's -fbounds-safety cost (both below).
 struct plan_spec {
     std::uint64_t n = 0;
     std::string id;
@@ -77,14 +78,27 @@ bool is_vdsp(const plan_spec &p);
 // and is neither of the two, or that does not start so.
 vdsp::entry vdsp_entry_of(const plan_spec &p);
 
+// What -fbounds-safety costs the core (bench/bounds.hpp): a line whose tree is "bounds:WORK TREE",
+// with WORK one of bounds::name's, times that work on TREE's plan. The fits refuse such a line, as
+// they do vDSP's.
+struct bounds_line {
+    bounds::work what{};
+    plan_spec plan; // the line with TREE alone
+};
+bool is_bounds(const plan_spec &p);
+// Throws std::invalid_argument for a line that is not "bounds:WORK TREE" with a known WORK.
+bounds_line bounds_line_of(const plan_spec &p);
+
 // The plan of a list line: its tree lowered forward and out of place. Throws what from_text and
-// lower throw, and std::invalid_argument for a tree of another length or a vDSP line.
+// lower throw, and std::invalid_argument for a tree of another length, a vDSP line or a bounds
+// line.
 format::plan plan_of(const plan_spec &p);
 
 // "" when the list may be timed, else why not: the length table must parse, and the list must be
 // non-empty; every n a train length of t; every (n, id) once; every tree one of n, lowerable
-// forward and out of place, or a vDSP entry point that vDSP takes at n; no two plans of one n with
-// the same bytes, and no entry point twice at one n; at most kGroupMax lines of one n. It lowers
+// forward and out of place, or a vDSP entry point that vDSP takes at n, or a bounds line of such a
+// tree; no two plans of one n with the same bytes, and no entry point or bounds line twice at one
+// n; at most kGroupMax lines of one n. It lowers
 // every plan, one length at a time, and compares plans by a hash of their bytes (in full when two
 // hashes match), so it holds at most two plans' bytes at once.
 std::string check_plans(const length_table &t, const std::vector<plan_spec> &plans);
@@ -236,7 +250,8 @@ struct hooks {
     // length and after each window of a wait.
     std::function<bool()> stop_asked;
     // A plan's factory: its blob (plan_of) is written to a file of its length and read back before
-    // each batch; a vDSP line's is vdsp::vdsp_factory. Throws when a blob cannot be written.
+    // each batch; a vDSP line's is vdsp::vdsp_factory, and a bounds line's bounds::work_factory.
+    // Throws when a blob cannot be written.
     std::function<factory(const plan_spec &)> make_factory;
 };
 
