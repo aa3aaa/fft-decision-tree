@@ -629,14 +629,21 @@ std::string key_of(const length_data &x, const std::string &role)
 }
 
 // role's planning time at n, NaN when there is none.
-double planning_ns(const planning_table &t, std::uint64_t n, const std::string &role, bool less)
+double planning_ns(const planning_table &t, std::uint64_t n, const std::string &role,
+                   planning_clock clock)
 {
     const auto at_n = t.find(n);
     if (at_n == t.end()) {
         return kNaN;
     }
     const auto it = at_n->second.find(role);
-    return it == at_n->second.end() ? kNaN : less ? it->second.less : it->second.measured;
+    if (it == at_n->second.end()) {
+        return kNaN;
+    }
+    const planning_row &r = it->second;
+    return clock == planning_clock::measured     ? r.measured
+           : clock == planning_clock::less_spins ? r.less_spins
+                                                 : r.less_waits;
 }
 
 double mean_T(const length_data &x, const std::string &key)
@@ -649,14 +656,17 @@ double mean_T(const length_data &x, const std::string &key)
 std::vector<planning_row> parse_planning(std::istream &in)
 {
     std::vector<planning_row> out;
-    for (const auto &[line, f] : table_rows(in, {"n", "class", "role", "sha256", "measured_ns",
-                                                 "spins", "less_spins_ns", "note"})) {
+    for (const auto &[line, f] :
+         table_rows(in, {"n", "class", "role", "sha256", "measured_ns", "spins", "less_spins_ns",
+                         "wait_ms", "less_waits_ns", "note"})) {
         planning_row r;
         r.n = parse_n(f[0], line);
         r.role = f[2];
         r.sha256 = f[3];
-        r.measured = f[4] == "NA" ? kNaN : parse_real(f[4], line);
-        r.less = f[6] == "NA" ? kNaN : parse_real(f[6], line);
+        const auto ns = [&](std::size_t k) { return f[k] == "NA" ? kNaN : parse_real(f[k], line); };
+        r.measured = ns(4);
+        r.less_spins = ns(6);
+        r.less_waits = ns(8);
         out.push_back(r);
     }
     return out;
@@ -670,7 +680,9 @@ planning_table planning_of(const std::vector<planning_row> &rows, const dataset 
         if (r.role != kVdsp && r.role != kB4Own && !planner_index(r.role)) {
             refuse(at + ": no such planner");
         }
-        if (std::isnan(r.measured) != std::isnan(r.less) || r.measured <= 0 || r.less <= 0) {
+        if (std::isnan(r.measured) != std::isnan(r.less_spins) ||
+            std::isnan(r.measured) != std::isnan(r.less_waits) || r.measured <= 0 ||
+            r.less_spins <= 0 || r.less_waits <= 0) {
             refuse(at + ": not a time above 0");
         }
         const auto x = std::find_if(d.lengths.begin(), d.lengths.end(),
@@ -697,7 +709,7 @@ double break_even(double c_x, double t_x, double c_y, double t_y)
 }
 
 std::vector<planning_stats> planning_times(const dataset &d, const planning_table &t,
-                                           bool less_spins)
+                                           planning_clock clock)
 {
     const std::vector<const length_data *> set =
         in_class_order(d, [](const length_data &x) { return in_gap_set(x, 1); });
@@ -708,7 +720,7 @@ std::vector<planning_stats> planning_times(const dataset &d, const planning_tabl
     for (const std::string &role : roles) {
         std::vector<double> v;
         for (const length_data *x : set) {
-            const double ns = planning_ns(t, x->n, role, less_spins);
+            const double ns = planning_ns(t, x->n, role, clock);
             if (x->present_all(key_of(*x, role)) && !std::isnan(ns)) {
                 v.push_back(ns);
             }
@@ -720,7 +732,7 @@ std::vector<planning_stats> planning_times(const dataset &d, const planning_tabl
 }
 
 break_even_stats break_even_of(const dataset &d, const planning_table &t, const std::string &x,
-                               const std::string &y, bool less_spins, bool differing_only)
+                               const std::string &y, planning_clock clock, bool differing_only)
 {
     break_even_stats st;
     st.x = x;
@@ -734,8 +746,7 @@ break_even_stats break_even_of(const dataset &d, const planning_table &t, const 
         if (differing_only && kx == ky) {
             continue;
         }
-        const double cx = planning_ns(t, l.n, x, less_spins),
-                     cy = planning_ns(t, l.n, y, less_spins);
+        const double cx = planning_ns(t, l.n, x, clock), cy = planning_ns(t, l.n, y, clock);
         if (std::isnan(cx) || std::isnan(cy)) {
             ++st.no_time;
             continue;
@@ -1034,6 +1045,13 @@ void left_out_lines(std::ostringstream &o, const dataset &d)
     }
 }
 
+const char *clock_name(planning_clock clock)
+{
+    return clock == planning_clock::measured     ? "measured"
+           : clock == planning_clock::less_spins ? "less_spins"
+                                                 : "less_waits";
+}
+
 // Order statistics of calls, never being +inf.
 std::string calls(double v)
 {
@@ -1096,26 +1114,25 @@ std::string report(const dataset &d, int replicates, const dataset *test_a,
         const std::string why = d.no_choices ? none : "\tnot computed: no planning table\n";
         o << "planning" << why << "break_even" << why;
     } else {
-        o << "# planning\tspins\tplanner\tlengths\tmedian_ns\tIQR\t\tp95\n";
-        for (const bool less : {false, true}) {
-            for (const planning_stats &p : planning_times(d, *planning, less)) {
-                o << "planning\t" << (less ? "less" : "measured") << "\t" << p.planner << "\t"
-                  << p.lengths << "\t" << num(p.median) << "\t" << num(p.lo) << "\t" << num(p.hi)
-                  << "\t" << num(p.p95) << "\n";
+        o << "# planning\tclock\tplanner\tlengths\tmedian_ns\tIQR\t\tp95\n";
+        for (const planning_clock clock : kPlanningClocks) {
+            for (const planning_stats &p : planning_times(d, *planning, clock)) {
+                o << "planning\t" << clock_name(clock) << "\t" << p.planner << "\t" << p.lengths
+                  << "\t" << num(p.median) << "\t" << num(p.lo) << "\t" << num(p.hi) << "\t"
+                  << num(p.p95) << "\n";
             }
         }
-        o << "# break_even\tspins\tpair\tplans\tlengths\tzero\tfinite\tnever\tno_time\tmedian"
+        o << "# break_even\tclock\tpair\tplans\tlengths\tzero\tfinite\tnever\tno_time\tmedian"
              "\tIQR\t\tp95\n";
-        for (const bool less : {false, true}) {
+        for (const planning_clock clock : kPlanningClocks) {
             for (const auto &[x, y] : kBreakEvenPairs) {
                 for (const bool differ : {false, true}) {
                     const break_even_stats b =
-                        break_even_of(d, *planning, std::string(x), std::string(y), less, differ);
-                    o << "break_even\t" << (less ? "less" : "measured") << "\t" << x << " over "
-                      << y << "\t" << (differ ? "differ" : "all") << "\t" << b.lengths << "\t"
-                      << b.zero << "\t" << b.finite << "\t" << b.never << "\t" << b.no_time << "\t"
-                      << calls(b.median) << "\t" << calls(b.lo) << "\t" << calls(b.hi) << "\t"
-                      << calls(b.p95) << "\n";
+                        break_even_of(d, *planning, std::string(x), std::string(y), clock, differ);
+                    o << "break_even\t" << clock_name(clock) << "\t" << x << " over " << y << "\t"
+                      << (differ ? "differ" : "all") << "\t" << b.lengths << "\t" << b.zero << "\t"
+                      << b.finite << "\t" << b.never << "\t" << b.no_time << "\t" << calls(b.median)
+                      << "\t" << calls(b.lo) << "\t" << calls(b.hi) << "\t" << calls(b.p95) << "\n";
                 }
             }
         }

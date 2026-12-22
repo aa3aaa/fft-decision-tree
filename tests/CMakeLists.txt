@@ -248,6 +248,10 @@ target_link_libraries(fcp_outcomes_tests PRIVATE fcp_analysis GTest::gtest_main)
 target_compile_options(fcp_outcomes_tests PRIVATE ${FCP_WARNINGS})
 target_compile_definitions(fcp_outcomes_tests PRIVATE FCP_LENGTHS_TSV="${FCP_LENGTHS_TSV}")
 gtest_discover_tests(fcp_outcomes_tests DISCOVERY_MODE PRE_TEST)
+# The figures and tables of docs/figures.md, from the real reports on made-up tables.
+add_test(NAME plot_draws_the_reports
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/plot_test.py
+          $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
 
 # The accuracy check of docs/prereg.md section 4 over a plan list (docs/accuracy.md): fcp_accuracy,
 # which step 2 of the model freeze runs to write accuracy-model-v1.tsv, and its tests on train

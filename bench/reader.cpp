@@ -1593,6 +1593,9 @@ std::map<std::string, std::string> part_tables(std::vector<part> parts)
     wait_line("all", "piece", piece_load, rules);
     wait_line("all", "root", root_load, rules);
     wait_line("all", "whole", whole_load, rules);
+    // Read back by fcp_outcomes's own parser, as tables_of does with its tables.
+    std::istringstream back(planning);
+    analysis::outcomes::parse_planning(back);
     return {{"planning.tsv", planning}, {"piece-frequency.tsv", freq}, {"plan-waits.tsv", waits},
             {"choices.tsv", choices},   {"failed-checks.tsv", failed}, {"left-out.tsv", left_out}};
 }

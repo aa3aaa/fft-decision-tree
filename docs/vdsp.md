@@ -3,7 +3,7 @@
 Status: **a piece of PR D of M4**. It is the vDSP row of `docs/plan.md` §3 (Baselines): Accelerate's
 complex DFT in double precision, a descriptive column only. `model-v1` freezes it with the planners
 (`docs/prereg.md` §2), and E1–E3 and T1–T3 time it for every test N it accepts. The rule that picks
-its entry point is in §4; the train timing that applies it has not run.
+its entry point is in §4. Its train timing ran on 21 Dec 2026, and gives the DFT routine.
 
 - Code: `bench/vdsp.hpp`, `bench/vdsp.cpp` (`fcp_vdsp_lib`, macOS only, links Accelerate).
 - Tests: `tests/vdsp_test.cpp` (`fcp_vdsp_tests`); the `vdsp:` lines of `fcp_stageb`'s list in
@@ -80,13 +80,23 @@ point's direction fails the test at every length and direction it runs that entr
   entry points at each of the 8 train powers of two, as `vdsp:dft` and `vdsp:fft` lines
   ([stage-b.md](stage-b.md) §2). The session is Stage B's: preflight, sentinel and 11 shuffled
   rounds per length. Its `cells.tsv` gives T for each entry at each length, which the rule
-  reads. It has not run: it is a timing run, for a quiet Mac.
+  reads.
 
   ```
   mkdir results/dev/vdsp-rule-1
   build/release/bench/fcp_stageb --plans bench/vdsp_rule_plans.tsv --out results/dev/vdsp-rule-1 \
       --max-load15 1.5
   ```
+- **The result: the DFT routine** (`--vdsp dft`). The session ran on 21 Dec 2026, and its files are
+  in `results/dev/vdsp-rule-1/`. The sum of ln T over the 8 lengths is 72.494 for the DFT routine
+  and 72.825 for the FFT routine, so the FFT routine is 4.2% slower in the geometric mean.
+
+  | N | 16 | 64 | 256 | 1024 | 16384 | 65536 | 524288 | 1048576 |
+  |---|---|---|---|---|---|---|---|---|
+  | FFT over DFT | 1.209 | 1.024 | 1.013 | 1.040 | 1.021 | 0.989 | 1.029 | 1.026 |
+
+  Every plan was timed, and no batch was still flagged after its re-runs. Length 64's first try was
+  lost, and it was timed again after a wait of 27 minutes for a quiet Mac.
 - **The error column** that plan §3 gives vDSP comes from `fcp_vdsp_accuracy`, at step 2 of the
   model freeze ([freeze.md](freeze.md) §2): for each test length that vDSP takes, the entry point
   and the largest error over §4's four inputs. It is a file beside the accuracy file, not part of

@@ -515,16 +515,19 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
     const dataset d = b.data();
     const auto text = [&](const std::string &b2_last) {
         std::ostringstream o;
-        o << "n\tclass\trole\tsha256\tmeasured_ns\tspins\tless_spins_ns\tnote\n";
+        o << "n\tclass\trole\tsha256\tmeasured_ns\tspins\tless_spins_ns\twait_ms\tless_waits_"
+             "ns\tnote\n";
         for (std::size_t k = 0; k < 4; ++k) {
             const std::string at = std::to_string(ns[k]) + "\tpow2\t";
             // b2_1: 10 calls' gain dearer, cheaper, 100.5 calls' gain dearer, then the last.
             const std::array<double, 3> c{1000 + T, 900, 1000 + 10.05 * T};
-            o << at << "b1fit_1\tfit1\t1000\t0\t1000\t-\n";
+            o << at << "b1fit_1\tfit1\t1000\t0\t1000\t0\t1000\t-\n";
             o << at << "b2_1\tb2\t" << (k < 3 ? g17(c[k]) : b2_last) << "\t0\t"
-              << (k < 3 ? g17(c[k]) : b2_last) << "\t-\n";
-            o << at << "b1\tb2\t7\t0\t7\t-\n";
-            o << at << "b3m\tfast\t" << g17(5000 + 2e8) << "\t2\t5000\t-\n";
+              << (k < 3 ? g17(c[k]) : b2_last) << "\t0\t" << (k < 3 ? g17(c[k]) : b2_last)
+              << "\t-\n";
+            o << at << "b1\tb2\t7\t0\t7\t0\t7\t-\n";
+            // Two spins, and a wait of 199 ms.
+            o << at << "b3m\tfast\t" << g17(5000 + 2e8) << "\t2\t5000\t199\t1005000\t-\n";
         }
         return o.str();
     };
@@ -533,7 +536,8 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
         return planning_of(parse_planning(in), d);
     };
     const planning_table t = table(text("NA"));
-    const break_even_stats fit = break_even_of(d, t, "b2_1", "b1fit_1", false, false);
+    const break_even_stats fit =
+        break_even_of(d, t, "b2_1", "b1fit_1", planning_clock::measured, false);
     EXPECT_EQ(fit.lengths, 3u);
     EXPECT_EQ(fit.no_time, 1u);
     EXPECT_EQ(fit.zero, 1u);
@@ -543,9 +547,12 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
     EXPECT_EQ(fit.hi, 101);
     EXPECT_EQ(fit.lo, 0);
     // Equal plans: a dearer planning never pays, a cheaper one at once; or they are left out.
-    const break_even_stats same = break_even_of(d, t, "b2_1", "b1", false, false),
-                           back = break_even_of(d, t, "b1", "b2_1", false, false),
-                           differ = break_even_of(d, t, "b2_1", "b1", false, true);
+    const break_even_stats same =
+                               break_even_of(d, t, "b2_1", "b1", planning_clock::measured, false),
+                           back =
+                               break_even_of(d, t, "b1", "b2_1", planning_clock::measured, false),
+                           differ =
+                               break_even_of(d, t, "b2_1", "b1", planning_clock::measured, true);
     EXPECT_EQ(same.never, 3u);
     EXPECT_EQ(same.lengths, 3u);
     EXPECT_EQ(same.no_time, 1u);
@@ -553,19 +560,25 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
     EXPECT_EQ(back.zero, 3u);
     EXPECT_EQ(differ.lengths + differ.no_time, 0u);
     EXPECT_TRUE(std::isnan(differ.median));
-    EXPECT_EQ(break_even_of(d, t, "b2_1", "b1fit_1", false, true).lengths, 3u);
-    // B3m's spins count as measured, and not in the second report.
-    const break_even_stats spun = break_even_of(d, t, "b3m", "b2_1", false, false),
-                           less = break_even_of(d, t, "b3m", "b2_1", true, false);
+    EXPECT_EQ(break_even_of(d, t, "b2_1", "b1fit_1", planning_clock::measured, true).lengths, 3u);
+    // B3m's spins and waits count as measured, and each is left out in a report of its own.
+    const break_even_stats spun =
+                               break_even_of(d, t, "b3m", "b2_1", planning_clock::measured, false),
+                           less = break_even_of(d, t, "b3m", "b2_1", planning_clock::less_spins,
+                                                false),
+                           waited = break_even_of(d, t, "b3m", "b2_1", planning_clock::less_waits,
+                                                  false);
     EXPECT_GT(spun.median, 1e6);
     EXPECT_LT(less.median, 100);
+    EXPECT_GT(waited.median, 1e3);
+    EXPECT_LT(waited.median, 1e5);
     // Where b2_1 is much dearer at the last length: 1 of 4 is finite and large, none is never.
     const break_even_stats all =
-        break_even_of(d, table(text("1e15")), "b2_1", "b1fit_1", false, false);
+        break_even_of(d, table(text("1e15")), "b2_1", "b1fit_1", planning_clock::measured, false);
     EXPECT_EQ(all.lengths, 4u);
     EXPECT_GT(all.p95, 1e12);
 
-    const std::vector<planning_stats> p = planning_times(d, t, true);
+    const std::vector<planning_stats> p = planning_times(d, t, planning_clock::less_spins);
     ASSERT_EQ(p.size(), std::size_t{kPlanners} + 2);
     EXPECT_EQ(p[b2_1].planner, "b2_1");
     EXPECT_EQ(p[b2_1].lengths, 3u);
@@ -580,7 +593,9 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
             "break_even\tmeasured\tb2_1 over b1\tdiffer\t0\t0\t0\t0\t0\tNA\tNA\tNA\tNA\n"),
         std::string::npos)
         << rep;
-    EXPECT_NE(rep.find("planning\tless\tb3m\t4\t5000\t5000\t5000\t5000\n"), std::string::npos);
+    EXPECT_NE(rep.find("planning\tless_spins\tb3m\t4\t5000\t5000\t5000\t5000\n"),
+              std::string::npos);
+    EXPECT_NE(rep.find("planning\tless_waits\tb3m\t4\t1.005e+06\t"), std::string::npos) << rep;
     EXPECT_NE(report(d, 40).find("break_even\tnot computed: no planning table\n"),
               std::string::npos);
 
@@ -589,12 +604,15 @@ TEST(Outcomes, PlanningTimeAndBreakEvenOverTheGapSet)
                      std::invalid_argument)
             << row;
     };
-    refused("b1\tb2\t7\t0\t7\t-");    // twice
-    refused("b5\tb2\t7\t0\t7\t-");    // no such planner
-    refused("b0\tother\t7\t0\t7\t-"); // not the plan timed
-    refused("b0\tb2\t-7\t0\t7\t-");
-    refused("b0\tb2\t7\t0\tNA\t-");
-    EXPECT_NO_THROW(table(text("NA") + std::to_string(ns[4]) + "\tpow2\tb4_own\tx\t7\t0\t7\t-\n"));
+    refused("b1\tb2\t7\t0\t7\t0\t7\t-");    // twice
+    refused("b5\tb2\t7\t0\t7\t0\t7\t-");    // no such planner
+    refused("b0\tother\t7\t0\t7\t0\t7\t-"); // not the plan timed
+    refused("b0\tb2\t-7\t0\t7\t0\t7\t-");
+    refused("b0\tb2\t7\t0\tNA\t0\t7\t-");
+    refused("b0\tb2\t7\t0\t7\t0\tNA\t-");
+    refused("b0\tb2\t7\t0\t7\t0\t-1\t-");
+    EXPECT_NO_THROW(
+        table(text("NA") + std::to_string(ns[4]) + "\tpow2\tb4_own\tx\t7\t0\t7\t0\t7\t-\n"));
 }
 
 TEST(Outcomes, RegretTauAndPredictionError)

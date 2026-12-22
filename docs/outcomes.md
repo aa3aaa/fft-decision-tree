@@ -126,8 +126,10 @@ audit plans, each key once, and summarised by its median and p95.
 ## 4. Planning time and break-even calls
 
 Both come from E0's planning times (T0's for test-B), over the N of fit 1's 𝒩_G where the planners
-concerned are present in all three sessions. Both are given twice, as deviation 4 asks: with the
-planning times as measured, and less 0.1 s for each spin in them.
+concerned are present in all three sessions. Both are given three times:
+- `measured`: with the planning times as measured;
+- `less_spins`: less 0.1 s for each spin in them, as deviation 4 asks;
+- `less_waits`: less their waits for a quiet Mac, as deviation 16 asks. The spins are still in.
 
 **Planning time** of each planner, of vDSP, and of B4 without the B3m run before it (`b4_own`): the
 median, the IQR and the p95 over N, by §3's rank rule.
@@ -215,7 +217,7 @@ fcp_outcomes --plans FILE --times FILE [--planning FILE]
 ```
 
 It prints the report for the set its times table holds. With test-A's tables beside test-B's, it
-adds the confirmation of G.
+adds the confirmation of G. `tools/plot.py` draws the reports ([figures.md](figures.md)).
 
 ## 8. Tests
 
@@ -233,7 +235,7 @@ adds the confirmation of G.
   guard equal to test-A's on the same numbers;
 - break-even calls at each edge of the table, and against the definition's words on 300 small whole
   numbers; a K past every integer type; planning times and the pairs on planted lengths, with a
-  shared plan, a missing time and spins;
+  shared plan, a missing time, spins and waits;
 - regret, τ_b and the prediction error on planted values;
 - the claims and the calibration: a band whose twin fires in every pair withholds its claims, and a
   pair that shares B2_1's plan makes none;
