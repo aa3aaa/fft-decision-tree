@@ -95,7 +95,8 @@ The ctest tests:
 
 ## 5. Not yet
 
-- **The null control's run** (§6). Its session, list and reading are built; it has not run.
+- **The null control's place in the freeze** (§6). It ran on 21 Dec 2026, and no condition passed.
+  Its session, tables and report are not under `results/prereg/` yet.
 - **The secondary outcomes of §6** (G, regret, τ_b, the sign tests) are in [outcomes.md](outcomes.md).
   `fcp_gate --above-64` gives the gate statistics with N ≤ 64 removed, which §6 reports, and
   `--without` test-B's without N = 8 or without deviation 10's 18 lengths.
@@ -127,6 +128,10 @@ B1′-fit_f. Every r is then A/A, and none of the nine conditions may pass.
 
   The session, its tables and the gate's report are committed under `results/prereg/` before
   `model-v1` (§2).
+- **The result: 0 of 9.** The session ran on 21 Dec 2026 over all 160 train lengths (attempt S1-2,
+  on the branch `rehearsal/null1/S1`). None is missing, so the gate set is all 160. D is 0.0005 to
+  0.0006 for the three fits, against a floor M of 0.0036. Every lower bound of Δ is about −0.004,
+  and every two-sided interval lies below 0.
 - **A test** runs a made-up session through all of it. With copies as fast as their plans, no
   condition passes. With copies 10% slower, all nine do, so the copies are what r is made of.
 

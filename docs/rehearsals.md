@@ -1,8 +1,9 @@
 # The rehearsals
 
-Status: **prepared, not run.** `docs/prereg.md` §2 asks for three before `model-v1`: an S slot, E0
-and E1, through the launcher ([launch.md](launch.md)), on train lengths. This page says what each
-runs on, how long it should take and what it writes. The results will go here.
+Status: **under way.** `docs/prereg.md` §2 asks for three before `model-v1`: an S slot, E0 and E1,
+through the launcher ([launch.md](launch.md)), on train lengths. S1 and two of E0's nine lengths ran
+on 21 Dec 2026 (§6). This page says what each runs on, how long it should take, what it writes and
+what has run.
 
 ## 1. What each one runs
 
@@ -122,3 +123,24 @@ fcp_launch --rehearsal --series r1 --slot E1 --list E1-LIST --records DIR --max-
   ([stage-a.md](stage-a.md)).
 - An attempt that a person stops ends its slot in that series. What is left then runs in a new
   series, `r2`.
+
+## 6. What has run
+
+The first night, 21 Dec 2026, ran these one after the other. The launcher's sessions all ran on one
+build of commit 5fa3608.
+
+| Session | Attempt | Hours | Expected | What it did |
+|---|---|---|---|---|
+| vDSP's rule | - | 0.5 | 0.1 | gives the DFT routine ([vdsp.md](vdsp.md) §4) |
+| S1 | `r1` S1-1 | 1.1 | 0.8 | valid: all 160 lengths, 21 493 batches, none still flagged |
+| Null control | `null1` S1-2 | 1.3 | 1.0 | valid: all 160 lengths, 30 920 batches, 3 still flagged; none of the nine conditions passes ([gate.md](gate.md) §6) |
+| E0, 216091 | `r1` E0-3 | 0.6 | 0.5 | valid: 167 289 pieces, none without a time |
+| E0, 404213 | `r1` E0-4 | 2.1 | 1.7 | valid: 327 841 pieces, none without a time |
+
+- **Where they are.** The launcher pushed each start record before the timing and the files after
+  it, to the branches `rehearsal/r1/S1`, `rehearsal/null1/S1` and `rehearsal/r1/E0`.
+- **The waits.** S1 lost four lengths to round flags, waited 0.4 h in all for a quiet Mac, and timed
+  them again (deviation 13). The null control did so for two lengths, and vDSP's session for one.
+- **E0's two parts ran before entries 15 and 16** of the deviation log. Their pieces took no flag 2,
+  and no plan was timed again for the host's load. The part at 404213 is what led to both.
+- **Left:** E0's other seven lengths, then E1, whose list needs E0's choices.

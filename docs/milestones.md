@@ -167,7 +167,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   routine takes 10 lengths and the FFT routine the 8 powers of two among them; the two give the same
   bits there, with errors at most 4.7·10⁻¹⁶. `fcp_stageb` times both entry points on the 8 train
   powers of two (`bench/vdsp_rule_plans.tsv`), the run that applies the rule between them
-  (vdsp.md §4); it has not run.
+  (vdsp.md §4). It ran on 21 Dec 2026, and the rule takes the DFT routine.
 - two of the freeze's checks, ahead of the rest of PR F: `tools/check_builds.sh` builds the named
   targets twice from clean trees in different directories and compares their SHA-256 (`fcp_stageb`
   and `fcp_fit` come out the same and hold no path; `fcp_audit`, which compiles in its source path,
@@ -219,8 +219,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   timing starts and the attempt's files when it ends, to a rehearsal's own branch. It runs E0's
   and T0's parts in ascending N, repeating a void part up to 3 attempts. Rehearsal mode only:
   eval mode's tags, `builds.tsv` and `raw/<slot>` branches are still to come. It is tested on
-  fakes and against a bare repository in a temporary directory, and has not run on GitHub. Its
-  first smoke ran on 17 Dec 2026.
+  fakes and against a bare repository in a temporary directory. Its first smoke ran on 17 Dec 2026,
+  and the rehearsals of 21 Dec were its first pushes to GitHub.
 - rule (d)'s watchdog and check, the fifth piece of PR E ([launch.md](launch.md) §3): the
   launcher stops an attempt with no batch ending in a set time (`fcp_slot` sends a heartbeat as
   its ledger lines are written), void under (d), and records each attempt's longest wait for
@@ -233,7 +233,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   length lost whole to round flags again once the Mac is quiet, as `fcp_stageb` does. By a model
   from Stage B's two ledgers, an E session falls from about 31 hours to about 14. `void.tsv` also
   gives (b) and (c) as the prereg is written. Both are tested on a fake clock. The first ran on the
-  Mac in a smoke on 18 Dec 2026; the second has not yet.
+  Mac in a smoke on 18 Dec 2026, the second in S1's rehearsal on 21 Dec, at four lengths.
 - the ledger reader, the seventh piece of PR E ([reader.md](reader.md)): `fcp_read` works an
   attempt out again from its ledger, refuses one whose own files differ, and writes the tables
   `fcp_gate` and `fcp_outcomes` read, under deviations 12 and 13 and as the prereg is written. It
@@ -269,10 +269,10 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the rehearsals, prepared ([rehearsals.md](rehearsals.md)): S1's plan list from the six fits, E1's
   16 lengths, and how long each should take (E0's nine lengths, about 31 hours). Counting what E0
   writes found that a part kept every piece's file to its end, up to 1.2 TB; each file now goes
-  after its plan's last batch. None of the three has run.
+  after its plan's last batch. S1 and two of E0's nine lengths ran on 21 Dec 2026.
 - the null control's session ([gate.md](gate.md) §6): `fcp_slotlist --null-control` makes its list,
-  `fcp_slot` never shares its copies, and `fcp_read --null-control` gives the gate its tables. It is
-  tested on a fake machine and has not run.
+  `fcp_slot` never shares its copies, and `fcp_read --null-control` gives the gate its tables. It
+  ran on 21 Dec 2026, and none of the nine conditions passed.
 - the model freeze's tools ([freeze.md](freeze.md)): `fcp_slotlist --eval` makes the plan lists of
   the test lengths, and stays locked until step 1 of §2 is on `main`; `fcp_freeze` writes
   `eval-args.tsv` and `builds.tsv`, and checks a commit before it is tagged; `fcp_vdsp_accuracy`
@@ -280,3 +280,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the report of void and stopped attempts ([reader.md](reader.md) §6), which §3 of the prereg asks
   for: `fcp_read --eval` lists every attempt of a set and gives each its tables on the lengths it
   completed, read up to the point where it was cut off. Tested on a fake machine.
+- the figures and tables, ahead of M5 ([figures.md](figures.md)): `tools/plot.py` draws the reports
+  of `fcp_gate` and `fcp_outcomes`, as the prereg is written and with the deviations, and refuses a
+  report that does not go with its times table. It has run on made-up tables only.
