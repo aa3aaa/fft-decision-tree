@@ -129,7 +129,8 @@ fcp_launch --rehearsal --series e0r1 --slot E0 \
    - **stopped:** it ended early for another reason, so its slot ends there. This includes
      `fcp_slot` ended by SIGINT or SIGQUIT, which the system never sends: Ctrl-C or Ctrl-\\, or
      another process, did;
-   - **unresolved:** rule (d)'s check could not say (below). A person reads `rule-d.tsv`.
+   - **unresolved:** rule (d)'s check could not say (below). A person reads `rule-d.tsv`, and in
+     eval mode settles the attempt with `--settle` ([eval.md](eval.md) §2).
 
    An attempt with no end record is judged in this order: the watchdog's stop is void under (d);
    SIGINT or SIGQUIT is stopped; an exit (a number, not a signal) is the harness's error, void
@@ -308,7 +309,6 @@ peak memory, largest ledger file and longest wait for a heartbeat, from its `end
 - Eval mode: see [eval.md](eval.md) §8.
 - The watchdog's time for eval mode, fixed at `model-v1` from the rehearsals' longest waits, and at
   least 120 s.
-- A way past an unresolved attempt other than a person's reading: eval mode's handling of one.
 
 ## 9. Readings for the author
 

@@ -317,6 +317,17 @@ TEST(Reader, AnAttemptThatWasCutOffReadsBackUpToTheLengthItWasIn)
             }
         };
         refused(cut_off(whole, d, ""), "no end record"); // nobody has settled it
+        // Rule (d)'s check could not say, until the author did.
+        const std::string lost = "rule_d\tunresolved\nrule_d_why\tthe Mac stopped\n";
+        refused(cut_off(whole, d, lost), "the attempt is not settled");
+        file_map told = cut_off(whole, d, lost);
+        told["settled.tsv"] = std::string("key\tvalue\nslot\t") + (gate ? "S1" : "E1") +
+                              "\nattempt\t3\ncause\tbattery\noutcome\tvoid under (d)\n"
+                              "evidence\tpmset's log\n";
+        const attempt s = read(told, rows);
+        EXPECT_EQ(s.outcome, launch::name_of(launch::outcome::void_d));
+        EXPECT_EQ(s.why, "settled by the author: a battery shutdown (pmset's log)");
+        EXPECT_EQ(rows_text(s.cells), rows_text(first));
         file_map g = f;
         change(g, "cells.tsv", "\ttwin\t", "\ttwix\t");
         refused(g, "cells.tsv is not what the ledger gives, from line ");

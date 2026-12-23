@@ -447,7 +447,8 @@ launch::judged judged_of(const file_source &f, slot::slot_id slot, int number,
     r.start = start;
     r.end = end;
     r.voids = launch::parse_kv(f("void.tsv").value_or(""));
-    r.launch = launch::parse_kv(f("launch.tsv").value_or(""));
+    r.launch = launch::parse_kv(f(launch::kLaunchFile).value_or(""));
+    r.settled = launch::parse_kv(f(launch::kSettledFile).value_or(""));
     launch::judged j;
     std::string why;
     if (!launch::judge(r, j, why)) {
@@ -583,8 +584,11 @@ attempt read_attempt(const file_source &f, const std::vector<list_row> &rows,
     const bool cut_off = end.empty();
     if (cut_off) {
         // The launcher's verdict first: without one, nothing of the attempt is settled.
-        if (judged_of(f, a.slot, a.number, start, end).what == launch::outcome::unresolved) {
-            refuse(kCutOff);
+        const launch::judged j = judged_of(f, a.slot, a.number, start, end);
+        if (j.what == launch::outcome::unresolved) {
+            refuse(f(launch::kLaunchFile)
+                       ? "no end record, and the attempt is not settled: " + j.why
+                       : std::string(kCutOff));
         }
         a.tries = completed_tries(read_tries(whole_lines(need(f, "tries.tsv"))),
                                   whole_lines(need(f, "cells.tsv")), lengths);

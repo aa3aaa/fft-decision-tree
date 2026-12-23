@@ -33,6 +33,8 @@ inline constexpr const char *kLaunchFile = "launch.tsv";
 inline constexpr const char *kOutputFile = "fcp_slot-output.txt";
 // Rule (d)'s check of an attempt with no end record: what the system's reports show (rule_d.hpp).
 inline constexpr const char *kRuleDFile = "rule-d.tsv";
+// Eval mode: a person's settlement of an attempt that check left unresolved (settle.hpp).
+inline constexpr const char *kSettledFile = "settled.tsv";
 
 // The watchdog (rule (d)): fcp_slot writes a byte to descriptor kHeartbeatFd as its ledger lines
 // are written, at most once a second; with none for watchdog_s seconds, the launcher stops it
@@ -48,7 +50,8 @@ inline constexpr double kWatchdogGraceS = 10;
 
 struct options {
     bool rehearsal = false; // --rehearsal
-    bool eval = false;      // --eval (docs/eval.md): --status, --check-list, a slot, --push-record
+    bool eval = false;      // --eval (docs/eval.md): --status, --check-list, a slot,
+                            // --push-record, --settle
     int parts = 0;          // --parts: at most this many of E0's or T0's lengths; 0 for all
     std::string series;     // --series: names a rehearsal's record branches
     bool slot_set = false;
@@ -62,10 +65,13 @@ struct options {
     std::string fcp_slot;               // --fcp-slot: the slot runner; default next to fcp_launch
     std::string push_record;            // --push-record DIR: push one attempt's files, and stop
     std::string check_list;             // --check-list FILE: may --slot start on it, once committed
+    std::string settle;                 // --settle NAME: an attempt, as "S2-4" (settle.hpp)
+    std::string settle_as;              // --as: one of stop_causes(); "" only shows the record
+    std::string evidence;               // --evidence: what shows it
     double watchdog_s = kRehearsalWatchdogS; // --watchdog-s
 };
 
-enum class command : std::uint8_t { usage, run, push_record, status, check_list };
+enum class command : std::uint8_t { usage, run, push_record, status, check_list, settle };
 // The command line without the program's name.
 command parse_args(const std::vector<std::string> &args, options &o, std::string &why);
 
@@ -90,7 +96,10 @@ struct record_dir {
     std::string series;
     aa::key_values launch;      // launch.tsv
     aa::key_values rule_d = {}; // rule-d.tsv
-    std::string commit = "";    // eval mode's records: the last commit that changed its files
+    // Eval mode's records: the last commit that changed its files, settled.tsv left out (so that
+    // settling an attempt is not a late push of it), and the last that changed any.
+    std::string commit = "", last_commit = "";
+    aa::key_values settled = {}; // settled.tsv
 };
 
 enum class outcome : std::uint8_t {
@@ -101,7 +110,7 @@ enum class outcome : std::uint8_t {
     void_bc,    // void under (b) or (c) (S, E and T slots)
     stopped,    // it stopped before its end for a reason other than (d), SIGINT among them: its
                 // slot ends there
-    unresolved, // no end record, and rule (d)'s check has not settled why: a person reads it
+    unresolved, // no end record, and rule (d)'s check has not settled why: a person does (--settle)
 };
 std::string name_of(outcome w);
 
@@ -184,6 +193,12 @@ struct hooks {
                        const std::string &repo_dir, const std::string &message, std::string &commit,
                        std::string &why)>
         push;
+    // Commits settled.tsv alone into repo_dir on branch and pushes it. It refuses one that is there
+    // already, unless it is the same.
+    std::function<bool(const std::string &branch, const std::string &repo_dir,
+                       const aa::key_values &settled, const std::string &message,
+                       std::string &commit, std::string &why)>
+        push_settled;
     // Runs fcp_slot with argv; line gets each line it prints but the handshake's; ready is called
     // at the handshake and returns the reply. With watchdog_s above 0, the watchdog listens on
     // kHeartbeatFd (its clock restarts at the handshake's reply, so the push is not counted).
@@ -222,6 +237,9 @@ struct hooks {
 
 inline constexpr int kPushTries = 3;
 inline constexpr double kPushRetryPauseS = 30;
+// Calls once up to kPushTries times, kPushRetryPauseS apart, until it succeeds.
+bool with_retries(const hooks &h, const std::function<void(const std::string &)> &say,
+                  const std::function<bool()> &once, const std::string &why);
 
 // Exit codes:
 // 0 every attempt it planned ran and was pushed (void parts repeated as §3 says);

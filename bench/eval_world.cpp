@@ -181,7 +181,7 @@ std::vector<attempt> attempts_of(const std::vector<record_dir> &records, const w
         if (!numbers.insert(r.attempt).second) {
             refuse("two attempts have the number " + std::to_string(r.attempt));
         }
-        a.commit = r.commit;
+        a.commit = r.last_commit;
         a.ended = ended_at(r);
         a.pushed = pushed(r);
         out.push_back(a);

@@ -769,14 +769,21 @@ bool git_store::records(std::vector<record_dir> &out, std::string &why) const
             };
             if (!read("start.tsv", r.start) || !read("end.tsv", r.end) ||
                 !read("void.tsv", r.voids) || !read(kLaunchFile, r.launch) ||
-                !read(kRuleDFile, r.rule_d)) {
+                !read(kRuleDFile, r.rule_d) || !read(kSettledFile, r.settled)) {
                 return false;
             }
             if (!by_series) {
-                const proc_result last =
-                    git({"log", "-1", "--format=%H", src.ref, "--", root + "/" + key});
-                r.commit = trimmed(last.out);
-                if (last.exit != 0 || !is_hex(r.commit, 40)) {
+                const std::string dir_there = root + "/" + key;
+                const auto last = [&](const std::vector<std::string> &but, std::string &commit) {
+                    std::vector<std::string> args{"log",   "-1", "--format=%H",
+                                                  src.ref, "--", dir_there};
+                    args.insert(args.end(), but.begin(), but.end());
+                    const proc_result log = git(args);
+                    commit = trimmed(log.out);
+                    return log.exit == 0 && is_hex(commit, 40);
+                };
+                if (!last({}, r.last_commit) ||
+                    !last({":(exclude)" + dir_there + "/" + kSettledFile}, r.commit)) {
                     why = "git log of " + key + " failed";
                     return false;
                 }
@@ -802,11 +809,18 @@ bool record_file(const std::string &name)
            name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.-") == std::string::npos;
 }
 
+// mkdtemp's template.
+std::string temp_name()
+{
+    const char *dir = std::getenv("TMPDIR");
+    return std::string(dir != nullptr && *dir != '\0' ? dir : "/tmp") + "/fcp_launch.XXXXXX";
+}
+
 } // namespace
 
-bool git_store::push(const std::string &branch, const std::string &local_dir,
-                     const std::string &repo_dir, const std::string &message, std::string &commit,
-                     std::string &why) const
+// The commit a push to branch builds on: its tip on the remote, else the checkout's commit.
+bool git_store::parent_of(const std::string &branch, std::string &parent, bool &on_remote,
+                          std::string &why) const
 {
     const std::string tracking = "refs/fcp/" + remote + "/" + branch;
     // A push that git called failed may have reached the remote all the same: if the branch's tip
@@ -830,10 +844,96 @@ bool git_store::push(const std::string &branch, const std::string &local_dir,
         }
     }
     const proc_result tip = git({"rev-parse", "--verify", "--quiet", tracking + "^{commit}"});
-    const bool on_remote = tip.exit == 0;
-    const std::string parent = on_remote ? trimmed(tip.out) : head;
+    on_remote = tip.exit == 0;
+    parent = on_remote ? trimmed(tip.out) : head;
     if (!is_hex(parent, 40)) {
         why = "no parent commit (the checkout is not checked)";
+        return false;
+    }
+    return true;
+}
+
+// Commits files (path in the repository, blob) on parent and pushes the commit to branch.
+bool git_store::push_files(const std::string &branch, const std::string &parent, bool on_remote,
+                           const std::vector<std::pair<std::string, std::string>> &files,
+                           const std::string &message, std::string &commit, std::string &why) const
+{
+    const std::string tracking = "refs/fcp/" + remote + "/" + branch;
+    std::string tmpl = temp_name();
+    const char *tmp = mkdtemp(tmpl.data());
+    if (tmp == nullptr) {
+        why = "cannot make a temporary directory";
+        return false;
+    }
+    // The commit's index, and one that holds only the new files for the provenance check:
+    // the rest of the tree is the parent's, already checked when it was committed.
+    const std::string index = std::string(tmp) + "/index";
+    const std::string own = std::string(tmp) + "/own";
+    const env_list ix{{"GIT_INDEX_FILE", index}}, ox{{"GIT_INDEX_FILE", own}};
+    auto fail = [&](const std::string &w) {
+        why = w;
+        std::remove(index.c_str());
+        std::remove(own.c_str());
+        rmdir(tmp);
+        return false;
+    };
+    if (git({"read-tree", parent}, ix).exit != 0 || git({"read-tree", "--empty"}, ox).exit != 0) {
+        return fail("git read-tree failed");
+    }
+    for (const auto &[path, blob] : files) {
+        const std::vector<std::string> add{"update-index", "--add", "--cacheinfo",
+                                           "100644," + blob + "," + path};
+        if (git(add, ix).exit != 0 || git(add, ox).exit != 0) {
+            return fail("git update-index " + path + " failed");
+        }
+    }
+    const proc_result t = git({"write-tree"}, ix);
+    const std::string tree = trimmed(t.out);
+    if (t.exit != 0 || !is_hex(tree, 40)) {
+        return fail("git write-tree failed");
+    }
+    if (on_remote && trimmed(git({"rev-parse", parent + "^{tree}"}).out) == tree) {
+        // These files are on the branch already, as they are.
+        commit = parent;
+        std::remove(index.c_str());
+        std::remove(own.c_str());
+        rmdir(tmp);
+        return true;
+    }
+    // The pre-commit hook's check, on the new files and this commit's identity.
+    env_list pe = env;
+    pe.emplace_back("GIT_INDEX_FILE", own);
+    const proc_result prov = run_process({"sh", provenance}, pe, repo);
+    if (prov.exit != 0) {
+        return fail("tools/check_provenance.sh refused the record: " + trimmed(prov.out) + " " +
+                    trimmed(prov.err));
+    }
+    const proc_result c = git({"commit-tree", tree, "-p", parent, "-m", message});
+    commit = trimmed(c.out);
+    if (c.exit != 0 || !is_hex(commit, 40)) {
+        return fail("git commit-tree failed: " + trimmed(c.err));
+    }
+    const proc_result p = git({"push", "--quiet", remote, commit + ":refs/heads/" + branch});
+    if (p.exit != 0) {
+        tried[branch] = commit;
+        return fail("git push to " + branch + " failed: " + trimmed(p.err));
+    }
+    if (git({"update-ref", tracking, commit}).exit != 0) {
+        return fail("pushed, but git update-ref " + tracking + " failed");
+    }
+    std::remove(index.c_str());
+    std::remove(own.c_str());
+    rmdir(tmp);
+    return true;
+}
+
+bool git_store::push(const std::string &branch, const std::string &local_dir,
+                     const std::string &repo_dir, const std::string &message, std::string &commit,
+                     std::string &why) const
+{
+    std::string parent;
+    bool on_remote = false;
+    if (!parent_of(branch, parent, on_remote, why)) {
         return false;
     }
     std::vector<std::string> names;
@@ -863,6 +963,10 @@ bool git_store::push(const std::string &branch, const std::string &local_dir,
               kOutputFile + "): move it out of the directory";
         return false;
     }
+    if (std::find(names.begin(), names.end(), kSettledFile) != names.end()) {
+        why = local_dir + " holds " + kSettledFile + ", which only --settle writes: move it out";
+        return false;
+    }
     if (std::find(names.begin(), names.end(), "start.tsv") == names.end()) {
         why = local_dir + " has no start.tsv, so it is not an attempt's";
         return false;
@@ -879,79 +983,58 @@ bool git_store::push(const std::string &branch, const std::string &local_dir,
         }
     }
 
-    const char *tmpdir = std::getenv("TMPDIR");
-    std::string tmpl =
-        std::string(tmpdir != nullptr && *tmpdir != '\0' ? tmpdir : "/tmp") + "/fcp_launch.XXXXXX";
+    std::vector<std::pair<std::string, std::string>> files;
+    for (const std::string &name : names) {
+        const proc_result h = git({"hash-object", "-w", "--", local_dir + "/" + name});
+        files.emplace_back(repo_dir + "/" + name, trimmed(h.out));
+        if (h.exit != 0 || !is_hex(files.back().second, 40)) {
+            why = "git hash-object " + name + " failed";
+            return false;
+        }
+    }
+    return push_files(branch, parent, on_remote, files, message, commit, why);
+}
+
+bool git_store::push_settled(const std::string &branch, const std::string &repo_dir,
+                             const aa::key_values &settled, const std::string &message,
+                             std::string &commit, std::string &why) const
+{
+    std::string parent;
+    bool on_remote = false;
+    if (!parent_of(branch, parent, on_remote, why)) {
+        return false;
+    }
+    const std::string path = repo_dir + "/" + kSettledFile;
+    if (!on_remote ||
+        git({"rev-parse", "--verify", "--quiet", parent + ":" + repo_dir + "/start.tsv"}).exit !=
+            0) {
+        why = repo_dir + " is not on " + branch;
+        return false;
+    }
+    std::string tmpl = temp_name();
     const char *tmp = mkdtemp(tmpl.data());
     if (tmp == nullptr) {
         why = "cannot make a temporary directory";
         return false;
     }
-    // The commit's index, and one that holds only the attempt's files for the provenance check:
-    // the rest of the tree is the parent's, already checked when it was committed.
-    const std::string index = std::string(tmp) + "/index";
-    const std::string own = std::string(tmp) + "/own";
-    const env_list ix{{"GIT_INDEX_FILE", index}}, ox{{"GIT_INDEX_FILE", own}};
-    auto fail = [&](const std::string &w) {
-        why = w;
-        std::remove(index.c_str());
-        std::remove(own.c_str());
-        rmdir(tmp);
-        return false;
-    };
-    if (git({"read-tree", parent}, ix).exit != 0 || git({"read-tree", "--empty"}, ox).exit != 0) {
-        return fail("git read-tree failed");
-    }
-    for (const std::string &name : names) {
-        const proc_result h = git({"hash-object", "-w", "--", local_dir + "/" + name});
-        const std::string blob = trimmed(h.out);
-        if (h.exit != 0 || !is_hex(blob, 40)) {
-            return fail("git hash-object " + name + " failed");
-        }
-        const std::vector<std::string> add{"update-index", "--add", "--cacheinfo",
-                                           "100644," + blob + "," + repo_dir + "/" + name};
-        if (git(add, ix).exit != 0 || git(add, ox).exit != 0) {
-            return fail("git update-index " + repo_dir + "/" + name + " failed");
-        }
-    }
-    const proc_result t = git({"write-tree"}, ix);
-    const std::string tree = trimmed(t.out);
-    if (t.exit != 0 || !is_hex(tree, 40)) {
-        return fail("git write-tree failed");
-    }
-    if (on_remote && trimmed(git({"rev-parse", parent + "^{tree}"}).out) == tree) {
-        // These files are on the branch already, as they are.
-        commit = parent;
-        std::remove(index.c_str());
-        std::remove(own.c_str());
-        rmdir(tmp);
-        return true;
-    }
-    // The pre-commit hook's check, on the attempt's files and this commit's identity.
-    env_list pe = env;
-    pe.emplace_back("GIT_INDEX_FILE", own);
-    const proc_result prov = run_process({"sh", provenance}, pe, repo);
-    if (prov.exit != 0) {
-        return fail("tools/check_provenance.sh refused the record: " + trimmed(prov.out) + " " +
-                    trimmed(prov.err));
-    }
-    const proc_result c = git({"commit-tree", tree, "-p", parent, "-m", message});
-    commit = trimmed(c.out);
-    if (c.exit != 0 || !is_hex(commit, 40)) {
-        return fail("git commit-tree failed: " + trimmed(c.err));
-    }
-    const proc_result p = git({"push", "--quiet", remote, commit + ":refs/heads/" + branch});
-    if (p.exit != 0) {
-        tried[branch] = commit;
-        return fail("git push to " + branch + " failed: " + trimmed(p.err));
-    }
-    if (git({"update-ref", tracking, commit}).exit != 0) {
-        return fail("pushed, but git update-ref " + tracking + " failed");
-    }
-    std::remove(index.c_str());
-    std::remove(own.c_str());
+    const std::string file = std::string(tmp) + "/" + kSettledFile;
+    hooks h;
+    system_file_hooks(h); // the attempts' own key-value format
+    const bool written = h.write_kv(file, settled);
+    const proc_result hashed = git({"hash-object", "-w", "--", file});
+    std::remove(file.c_str());
     rmdir(tmp);
-    return true;
+    const std::string blob = trimmed(hashed.out);
+    if (!written || hashed.exit != 0 || !is_hex(blob, 40)) {
+        why = std::string("cannot write ") + kSettledFile;
+        return false;
+    }
+    const proc_result there = git({"rev-parse", "--verify", "--quiet", parent + ":" + path});
+    if (there.exit == 0 && trimmed(there.out) != blob) {
+        why = path + " is on " + branch + " already: an attempt is settled once";
+        return false;
+    }
+    return push_files(branch, parent, on_remote, {{path, blob}}, message, commit, why);
 }
 
 // ---- Files, clock and voice ------------------------------------------------------------------

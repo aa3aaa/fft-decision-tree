@@ -12,6 +12,7 @@ fcp_launch --eval --status [--remote NAME]
 fcp_launch --eval --slot SLOT --check-list FILE [--remote NAME]
 fcp_launch --eval --slot SLOT --records DIR [--parts K] [--fcp-slot PATH] [--remote NAME]
 fcp_launch --eval --push-record DIR [--remote NAME]
+fcp_launch --eval --settle ATTEMPT [--as CAUSE --evidence TEXT] [--remote NAME]
 fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 ```
 
@@ -65,6 +66,27 @@ annotated tag stands for its commit.
 A slot has finished when it has its session or has ended. A late push leaves a valid attempt of an
 S, E or T slot valid (§3, Attempts). It ends E0 and T0 even when the part is valid (§3, Slots).
 
+**An unresolved attempt** is one that was cut off, where rule (d)'s check
+([launch.md](launch.md) §3) could not say what stopped it. For example, a Mac that runs out of
+battery leaves no shutdown record, so the check cannot tell that from a held power button. No slot
+starts until the author settles it:
+
+1. If the launcher was lost too, `--push-record DIR` first, within 24 hours. It runs the check.
+2. `--settle S2-4` shows what the check found and the causes to choose from. It changes nothing.
+3. `--settle S2-4 --as CAUSE --evidence TEXT` pushes one file, `settled.tsv`, to the attempt's
+   directory. It cannot be taken back or done twice.
+
+| Cause | The attempt is |
+| --- | --- |
+| `panic`, `power`, `battery`, `thermal`, `update`, `memory`, `harness` | void under (d): the slot may have another attempt |
+| `person`, `unknown` | stopped, not under (d): the slot ends |
+
+The cause alone gives the outcome, so an attempt can never be settled as valid. A cause under (d)
+needs a record that shows it, which TEXT names: the kernel's reason for the last shutdown
+(`sysctl kern.shutdownreason`), the battery's history (`pmset -g log`), or a report in
+`/Library/Logs/DiagnosticReports`. With no such record the cause is `unknown`. The attempt's times
+stay blind, and are no evidence.
+
 ## 3. Blind
 
 `blind_refusal` says whether a slot's times may be read (§3, Blind). S1 to S3 open together, once
@@ -84,6 +106,8 @@ Nothing is guessed: whatever cannot be read, or does not fit, stops the command 
   1, 2, … over all slots, so a lost record is noticed.
 - **Push times**, from GitHub's activity list for each branch, through its command line `gh`. An
   attempt was received with the first push that brought the last commit to change its files.
+  `settled.tsv` does not count, so an attempt settled days later was not pushed late (§2). Any other
+  file changed after 24 hours still is a late push.
 - **That no record was rewritten**: the same list must show one creation of each branch, and then
   only pushes. A forced push or a deletion stops the command.
 
@@ -100,6 +124,9 @@ The run is a rehearsal's ([launch.md](launch.md) §3), with these differences:
 - **It starts only when it may.** The checkout must be at `model-v1`'s commit with no tracked file
   changed, the slot free to start (§1), and `fcp_slot` the binary that `builds.tsv` lists for the
   slot's build.
+- **A fix of the launcher** may run instead (§2 of the prereg). Its commit must be on GitHub's
+  branch `post-freeze`, come after `model-v1`, and leave `results/prereg/` as it was. `launch.tsv`
+  says which tree the launcher ran from. A slot still reads every file from the commits below.
 - **E's and T's plan list must have what others decided**, or the slot does not start:
   - the B3m and B4 plans that E0's (T0's) valid parts chose, each of them and no other, and none at
     all when E0 (T0) ended early (§3, Slots);
@@ -184,9 +211,6 @@ and these differences:
 
 - `eval-args.tsv`, `builds.tsv`, `accuracy-model-v1.tsv` and the slots' plan lists themselves, at
   the model freeze. The tools that make them are built ([freeze.md](freeze.md)).
-- A fix of the launcher or the preflight, run from a commit on `post-freeze` (§2).
-- How a person settles an unresolved attempt. Today any later change to its files would also count
-  as a late push.
 - The exploratory test-A runs after `freeze-end`.
 
 ## 9. Readings
@@ -242,6 +266,18 @@ describes:
     slot and by `fcp_read` after it. A B3m or B4 plan lost on the way would leave best_N, and G
     would look better for it. Only E0's early end, or a length without a valid part, gives none.
 
+Readings 24 to 27 were agreed by the author on 23 Dec 2026, as written here:
+
+24. **The author settles only what rule (d)'s check left unresolved**, once, and never as valid
+    (§2). What the harness or the check found is not changed by hand.
+25. **Without a record that shows a cause under (d), the attempt was stopped**, and its slot ends.
+    Rule (d) asks for what "the system log shows", so what a person remembers is not enough.
+26. **Settling an attempt is not a late push**, and has no deadline. The attempt's own files must
+    still be on GitHub within 24 hours.
+27. **A fix on `post-freeze` is checked for where it is, not for what it does** (§5). That it
+    changes no threshold is for its deviation entry to say. It can mend the launcher only: the
+    preflight is part of `fcp_slot`, and a changed `fcp_slot` is not in `builds.tsv`.
+
 ## 10. The whole run, as commands
 
 From the tag `model-v1` to `freeze-end`. `RAW` is a directory outside the checkout. `fcp_launch`
@@ -276,6 +312,7 @@ finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the
 - **The tags must be on GitHub** (`git push origin TAG`). A tag on the Mac alone does not count.
 - **After every tag, start record and attempt pushed**, its commit and push time go into
   `docs/prereg-provenance.md` within a day (`docs/prereg.md` §0), never while an attempt runs.
+- **If a slot is blocked** by an unresolved attempt, settle it first (§2).
 - **If E0 or T0 ended early**, `fcp_read` writes no `choices.tsv`, and the list is made without
   `--choices` ([reader.md](reader.md) §5).
 - **Do not rebuild.** Checking out `main` and `model-v1` in turn does not change the binaries. A
@@ -315,4 +352,5 @@ planted as the best model, the gate passed 9 of 9 and G was 100%.
   `tools/plot.py` then refused every figure. The report now opens with the choice.
 - Nothing checked E's or T's list before it was committed for good. `--check-list` does.
 
-A change to a frozen file before `model-v1` is a reason to run it again.
+A change to a frozen file before `model-v1` is a reason to run it again. `--settle` and the fix on
+`post-freeze` came after this run, so it is owed one.
