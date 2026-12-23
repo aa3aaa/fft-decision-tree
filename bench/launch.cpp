@@ -42,6 +42,7 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
     bool part_only = false;
     bool watchdog_set = false;
     bool status = false;
+    bool check_list = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
         auto value = [&](std::string &out) {
@@ -120,6 +121,11 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
             if (!value(o.push_record)) {
                 return command::usage;
             }
+        } else if (a == "--check-list") {
+            if (!value(o.check_list)) {
+                return command::usage;
+            }
+            check_list = true;
         } else if (a == "--watchdog-s") {
             if (!value(v)) {
                 return command::usage;
@@ -157,8 +163,8 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         why = "one of --rehearsal and --eval is required";
         return command::usage;
     }
-    if (status && !o.eval) {
-        why = "--status is eval mode's";
+    if ((status || check_list) && !o.eval) {
+        why = std::string(status ? "--status" : "--check-list") + " is eval mode's";
         return command::usage;
     }
     if (o.parts != 0 && (!o.eval || !o.slot_set || !slot::is_part(o.slot))) {
@@ -174,9 +180,18 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         // Eval mode's slots take their lists, options and limits from the tagged commits.
         if (!o.series.empty() || !o.list.empty() || !o.lengths.empty() || !o.pass.empty() ||
             o.smoke || watchdog_set) {
-            why = "eval mode takes --status, or --slot and --records, or --push-record; with "
-                  "--remote, --fcp-slot and --parts, and nothing else";
+            why = "eval mode takes --status, or --slot and --records, or --slot and --check-list, "
+                  "or --push-record; with --remote, --fcp-slot and --parts, and nothing else";
             return command::usage;
+        }
+        if (check_list) {
+            if (status || !o.records.empty() || !o.fcp_slot.empty() || !o.push_record.empty() ||
+                o.check_list.empty() || !o.slot_set || slot::is_gate(o.slot) ||
+                slot::is_part(o.slot)) {
+                why = "--check-list takes a file and --slot, E1 to E3 or T1 to T3, alone";
+                return command::usage;
+            }
+            return command::check_list;
         }
         const bool runs = o.slot_set || !o.records.empty() || !o.fcp_slot.empty();
         if (int{status} + int{runs} + int{!o.push_record.empty()} != 1 ||

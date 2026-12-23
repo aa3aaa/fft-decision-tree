@@ -1,9 +1,9 @@
 # The rehearsals
 
 Status: **under way.** `docs/prereg.md` §2 asks for three before `model-v1`: an S slot, E0 and E1,
-through the launcher ([launch.md](launch.md)), on train lengths. S1 and two of E0's nine lengths ran
-on 21 Dec 2026 (§6). This page says what each runs on, how long it should take, what it writes and
-what has run.
+through the launcher ([launch.md](launch.md)), on train lengths. S1 and three of E0's nine lengths
+have run, on the nights of 21 and 23 Dec 2026 (§6). This page says what each runs on, how long it
+should take, what it writes and what has run.
 
 ## 1. What each one runs
 
@@ -143,4 +143,20 @@ build of commit 5fa3608.
   them again (deviation 13). The null control did so for two lengths, and vDSP's session for one.
 - **E0's two parts ran before entries 15 and 16** of the deviation log. Their pieces took no flag 2,
   and no plan was timed again for the host's load. The part at 404213 is what led to both.
-- **Left:** E0's other seven lengths, then E1, whose list needs E0's choices.
+
+The second night, 22 Dec, started nothing: the load average never fell below 1.5. The third, 23 Dec,
+ran on commit 69ec360, with entries 15 and 16 of the deviation log in:
+
+| Session | Attempt | Hours | Expected | What it did |
+|---|---|---|---|---|
+| E0, 437401 | `r1` E0-5 | 2.6 | 1.6 | valid: 274 445 pieces, none without a time; 0.8 h of it was waits |
+| E0, 465761 | `r1` E0-6 | - | 3.3 | did not start: the preflight found the battery giving 11 mA |
+
+- **Entry 16's first night.** 195 628 pieces were timed; the rest hold a test length and are only
+  rehearsed. 376 of them met host load and were timed again, and so was 1 of 24 whole plans. Of the
+  385 waits, none lasted the full 30 minutes.
+- **Entry 15's first night.** Flag 2 was on 0.24% of the pieces' first tries. 321 batches stayed
+  flagged, and no piece was left without a time.
+- **The battery.** The charger gave 35 W at the start and 17 W at the end, less than the Mac used.
+  It must charge nothing else during a run.
+- **Left:** E0's other six lengths, then E1, whose list needs E0's choices.

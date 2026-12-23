@@ -32,6 +32,8 @@ beside them, under these names:
 | `outcomes-n8.txt`, `outcomes-root18.txt` | the same with `--without n8`, `--without root18` | T |
 
 - `FILE` is the `planning.tsv` of E0 for E, and of T0 for T.
+- A report made with `--above-64` or `--without` says so in its first line, whether or not a length
+  went for it. `plot.py` refuses one whose name says otherwise.
 - T's `fcp_outcomes` also takes `--test-a-plans` and `--test-a-times`, with E's two tables.
 - **As written.** A report made from `gate-times-written.tsv` or `times-written.tsv` has `-written`
   after its first word: `gate-written.txt`, `gate-written-above-64.txt`, `outcomes-written-n8.txt`.

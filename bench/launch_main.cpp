@@ -28,7 +28,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <mach-o/dyld.h>
+#include <sstream>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -50,6 +52,7 @@ int usage(const std::string &why)
         "                  [fcp_slot's options]\n"
         "       fcp_launch --rehearsal --series NAME --push-record DIR [--remote NAME]\n"
         "       fcp_launch --eval --status [--remote NAME]\n"
+        "       fcp_launch --eval --slot SLOT --check-list FILE [--remote NAME]\n"
         "       fcp_launch --eval --slot SLOT --records DIR [--parts K] [--fcp-slot PATH]\n"
         "                  [--remote NAME]\n"
         "       fcp_launch --eval --push-record DIR [--remote NAME]\n",
@@ -88,12 +91,31 @@ int main(int argc, char **argv)
     from.git.remote = o.remote;
     from.activity = eval::gh_activity;
     from.boot = real_system().boot;
-    if (cmd == command::status) {
+    if (cmd == command::status || cmd == command::check_list) {
         eval::view v;
         if (!eval::read_world(from, v, why)) {
             std::fprintf(stderr, "fcp_launch: cannot say what eval mode may start: %s\n",
                          why.c_str());
             return 2;
+        }
+        if (cmd == command::check_list) {
+            std::ifstream in(o.check_list, std::ios::binary);
+            std::stringstream text;
+            text << in.rdbuf();
+            if (!in || !text) {
+                std::fprintf(stderr, "fcp_launch: cannot read %s\n", o.check_list.c_str());
+                return 2;
+            }
+            const std::string name = slot::name_of(o.slot);
+            why = eval::list_refusal(from.git, v.w, o.slot, text.str());
+            if (!why.empty()) {
+                std::fprintf(stderr, "fcp_launch: %s would not start on %s: %s\n", name.c_str(),
+                             o.check_list.c_str(), why.c_str());
+                return 1;
+            }
+            std::printf("ok   %s has the plans that %c0 chose, as %s asks\n", o.check_list.c_str(),
+                        name[0], name.c_str());
+            return 0;
         }
         for (const std::string &line : eval::status_lines(v)) {
             std::printf("%s\n", line.c_str());

@@ -9,6 +9,7 @@ the frozen accuracy file, E0's and T0's parts (§6), and the reader (§7):
 
 ```
 fcp_launch --eval --status [--remote NAME]
+fcp_launch --eval --slot SLOT --check-list FILE [--remote NAME]
 fcp_launch --eval --slot SLOT --records DIR [--parts K] [--fcp-slot PATH] [--remote NAME]
 fcp_launch --eval --push-record DIR [--remote NAME]
 fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
@@ -16,7 +17,7 @@ fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 
 `--status` prints the four tags, the two builds, and for each slot its state, its attempts and
 whether it may start. It starts nothing, and exits with 0, or with 2 when something cannot be read
-or does not fit.
+or does not fit. `--check-list` starts nothing either (§5).
 
 **No test length can be timed yet:** there is no `model-v1` tag, so no slot may start.
 
@@ -103,6 +104,12 @@ The run is a rehearsal's ([launch.md](launch.md) §3), with these differences:
   - the B3m and B4 plans that E0's (T0's) valid parts chose, each of them and no other, and none at
     all when E0 (T0) ended early (§3, Slots);
   - vDSP's entry point by the rule that `model-v1` froze, which is E0's (T0's) `--vdsp`.
+
+  **`--check-list FILE`** asks this of a list before it is committed, and exits with 0 only when the
+  slot would start on it. It matters because a wrong list can never be put right: `eval-v1` does not
+  move, and of T's lists the first on `main` counts. So it also refuses a list when GitHub already
+  has another. `fcp_slotlist` cannot ask, since it does not read the records: without `--choices` it
+  makes a list with no B3m and B4 plans, which is right only when E0 (T0) ended early.
 - **No option is typed.** `results/prereg/eval-args.tsv`, as `model-v1` has it, gives every option
   of `fcp_slot` for each slot, with the columns `slot`, `option`, `kind` and `value`. A `file` is a
   path under `results/`; a `value` is passed as it is.
@@ -234,3 +241,78 @@ describes:
 23. **A list that does not have E0's (T0's) choices is refused** (§5), by the launcher before the
     slot and by `fcp_read` after it. A B3m or B4 plan lost on the way would leave best_N, and G
     would look better for it. Only E0's early end, or a length without a valid part, gives none.
+
+## 10. The whole run, as commands
+
+From the tag `model-v1` to `freeze-end`. `RAW` is a directory outside the checkout. `fcp_launch`
+finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the freeze left in
+`OUT-B2/1/build/release-b2/bench/` ([freeze.md](freeze.md) §2).
+
+| | On | Command |
+| --- | --- | --- |
+| 1 | `model-v1` | `fcp_launch --eval --slot S1 --records RAW` |
+| 2 | | `fcp_launch --eval --slot S2 --records RAW --fcp-slot B2` |
+| 3 | | restart the Mac, on a later date than S1 and S2 ended |
+| 4 | | `fcp_launch --eval --slot S3 --records RAW` |
+| 5 | | `fcp_read --eval S --out results/eval/S`, and the gate's reports beside it ([figures.md](figures.md) §1) |
+| 6 | | `fcp_launch --eval --slot E0 --records RAW`, over as many nights as it takes (`--parts K`) |
+| 7 | | `fcp_read --eval E0 --out results/eval/E0` |
+| 8 | `main` | `fcp_slotlist --eval --slot E1 --choices results/eval/E0/choices.tsv --out results/eval/e-slots.tsv` |
+| 9 | | `fcp_launch --eval --slot E1 --check-list results/eval/e-slots.tsv` (§5); then commit `results/eval/`, push, and tag the commit `eval-v1` |
+| 10 | `model-v1` | E1, E2 with `B2`, a restart, E3: as 1 to 4 |
+| 11 | | `fcp_read --eval E --out results/eval/E`, and the outcomes' reports beside it |
+| 12 | `main` | commit the reports and figures, push, and tag the commit `analysis-frozen` |
+| 13 | `model-v1` | T0, as 6 and 7, to `results/eval/T0` |
+| 14 | `main` | `fcp_slotlist --eval --slot T1 --choices results/eval/T0/choices.tsv --out results/eval/t-slots.tsv`, and `--check-list` for T1; then commit and push, with no tag |
+| 15 | `model-v1` | T1, T2 with `B2`, a restart, T3 |
+| 16 | | `fcp_read --eval T --out results/eval/T`, and both kinds of report beside it |
+| 17 | `main` | commit, push, and tag the commit `freeze-end` |
+
+- **On `model-v1`** means `git checkout model-v1`: the launcher refuses any other commit.
+  `fcp_slotlist --eval` runs on any commit of `main` after step 1 of the freeze, and its lists are
+  committed on `main`.
+- **Between slots**, `fcp_launch --eval --status` says what may start next, and why the rest may
+  not.
+- **The tags must be on GitHub** (`git push origin TAG`). A tag on the Mac alone does not count.
+- **After every tag, start record and attempt pushed**, its commit and push time go into
+  `docs/prereg-provenance.md` within a day (`docs/prereg.md` §0), never while an attempt runs.
+- **If E0 or T0 ended early**, `fcp_read` writes no `choices.tsv`, and the list is made without
+  `--choices` ([reader.md](reader.md) §5).
+- **Do not rebuild.** Checking out `main` and `model-v1` in turn does not change the binaries. A
+  slot runs the copy whose SHA-256 is listed.
+
+## 11. The dry run
+
+On 23 Dec 2026 the freeze ([freeze.md](freeze.md) §2) and all of §10 ran end to end in a scratch
+clone, with the real tools. After `model-v1` a fault in a frozen file can only be reported, and
+until then each tool had been tested alone.
+
+**What was not real:**
+- **The time.** `fcp_slot` ran on a virtual clock. A plan's time was what B2_1 predicts, with 0.5%
+  of noise, so nothing was timed, and no number from it means anything.
+- **The lengths.** A made-up table of 86 train lengths up to 5,000 called 35 of them test-A and 17
+  test-B. No test length was used.
+- **GitHub.** A bare repository on the Mac stood in for it, with a hook that kept the push times.
+  The date of the Mac's last start was given to the launcher.
+
+**First with nothing going wrong.** `fcp_freeze check` found the commit ready, and every slot had
+its session. Each wrong start that was tried was refused: a slot out of order or run twice, the other
+build, no restart before S3 and E3, a tag missing, another commit, and times read early. With B2_1
+planted as the best model, the gate passed 9 of 9 and G was 100%.
+
+**Then with faults planted:**
+
+| Fault | What happened |
+| --- | --- |
+| three batches in ten flagged in S1's first attempt | void under (c); the second attempt was valid |
+| every batch at one length flagged in S2 | the length left the gate set, "missing in S2" |
+| E0's parts past their time limit at four lengths | three void attempts each, then no B3m or B4 plan there |
+| `fcp_slot` killed in E2 | E2 ended with no session: no G on test-A, and each attempt reported by itself |
+| `fcp_slot` killed in a part of T0 | T0 ended early: T1 to T3 ran without B3m and B4, the gate was read, and G was not computed |
+
+**What it found**, both mended:
+- `fcp_gate --above-64` and `--without` did not say so when they took no length out, and
+  `tools/plot.py` then refused every figure. The report now opens with the choice.
+- Nothing checked E's or T's list before it was committed for good. `--check-list` does.
+
+A change to a frozen file before `model-v1` is a reason to run it again.

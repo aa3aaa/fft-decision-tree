@@ -115,7 +115,12 @@ uint64_t fcp_plan_work(const fcp_plan *plan);
 /* Runs a loaded plan: out = DFT(in) in the plan's direction, unnormalised. Every array is n (or
  * work_elems) doubles, 8-byte aligned. Without IN_PLACE the six arrays must be pairwise
  * disjoint; with it, in_re == out_re and in_im == out_im, and the work arrays are disjoint from
- * those and from each other. work_re and work_im may be NULL when work_elems is 0. */
+ * those and from each other. work_re and work_im may be NULL when work_elems is 0.
+ *
+ * Threads: fcp_execute writes to neither the plan nor its arena, so any number of threads may run
+ * one plan at the same time. Each needs output and work arrays of its own; they may share the
+ * input. Several fcp_load may also run at once, each with its own arena, even from one blob. The
+ * caller sees to it that fcp_load has returned before another thread uses its plan. */
 fcp_status fcp_execute(const fcp_plan *plan, uint64_t n, const double *FCP_COUNTED_BY(n) in_re,
                        const double *FCP_COUNTED_BY(n) in_im, double *FCP_COUNTED_BY(n) out_re,
                        double *FCP_COUNTED_BY(n) out_im, uint64_t work_elems,

@@ -247,6 +247,11 @@ def main(argv):
         report(os.path.join(t, "gate.txt"), gate, "--times", os.path.join(t, "gate-times.tsv"))
         report(os.path.join(t, "gate-above-64.txt"), gate, "--above-64", "--times",
                os.path.join(t, "gate-times.tsv"))
+        # No length here is 8, so --without n8 takes none out: the report must still say it was
+        # asked to.
+        expect(all(n != 8 for n, _ in lengths), "the set has N = 8")
+        report(os.path.join(t, "gate-n8.txt"), gate, "--without", "n8", "--times",
+               os.path.join(t, "gate-times.tsv"))
         why = "not computed: T2 lost 20 of 80 lengths"
         write(os.path.join(t, "sessions.tsv"), head + "".join(
             "T%d\t%d\t36\t0\t9000\t12\t0\t0\t12\t0\t%s\n" %
@@ -375,10 +380,16 @@ def main(argv):
             s, tmp, ("gate.txt", "gate pass", "gate fail")))
         refused(tmp, "a variant under another name", "holds the report of", copy_of(
             t, tmp, ("outcomes-n8.txt", "# without n8", "# without root18")))
+        refused(tmp, "a gate's variant under another name", "holds the report of", copy_of(
+            t, tmp, ("gate-n8.txt", "# without n8", "# above 64")))
+        refused(tmp, "a gate's variant that does not say so", "holds the report of", copy_of(
+            t, tmp, ("gate-above-64.txt", "# above 64\n", "")))
+        refused(tmp, "a gate's report with two choices", "two choices", copy_of(
+            t, tmp, ("gate-n8.txt", "# without n8", "# without n8\n# above 64")))
         refused(tmp, "no report as written", "sessions.tsv", copy_of(
             e, tmp, remove=["outcomes-written.txt"]))
         refused(tmp, "a set without its gate", "needs", copy_of(t, tmp, remove=[
-            "gate.txt", "gate-above-64.txt"]))
+            "gate.txt", "gate-above-64.txt", "gate-n8.txt"]))
         refused(tmp, "a void attempt without its report", "T1-9.gate.txt", copy_of(
             t, tmp, remove=["T1-9.gate.txt"]))
         refused(tmp, "a report cut short", "not whole", copy_of(

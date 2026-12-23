@@ -112,8 +112,23 @@ TEST(LaunchArgs, EvalModeTakesNoOptionOfTheSlots)
     EXPECT_EQ(o.parts, 20);
     o = {};
     EXPECT_EQ(parse({"--eval", "--push-record", "r"}, o, why), command::push_record);
+    o = {};
+    EXPECT_EQ(parse({"--eval", "--slot", "T1", "--check-list", "l"}, o, why), command::check_list);
+    EXPECT_EQ(o.check_list, "l");
+    EXPECT_EQ(o.slot, slot_id::t1);
     for (const std::vector<std::string> &args : std::vector<std::vector<std::string>>{
              {"--eval"},
+             {"--eval", "--check-list", "l"},
+             {"--eval", "--check-list", "l", "--slot", "S1"},
+             {"--eval", "--check-list", "l", "--slot", "E0"},
+             {"--eval", "--check-list", "", "--slot", "E1"},
+             {"--eval", "--slot", "E1", "--check-list"},
+             {"--eval", "--check-list", "l", "--slot", "E1", "--records", "r"},
+             {"--eval", "--check-list", "l", "--slot", "E1", "--fcp-slot", "f"},
+             {"--eval", "--check-list", "l", "--slot", "E1", "--push-record", "r"},
+             {"--eval", "--check-list", "l", "--slot", "E1", "--status"},
+             {"--eval", "--check-list", "l", "--slot", "E1", "--list", "l"},
+             {"--rehearsal", "--check-list", "l", "--slot", "E1"},
              {"--status"},
              {"--rehearsal", "--status"},
              {"--rehearsal", "--eval", "--status"},

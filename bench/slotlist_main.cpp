@@ -165,7 +165,11 @@ int main(int argc, char **argv)
             }
         } else if (a == "--choices") {
             choices_path = args[++i];
-            std::ifstream in(choices_path);
+            std::string bytes;
+            if (!read_file(choices_path, bytes)) {
+                return usage("cannot read " + choices_path);
+            }
+            std::istringstream in(bytes);
             try {
                 choices = read_list(in);
             } catch (const std::exception &e) {

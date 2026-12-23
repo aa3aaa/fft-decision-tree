@@ -10,8 +10,9 @@
 // null control's: a gate set that is not empty, and none of the nine conditions passes ("gate fail"
 // says only that not all nine do). --above-64 leaves out every N <= 64, for the descriptive report
 // of docs/prereg.md section 6 ("with the test N <= 64 removed"); that verdict decides nothing.
-// --without leaves N = 8, or the 18 lengths of deviation 10, out of test-B's (T1 to T3). --ra
-// prints the quantile lines. Exit 2: a usage error or a table that does not parse.
+// --without leaves N = 8, or the 18 lengths of deviation 10, out of test-B's (T1 to T3). Both say
+// so in a '#' line above the report, whether or not a length went for it. --ra prints the quantile
+// lines. Exit 2: a usage error or a table that does not parse.
 #include "gate.hpp"
 
 #include <exception>
@@ -108,6 +109,12 @@ int main(int argc, char **argv)
             return 2;
         }
         const gate_stats st = gate(set.rows);
+        if (above_64) {
+            std::cout << "# above 64\n";
+        }
+        if (!without.empty()) {
+            std::cout << "# without " << without << "\n";
+        }
         std::cout << report(set, st);
         const bool as_expected = expect == "none"   ? st.lengths > 0 && st.conditions == 0
                                  : expect == "pass" ? st.pass

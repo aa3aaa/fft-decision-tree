@@ -203,8 +203,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   train lengths. It times every candidate in 31 shuffled rounds, keyed by plan bytes with B2_1's
   twin, and takes the sentinel's reference in the preflight, before the start record. It writes
   the ledger per length below 50 MB a file, the outcomes and gate times tables, and void rules (b)
-  and (c). Eval mode, the pushes and build 2 are still to come. It is tested on a fake clock; its
-  first smoke ran on 17 Dec 2026.
+  and (c). It is tested on a fake clock; its first smoke ran on 17 Dec 2026.
 - the list maker, the second piece of PR E ([slot.md](slot.md) §8): `fcp_slotlist` plans every
   train length of a slot with every planner it times (B0, B1, B1′, the fitted B1′-fit and B2 from
   their θ files, B2⁻, the audit sample, vDSP) and writes the slot's list, checked as `fcp_slot`
@@ -218,10 +217,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the launcher, the fourth piece of PR E ([launch.md](launch.md)): `fcp_launch` numbers attempts
   from the pushed records and runs `fcp_slot` for each. It pushes each start record before the
   timing starts and the attempt's files when it ends, to a rehearsal's own branch. It runs E0's
-  and T0's parts in ascending N, repeating a void part up to 3 attempts. Rehearsal mode only:
-  eval mode's tags, `builds.tsv` and `raw/<slot>` branches are still to come. It is tested on
-  fakes and against a bare repository in a temporary directory. Its first smoke ran on 17 Dec 2026,
-  and the rehearsals of 21 Dec were its first pushes to GitHub.
+  and T0's parts in ascending N, repeating a void part up to 3 attempts. It is tested on fakes and
+  against a bare repository in a temporary directory. Its first smoke ran on 17 Dec 2026, and the
+  rehearsals of 21 Dec were its first pushes to GitHub.
 - rule (d)'s watchdog and check, the fifth piece of PR E ([launch.md](launch.md) §3): the
   launcher stops an attempt with no batch ending in a set time (`fcp_slot` sends a heartbeat as
   its ledger lines are written), void under (d), and records each attempt's longest wait for
@@ -270,7 +268,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the rehearsals, prepared ([rehearsals.md](rehearsals.md)): S1's plan list from the six fits, E1's
   16 lengths, and how long each should take (E0's nine lengths, about 31 hours). Counting what E0
   writes found that a part kept every piece's file to its end, up to 1.2 TB; each file now goes
-  after its plan's last batch. S1 and two of E0's nine lengths ran on 21 Dec 2026.
+  after its plan's last batch. S1 and three of E0's nine lengths have run, by 23 Dec 2026.
 - the null control's session ([gate.md](gate.md) §6): `fcp_slotlist --null-control` makes its list,
   `fcp_slot` never shares its copies, and `fcp_read --null-control` gives the gate its tables. It
   ran on 21 Dec 2026, and none of the nine conditions passed.
@@ -278,6 +276,10 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   the test lengths, and stays locked until step 1 of §2 is on `main`; `fcp_freeze` writes
   `eval-args.tsv` and `builds.tsv`, and checks a commit before it is tagged; `fcp_vdsp_accuracy`
   gives vDSP's error column. They have run on no test length.
+- the thread test, left over from `docs/plan.md` §5 item 10 ([checks.md](checks.md)): one loaded
+  plan runs on four threads at once under ThreadSanitizer, and 10,000 calls allocate nothing.
+- a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026: every
+  command from step 1 to `freeze-end`, in a scratch clone, on a virtual clock and train lengths.
 - the report of void and stopped attempts ([reader.md](reader.md) §6), which §3 of the prereg asks
   for: `fcp_read --eval` lists every attempt of a set and gives each its tables on the lengths it
   completed, read up to the point where it was cut off. Tested on a fake machine.

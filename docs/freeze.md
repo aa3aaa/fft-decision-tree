@@ -1,8 +1,8 @@
 # The model freeze
 
-Status: **built, not run.** The tools that make the files of `docs/prereg.md` §2's three steps, and
-the check of a commit before the tag `model-v1` goes on it. Nothing here times anything, and none of
-it has touched a test length.
+Status: **built, and run once as a dry run** ([eval.md](eval.md) §11), not for real. The tools that
+make the files of `docs/prereg.md` §2's three steps, and the check of a commit before the tag
+`model-v1` goes on it. Nothing here times anything, and none of it has touched a test length.
 
 - Code: `bench/freeze.*`, `fcp_freeze`, `fcp_slotlist --eval` and `fcp_vdsp_accuracy --eval`.
 - Tests: `tests/freeze_test.cpp`, on a bare repository in a temporary directory and a made-up length
@@ -57,7 +57,9 @@ PRESET=release-b2 tools/check_builds.sh COMMIT OUT-B2 fcp_slot > B2.tsv
 fcp_freeze builds --release RELEASE.tsv --release-b2 B2.tsv --out results/prereg/builds.tsv
 fcp_freeze check
 ```
-`builds` refuses two copies that differ, two builds that do not, and two compilers or SDKs.
+`builds` refuses two copies that differ, two builds that do not, and two compilers or SDKs. Keep
+`OUT-B2`: S2, E2 and T2 run its `1/build/release-b2/bench/fcp_slot`. Each step's files must be on
+`main` before the next step's commands run, since the tools read them from the commit.
 
 **After E0 and after T0**, the same tool makes the list of E1 to E3 and of T1 to T3, with the plans
 that B3m and B4 chose:

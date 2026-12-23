@@ -46,6 +46,13 @@ bool input_of(const git_store &g, const world &w, const slot_arg &a, std::string
 std::string choices_refusal(const git_store &g, const world &w, const std::vector<slot_arg> &args,
                             slot::slot_id s, const std::vector<slot::list_row> &list);
 
+// --check-list, before slot s's list is committed: "" when the text of a list file is one that s,
+// one of E1 to E3 and T1 to T3, may start on, else why not. E0 (T0) must have finished, the list
+// must parse and pass choices_refusal, and GitHub may not hold another one already: eval-v1 does
+// not move, and of T0's lists the first on main counts, so a wrong one can never be put right.
+std::string list_refusal(const git_store &g, const world &w, slot::slot_id s,
+                         const std::string &text);
+
 // Writes slot s's files into dir, which must not exist, and gives fcp_slot's options, the
 // watchdog's time and launch.tsv's lines.
 bool write_inputs(const git_store &g, const world &w, slot::slot_id s,

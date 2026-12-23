@@ -75,6 +75,9 @@ Each of these comes from the attacker model above.
   the guarantee if that test were gone.
 - **An opaque plan type.** `fcp_plan` is an incomplete type, so a caller cannot cast arbitrary
   memory into a "verified" plan.
+- **A loaded plan is only read.** `fcp_execute` writes to neither the plan nor its arena, and the
+  core has no state of its own, so several threads may run one plan at once, each with its own
+  output and work arrays (`core_tests/thread_test.c`).
 - **No control flow in plans.** Ops run in order, with no loops, calls or branches, so
   termination and the work bound W(P) follow from the op list.
 - **Dispatch by `switch`.** Plan bytes select a case, never a function pointer, so plan memory

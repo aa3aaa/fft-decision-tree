@@ -74,7 +74,7 @@ jobs:
       - name: The golden plans are compared with today's planner
         run: tools/require_tests.sh ci-linux golden_matches_planner
       - name: The access monitor and the fuzz replay are registered
-        run: tools/require_tests.sh ci-linux access_monitor fuzz_replay
+        run: tools/require_tests.sh ci-linux access_monitor thread_test thread_test_control fuzz_replay
       - name: The exit sweep is registered, each case under its own preset only
         # The routine presets exclude the label exit-full (CMakePresets.json). A broken split in
         # tests/CMakeLists.txt would drop such a case from every run, or run it routinely, and
