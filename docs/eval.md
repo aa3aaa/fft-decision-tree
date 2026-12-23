@@ -266,7 +266,7 @@ describes:
     slot and by `fcp_read` after it. A B3m or B4 plan lost on the way would leave best_N, and G
     would look better for it. Only E0's early end, or a length without a valid part, gives none.
 
-Readings 24 to 27 are of 23 Dec 2026, and the author has not agreed to them yet:
+Readings 24 to 27 were agreed by the author on 23 Dec 2026, as written here:
 
 24. **The author settles only what rule (d)'s check left unresolved**, once, and never as valid
     (§2). What the harness or the check found is not changed by hand.
