@@ -6,6 +6,7 @@
 #include "launch.hpp"
 #include "launch_git.hpp"
 #include "launch_temp.hpp"
+#include "settle.hpp"
 
 #include <gtest/gtest.h>
 
@@ -116,6 +117,14 @@ TEST(LaunchArgs, EvalModeTakesNoOptionOfTheSlots)
     EXPECT_EQ(parse({"--eval", "--slot", "T1", "--check-list", "l"}, o, why), command::check_list);
     EXPECT_EQ(o.check_list, "l");
     EXPECT_EQ(o.slot, slot_id::t1);
+    o = {};
+    EXPECT_EQ(parse({"--eval", "--settle", "S2-4"}, o, why), command::settle);
+    EXPECT_EQ(o.settle, "S2-4");
+    o = {};
+    EXPECT_EQ(parse({"--eval", "--settle", "S2-4", "--as", "power", "--evidence", "a b"}, o, why),
+              command::settle);
+    EXPECT_EQ(o.settle_as, "power");
+    EXPECT_EQ(o.evidence, "a b");
     for (const std::vector<std::string> &args : std::vector<std::vector<std::string>>{
              {"--eval"},
              {"--eval", "--check-list", "l"},
@@ -129,6 +138,20 @@ TEST(LaunchArgs, EvalModeTakesNoOptionOfTheSlots)
              {"--eval", "--check-list", "l", "--slot", "E1", "--status"},
              {"--eval", "--check-list", "l", "--slot", "E1", "--list", "l"},
              {"--rehearsal", "--check-list", "l", "--slot", "E1"},
+             {"--eval", "--settle"},
+             {"--eval", "--settle", ""},
+             {"--eval", "--settle", "S2-4", "--as", "power"},
+             {"--eval", "--settle", "S2-4", "--evidence", "e"},
+             {"--eval", "--as", "power", "--evidence", "e"},
+             {"--eval", "--settle", "S2-4", "--status"},
+             {"--eval", "--settle", "S2-4", "--slot", "S2"},
+             {"--eval", "--settle", "S2-4", "--records", "r"},
+             {"--eval", "--settle", "S2-4", "--push-record", "r"},
+             {"--eval", "--settle", "S2-4", "--fcp-slot", "f"},
+             {"--eval", "--settle", "S2-4", "--parts", "1"},
+             {"--eval", "--settle", "T1-9", "--slot", "T1", "--check-list", "l"},
+             {"--rehearsal", "--settle", "S2-4"},
+             {"--rehearsal", "--series", "r1", "--push-record", "r", "--as", "power"},
              {"--status"},
              {"--rehearsal", "--status"},
              {"--rehearsal", "--eval", "--status"},
@@ -352,6 +375,68 @@ TEST(LaunchRecords, JudgesAnAttemptFromItsFiles)
     EXPECT_NE(why.find("no start record"), std::string::npos);
 }
 
+// An attempt that the Mac's power loss cut off, as rule (d)'s check leaves it.
+record_dir power_lost(const std::string &slot, int k)
+{
+    record_dir r;
+    r.branch = "raw/" + slot;
+    r.slot = slot;
+    r.attempt = k;
+    r.start = {{"mode", "eval"}, {"slot", slot}, {"attempt", std::to_string(k)}};
+    r.launch = {{"mode", "eval"}, {"rule_d", "unresolved"}, {"rule_d_why", "the Mac stopped"}};
+    r.rule_d = {{"check", "launcher lost"}, {"kernel_shutdown_reason", "NA"}};
+    r.commit = std::string(40, 'c');
+    return r;
+}
+
+TEST(LaunchRecords, ASettlementNamesACauseAndTheCauseTheOutcome)
+{
+    const record_dir open = power_lost("S2", 4);
+    const judged before = judge_of(open);
+    ASSERT_EQ(before.what, outcome::unresolved);
+    for (const stop_cause &c : stop_causes()) {
+        record_dir r = open;
+        r.settled = settled_lines(before, c, "seen", r.commit, "2027-01-03T00:00:00Z", kSha);
+        const judged j = judge_of(r);
+        EXPECT_EQ(j.what, c.what) << c.name;
+        EXPECT_EQ(j.why, std::string("settled by the author: ") + c.text + " (seen)");
+        const std::string name = c.name;
+        EXPECT_EQ(c.what,
+                  name == "person" || name == "unknown" ? outcome::stopped : outcome::void_d);
+        // One made by hand that does not fit settles nothing, and says so.
+        const auto bad = [&](const std::string &key, const std::string &value) {
+            record_dir x = r;
+            for (auto &[k, v] : x.settled) {
+                v = k == key ? value : v;
+            }
+            const judged b = judge_of(x);
+            EXPECT_EQ(b.what, outcome::unresolved) << key << " " << value;
+            EXPECT_NE(b.why.find("S2-4's settled.tsv"), std::string::npos) << b.why;
+        };
+        bad("slot", "S1");
+        bad("attempt", "5");
+        bad("cause", "slow");
+        bad("outcome", "valid");
+        bad("outcome", name_of(c.what == outcome::stopped ? outcome::void_d : outcome::stopped));
+        bad("evidence", "");
+        // It changes no outcome that the harness or rule (d)'s check found.
+        record_dir ended = r;
+        ended.end = {{"exit", "0"}};
+        ended.voids = {{"void_b_or_c", "0"}};
+        EXPECT_EQ(judge_of(ended).what, outcome::valid);
+        record_dir found = r;
+        found.launch[1].second = "stopped";
+        EXPECT_EQ(judge_of(found).what, outcome::stopped);
+        EXPECT_EQ(judge_of(found).why, "rule (d)'s check: the Mac stopped");
+        found.launch[1].second = "d";
+        EXPECT_EQ(judge_of(found).why, "rule (d)'s check: the Mac stopped");
+        // An attempt whose files were never pushed is not settled over them.
+        record_dir bare = r;
+        bare.launch.clear();
+        EXPECT_EQ(judge_of(bare).what, outcome::unresolved);
+    }
+}
+
 TEST(LaunchRecords, NumbersAfterEveryAttemptOnRecord)
 {
     EXPECT_EQ(next_attempt({}), 1);
@@ -543,6 +628,24 @@ struct fake_world {
                          remote.end());
             remote.push_back(r);
             commit = std::string(40, static_cast<char>('0' + remote.size() % 10));
+            return true;
+        };
+        h.push_settled = [this](const std::string &branch, const std::string &repo,
+                                const aa::key_values &settled, const std::string &message,
+                                std::string &commit, std::string &why) {
+            events.push_back("push " + branch + " " + repo + " " + message);
+            if (push_fail > 0) {
+                --push_fail;
+                why = "network down";
+                return false;
+            }
+            for (record_dir &r : remote) {
+                if (repo ==
+                    std::string(kRawRoot) + "/" + r.slot + "-" + std::to_string(r.attempt)) {
+                    r.settled = settled;
+                }
+            }
+            commit = std::string(40, 'e');
             return true;
         };
         h.run = [this](const std::vector<std::string> &argv,
@@ -1189,6 +1292,89 @@ TEST(LaunchEval, PushRecordKeepsTheModesApart)
     w.files["/rec/S1-1"]["start.tsv"] = {{"mode", "rehearsal"}, {"slot", "S1"}, {"attempt", "1"}};
     EXPECT_EQ(run_push_record(o, w.make()), 2);
     EXPECT_NE(all_said(w).find("not eval mode's"), std::string::npos);
+}
+
+TEST(LaunchEval, SettlesAnUnresolvedAttemptOnce)
+{
+    options o;
+    o.eval = true;
+    o.settle = "S2-4";
+    const auto pushes = [](const fake_world &w) { return index_of(w.events, "push"); };
+    const auto last_said = [](const fake_world &w) {
+        return w.said.empty() ? std::string() : w.said.back();
+    };
+    // Without --as it shows the record and the causes, and changes nothing.
+    fake_world w;
+    w.remote = {power_lost("S1", 3), power_lost("S2", 4)};
+    w.remote[0].end = {{"exit", "0"}};
+    ASSERT_EQ(run_settle(o, w.make()), 0);
+    EXPECT_EQ(pushes(w), w.events.size());
+    EXPECT_NE(w.said.at(0).find("S2-4 is unresolved: rule (d)'s check left it"), std::string::npos);
+    EXPECT_TRUE(has(w.said, "  kernel_shutdown_reason\tNA"));
+    EXPECT_TRUE(has(w.said, "  power\tvoid under (d)\ta power shutdown"));
+    EXPECT_TRUE(
+        has(w.said, "  person\tstopped, not under (d)\ta person or another process stopped it"));
+    // With it, one file is pushed, and tried again as a run's pushes are.
+    o.settle_as = "power";
+    o.evidence = "the power cut of 3 Jan, 02:10; /Users/someone/log";
+    w.push_fail = 1;
+    ASSERT_EQ(run_settle(o, w.make()), 0) << last_said(w);
+    EXPECT_EQ(w.pauses, 1);
+    EXPECT_TRUE(has(w.events, "push raw/S2 results/raw/S2-4 fcp_launch: eval S2-4, settled"));
+    const aa::key_values &s = w.remote[1].settled;
+    EXPECT_EQ(value_of(s, "cause"), "power");
+    EXPECT_EQ(value_of(s, "outcome"), "void under (d)");
+    EXPECT_EQ(value_of(s, "evidence"), "the power cut of 3 Jan, 02:10; ~/log");
+    EXPECT_EQ(value_of(s, "record_commit"), std::string(40, 'c'));
+    EXPECT_EQ(value_of(s, "launcher_sha256"), kSha);
+    EXPECT_EQ(judge_of(w.remote[1]).what, outcome::void_d);
+    // Not twice, whatever the second says.
+    o.settle_as = "person";
+    w.events.clear();
+    EXPECT_EQ(run_settle(o, w.make()), 2);
+    EXPECT_NE(last_said(w).find("S2-4 is void under (d), settled by the author"), std::string::npos)
+        << last_said(w);
+    EXPECT_EQ(pushes(w), w.events.size());
+
+    const auto refuses = [&](const options &with, const fake_world &from, const std::string &want) {
+        fake_world x = from;
+        EXPECT_EQ(run_settle(with, x.make()), 2) << want;
+        EXPECT_NE(last_said(x).find(want), std::string::npos) << last_said(x);
+        EXPECT_EQ(pushes(x), x.events.size()) << want;
+    };
+    fake_world open;
+    open.remote = {power_lost("S2", 4)};
+    options with = o;
+    with.settle = "S2-5";
+    refuses(with, open, "S2-5 is not on record");
+    with = o;
+    with.settle_as = "slow";
+    refuses(with, open, "--as slow is not one of the causes");
+    for (const std::string &evidence : {std::string("  "), std::string("a\tb"), std::string("a\nb"),
+                                        std::string(kEvidenceMax + 1, 'x')}) {
+        with = o;
+        with.evidence = evidence;
+        refuses(with, open, "--evidence is one line");
+    }
+    fake_world bad = open;
+    bad.checkout_ok = false;
+    refuses(o, bad, "tracked files have changes");
+    bad = open;
+    bad.remote[0].end = {{"exit", "0"}};
+    bad.remote[0].voids = {{"void_b_or_c", "0"}};
+    refuses(o, bad, "S2-4 is valid: only an unresolved attempt is settled");
+    bad = open;
+    bad.remote[0].launch.clear();
+    refuses(o, bad, "push its directory with --push-record");
+    // A file made by hand is not written over.
+    bad = open;
+    bad.remote[0].settled = {{"cause", "power"}};
+    refuses(o, bad, "S2-4's settled.tsv is not that attempt's");
+    // A push that keeps failing.
+    fake_world down = open;
+    down.push_fail = kPushTries;
+    EXPECT_EQ(run_settle(o, down.make()), 4);
+    EXPECT_TRUE(down.remote[0].settled.empty());
 }
 
 TEST(LaunchRun, SmokeTouchesNoGit)

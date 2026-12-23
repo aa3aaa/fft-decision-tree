@@ -70,6 +70,17 @@ struct git_store {
     bool records(std::vector<record_dir> &out, std::string &why) const;
     bool push(const std::string &branch, const std::string &local_dir, const std::string &repo_dir,
               const std::string &message, std::string &commit, std::string &why) const;
+    // hooks::push_settled.
+    bool push_settled(const std::string &branch, const std::string &repo_dir,
+                      const aa::key_values &settled, const std::string &message,
+                      std::string &commit, std::string &why) const;
+
+  private:
+    bool parent_of(const std::string &branch, std::string &parent, bool &on_remote,
+                   std::string &why) const;
+    bool push_files(const std::string &branch, const std::string &parent, bool on_remote,
+                    const std::vector<std::pair<std::string, std::string>> &files,
+                    const std::string &message, std::string &commit, std::string &why) const;
 };
 
 // hooks' file, clock, interrupt and voice members on the real system.

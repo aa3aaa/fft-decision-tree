@@ -1,6 +1,7 @@
 #include "launch.hpp"
 
 #include "clockdiag.hpp"
+#include "settle.hpp"
 
 #include <algorithm>
 #include <csignal>
@@ -43,6 +44,7 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
     bool watchdog_set = false;
     bool status = false;
     bool check_list = false;
+    bool settles = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string &a = args[i];
         auto value = [&](std::string &out) {
@@ -126,6 +128,16 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
                 return command::usage;
             }
             check_list = true;
+        } else if (a == "--settle" || a == "--as" || a == "--evidence") {
+            std::string &to = a == "--settle" ? o.settle : a == "--as" ? o.settle_as : o.evidence;
+            if (!value(to)) {
+                return command::usage;
+            }
+            if (to.empty()) {
+                why = a + " is empty";
+                return command::usage;
+            }
+            settles = true;
         } else if (a == "--watchdog-s") {
             if (!value(v)) {
                 return command::usage;
@@ -163,8 +175,11 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         why = "one of --rehearsal and --eval is required";
         return command::usage;
     }
-    if ((status || check_list) && !o.eval) {
-        why = std::string(status ? "--status" : "--check-list") + " is eval mode's";
+    if ((status || check_list || settles) && !o.eval) {
+        why = std::string(status       ? "--status is"
+                          : check_list ? "--check-list is"
+                                       : "--settle, with --as and --evidence, is") +
+              " eval mode's";
         return command::usage;
     }
     if (o.parts != 0 && (!o.eval || !o.slot_set || !slot::is_part(o.slot))) {
@@ -181,8 +196,18 @@ command parse_args(const std::vector<std::string> &args, options &o, std::string
         if (!o.series.empty() || !o.list.empty() || !o.lengths.empty() || !o.pass.empty() ||
             o.smoke || watchdog_set) {
             why = "eval mode takes --status, or --slot and --records, or --slot and --check-list, "
-                  "or --push-record; with --remote, --fcp-slot and --parts, and nothing else";
+                  "or --push-record, or --settle; with --remote, --fcp-slot and --parts, and "
+                  "nothing else";
             return command::usage;
+        }
+        if (settles) {
+            if (o.settle.empty() || o.settle_as.empty() != o.evidence.empty() || status ||
+                check_list || o.slot_set || !o.records.empty() || !o.fcp_slot.empty() ||
+                !o.push_record.empty()) {
+                why = "--settle takes an attempt, as S2-4, alone or with both --as and --evidence";
+                return command::usage;
+            }
+            return command::settle;
         }
         if (check_list) {
             if (status || !o.records.empty() || !o.fcp_slot.empty() || !o.push_record.empty() ||
@@ -395,6 +420,12 @@ bool judge(const record_dir &r, judged &out, std::string &why)
     const std::string exit = value_of(r.end, "exit");
     if (exit.empty()) {
         judge_no_end(r, out);
+        // A settlement counts only for an attempt that is unresolved once its files are pushed.
+        std::string not_settled;
+        if (out.what == outcome::unresolved && !r.launch.empty() && !r.settled.empty() &&
+            !settle(r.settled, out, not_settled)) {
+            out.why += "; " + not_settled;
+        }
         return true;
     }
     // The harness's own errors (d): exit 3, and exit 4, where the launcher could not push the
@@ -533,6 +564,22 @@ part_plan plan_parts(slot::slot_id s, const std::vector<std::uint64_t> &asked,
 
 // ---- The run ---------------------------------------------------------------------------------
 
+bool with_retries(const hooks &h, const std::function<void(const std::string &)> &say,
+                  const std::function<bool()> &once, const std::string &why)
+{
+    for (int t = 1; t <= kPushTries; ++t) {
+        if (once()) {
+            return true;
+        }
+        say("fcp_launch: push " + std::to_string(t) + " of " + std::to_string(kPushTries) +
+            " failed: " + why);
+        if (t < kPushTries && h.pause) {
+            h.pause(kPushRetryPauseS);
+        }
+    }
+    return false;
+}
+
 namespace {
 
 // One attempt as the run sees it.
@@ -577,17 +624,8 @@ bool push_with_retries(const hooks &h, const std::function<void(const std::strin
                        const std::string &branch, const std::string &local, const std::string &repo,
                        const std::string &message, std::string &pushed, std::string &why)
 {
-    for (int t = 1; t <= kPushTries; ++t) {
-        if (h.push(branch, local, repo, message, pushed, why)) {
-            return true;
-        }
-        say("fcp_launch: push " + std::to_string(t) + " of " + std::to_string(kPushTries) +
-            " failed: " + why);
-        if (t < kPushTries && h.pause) {
-            h.pause(kPushRetryPauseS);
-        }
-    }
-    return false;
+    return with_retries(
+        h, say, [&] { return h.push(branch, local, repo, message, pushed, why); }, why);
 }
 
 // launch.tsv's series: eval mode and smoke have none.
@@ -818,6 +856,10 @@ struct runner {
         }
         say("fcp_launch: attempt " + name + ": " + name_of(r.j.what) +
             (r.j.why.empty() ? "" : " (" + r.j.why + ")"));
+        if (o.eval && r.j.what == outcome::unresolved) {
+            say("fcp_launch: no slot starts until it is settled: fcp_launch --eval --settle " +
+                name + " says how");
+        }
         if (r.j.what == outcome::stopped || r.j.what == outcome::unresolved) {
             return 3;
         }

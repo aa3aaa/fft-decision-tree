@@ -1,6 +1,6 @@
 // fcp_launch: the launcher (docs/launch.md). It runs fcp_slot's attempts, pushes each start record
 // before the attempt's timing starts and its files when it ends, and runs E0's and T0's parts in
-// ascending N. In this piece of PR E it runs rehearsals only, on train lengths.
+// ascending N: rehearsals on train lengths, and eval mode's slots (docs/eval.md).
 //
 //     fcp_launch --rehearsal --series NAME --slot S1 --list FILE --records DIR [--max-load15 X]
 //     fcp_launch --rehearsal --series NAME --slot E0 --n N[,N...] --records DIR
@@ -10,6 +10,7 @@
 //                                         (no git: nothing is read, committed or pushed)
 //     fcp_launch --rehearsal --series NAME --push-record DIR
 //                                         (push one attempt's files that were not pushed)
+//     fcp_launch --eval ...               (the usage below; docs/eval.md)
 //
 // Common options: --remote NAME (default origin), --fcp-slot PATH (default: the fcp_slot next to
 // this binary), --watchdog-s S (120 to 86400, default 3600: no batch ending in S seconds stops the
@@ -21,6 +22,7 @@
 #include "eval_start.hpp"
 #include "launch.hpp"
 #include "launch_git.hpp"
+#include "settle.hpp"
 
 #include <climits>
 #include <csignal>
@@ -55,7 +57,8 @@ int usage(const std::string &why)
         "       fcp_launch --eval --slot SLOT --check-list FILE [--remote NAME]\n"
         "       fcp_launch --eval --slot SLOT --records DIR [--parts K] [--fcp-slot PATH]\n"
         "                  [--remote NAME]\n"
-        "       fcp_launch --eval --push-record DIR [--remote NAME]\n",
+        "       fcp_launch --eval --push-record DIR [--remote NAME]\n"
+        "       fcp_launch --eval --settle ATTEMPT [--as CAUSE --evidence TEXT] [--remote NAME]\n",
         why.c_str());
     return 2;
 }
@@ -185,6 +188,11 @@ int main(int argc, char **argv)
     h.push = [&g](const std::string &branch, const std::string &local, const std::string &repo,
                   const std::string &message, std::string &commit,
                   std::string &w) { return g.push(branch, local, repo, message, commit, w); };
+    h.push_settled = [&g](const std::string &branch, const std::string &repo,
+                          const aa::key_values &settled, const std::string &message,
+                          std::string &commit, std::string &w) {
+        return g.push_settled(branch, repo, settled, message, commit, w);
+    };
     h.run = run_child;
     // Rule (d)'s check reads the system's reports (docs/launch.md §3).
     const report_dirs reports = default_report_dirs(h.home);
@@ -198,5 +206,7 @@ int main(int argc, char **argv)
         return loss_check(reports, sys, dir, start, out, w);
     };
     h.running = still_running;
-    return cmd == command::push_record ? run_push_record(o, h) : run_launch(o, h);
+    return cmd == command::push_record ? run_push_record(o, h)
+           : cmd == command::settle    ? run_settle(o, h)
+                                       : run_launch(o, h);
 }

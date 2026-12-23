@@ -7,6 +7,7 @@
 #include "eval_stand_in.hpp"
 #include "eval_start.hpp"
 #include "lengths.hpp"
+#include "settle.hpp"
 
 #include <gtest/gtest.h>
 
@@ -271,6 +272,93 @@ TEST(EvalWorld, ALostAttemptEndedWhenItsFilesWereLastWritten)
     EXPECT_TRUE(eval::late(v.w.attempts[0]));
 }
 
+TEST(EvalWorld, ASettledAttemptIsNotALatePush)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    stand_in g;
+    g.tag(kBuilds);
+    // S1-1 lost its power, and its files were pushed an hour later: nothing may start.
+    const std::string dir = g.t.path + "/S1-1", there = "results/raw/S1-1";
+    ASSERT_EQ(mkdir(dir.c_str(), 0755), 0);
+    write_file(dir + "/start.tsv", "key\tvalue\nmode\teval\nslot\tS1\nattempt\t1\n");
+    write_file(dir + "/launch.tsv", "key\tvalue\nended_utc\t2027-01-01T12:00:00Z\n"
+                                    "rule_d\tunresolved\nrule_d_why\tthe Mac stopped\n");
+    write_file(dir + "/rule-d.tsv", "key\tvalue\ncheck\tlauncher lost\n"
+                                    "files_last_written_utc\t2027-01-01T11:00:00Z\n");
+    std::string files, why;
+    std::vector<record_dir> on_record;
+    ASSERT_TRUE(g.store.checkout(files, why)) << why;
+    ASSERT_TRUE(g.store.records(on_record, why)) << why;
+    ASSERT_TRUE(g.store.push("raw/S1", dir, there, "files", files, why)) << why;
+    const long long pushed = at("2027-01-01T12:00:05Z"), later = pushed + 3 * 86400;
+    g.seen = {{"branch_creation", kRef, files, pushed}};
+    eval::view v;
+    ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+    EXPECT_EQ(eval::state_of(slot_id::s1, v.w).what, eval::progress::blocked);
+    refused(eval::start_refusal(slot_id::s1, v.w), "S1-1 is unresolved");
+
+    // Three days later the author settles it. Only settled.tsv is new, the attempt's push stays
+    // on time, and S1 may run again.
+    ASSERT_TRUE(g.store.records(on_record, why)) << why;
+    ASSERT_EQ(on_record.size(), 1u);
+    EXPECT_EQ(on_record[0].commit, files);
+    judged j;
+    ASSERT_TRUE(judge(on_record[0], j, why)) << why;
+    const auto settled_as = [&](const char *cause) {
+        for (const stop_cause &c : stop_causes()) {
+            if (std::string(c.name) == cause) {
+                return settled_lines(j, c, "a power cut", files, "2027-01-04T12:00:00Z", kA);
+            }
+        }
+        return aa::key_values{};
+    };
+    std::string commit;
+    ASSERT_TRUE(g.store.push_settled("raw/S1", there, settled_as("power"), "settled", commit, why))
+        << why;
+    EXPECT_EQ(
+        sh("git --git-dir remote.git diff --name-status " + files + " " + commit, g.t.path).out,
+        "A\t" + there + "/settled.tsv\n");
+    g.seen.insert(g.seen.begin(), {"push", kRef, commit, later});
+    ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+    ASSERT_EQ(v.w.attempts.size(), 1u);
+    EXPECT_EQ(v.w.attempts[0].result.what, outcome::void_d);
+    EXPECT_EQ(v.w.attempts[0].pushed, pushed);
+    EXPECT_EQ(v.w.attempts[0].commit, commit); // where fcp_read finds the settlement
+    EXPECT_EQ(eval::state_of(slot_id::s1, v.w).what, eval::progress::open);
+    EXPECT_EQ(eval::start_refusal(slot_id::s1, v.w), "");
+
+    // The same again adds nothing; another is refused, and so is one for no attempt.
+    std::string again;
+    ASSERT_TRUE(g.store.push_settled("raw/S1", there, settled_as("power"), "settled", again, why))
+        << why;
+    EXPECT_EQ(again, commit);
+    EXPECT_FALSE(
+        g.store.push_settled("raw/S1", there, settled_as("person"), "settled", again, why));
+    refused(why, "an attempt is settled once");
+    EXPECT_FALSE(g.store.push_settled("raw/S1", "results/raw/S1-2", settled_as("power"), "settled",
+                                      again, why));
+    refused(why, "results/raw/S1-2 is not on raw/S1");
+    EXPECT_FALSE(g.store.push_settled("raw/S2", "results/raw/S2-1", settled_as("power"), "settled",
+                                      again, why));
+    refused(why, "is not on raw/S2");
+    // One in the attempt's own directory is not pushed with its files.
+    write_file(dir + "/settled.tsv", "key\tvalue\n");
+    EXPECT_FALSE(g.store.push("raw/S1", dir, there, "files", again, why));
+    refused(why, "which only --settle writes");
+    std::remove((dir + "/settled.tsv").c_str());
+
+    // Any other file changed so late is a late push, settled or not.
+    write_file(dir + "/end.tsv", "key\tvalue\nended_utc\t2027-01-01T11:00:00Z\n");
+    ASSERT_TRUE(g.store.push("raw/S1", dir, there, "files", commit, why)) << why;
+    g.seen.insert(g.seen.begin(), {"push", kRef, commit, later + 60});
+    ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+    EXPECT_EQ(v.w.attempts[0].pushed, later + 60);
+    EXPECT_TRUE(eval::late(v.w.attempts[0]));
+    EXPECT_EQ(eval::state_of(slot_id::s1, v.w).what, eval::progress::ended);
+}
+
 TEST(EvalWorld, SaysWhatItCannotRead)
 {
     if (no_git()) {
@@ -499,6 +587,63 @@ TEST(EvalStart, TakesASlotsInputsFromTheTag)
     EXPECT_EQ(p.next, 2);
     EXPECT_TRUE(p.on_record.empty());
     EXPECT_EQ(p.args.back(), records + "/inputs-S2-2/list");
+}
+
+TEST(EvalStart, TheLauncherRunsFromTheTagOrAFixOnPostFreeze)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    stand_in g;
+    ASSERT_EQ(sh("echo launcher > launch.cpp", g.work).exit, 0);
+    freeze(g, args_text());
+    const auto head = [&] { return sh("git rev-parse HEAD", g.work).out.substr(0, 40); };
+    const auto git = [&](const std::string &commands) {
+        ASSERT_EQ(sh(commands, g.work).exit, 0) << commands;
+    };
+    const std::string frozen = head();
+    const std::string records = g.t.path + "/records";
+    ASSERT_EQ(mkdir(records.c_str(), 0755), 0);
+    options o;
+    o.eval = true;
+    o.slot_set = true;
+    o.slot = slot_id::s1;
+    o.records = records;
+    eval_plan p;
+    std::string why;
+    const auto starts = [&](const std::string &commit) {
+        why.clear();
+        return eval::plan_slot(g.from, o, commit, std::string(64, '1'), p, why);
+    };
+    ASSERT_TRUE(starts(frozen)) << why;
+    EXPECT_EQ(value_of(p.inputs, "launcher_tree"), "model-v1");
+
+    // A fix counts once it is on GitHub's post-freeze, not on main or on the Mac alone.
+    git("git checkout -q -b post-freeze && echo fixed > launch.cpp && git commit -qam fix");
+    const std::string fix = head();
+    EXPECT_FALSE(starts(fix));
+    refused(why, "or a fix on post-freeze, and the checkout is at " + fix);
+    git("git push -q origin post-freeze:main");
+    EXPECT_FALSE(starts(fix));
+    git("git push -q origin post-freeze");
+    ASSERT_TRUE(starts(fix)) << why;
+    EXPECT_EQ(value_of(p.inputs, "launcher_tree"), "post-freeze");
+    // What the slot reads is still the tag's.
+    EXPECT_NE(value_of(p.inputs, "input_list").find(" at " + frozen), std::string::npos);
+    ASSERT_TRUE(starts(frozen)) << why;
+    EXPECT_EQ(value_of(p.inputs, "launcher_tree"), "model-v1");
+
+    // One not pushed yet, one from before the tag, and one that touches what is frozen for the
+    // headline binaries.
+    git("echo again > launch.cpp && git commit -qam again");
+    EXPECT_FALSE(starts(head()));
+    refused(why, "or a fix on post-freeze");
+    EXPECT_FALSE(starts(sh("git rev-parse model-v1~1", g.work).out.substr(0, 40)));
+    refused(why, "or a fix on post-freeze");
+    git("echo x >> results/prereg/s.tsv && git commit -qam list && git push -q origin post-freeze");
+    EXPECT_FALSE(starts(head()));
+    refused(why, "changes results/prereg");
+    ASSERT_TRUE(starts(fix)) << why; // the fix before it still runs
 }
 
 TEST(EvalStart, VdspsEntryPointIsTheFrozenRules)

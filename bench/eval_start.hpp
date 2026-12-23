@@ -59,10 +59,17 @@ bool write_inputs(const git_store &g, const world &w, slot::slot_id s,
                   const std::vector<slot_arg> &args, const std::string &dir, eval_plan &out,
                   std::string &why);
 
-// hooks::plan_eval. The checkout must be at model-v1's commit; the slot must be free to start
-// (start_refusal), fcp_slot's SHA-256 the one builds.tsv lists for its build, and the plan list's
-// choices those of E0 or T0 (choices_refusal). An attempt with
-// the next number in o.records means that one was never pushed, so it refuses.
+// The tree the launcher may run from (§2): "model-v1" when commit is its commit, "post-freeze" when
+// commit is on GitHub's branch of that name, after model-v1, with results/prereg as model-v1 has it
+// (a fix of the launcher, which no headline binary reads). "" with why otherwise.
+std::string launcher_tree(const git_store &g, const world &w, const std::string &commit,
+                          std::string &why);
+
+// hooks::plan_eval. The checkout must be at a commit that launcher_tree takes; the slot must be
+// free to start (start_refusal), fcp_slot's SHA-256 the one builds.tsv lists for its build, and the
+// plan list's choices those of E0 or T0 (choices_refusal). An attempt with the next number in
+// o.records means that one was never pushed, so it refuses. launch.tsv names the tree
+// (launcher_tree).
 bool plan_slot(const sources &from, const options &o, const std::string &commit,
                const std::string &fcp_slot_sha256, eval_plan &out, std::string &why);
 

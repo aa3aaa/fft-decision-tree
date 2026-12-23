@@ -280,6 +280,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   plan runs on four threads at once under ThreadSanitizer, and 10,000 calls allocate nothing.
 - a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026: every
   command from step 1 to `freeze-end`, in a scratch clone, on a virtual clock and train lengths.
+- the two ways out that eval mode still lacked ([eval.md](eval.md) §2 and §5): `--settle`, for an
+  attempt whose end the system's records do not explain, and a launcher fixed on `post-freeze`.
+  Without the first, one such attempt would have stopped every later slot.
 - the report of void and stopped attempts ([reader.md](reader.md) §6), which §3 of the prereg asks
   for: `fcp_read --eval` lists every attempt of a set and gives each its tables on the lengths it
   completed, read up to the point where it was cut off. Tested on a fake machine.

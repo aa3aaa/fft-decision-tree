@@ -342,6 +342,45 @@ bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vect
     return true;
 }
 
+std::string launcher_tree(const git_store &g, const world &w, const std::string &commit,
+                          std::string &why)
+{
+    const std::string &tag = w.on_github.model_v1;
+    if (commit == tag) {
+        return "model-v1";
+    }
+    const std::string neither = "the launcher runs from model-v1's tree or a fix on post-freeze, "
+                                "and the checkout is at " +
+                                commit;
+    const proc_result there = g.git({"ls-remote", g.remote, "refs/heads/post-freeze"});
+    if (there.exit != 0) {
+        why = "git ls-remote " + g.remote + " failed";
+        return "";
+    }
+    if (there.out.empty()) {
+        why = neither;
+        return "";
+    }
+    const std::string tip = "refs/fcp/" + g.remote + "/post-freeze";
+    if (g.git({"fetch", "--quiet", "--no-tags", g.remote, "+refs/heads/post-freeze:" + tip}).exit !=
+        0) {
+        why = "git fetch of post-freeze failed";
+        return "";
+    }
+    const auto before = [&](const std::string &old, const std::string &of) {
+        return g.git({"merge-base", "--is-ancestor", old, of}).exit == 0;
+    };
+    if (!before(commit, tip) || !before(tag, commit)) {
+        why = neither;
+        return "";
+    }
+    if (g.git({"diff", "--quiet", tag, commit, "--", "results/prereg"}).exit != 0) {
+        why = "the fix at " + commit + " changes results/prereg, which model-v1 froze (§2)";
+        return "";
+    }
+    return "post-freeze";
+}
+
 bool plan_slot(const sources &from, const options &o, const std::string &commit,
                const std::string &fcp_slot_sha256, eval_plan &out, std::string &why)
 {
@@ -354,9 +393,7 @@ bool plan_slot(const sources &from, const options &o, const std::string &commit,
     if (why.empty()) {
         why = build_refusal(v.builds, o.slot, fcp_slot_sha256);
     }
-    if (why.empty() && commit != v.w.on_github.model_v1) {
-        why = "the launcher runs from model-v1's tree, and the checkout is at " + commit;
-    }
+    const std::string tree = why.empty() ? launcher_tree(from.git, v.w, commit, why) : "";
     if (!why.empty()) {
         return false;
     }
@@ -412,7 +449,11 @@ bool plan_slot(const sources &from, const options &o, const std::string &commit,
         const std::string dir = o.records + "/inputs-" + slot::name_of(o.slot) + "-" + k +
                                 (t == 1 ? "" : "." + std::to_string(t));
         if (!is_there(dir)) {
-            return write_inputs(from.git, v.w, o.slot, args, dir, out, why);
+            if (!write_inputs(from.git, v.w, o.slot, args, dir, out, why)) {
+                return false;
+            }
+            out.inputs.insert(out.inputs.begin(), {"launcher_tree", tree});
+            return true;
         }
     }
     why = "no free directory for the input files under " + o.records;
