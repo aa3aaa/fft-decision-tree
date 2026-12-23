@@ -89,10 +89,15 @@ def fields(f, want, line):
 
 def parse_gate(text):
     """fcp_gate's report (analysis/gate.cpp, report)."""
-    g = {"classes": [], "dropped": [], "left_out": [], "rows": [], "pass": None, "set": None}
+    g = {"classes": [], "dropped": [], "left_out": [], "rows": [], "pass": None, "set": None,
+         "without": ""}
     for line in text.splitlines():
         f = line.split("\t")
-        if f[0] == "gate_set":
+        if line == "# above 64" or line.startswith("# without "):  # fcp_gate's own option
+            if g["without"]:
+                raise Refused("a gate report with two choices of lengths: " + line)
+            g["without"] = "above-64" if line == "# above 64" else line[len("# without "):]
+        elif f[0] == "gate_set":
             g["lengths"] = whole(fields(f, 2, line)[1])
         elif f[0] == "class":
             g["classes"].append((fields(f, 3, line)[1], whole(f[2])))
@@ -951,13 +956,9 @@ def report_in(path, parse):
         raise Refused("%s: %s" % (path, why)) from None
 
 
-def variant_of(kind, r):
+def variant_of(r):
     """Which lengths a report was made without, as the variant's name."""
-    if kind == "outcomes":
-        return "-" + r["without"] if r["without"] else ""
-    reasons = [w for w, _ in r["dropped"]]
-    return "-above-64" if "N <= 64 removed" in reasons else next(
-        ("-" + v for v in ("n8", "root18") if "left out for --without " + v in reasons), "")
+    return "-" + r["without"] if r["without"] else ""
 
 
 def load_attempts(d, x):
@@ -976,7 +977,7 @@ def load_attempts(d, x):
                                      ("outcomes", parse_outcomes, "ET")):
             if a["slot"][0] in letters:
                 own[kind] = report_in(os.path.join(d, "%s.%s.txt" % (who, kind)), parse)
-                if own[kind]["set"] != a["slot"][0] or variant_of(kind, own[kind]):
+                if own[kind]["set"] != a["slot"][0] or variant_of(own[kind]):
                     raise Refused("%s: %s's %s report is another one's" % (d, who, kind))
         x["beside"].append(own)
 
@@ -992,9 +993,9 @@ def load(d):
                 if kind == "outcomes" and variant == "-above-64" or not os.path.exists(path):
                     continue
                 r = report_in(path, parse)
-                if variant_of(kind, r) != variant:  # the report must be the one its name says
+                if variant_of(r) != variant:  # the report must be the one its name says
                     raise Refused("%s holds the report of another choice of lengths: %s" %
-                                  (path, VARIANTS.get(variant_of(kind, r), variant_of(kind, r))))
+                                  (path, VARIANTS.get(variant_of(r), variant_of(r))))
                 x[kind][(version, variant)] = r
                 x["text"][(kind, version, variant)] = read(path)
     if not x["gate"] and not x["outcomes"] and x["attempts"] and \
