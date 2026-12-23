@@ -297,8 +297,8 @@ peak memory, largest ledger file and longest wait for a heartbeat, from its `end
 
 | Exit | Meaning |
 |---|---|
-| 0 | every attempt it planned ran and was pushed (void parts repeated as §3 says) |
-| 1 | an attempt did not start (`fcp_slot` stopped before its start record): the run stopped, and nothing of that attempt was pushed |
+| 0 | every attempt it planned ran and was pushed (void parts repeated as §3 says), or `--check-list` found the list right |
+| 1 | an attempt did not start (`fcp_slot` stopped before its start record): the run stopped, and nothing of that attempt was pushed. Or `--check-list` found the list wrong |
 | 2 | a usage error, or a refusal: the checkout, the records, or the slot's state |
 | 3 | an attempt stopped other than under (d) (Ctrl-C among them), or is unresolved: the run stopped |
 | 4 | a push failed: the run stopped (push the files within 24 hours with `--push-record`) |

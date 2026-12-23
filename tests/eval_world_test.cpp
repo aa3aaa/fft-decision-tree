@@ -593,11 +593,32 @@ TEST(EvalStart, E1RunsOnTheListThatE0Gives)
             std::istringstream in(head + rows);
             return eval::choices_refusal(g.from.git, v.w, args, slot_id::e1, slot::read_list(in));
         };
+        // --check-list, on a list that GitHub does not have yet, and on the one it has.
+        const auto file = [&](const std::string &rows, slot_id s = slot_id::e1) {
+            return eval::list_refusal(g.from.git, v.w, s, head + rows);
+        };
         const std::string other = "16\tb0\tx\t" + a + "\n";
+        const std::string tagged = v.w.on_github.eval_v1;
+        refused(file(first, slot_id::t1), "T0 has not finished");
+        refused(file(first, slot_id::s1), "S1 has no list with others' choices");
+        v.w.on_github.eval_v1.clear();
         if (late) {
             EXPECT_EQ(check(other), "");
+            EXPECT_EQ(file(other), "");
+            refused(file(first + second), "b3m at n 16, but E0 ended early");
             continue;
         }
+        EXPECT_EQ(file(other + first + second), "");
+        refused(file(other), "the plan list lacks b3m at n 16, which E0 chose");
+        refused(file("16\tb3m\n"), "plan list");
+        v.w.on_github.eval_v1 = tagged;
+        EXPECT_EQ(file(first + second), "");
+        refused(file(other + first + second),
+                "GitHub has another results/eval/e.tsv already, in the commit " + tagged);
+        const std::vector<eval::attempt> all = v.w.attempts;
+        v.w.attempts.pop_back(); // E0 with 25 still to run
+        refused(file(first), "E0 has not finished");
+        v.w.attempts = all;
         EXPECT_EQ(check(other + first + second), "");
         refused(check(first), "the plan list lacks b3m at n 25, which E0 chose");
         refused(check(other), "the plan list lacks b3m at n 16, which E0 chose");

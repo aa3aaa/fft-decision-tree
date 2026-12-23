@@ -135,6 +135,12 @@ std::vector<slot_arg> parse_args_file(const std::string &text)
     return out;
 }
 
+namespace {
+
+constexpr const char *kNotOnMain = " is not on main yet";
+
+} // namespace
+
 std::string source_commit(const git_store &g, const world &w, slot_id s, const std::string &path,
                           std::string &why)
 {
@@ -155,7 +161,7 @@ std::string source_commit(const git_store &g, const world &w, slot_id s, const s
         return "";
     }
     if (l.out.empty()) {
-        why = path + " is not on main yet";
+        why = path + kNotOnMain;
     }
     return first_line(l.out);
 }
@@ -251,6 +257,47 @@ std::string choices_refusal(const git_store &g, const world &w, const std::vecto
                           : "the plan list lacks " +
                                 where(chosen.begin()->first.second, chosen.begin()->first.first) +
                                 ", which " + P + " chose";
+}
+
+std::string list_refusal(const git_store &g, const world &w, slot_id s, const std::string &text)
+{
+    if (slot::is_gate(s) || slot::is_part(s)) {
+        return slot::name_of(s) + " has no list with others' choices: E1 to E3 and T1 to T3 have";
+    }
+    const slot_id p = slot::name_of(s)[0] == 'E' ? slot_id::e0 : slot_id::t0;
+    const progress st = state_of(p, w).what;
+    if (st != progress::session && st != progress::ended) {
+        return slot::name_of(p) + " has not finished, so its choices are not all there";
+    }
+    std::vector<slot_arg> args;
+    std::string why;
+    if (!read_args(g, w, args, why)) {
+        return why;
+    }
+    try {
+        std::istringstream in(text);
+        why = choices_refusal(g, w, args, s, slot::read_list(in));
+    } catch (const std::exception &e) {
+        why = e.what();
+    }
+    if (!why.empty()) {
+        return why;
+    }
+    for (const slot_arg &a : args) {
+        if (a.slot != s || a.option != "--list" ||
+            (slot::name_of(s)[0] == 'E' && w.on_github.eval_v1.empty())) {
+            continue;
+        }
+        std::string commit, there;
+        if (!input_of(g, w, a, commit, there, why)) {
+            return why == a.value + kNotOnMain ? "" : why;
+        }
+        if (there != text) {
+            return "GitHub has another " + a.value + " already, in the commit " + commit +
+                   ", and that one counts";
+        }
+    }
+    return "";
 }
 
 bool write_inputs(const git_store &g, const world &w, slot_id s, const std::vector<slot_arg> &args,

@@ -48,7 +48,7 @@ inline constexpr double kWatchdogGraceS = 10;
 
 struct options {
     bool rehearsal = false; // --rehearsal
-    bool eval = false;      // --eval (docs/eval.md): --status, a slot, or --push-record
+    bool eval = false;      // --eval (docs/eval.md): --status, --check-list, a slot, --push-record
     int parts = 0;          // --parts: at most this many of E0's or T0's lengths; 0 for all
     std::string series;     // --series: names a rehearsal's record branches
     bool slot_set = false;
@@ -61,10 +61,11 @@ struct options {
     std::string remote = "origin";      // --remote
     std::string fcp_slot;               // --fcp-slot: the slot runner; default next to fcp_launch
     std::string push_record;            // --push-record DIR: push one attempt's files, and stop
+    std::string check_list;             // --check-list FILE: may --slot start on it, once committed
     double watchdog_s = kRehearsalWatchdogS; // --watchdog-s
 };
 
-enum class command : std::uint8_t { usage, run, push_record, status };
+enum class command : std::uint8_t { usage, run, push_record, status, check_list };
 // The command line without the program's name.
 command parse_args(const std::vector<std::string> &args, options &o, std::string &why);
 
