@@ -12,7 +12,6 @@
 #include "b3m.hpp"
 #include "dp_costs.hpp"
 
-#include "fcp/plan.hpp"
 #include "fcp/planner/tree.hpp"
 
 #include <cstddef>
@@ -25,9 +24,10 @@ namespace fcp::planner::model {
 // At most this many plans at n, B4 times every one (docs/prereg.md section 6).
 inline constexpr std::uint64_t kB4EveryPlan = 5000;
 
+// A timed plan, as its tree. The plan is lower(chosen, inverse, in_place), and B4 keeps none: the
+// 603 of n = 516698 take 10 GB, the largest 45 MB.
 struct b4_plan {
-    tree chosen;       // K recorded
-    format::plan plan; // lower(chosen, inverse, in_place)
+    tree chosen; // K recorded
     cost_t time = kNoCost;
     root_key key; // its top-level choice
 };

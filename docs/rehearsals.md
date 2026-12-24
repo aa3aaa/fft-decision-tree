@@ -159,4 +159,20 @@ ran on commit 69ec360, with entries 15 and 16 of the deviation log in:
   flagged, and no piece was left without a time.
 - **The battery.** The charger gave 35 W at the start and 17 W at the end, less than the Mac used.
   It must charge nothing else during a run.
-- **Left:** E0's other six lengths, then E1, whose list needs E0's choices.
+
+The fourth ran from the evening of 23 Dec to the next midday, on the same build:
+
+| Session | Attempt | Hours | Expected | What it did |
+|---|---|---|---|---|
+| E0, 465761 | `r1` E0-6.2 | 8.8 | 3.3 | valid: 525 057 pieces, none without a time; 4.7 h of it was waits |
+| E0, 516698 | `r1` E0-7 | 8.3 | 3.7 | valid: 525 417 pieces, none without a time; 3.5 h of it was waits |
+
+- **The waits took most of the extra time.** 1 737 pieces and plans were timed again at 465761 and
+  755 at 516698, each after one wait, and 3 of the waits lasted the full 30 minutes. Without the
+  waits the two took 1.2 and 1.3 times what section 3 expects. At 516698 there were 1.2 hours of
+  waits per hour of work until 09:38, and 0.3 after it.
+- **B4 filled the memory at 516698.** It kept two copies of each of its 603 whole plans until the
+  length ended, 20 GB on a machine with 16. macOS paged: flag 5 caught it in 13 of the 1 954
+  batches of whole plans, which ran again as the flag has it, and the part is valid. B4 now keeps
+  each plan's tree and its time ([planners/b4.md](planners/b4.md) §1), and makes the same choices.
+- **Left:** E0's other four lengths, then E1, whose list needs E0's choices.

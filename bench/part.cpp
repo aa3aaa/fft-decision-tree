@@ -9,6 +9,7 @@
 #include "b4.hpp"
 
 #include "fcp/plan.hpp"
+#include "fcp/planner/compose.hpp"
 #include "fcp/planner/errors.hpp"
 #include "fcp/planner/tree.hpp"
 
@@ -522,7 +523,8 @@ int run_part(const length_table &t, const options &o, const std::string &home,
             d.checks.push_back({n, "b4", static_cast<int>(k + 1), p.check(bp.chosen)});
             check_limit();
             if (d.checks.back().a.verdict == "pass") {
-                d.plans.push_back(line_of("b4", bp.chosen, bp.plan));
+                d.plans.push_back(
+                    line_of("b4", bp.chosen, planner::lower(bp.chosen, false, false)));
                 d.b4_choice = static_cast<int>(k + 1);
                 for (planning_row &r : after_checks) {
                     r.sha256 = d.plans.back().sha256;

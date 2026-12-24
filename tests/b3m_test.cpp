@@ -584,7 +584,8 @@ TEST(B4, TimesEveryPlanWhereThereAreFew)
             const b4_plan &a = got.ranked[i - 1];
             const b4_plan &b = got.ranked[i];
             EXPECT_TRUE(a.time < b.time ||
-                        (a.time == b.time && format::serialize(a.plan) < format::serialize(b.plan)))
+                        (a.time == b.time &&
+                         bytes_of(a.chosen, false, in_place) < bytes_of(b.chosen, false, in_place)))
                 << n << ": " << to_text(a.chosen) << " then " << to_text(b.chosen);
         }
     }
@@ -601,6 +602,42 @@ std::vector<std::uint64_t> many_plans(std::size_t every)
         }
     }
     return out;
+}
+
+// Among plans of one time the smaller plan bytes come first, in either mode and direction, and each
+// timed tree is ranked once. Here a time is one of 4, so runs of equal times are long.
+TEST(B4, ATieGoesToTheSmallerPlanBytes)
+{
+    std::vector<std::pair<std::uint64_t, bool>> at = few_plans();
+    for (const std::uint64_t n : many_plans(8)) {
+        at.emplace_back(n, at.size() % 2 == 1);
+    }
+    std::size_t ties = 0;
+    for (const auto &[n, in_place] : at) {
+        for (const bool inverse : {false, true}) {
+            theta_timer timer(fixed_theta{});
+            timer.extra = [](const tree &t) { return scatter(t) % 4; };
+            const b4_result got = b4(n, inverse, in_place, timer);
+            ASSERT_FALSE(got.ranked.empty()) << n;
+            std::vector<std::uint8_t> before;
+            std::set<std::string> texts;
+            for (std::size_t i = 0; i < got.ranked.size(); ++i) {
+                const b4_plan &p = got.ranked[i];
+                EXPECT_TRUE(texts.insert(to_text(p.chosen)).second) << to_text(p.chosen);
+                EXPECT_TRUE(p.key == key_of(p.chosen)) << to_text(p.chosen);
+                EXPECT_TRUE(p.time == scatter(p.chosen) % 4) << to_text(p.chosen);
+                std::vector<std::uint8_t> bytes = bytes_of(p.chosen, inverse, in_place);
+                if (i > 0 && got.ranked[i - 1].time == p.time) {
+                    EXPECT_LT(before, bytes) << n << ": " << to_text(p.chosen);
+                    ++ties;
+                } else if (i > 0) {
+                    EXPECT_TRUE(got.ranked[i - 1].time < p.time) << n;
+                }
+                before = std::move(bytes);
+            }
+        }
+    }
+    EXPECT_GT(ties, 1000u);
 }
 
 // Where a whole tree's time is the sum of its pieces', B4's best is B3m's: B3m's tree is the best
@@ -749,8 +786,8 @@ TEST(B4, RanksChoicesByTheirWholeTimes)
         ASSERT_FALSE(got.ranked.empty()) << n;
         for (std::size_t i = 0; i < got.ranked.size(); ++i) {
             const b4_plan &p = got.ranked[i];
-            EXPECT_TRUE(p.time == cost(q, features_of(shapes_of(p.plan), feature_params{})) +
-                                      scatter(p.chosen))
+            const shape_list s = shapes_of(lower(p.chosen, true, false));
+            EXPECT_TRUE(p.time == cost(q, features_of(s, feature_params{})) + scatter(p.chosen))
                 << n << ": " << to_text(p.chosen);
             if (i > 0) {
                 EXPECT_TRUE(got.ranked[i - 1].time <= p.time) << n;
@@ -768,7 +805,8 @@ TEST(B4, APlanWithNoTimeIsLeftOut)
         const b4_result got = b4(n, false, in_place, timer);
         EXPECT_EQ(got.untimed.size(), timer.refused) << n;
         for (const b4_plan &p : got.ranked) {
-            EXPECT_FALSE(has_cmul(shapes_of(p.plan))) << to_text(p.chosen);
+            EXPECT_FALSE(has_cmul(shapes_of(lower(p.chosen, false, in_place))))
+                << to_text(p.chosen);
         }
     }
     for (const std::uint64_t n : many_plans(8)) {
