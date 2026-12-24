@@ -7,10 +7,40 @@
 #include "fcp/planner/compose.hpp"
 
 #include <algorithm>
-#include <numeric>
+#include <cstdint>
 #include <utility>
+#include <vector>
 
 namespace fcp::planner::model {
+
+namespace {
+
+// Fastest first, a tie to the smaller plan bytes. Bytes are made for one run of equal times at a
+// time and dropped after it, not kept for every plan (b4.hpp).
+void rank(std::vector<b4_plan> &plans, bool inverse, bool in_place)
+{
+    std::stable_sort(plans.begin(), plans.end(),
+                     [](const b4_plan &a, const b4_plan &b) { return a.time < b.time; });
+    for (auto from = plans.begin(); from != plans.end();) {
+        const auto to =
+            std::find_if(from, plans.end(), [&](const b4_plan &p) { return p.time != from->time; });
+        if (to - from > 1) {
+            std::vector<std::pair<std::vector<std::uint8_t>, b4_plan>> tied;
+            for (auto i = from; i != to; ++i) {
+                std::vector<std::uint8_t> bytes =
+                    format::serialize(lower(i->chosen, inverse, in_place));
+                tied.emplace_back(std::move(bytes), std::move(*i));
+            }
+            std::stable_sort(tied.begin(), tied.end(),
+                             [](const auto &a, const auto &b) { return a.first < b.first; });
+            std::transform(tied.begin(), tied.end(), from,
+                           [](auto &t) { return std::move(t.second); });
+        }
+        from = to;
+    }
+}
+
+} // namespace
 
 b4_result b4(std::uint64_t n, bool inverse, bool in_place, piece_timer &timer)
 {
@@ -33,7 +63,6 @@ b4_result b4(std::uint64_t n, bool inverse, bool in_place, piece_timer &timer)
             trees.emplace_back(std::move(c.key), std::move(c.chosen));
         }
     }
-    std::vector<std::vector<std::uint8_t>> bytes;
     for (auto &[k, t] : trees) {
         tree depths = with_kernel_depths(t);
         if (!lowerable(depths, in_place)) {
@@ -44,28 +73,9 @@ b4_result b4(std::uint64_t n, bool inverse, bool in_place, piece_timer &timer)
         if (v == kNoCost) {
             continue;
         }
-        b4_plan p;
-        p.plan = lower(depths, inverse, in_place);
-        p.chosen = std::move(depths);
-        p.time = v;
-        p.key = std::move(k);
-        bytes.push_back(format::serialize(p.plan));
-        out.ranked.push_back(std::move(p));
+        out.ranked.push_back({std::move(depths), v, std::move(k)});
     }
-    std::vector<std::size_t> order(out.ranked.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
-    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        if (out.ranked[a].time != out.ranked[b].time) {
-            return out.ranked[a].time < out.ranked[b].time;
-        }
-        return bytes[a] < bytes[b];
-    });
-    std::vector<b4_plan> ranked;
-    ranked.reserve(order.size());
-    for (const std::size_t i : order) {
-        ranked.push_back(std::move(out.ranked[i]));
-    }
-    out.ranked = std::move(ranked);
+    rank(out.ranked, inverse, in_place);
     out.pieces = costs.pieces();
     out.wholes = costs.wholes();
     out.untimed = std::move(costs.left_out());
