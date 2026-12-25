@@ -175,4 +175,56 @@ The fourth ran from the evening of 23 Dec to the next midday, on the same build:
   length ended, 20 GB on a machine with 16. macOS paged: flag 5 caught it in 13 of the 1 954
   batches of whole plans, which ran again as the flag has it, and the part is valid. B4 now keeps
   each plan's tree and its time ([planners/b4.md](planners/b4.md) §1), and makes the same choices.
-- **Left:** E0's other four lengths, then E1, whose list needs E0's choices.
+
+The fifth, 25 Dec, started at 01:51 on commit 4b6d7f6, with B4's smaller memory in, and ran until
+17:32:
+
+| Session | Attempt | Hours | Expected | What it did |
+|---|---|---|---|---|
+| E0, 555179 | `r1` E0-8 | 3.1 | 2.2 | valid: 279 245 pieces, none without a time; 0.3 h of it was waits |
+| E0, 604801 | `r1` E0-9 | 8.5 | 4.4 | valid: 685 644 pieces, none without a time; 2.9 h of it was waits |
+| E0, 785033 | `r1` E0-10 | 3.8 | 2.5 | valid: 247 745 pieces, none without a time; 0.4 h of it was waits |
+
+- **The waits were shorter**: 0.3 hours per hour of work over the three, against 0.9 the night
+  before. 903 pieces and plans were timed again, and 2 of the waits lasted the full 30 minutes.
+- **The memory held.** The largest peak was 2.4 GB, at 785033, and flag 5 marked 15 of the 2.9
+  million batches.
+- **The clock fell more often.** Flag 2 was on 2.8%, 6.5% and 8.9% of the pieces' first tries, and
+  re-runs took most of them back: 0.4%, 0.8% and 0.6% of the batches stayed flagged on it. Without
+  the waits the three took 1.2, 1.3 and 1.4 times what section 3 expects.
+- **Heat is the likelier cause this time, but was not tested.** At 785033 pieces with and without
+  the flag had the same host load, 0.08 of a core. The flag was on 1% of the first tries in the
+  part's first tenth and 9% to 13% from the fourth on. At 604801 it was on 0% to 6% in the first
+  half and 7% to 12% in the second. Entry 15 of the deviation log names both causes. The Mac has no
+  fan.
+- **The longest wait for a heartbeat** was 363 s, at 555179, against the watchdog's 3 600.
+
+The last run, on the same build, went from the evening of 25 Dec to the next afternoon:
+
+| Session | Attempt | Hours | Expected | What it did |
+|---|---|---|---|---|
+| E0, 966056 | `r1` E0-11 | 16.3 | 9.7 | valid: 772 537 pieces, one without a time; 3.8 h of it was waits |
+| E1 | `r1` E1-12 | 1.2 | 1.1 | valid: all 16 lengths, 29 955 batches, 63 still flagged |
+
+- **The charger came out during 966056**, between 21:07 and 21:23. The part ran on the battery until
+  it was at 1%, macOS put the Mac to sleep from 02:51 to 07:52, and on the charger the part went on
+  by itself. Its hours leave the sleep out, as the harness's clocks stop in sleep. The part is
+  valid: rule (d) voids one that the system stops, and entry 5 lets a session go on when the
+  battery leaves the condition.
+- **Its battery report does not show this.** A part reads the battery before its length and at its
+  end, and both reads were in condition, so the report says all of them were. The times above come
+  from macOS's own power log.
+- **The timings on the battery look no worse.** Flag 2 was on 3% to 5% of the first tries in the
+  stretch on the battery, 2% to 14% before it, and 19% in the part's last tenth, on the charger in
+  the afternoon. 2.0% of the part's batches stayed flagged on it, the most of any part.
+- **One piece has no time**, the first in the nine parts: a radix-18 twiddle pass. In its last two
+  timings every try ran at 3.77 to 3.94 GHz, under flag 2's limit of 3.97. Every candidate that
+  needs it was left out, as entry 9 says. Both B3m and B4 have a plan.
+- **E1 lost 63 of its 979 candidates**, 42 of 50 at 465761 and 21 of 30 at 966056, and none
+  elsewhere. All are random plans of the audit, most by a context switch in every try of one batch,
+  as entry 12 expects of calls this long. Every planner's plan kept its time at all 16 lengths.
+
+**All of E0's nine parts** took 54 hours: 37.6 of work, 1.2 times what section 3 expects with the
+planning, and 16.5 of waits. At these rates the real E0 is about 50 hours of work, and about 70 with
+its waits. The longest wait for a heartbeat in any part is 363 s, and the longest part 16.3 hours.
+Nothing is left to rehearse.
