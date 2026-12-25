@@ -1,0 +1,16 @@
+fcp_slot: E0 part, n 785033, attempt 10, rehearsal mode (train lengths only)
+preflight at 2026-12-25T02:44:34Z
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 35 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.21 1.15 1.35 as the tool started (15-min limit 1.50); 1.21 1.15 1.35 now
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+sentinel reference 4.414 GHz; preflight passed
+fcp_slot: n 785033: 11 planners planned, 1 with no plan
+fcp_slot: n 785033: B3m planned, 247745 pieces
+fcp_slot: n 785033: B4 planned, 11 plans timed
+fcp_slot: n 785033: 2 plans checked; B4's choice found
+fcp_slot: n 785033: the part ran; ledger lines 248030 (timed 185911, rehearsed 61873), batch re-runs 93684
