@@ -177,6 +177,9 @@ struct machine {
     int flushes = 0;
     // Spans in which other work fills one core, so a round in one is flagged for host load.
     std::vector<std::pair<std::uint64_t, std::uint64_t>> busy;
+    // Spans in which the charger is out, and the ticks the Mac has slept since it started.
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> unplugged;
+    std::uint64_t asleep = ticks_for(500.0);
     int sleeps = 0;
     int alive = 0;
     std::string csw_for;               // every batch of this key has a context switch,
@@ -245,6 +248,7 @@ inline hooks fake_hooks(machine &m)
             gate->instant_amperage_ma = 0;
             gate->external_connected = 1;
             gate->fully_charged = 1;
+            gate->adapter_watts_ips = 35;
         }
         return m.checks;
     };
@@ -263,10 +267,20 @@ inline hooks fake_hooks(machine &m)
         p.instant_amperage_ma = 0;
         p.external_connected = 1;
         p.fully_charged = 1;
+        p.adapter_watts_ips = 35;
+        for (const auto &[from, to] : m.unplugged) {
+            if (m.t >= from && m.t < to) {
+                p.instant_amperage_ma = -900;
+                p.external_connected = 0;
+                p.fully_charged = 0;
+                p.adapter_watts_ips = kUnread;
+            }
+        }
         return p;
     };
     h.thermal = [] { return 0.0; };
     h.threads = [] { return 2; };
+    h.asleep = [&m] { return m.asleep; };
     h.create_files = [&m](std::string &) {
         m.log.push_back("create");
         return true;

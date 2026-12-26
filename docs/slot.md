@@ -176,14 +176,14 @@ sentinel's reference frequency is preflight output, which the start record holds
 | `preflight.tsv` | the preflight's time and checks, the sentinel's m, ns and reference frequency, and the guard |
 | `start.tsv` | the start record (§4 step 4) |
 | `ledger-<n>-<part>.tsv` | every batch of length n, probes and sentinels included, in `fcp_stageb`'s columns. A new part starts before a file would reach 50 000 000 bytes, so each is below 50 MB (§3, Ledger) |
-| `power.tsv` | the preflight's battery read, one before each try of a length (`length_start`, then `length_retry`), and the final one (deviation 5) |
+| `power.tsv` | the preflight's battery read, one before each try of a length (`length_start`, then `length_retry`), those during an E0 or T0 part (`during`, §9), and the final one (deviation 5) |
 | `cells.tsv` | one row per candidate of each length that ran: n, key, the roles it stands for, m, T, rounds kept, missing |
 | `times.tsv` | `docs/outcomes.md` §1's times table: n, session (the slot), key, t01 to t31. `fcp_outcomes` reads E and T sessions only; an S slot's is for the ledger reader |
 | `gate-times.tsv` | S slots: `docs/gate.md` §1's table, T of the six gate roles and the twin, `NA` where missing or not listed |
 | `tries.tsv` | one row per try of a length, in `fcp_stageb`'s columns: the wait before it, its start, and whether it was timed, lost or stopped. A try's ledger rows are those from its start to the next try's |
 | `waits.tsv` | one row per 30 s window of each wait: its host load, and how many quiet windows in a row it makes. Written as each window ends, so that the attempt's files change during a wait, which rule (d)'s check of a restart goes by ([launch.md](launch.md) §3) |
 | `void.tsv` | (b) and (c), with their counts, per band; and (b) and (c) as §3 is written (below) |
-| `end.tsv` | the order of the lengths, how many were begun and how many done, the re-runs, the lengths timed again, the waits and their time, the end time, the wall time, the exit, the process's peak memory (`peak_rss_bytes`), the largest ledger file (`largest_ledger_bytes`), and the battery report. §2 asks each rehearsal for the last two |
+| `end.tsv` | the order of the lengths, how many were begun and how many done, the re-runs, the lengths timed again, the waits and their time, the end time, the wall time, the seconds the Mac slept since the opening (`slept_s`, which no other time counts), the exit, the process's peak memory (`peak_rss_bytes`), the largest ledger file (`largest_ledger_bytes`), and the battery report. §2 asks each rehearsal for the last two |
 
 **Void rules (§3).**
 - (b) is the share of logical batches still flagged after their re-runs: one per round try and
@@ -350,6 +350,14 @@ reference, the start record):
    (T0) in order of time").
 5. A final battery read.
 
+**The battery during a part.** A part can run for most of a day at one length, so the reads before
+its length and at its end say little of the hours between. It therefore also reads the battery once
+60 s have passed since its last read, at the next point where it checks its time limit: after a
+planner's call, a ledger line, a window of entry 16's waits, or a check. No read falls inside a
+timing. Each is a row of `power.tsv` (`during`), written at once. In the battery report, reads out
+of condition one after another are one line: from when to when, how many, and the range of their
+currents. The report voids nothing.
+
 **Its output:** `preflight.tsv`, `start.tsv`, `power.tsv`, `void.tsv` and `end.tsv` as in §5,
 and:
 
@@ -367,8 +375,8 @@ Its `end.tsv` holds n, whether the attempt started and whether every step ran, w
 the counts (planners, B3m's pieces, B4's timed plans and checks, the rank of B4's choice, the pieces
 and trees with no time in each of the two, B4's choices with no plan, ledger lines, timed and
 rehearsed plans, spins, batch re-runs, and entry 16's timings again, waits, their ms and those
-that reached the limit), the end time, the wall time, the exit,
-the peak memory, the largest ledger file and the battery report. A part that stopped keeps the
+that reached the limit), the end time, the wall time, the seconds the Mac slept (`slept_s`), the
+exit, the peak memory, the largest ledger file and the battery report. A part that stopped keeps the
 rows of the steps it finished, and its timer's counts.
 
 **Blind (§3).** stdout says progress counts only: the planners planned, B3m's pieces, B4's timed

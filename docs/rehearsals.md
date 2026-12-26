@@ -213,7 +213,8 @@ The last run, on the same build, went from the evening of 25 Dec to the next aft
   battery leaves the condition.
 - **Its battery report does not show this.** A part reads the battery before its length and at its
   end, and both reads were in condition, so the report says all of them were. The times above come
-  from macOS's own power log.
+  from macOS's own power log. From entry 17 on, a part also reads the battery about once a minute
+  while it runs, and its end record says how long the Mac slept.
 - **The timings on the battery look no worse.** Flag 2 was on 3% to 5% of the first tries in the
   stretch on the battery, 2% to 14% before it, and 19% in the part's last tenth, on the charger in
   the afternoon. 2.0% of the part's batches stayed flagged on it, the most of any part.

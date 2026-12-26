@@ -406,6 +406,7 @@ slot::hooks system_hooks(attempt_io &io)
     h.power = [] { return read_power(); };
     h.thermal = [] { return read_thermal_level(); };
     h.threads = [] { return read_thread_count(); };
+    h.asleep = asleep_ticks;
     h.create_files = [&io](std::string &why) {
         std::vector<std::string> created;
         for (const auto &[f, header] : io.names) {

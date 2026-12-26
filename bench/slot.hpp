@@ -30,6 +30,7 @@
 #include <cstdio>
 #include <functional>
 #include <istream>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -347,6 +348,9 @@ struct run_data {
     std::vector<micro::text_row> times, gate_times;
     std::vector<power_row> power;
     std::vector<std::string> battery; // deviation 5's report, after the last length
+    // Entry 17: how long the Mac slept from the opening to the end, which no other time here
+    // counts; NaN when unread.
+    double slept_s = std::numeric_limits<double>::quiet_NaN();
     int logical_batches = 0, still_flagged = 0;
     int batch_reruns = 0, round_reruns = 0;
     int not_run = 0;                 // logical batches deviation 12 left out
@@ -406,6 +410,9 @@ struct hooks {
     std::function<power_sample()> power;
     std::function<double()> thermal;
     std::function<int()> threads;
+    // Optional: ticks the Mac has slept since it started (asleep_ticks), read at the opening and at
+    // the end.
+    std::function<std::uint64_t()> asleep;
     std::function<bool(std::string &why)> create_files; // after the system checks
     std::function<micro::host_facts()> host;
     std::function<std::string()> utc; // the time now, for the preflight's log
@@ -448,6 +455,11 @@ std::string freeze_refusal(const hooks &h, const std::vector<list_row> &rows,
 // for none) and n, with the read's time from t_origin.
 void read_battery(const hooks &h, run_data &d, std::uint64_t t_origin, const char *kind, int pos,
                   std::uint64_t n);
+
+// Deviation 5's report on the reads after the gate's, and entry 17's time asleep since the opening,
+// when h.asleep gave asleep_at_open; both into d, for end.tsv.
+void report_power(const hooks &h, run_data &d, const power_sample &gate,
+                  std::uint64_t asleep_at_open);
 
 // What an attempt's opening leaves for the rest of it.
 struct opened {

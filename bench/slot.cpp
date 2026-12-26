@@ -1112,6 +1112,7 @@ aa::key_values end_record(const run_data &d, const std::string &ended_utc, doubl
                       {"quiet_wait_s", fmt(d.wait_s, 3)},
                       {"ended_utc", ended_utc},
                       {"wall_s", fmt(wall_s, 3)},
+                      {"slept_s", std::isnan(d.slept_s) ? kNA : fmt(d.slept_s, 3)},
                       {"exit", std::to_string(exit)}};
     return kv;
 }
@@ -1167,6 +1168,21 @@ void read_battery(const hooks &h, run_data &d, std::uint64_t t_origin, const cha
     r.threads = h.threads();
     r.read_us = h.to_ns(h.env.now() - t0) / 1e3;
     d.power.push_back(r);
+}
+
+void report_power(const hooks &h, run_data &d, const power_sample &gate,
+                  std::uint64_t asleep_at_open)
+{
+    const std::vector<power_row> reads(d.power.begin() + 1, d.power.end());
+    d.battery = battery_report_lines(summarise_battery(gate, reads));
+    if (h.asleep) {
+        const std::uint64_t now = h.asleep(); // two clocks read in turn: it can fall by a tick
+        d.slept_s = now > asleep_at_open ? h.to_ns(now - asleep_at_open) / 1e9 : 0;
+        if (d.slept_s >= 1) {
+            d.battery.push_back("the Mac slept " + fmt(d.slept_s, 0) +
+                                " s during the attempt, which its times leave out");
+        }
+    }
 }
 
 int open_attempt(const length_table &t, const options &o, const std::string &refusal,
@@ -1338,6 +1354,7 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
              const std::string &home, std::uint64_t t_origin, const hooks &h, run_data &d)
 {
     const voice v{h, home};
+    const std::uint64_t asleep_at_open = h.asleep ? h.asleep() : 0;
     auto say = [&](const std::string &s) { v.say(s); };
     auto us = [&](std::uint64_t x) {
         return x >= t_origin ? h.to_ns(x - t_origin) / 1e3 : -h.to_ns(t_origin - x) / 1e3;
@@ -1524,10 +1541,9 @@ int run_slot(const length_table &t, const options &o, const std::vector<list_row
     }
 
     read_battery(h, d, t_origin, "final", 0, 0);
-    // Deviation 5's report on the reads, into end.tsv: no battery read is shown while the attempt
-    // runs, nor before its ledger is pushed.
-    const std::vector<power_row> reads(d.power.begin() + 1, d.power.end());
-    d.battery = battery_report_lines(summarise_battery(gate, reads));
+    // Into end.tsv: no battery read is shown while the attempt runs, nor before its ledger is
+    // pushed.
+    report_power(h, d, gate, asleep_at_open);
     const bool complete = exit == 0 && static_cast<std::size_t>(d.lengths_done) == lengths.size();
     d.verdict = judge(o.slot, d.cells, lengths.size(), d.logical_batches, d.still_flagged, complete,
                       o.smoke);

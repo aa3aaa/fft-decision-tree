@@ -205,6 +205,7 @@ aa::key_values part_start_record(const options &o, const binary_facts &bin,
     kv.emplace_back("rehearsal_ns_per_count", o.eval ? "none (eval mode rehearses no plan)"
                                                      : sig(in_context::kRehearsalNsPerCount));
     kv.emplace_back("planning_runs", std::to_string(kPlanningRuns));
+    kv.emplace_back("battery_every_s", fmt(kBatteryEveryS, 3)); // entry 17
     kv.emplace_back("time_limit_s", o.time_limit_s > 0 ? fmt(o.time_limit_s, 3) : "none");
     kv.emplace_back("placement", "forward, out of place");
     kv.emplace_back("length_rule",
@@ -257,6 +258,7 @@ aa::key_values part_end_record(const part_data &d, std::uint64_t n, const std::s
             {"wait_timeouts", std::to_string(d.wait_timeouts)},
             {"ended_utc", ended_utc},
             {"wall_s", fmt(wall_s, 3)},
+            {"slept_s", std::isnan(d.run.slept_s) ? kNA : fmt(d.run.slept_s, 3)},
             {"exit", std::to_string(exit)}};
 }
 
@@ -300,6 +302,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         // Entry 16's waits end no batch and write no ledger line: each window beats through it.
         throw std::logic_error("run_part: a part needs hooks::alive");
     }
+    const std::uint64_t asleep_at_open = h.asleep ? h.asleep() : 0;
     ref::SplitMix64 rng(seed_of(o));
     opened op;
     const start_values start = [&](const opened &got, aa::key_values &kv, std::string &why) {
@@ -332,13 +335,25 @@ int run_part(const length_table &t, const options &o, const std::string &home,
 
     const std::uint64_t n = o.n;
     const std::string N = std::to_string(n);
-    auto check_limit = [&] {
-        if (o.time_limit_s > 0 && h.to_ns(h.env.now() - limit_from) / 1e9 > o.time_limit_s) {
+    std::uint64_t last_read = 0;
+    auto read = [&](const char *kind, int pos, std::uint64_t of) {
+        read_battery(h, d.run, t_origin, kind, pos, of);
+        last_read = h.env.now();
+    };
+    // Between two timings, planner calls, windows or checks: entry 17's battery read when one is
+    // due, written at once so that a part that is killed leaves its reads; then the time limit.
+    auto between = [&] {
+        const std::uint64_t now = h.env.now();
+        if (h.to_ns(now - last_read) / 1e9 >= kBatteryEveryS) {
+            read("during", 1, n);
+            p.flush(d);
+        }
+        if (o.time_limit_s > 0 && h.to_ns(now - limit_from) / 1e9 > o.time_limit_s) {
             throw past_limit("past its time limit of " + fmt(o.time_limit_s, 3) + " s");
         }
     };
     auto ns_since = [&](std::uint64_t a) { return h.to_ns(h.env.now() - a); };
-    read_battery(h, d.run, t_origin, "length_start", 1, n);
+    read("length_start", 1, n);
     // B4's rows wait for its checks, which give their plan.
     std::vector<planning_row> after_checks;
     // The timer outlives the steps, so that a part that stops still counts what it ran.
@@ -374,7 +389,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
                     }
                     row.ns.push_back(ns);
                 }
-                check_limit();
+                between();
             }
             row.sha256 = first.empty() ? "-" : first;
             if (!row.note.empty()) {
@@ -401,7 +416,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
                         row.ns.push_back(ns);
                     }
                 }
-                check_limit();
+                between();
             }
             row.note = first.empty() ? "vDSP takes neither entry point here" : "vdsp:" + first;
             if (first.empty()) {
@@ -439,7 +454,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
             }
             d.timed_again += l.counts ? 0 : 1;
             p.ledger(l);
-            check_limit();
+            between();
         };
         // Entry 16: no batch ends during a wait, so each window counts as one for the watchdog,
         // and the time limit is checked as at a ledger line.
@@ -447,7 +462,7 @@ int run_part(const length_table &t, const options &o, const std::string &home,
             if (h.alive) {
                 h.alive();
             }
-            check_limit();
+            between();
         };
         tm.emplace(n, to, th, rng);
 
@@ -516,12 +531,12 @@ int run_part(const length_table &t, const options &o, const std::string &home,
                 d.notes.push_back(at("b3m", n) + ": its choice fails section 4 (" +
                                   d.checks.back().a.verdict + "), so B3m has no plan here");
             }
-            check_limit();
+            between();
         }
         for (std::size_t k = 0; k < b4.ranked.size(); ++k) {
             const pm::b4_plan &bp = b4.ranked[k];
             d.checks.push_back({n, "b4", static_cast<int>(k + 1), p.check(bp.chosen)});
-            check_limit();
+            between();
             if (d.checks.back().a.verdict == "pass") {
                 d.plans.push_back(
                     line_of("b4", bp.chosen, planner::lower(bp.chosen, false, false)));
@@ -562,10 +577,8 @@ int run_part(const length_table &t, const options &o, const std::string &home,
         d.rehearsed = tm->rehearsed();
     }
 
-    read_battery(h, d.run, t_origin, "final", 0, 0);
-    // Deviation 5's report on the reads, into end.tsv.
-    const std::vector<power_row> reads(d.run.power.begin() + 1, d.run.power.end());
-    d.run.battery = battery_report_lines(summarise_battery(op.gate, reads));
+    read("final", 0, 0);
+    report_power(h, d.run, op.gate, asleep_at_open);
     p.flush(d);
     if (exit != 0) {
         say("fcp_slot: n " + N + ": the part stopped: " + d.stopped + "; void under (d)");

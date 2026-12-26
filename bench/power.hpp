@@ -44,12 +44,12 @@ int read_thread_count();
 // The thermal pressure level (notify, kOSThermalNotificationPressureLevelName); NaN if unread.
 double read_thermal_level();
 
-// One battery read of a session: the gate's (the preflight's), one before each length, and the
-// final one, as power.tsv records them.
+// One battery read of a session: the gate's (the preflight's), one before each length, those
+// during an E0 or T0 part (entry 17), and the final one, as power.tsv records them.
 struct power_row {
     int sample = 0;
-    std::string kind; // gate, length_start, length_retry (fcp_stageb) or final
-    int pos = 0;      // the length about to run; 0 for gate and final
+    std::string kind; // gate, length_start, length_retry (fcp_stageb), during (a part) or final
+    int pos = 0;      // the length about to run, or running; 0 for gate and final
     std::uint64_t n = 0;
     double t_us = kUnread;
     power_sample p;
@@ -85,7 +85,8 @@ check battery_idle(const power_sample &p, const battery_rule_values &v = kBatter
 bool battery_in_condition(const power_sample &p, const battery_rule_values &v = kBatteryRule);
 
 // The report at a session's end on its reads: the one before each length (kind length_start, with
-// its pos and n) and the final one (kind final), in order. It never changes a session's result.
+// its pos and n), those during a part (kind during, with its t_us) and the final one (kind final),
+// in order. It never changes a session's result.
 struct battery_report {
     int reads = 0;
     // Distinct battery updates: reads with the same UpdateTime are one update, and the first read
@@ -93,8 +94,9 @@ struct battery_report {
     int updates = 0;
     int updates_in = 0; // of them, in condition
     double share_in = kUnread;
-    // One line per read out of condition, and one per change of the adapter's watts from the read
-    // before it (the gate's, the preflight's, for the first), in order.
+    // One line per read out of condition, but one for each stretch of such reads during a part, and
+    // one per change of the adapter's watts from the read before it (the gate's, the preflight's,
+    // for the first), in order.
     std::vector<std::string> out_of_condition;
     std::vector<std::string> watts_changes;
 };

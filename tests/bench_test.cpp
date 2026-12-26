@@ -1563,6 +1563,77 @@ TEST(BatteryRule, ReportLines)
               }));
 }
 
+// Entry 17: the reads during a part. Those out of condition one after another are one line.
+TEST(BatteryRule, ReportFoldsAStretchOfReadsDuringAPart)
+{
+    auto during = [](double h, const power_sample &p) {
+        power_row r = before_length(1, 966056, p);
+        r.kind = "during";
+        r.t_us = h * 3.6e9;
+        return r;
+    };
+    auto off = [](double ia_ma, double update_time) {
+        power_sample p = idle_battery(ia_ma, update_time);
+        p.external_connected = 0;
+        p.adapter_watts_ips = kUnread;
+        return p;
+    };
+    const std::vector<power_row> reads{
+        before_length(1, 966056, idle_battery(0, 1000)),
+        during(1.0, idle_battery(0, 2000)),
+        during(2.75, off(-700, 3000)),
+        during(2.77, off(-1900, 4000)),
+        during(8.5, idle_battery(2234, 5000)), // back on the charger, and charging
+        during(9.0, idle_battery(0, 6000)),
+        during(9.5, idle_battery(-300, 7000)),
+        during(10.0, idle_battery(0, 8000)),
+        during(16.3, off(-500, 9000)),
+        final_read(off(-500, 9000)),
+    };
+    const battery_report r = summarise_battery(idle_battery(), reads);
+    EXPECT_EQ(r.reads, 10);
+    EXPECT_EQ(r.updates, 9);
+    EXPECT_EQ(r.updates_in, 4);
+    EXPECT_EQ(r.out_of_condition,
+              (std::vector<std::string>{
+                  "battery out of condition from 2.75 h to 8.50 h into the attempt, 3 reads: "
+                  "InstantAmperage -1900 to 2234 mA, ExternalConnected 0 to 1",
+                  "battery out of condition 9.50 h into the attempt: InstantAmperage -300 mA, "
+                  "ExternalConnected 1",
+                  "battery out of condition 16.30 h into the attempt: InstantAmperage -500 mA, "
+                  "ExternalConnected 0",
+                  "battery out of condition after the last length: InstantAmperage -500 mA, "
+                  "ExternalConnected 0",
+              }));
+    EXPECT_EQ(r.watts_changes, (std::vector<std::string>{
+                                   "adapter watts changed 2.75 h into the attempt: 35 W to NA",
+                                   "adapter watts changed 8.50 h into the attempt: NA to 35 W",
+                                   "adapter watts changed 16.30 h into the attempt: 35 W to NA",
+                               }));
+    // A stretch still open at the end, with reads that failed.
+    const battery_report u =
+        summarise_battery(idle_battery(), {during(1.0, power_sample{}), during(1.5, off(-40, 1)),
+                                           during(2.0, power_sample{})});
+    EXPECT_EQ(u.out_of_condition,
+              (std::vector<std::string>{
+                  "battery out of condition from 1.00 h to 2.00 h into the attempt, 3 reads: "
+                  "InstantAmperage -40 or NA mA, ExternalConnected 0 or NA",
+              }));
+    const battery_report none = summarise_battery(idle_battery(), {during(1.0, power_sample{})});
+    EXPECT_EQ(none.out_of_condition,
+              (std::vector<std::string>{
+                  "battery out of condition 1.00 h into the attempt: InstantAmperage NA mA, "
+                  "ExternalConnected NA",
+              }));
+}
+
+// The time asleep only grows with sleep: two readings a moment apart agree to well under 1 ms.
+TEST(Clock, TheTimeAsleepStandsStillWhileTheMacIsAwake)
+{
+    const double a = ticks_to_ns(asleep_ticks()), b = ticks_to_ns(asleep_ticks());
+    EXPECT_NEAR(a, b, 1e6);
+}
+
 // The load check judges the reading a tool took as it started, so that the tool's own work before
 // the preflight (four minutes of checking plans, for Stage B's list) cannot refuse its start.
 TEST(Preflight, TheLoadIsJudgedAsTheToolStarted)

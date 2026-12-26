@@ -38,6 +38,10 @@ namespace fcp::bench::slot {
 // start of the call to its plan's bytes (docs/slot.md section 9, a reading).
 inline constexpr int kPlanningRuns = 3;
 
+// Entry 17: a part reads the battery whenever this many seconds have passed since its last read,
+// at the first point where its time limit is checked.
+inline constexpr double kBatteryEveryS = 60;
+
 // The exit of a part stopped at its time limit: void under (d).
 inline constexpr int kTimeLimitExit = 7;
 
@@ -155,8 +159,9 @@ std::size_t reruns_of(const in_context::ledger_line &l);
 // read, each planner's planning (an untimed call, then kPlanningRuns timed calls, which must give
 // the same bytes), vDSP's setup likewise, B3m through a timer with trees whole as pieces, then B4
 // through the same timer with trees whole as plans, §4's check of B3m's choice, then of B4's plans
-// in time order until one passes, the final battery read and a flush. The time limit is checked
-// after each planner call, at each ledger line and after each check. Only progress counts are
+// in time order until one passes, the final battery read and a flush. After each planner call, at
+// each ledger line and wait window and after each check, the battery is read if kBatteryEveryS has
+// passed since the last read (entry 17), then the time limit is checked. Only progress counts are
 // said (§3, Blind).
 int run_part(const length_table &t, const options &o, const std::string &home,
              std::uint64_t t_origin, const hooks &h, const part_hooks &p, part_data &d);
