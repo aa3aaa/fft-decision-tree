@@ -20,7 +20,8 @@ fcp_read --eval S|E|T|E0|T0 --out OUT [--remote NAME]
 whether it may start. It starts nothing, and exits with 0, or with 2 when something cannot be read
 or does not fit. `--check-list` starts nothing either (§5).
 
-**No test length can be timed yet:** there is no `model-v1` tag, so no slot may start.
+**Test lengths may be timed since the tag `model-v1`**, pushed at 2026-12-26T22:06:41Z. `--status`
+then gave S1, and S1 alone, as a slot that may start.
 
 - Code, in the launcher's library: `bench/eval_rules.hpp` and `bench/eval_rules.cpp` (the rules),
   `bench/eval_world.hpp` and `bench/eval_world.cpp` (what is read), `bench/eval_start.hpp` and

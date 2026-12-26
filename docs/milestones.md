@@ -207,7 +207,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the list maker, the second piece of PR E ([slot.md](slot.md) §8): `fcp_slotlist` plans every
   train length of a slot with every planner it times (B0, B1, B1′, the fitted B1′-fit and B2 from
   their θ files, B2⁻, the audit sample, vDSP) and writes the slot's list, checked as `fcp_slot`
-  checks it. It times nothing. The check against `accuracy-model-v1.tsv` waits for `model-v1`.
+  checks it. It times nothing. The check against `accuracy-model-v1.tsv` came with eval mode.
 - E0's and T0's parts, the third piece of PR E ([slot.md](slot.md) §9): `fcp_slot --slot E0` runs
   one part, one train length. It times every planner's planning there, plans B3m and then B4
   through one in-context timer (B4 sharing B3m's pieces), and checks B4's plans against §4 in
@@ -276,7 +276,8 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the model freeze's tools ([freeze.md](freeze.md)): `fcp_slotlist --eval` makes the plan lists of
   the test lengths, and stays locked until step 1 of §2 is on `main`; `fcp_freeze` writes
   `eval-args.tsv` and `builds.tsv`, and checks a commit before it is tagged; `fcp_vdsp_accuracy`
-  gives vDSP's error column. The three steps ran on 26 and 27 Dec 2026; the tag is left.
+  gives vDSP's error column. The three steps ran on 26 and 27 Dec 2026, and the tag `model-v1` was
+  pushed on 27 Dec.
 - the thread test, left over from `docs/plan.md` §5 item 10 ([checks.md](checks.md)): one loaded
   plan runs on four threads at once under ThreadSanitizer, and 10,000 calls allocate nothing.
 - a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026 and
