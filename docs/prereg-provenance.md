@@ -58,6 +58,7 @@ than the workflow: two CI runs give its time, below the table.
 | tag `tag-record-test` (annotated), a test of the `tag` workflow: it freezes nothing and is none of §0's tags | `0569dd711bfec156550ab114d139c29f9ef51877` | `c10d5e1fcc9bd6ea989bac6415d2e3c6e30d0f42` | 2026-12-22T12:32:30Z | the `tag` workflow's run 51058292323 |
 | deviation 17 pushed (branch `m4/part-battery`, created at `eccee20`) | — | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T09:44:16Z | activity log (branch creation) |
 | deviation 17 merged into `main` | merge `82c418dd10850f80a25e4a6f726cecbbfe370e33` | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T10:02:29Z | activity log (PR merge) |
+| step 1 of the model freeze merged into `main` | merge `ee420ba3a59926ef7d63428eb0ce78b27eedb55d` | `13a89bbf94b98958864eee9c122e9a159dcb3502` | 2026-12-26T11:29:50Z | activity log (PR merge) |
 
 **The rehearsals' records.** Each rehearsal attempt's start record and files, pushed by the launcher
 to `rehearsal/<series>/<slot>`, with the times from the activity log. The rule above covers them

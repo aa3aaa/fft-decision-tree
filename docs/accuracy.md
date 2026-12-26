@@ -2,14 +2,14 @@
 
 Status: **a piece of PR F of M4**, built early because it needs only the planner, the loader and the
 reference. It is the check of `docs/prereg.md` §4 for one plan, and the tool that runs it over a list
-of plans. Step 2 of the model freeze (§2) runs it to write `results/prereg/accuracy-model-v1.tsv`:
-every model-v1 planner's plan and every audit plan, on every test length. That file is not written
-here.
+of plans. Step 2 of the model freeze (§2) ran it on 26 Dec 2026 to write
+`results/prereg/accuracy-model-v1.tsv`: every model-v1 planner's plan and every audit plan, on every
+test length. **Every plan that format v1 can hold passes** (§5).
 
 - Code: `tests/plan_accuracy.hpp`, and the tool `fcp_accuracy` (`tests/plan_accuracy_main.cpp`).
 - Tests: `tests/plan_accuracy_test.cpp` (`fcp_plan_accuracy_tests`).
 
-Nothing here times anything. Before step 2 it runs only on train and unlisted lengths: a fitted
+Nothing here times anything. Before step 2 it ran only on train and unlisted lengths: a fitted
 planner never plans a test length before then (§2), and the tests call `require_non_test` on every
 length they use.
 
@@ -119,6 +119,23 @@ The first takes the fits from step 1's commit, and refuses before there is one
   64 plans (34).
 - **vDSP, B3m and B4 have none.** vDSP has no plan bytes and no bound. B3m's and B4's plans exist
   only once E0 or T0 has run, and are checked there ([slot.md](slot.md) §9).
+
+**What it found.** Step 2 ran from step 1's commit, `ee420ba`, on the 238 test lengths:
+
+| N | Lengths | Lines | pass | no plan | fail | rejected |
+|---|---|---|---|---|---|---|
+| ≤ 4096 | 122 | 9 028 | 8 899 | 129 | 0 | 0 |
+| 4097 to 65536 | 59 | 4 366 | 3 943 | 423 | 0 | 0 |
+| 65537 to 1 048 576 | 57 | 4 218 | 3 536 | 682 | 0 | 0 |
+| all | 238 | 17 612 | 16 378 | 1 234 | 0 | 0 |
+
+- **The ten planners pass at every test length**, so none is dropped anywhere (`docs/prereg.md`
+  §4). The largest error of theirs is 0.057 of its bound (B2⁻ at N = 15).
+- **Among the audit plans** the largest is 0.064 of its bound (at N = 60); above 65536 it is 0.027.
+- **The 1 234 lines with no plan are all audit places.** 1 204 are trees that would need more than
+  the format's 64 tables, the same ones that `audit-testA.tsv` and `audit-testB.tsv` mark, 7.9% of
+  the trees drawn. The other 30 are the empty places of n = 8.
+- Planning took 24 minutes and the check 53, on one core.
 
 **Reading it** (`bench/accuracy_file.*`) is strict. Anything `fcp_accuracy` would not have written
 is refused: another first line, a length or a place out of order or twice, a verdict that the
