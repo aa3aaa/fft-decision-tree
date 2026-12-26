@@ -157,8 +157,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   `fcp_outcomes`. From 19 Dec also planning time and break-even calls, from E0's table.
 - the accuracy check of `docs/prereg.md` §4, ahead of the rest of PR F ([accuracy.md](accuracy.md)):
   a tree is lowered, its blob hashed, loaded and run on the four inputs of §4, and its largest error
-  held to 8·u·L, in `fcp_accuracy`. Step 2 of the freeze will run it to write
-  `accuracy-model-v1.tsv`. On the train lengths' audit sample every plan that lowers passes.
+  held to 8·u·L, in `fcp_accuracy`. On the train lengths' audit sample every plan that lowers
+  passes. Step 2 of the freeze ran it on 26 Dec 2026 to write `accuracy-model-v1.tsv`: on all 238
+  test lengths, every planner's plan passes, and every audit plan that lowers.
 - Stage B's tools, ahead of the rest of PR C ([stage-b.md](stage-b.md)): `fcp_stageb` times a
   list of whole plans on train lengths, 11 shuffled rounds per length, with `fcp_micro`'s session,
   ledger and refusals; `fcp_fit` turns its `cells.tsv` into B2_f and B1′-fit_f for one seed (§5 of
@@ -276,7 +277,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the model freeze's tools ([freeze.md](freeze.md)): `fcp_slotlist --eval` makes the plan lists of
   the test lengths, and stays locked until step 1 of §2 is on `main`; `fcp_freeze` writes
   `eval-args.tsv` and `builds.tsv`, and checks a commit before it is tagged; `fcp_vdsp_accuracy`
-  gives vDSP's error column. They have run on no test length.
+  gives vDSP's error column. Steps 1 and 2 ran on 26 Dec 2026, the S slots' list aside.
 - the thread test, left over from `docs/plan.md` §5 item 10 ([checks.md](checks.md)): one loaded
   plan runs on four threads at once under ThreadSanitizer, and 10,000 calls allocate nothing.
 - a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026 and

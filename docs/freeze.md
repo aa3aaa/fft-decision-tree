@@ -1,12 +1,13 @@
 # The model freeze
 
-Status: **step 1 done on 26 Dec 2026**, after two dry runs of all three ([eval.md](eval.md) §11).
+Status: **step 1 done on 26 Dec 2026, and step 2 the same day but for the S slots' list**, after two
+dry runs of all three ([eval.md](eval.md) §11).
 The tools that make the files of `docs/prereg.md` §2's three steps, and the check of a commit before
 the tag `model-v1` goes on it. Nothing here times anything.
 
 **From step 1 until the tag**, code changes only to fix a failure that step 2 or step 3 finds. Each
 change is listed in the commit that adds `accuracy-model-v1.tsv`, and nothing is refitted
-(`docs/prereg.md` §2).
+(`docs/prereg.md` §2). There was none: step 2 found no failure ([accuracy.md](accuracy.md) §5).
 
 - Code: `bench/freeze.*`, `fcp_freeze`, `fcp_slotlist --eval` and `fcp_vdsp_accuracy --eval`.
 - Tests: `tests/freeze_test.cpp`, on a bare repository in a temporary directory and a made-up length

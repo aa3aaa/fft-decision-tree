@@ -101,6 +101,8 @@ point's direction fails the test at every length and direction it runs that entr
   model freeze ([freeze.md](freeze.md) §2): for each test length that vDSP takes, the entry point
   and the largest error over §4's four inputs. It is a file beside the accuracy file, not part of
   it: vDSP has no plan bytes to list and no bound to pass. `--rehearsal` runs it on train lengths.
+  It ran on 26 Dec 2026 (`results/prereg/vdsp-accuracy.tsv`): the DFT routine takes 13 of the 238
+  test lengths, with errors from 1.2·10⁻¹⁶ (N = 8) to 5.9·10⁻¹⁶ (N = 122880).
 - **Plan §3's list of lengths** (24, 48, 80, 240, 3072, 5120, 15360 accepted; 1000, 17, 112
   rejected) is not the pre-registered split: in `results/prereg/lengths.tsv`, 240 is a train length
   and 24, 48 and 80 are not listed. The wrapper asks vDSP, so it does not use the list.

@@ -1,0 +1,16 @@
+# fcp_vdsp_accuracy (docs/vdsp.md section 4): forward, out of place
+# vDSP rule dft, from commit ee420ba3a59926ef7d63428eb0ce78b27eedb55d
+n	entry	error
+8	dft	1.221483e-16
+32	dft	1.584266e-16
+120	dft	2.459304e-16
+128	dft	2.574564e-16
+320	dft	3.767594e-16
+512	dft	2.665400e-16
+2048	dft	2.988252e-16
+4096	dft	3.774230e-16
+8192	dft	3.833876e-16
+32768	dft	3.702845e-16
+122880	dft	5.943246e-16
+131072	dft	4.198066e-16
+262144	dft	4.220183e-16
