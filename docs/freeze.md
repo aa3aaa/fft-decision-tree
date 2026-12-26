@@ -1,6 +1,6 @@
 # The model freeze
 
-Status: **built, and run once as a dry run** ([eval.md](eval.md) §11), not for real. The tools that
+Status: **built, and run twice as a dry run** ([eval.md](eval.md) §11), not for real. The tools that
 make the files of `docs/prereg.md` §2's three steps, and the check of a commit before the tag
 `model-v1` goes on it. Nothing here times anything, and none of it has touched a test length.
 

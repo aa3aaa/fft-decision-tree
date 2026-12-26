@@ -279,8 +279,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   gives vDSP's error column. They have run on no test length.
 - the thread test, left over from `docs/plan.md` §5 item 10 ([checks.md](checks.md)): one loaded
   plan runs on four threads at once under ThreadSanitizer, and 10,000 calls allocate nothing.
-- a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026: every
-  command from step 1 to `freeze-end`, in a scratch clone, on a virtual clock and train lengths.
+- a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026 and
+  again on 26 Dec: every command from step 1 to `freeze-end`, in a scratch clone, on a virtual clock and
+  train lengths.
 - the two ways out that eval mode still lacked ([eval.md](eval.md) §2 and §5): `--settle`, for an
   attempt whose end the system's records do not explain, and a launcher fixed on `post-freeze`.
   Without the first, one such attempt would have stopped every later slot.
