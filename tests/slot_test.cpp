@@ -1503,6 +1503,32 @@ TEST(SlotDeviations, AMacThatIsNeverQuietSpendsTheWaitsAndTheAttemptIsVoid)
 // One length each, on a fake clock: the planners' calls move it, B3m and B4 time through the slot
 // fakes, and nothing is timed. Train lengths only; the one real section 4 check is at a small one.
 
+TEST(Slot, TheTimeTheMacSleptIsInTheEndRecord)
+{
+    // Entry 17, for the S, E and T slots too: a lid that closes on the charger sleeps the Mac.
+    machine m;
+    run_data d;
+    hooks h = fake_hooks(m);
+    const auto begin = h.length_begin;
+    h.length_begin = [&](std::uint64_t n) {
+        begin(n);
+        m.asleep += ticks_for(30.0);
+    };
+    const std::vector<list_row> rows = two_lengths(true);
+    ASSERT_EQ(run_slot(table(), rehearsal(slot_id::s1), rows, "/Users/someone", m.t0, h, d), 0);
+    EXPECT_NEAR(d.slept_s, 60.0, 1e-6);
+    EXPECT_EQ(machine::value(end_record(d, "e", 1.0, 0), "slept_s"), "60.000");
+    EXPECT_EQ(d.battery.back(), "the Mac slept 60 s during the attempt, which its times leave out");
+    // Unread, it is NA rather than 0, and the report has no line for it.
+    machine m2;
+    run_data d2;
+    hooks h2 = fake_hooks(m2);
+    h2.asleep = nullptr;
+    ASSERT_EQ(run_slot(table(), rehearsal(slot_id::s1), rows, "/Users/someone", m2.t0, h2, d2), 0);
+    EXPECT_EQ(machine::value(end_record(d2, "e", 1.0, 0), "slept_s"), "NA");
+    EXPECT_EQ(d2.battery.size(), 1u);
+}
+
 // A train length with a factor 16, so that B3m's search holds radix-8 passes.
 std::uint64_t part_n()
 {
@@ -2194,6 +2220,138 @@ TEST(SlotPart, APlanTimedWhileOtherWorkRunsIsTimedAgainAndItsWaitIsInThePlanning
     EXPECT_EQ(machine::value(end, "waits"), "1");
     EXPECT_EQ(machine::value(end, "wait_ms"), std::to_string(ms));
     EXPECT_EQ(machine::value(end, "wait_timeouts"), "0");
+}
+
+// A part that lasts: other work fills a core for this long from its first planner call, and the
+// part waits it out (entry 16).
+void keep_busy(part_rig &g, std::uint64_t first_call, double s)
+{
+    g.m.busy.push_back({g.m.t0, first_call + ticks_for(s)});
+}
+
+std::uint64_t first_call_of(const options &o)
+{
+    part_rig g;
+    part_data d;
+    EXPECT_EQ(drive_part(g, o, d), 0) << d.stopped;
+    return g.first_call;
+}
+
+TEST(SlotPart, TheBatteryIsReadOnceAMinuteWhileAPartRuns)
+{
+    // Entry 17. The part's 600 s hold nine reads or ten between its first and its last.
+    const options o = part_options(part_n());
+    part_rig g;
+    keep_busy(g, first_call_of(o), 600);
+    part_data d;
+    ASSERT_EQ(drive_part(g, o, d), 0) << d.stopped;
+    EXPECT_EQ(machine::value(g.m.start, "battery_every_s"), "60.000");
+    const std::vector<power_row> &p = d.run.power;
+    ASSERT_GE(p.size(), 12u);
+    ASSERT_LE(p.size(), 13u);
+    EXPECT_EQ(p[0].kind, "gate");
+    EXPECT_EQ(p[1].kind, "length_start");
+    EXPECT_EQ(p.back().kind, "final");
+    for (std::size_t k = 2; k + 1 < p.size(); ++k) {
+        EXPECT_EQ(p[k].kind, "during");
+        EXPECT_EQ(p[k].sample, static_cast<int>(k));
+        EXPECT_EQ(p[k].pos, 1);
+        EXPECT_EQ(p[k].n, o.n);
+        const double s = (p[k].t_us - p[k - 1].t_us) / 1e6;
+        EXPECT_GE(s, 59.999);
+        EXPECT_LE(s, 61.1); // a wait's window is 1 s
+    }
+    // Each is written as it is made: a flush each, beside the part's own.
+    part_rig quiet;
+    part_data dq;
+    ASSERT_EQ(drive_part(quiet, o, dq), 0) << dq.stopped;
+    EXPECT_EQ(dq.run.power.size(), 3u);
+    EXPECT_EQ(g.flushes - quiet.flushes, static_cast<int>(p.size()) - 3);
+    // All in condition, and no sleep: one line.
+    EXPECT_EQ(d.run.battery.size(), 1u);
+    EXPECT_EQ(d.run.slept_s, 0);
+}
+
+TEST(SlotPart, AChargerThatIsOutOnlyInTheMiddleOfAPartIsReported)
+{
+    // The rehearsal of 25 Dec at 966056: the reads at the part's start and end were in condition,
+    // and it ran for hours on the battery between them, then slept.
+    const options o = part_options(part_n());
+    const std::uint64_t first_call = first_call_of(o);
+    part_rig g;
+    keep_busy(g, first_call, 600);
+    g.m.unplugged.push_back({first_call + ticks_for(150), first_call + ticks_for(400)});
+    part_data d;
+    hooks h = fake_hooks(g.m);
+    const auto power = h.power;
+    h.power = [&] {
+        if (g.m.t >= first_call + ticks_for(350)) {
+            g.m.asleep = ticks_for(500.0 + 18026.0);
+        }
+        return power();
+    };
+    ASSERT_EQ(run_part(table(), o, "/Users/someone", g.m.t0, h, g.hooks(), d), 0) << d.stopped;
+    EXPECT_FALSE(d.void_d); // information: it voids nothing
+    ASSERT_TRUE(battery_in_condition(d.run.power[1].p));
+    ASSERT_TRUE(battery_in_condition(d.run.power.back().p));
+    const std::vector<std::string> &b = d.run.battery;
+    ASSERT_EQ(b.size(), 5u);
+    EXPECT_EQ(b[0].find("share 1.0000"), std::string::npos) << b[0];
+    EXPECT_EQ(b[1].rfind("battery out of condition from 0.0", 0), 0u) << b[1];
+    EXPECT_NE(b[1].find(" into the attempt, 4 reads: InstantAmperage -900 mA, ExternalConnected 0"),
+              std::string::npos)
+        << b[1];
+    EXPECT_NE(b[2].find("35 W to NA"), std::string::npos) << b[2];
+    EXPECT_NE(b[3].find("NA to 35 W"), std::string::npos) << b[3];
+    EXPECT_EQ(b[4], "the Mac slept 18026 s during the attempt, which its times leave out");
+    EXPECT_EQ(machine::value(part_end_record(d, o.n, "2026-12-26T00:00:00Z", 1.0, 0), "slept_s"),
+              "18026.000");
+    // Blind: neither is said while the part runs.
+    for (const std::string &s : g.m.said) {
+        EXPECT_EQ(s.find("battery"), std::string::npos) << s;
+        EXPECT_EQ(s.find("slept"), std::string::npos) << s;
+    }
+}
+
+TEST(SlotPart, WhatTheBatteryReadsFindChangesNothingAPartTimesOrChooses)
+{
+    // The same part on the charger and off it for most of its run, with the same reads: the same
+    // ledger and the same plans.
+    const options o = part_options(part_n());
+    const std::uint64_t first_call = first_call_of(o);
+    part_rig a, b;
+    keep_busy(a, first_call, 600);
+    keep_busy(b, first_call, 600);
+    b.m.unplugged.push_back({first_call, first_call + ticks_for(500)});
+    part_data da, db;
+    ASSERT_EQ(drive_part(a, o, da), 0) << da.stopped;
+    ASSERT_EQ(drive_part(b, o, db), 0) << db.stopped;
+    ASSERT_EQ(a.ledger.size(), b.ledger.size());
+    for (std::size_t k = 0; k < a.ledger.size(); ++k) {
+        ASSERT_EQ(in_context::ledger_text(a.ledger[k]), in_context::ledger_text(b.ledger[k])) << k;
+    }
+    ASSERT_EQ(da.plans.size(), db.plans.size());
+    ASSERT_FALSE(da.plans.empty());
+    for (std::size_t k = 0; k < da.plans.size(); ++k) {
+        EXPECT_EQ(da.plans[k].sha256, db.plans[k].sha256);
+    }
+    EXPECT_EQ(da.run.power.size(), db.run.power.size());
+    EXPECT_NE(da.run.battery, db.run.battery);
+}
+
+TEST(SlotPart, APartStoppedAtItsLimitKeepsTheReadsItMade)
+{
+    options o = part_options(part_n());
+    const std::uint64_t first_call = first_call_of(o);
+    part_rig g;
+    keep_busy(g, first_call, 600);
+    o.time_limit_s = 300;
+    part_data d;
+    EXPECT_EQ(drive_part(g, o, d), kTimeLimitExit);
+    EXPECT_GE(std::count_if(d.run.power.begin(), d.run.power.end(),
+                            [](const power_row &r) { return r.kind == "during"; }),
+              4);
+    EXPECT_EQ(d.run.power.back().kind, "final");
 }
 
 TEST(SlotPart, APartNeedsTheWatchdogsHookBeforeAnythingRuns)

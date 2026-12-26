@@ -50,6 +50,12 @@ std::uint64_t now_ticks()
     return mach_absolute_time();
 }
 
+std::uint64_t asleep_ticks()
+{
+    const std::uint64_t awake = mach_absolute_time(); // read first, so the difference is never < 0
+    return mach_continuous_time() - awake;
+}
+
 double ticks_to_ns(std::uint64_t ticks)
 {
     const auto &tb = timebase();

@@ -187,13 +187,43 @@ bool same_watts(double a, double b)
     return (std::isnan(a) && std::isnan(b)) || a == b;
 }
 
-// "before n N (length P)" for a read before a length; "after the last length" for the final read.
+std::string hours(const power_row &r)
+{
+    return fmt(r.t_us / 3.6e9, 2) + " h";
+}
+
+// "before n N (length P)" for a read before a length; "H h into the attempt" for one during a part;
+// "after the last length" for the final read.
 std::string where(const power_row &r)
 {
     if (r.kind == "final") {
         return "after the last length";
     }
+    if (r.kind == "during") {
+        return hours(r) + " into the attempt";
+    }
     return "before n " + std::to_string(r.n) + " (length " + std::to_string(r.pos) + ")";
+}
+
+// "InstantAmperage A mA, ExternalConnected E" of one read or of several, "A to B" where they
+// differ.
+std::string fields_of(const std::vector<const power_row *> &rows)
+{
+    auto range = [&](auto get) {
+        double lo = kUnread, hi = kUnread;
+        bool unread = false;
+        for (const power_row *r : rows) {
+            const double x = get(*r);
+            unread = unread || std::isnan(x);
+            lo = std::fmin(lo, x); // a NaN beside a number gives the number
+            hi = std::fmax(hi, x);
+        }
+        const std::string s = lo < hi ? fmt(lo, 0) + " to " + fmt(hi, 0) : fmt(lo, 0);
+        return s + (unread && !std::isnan(lo) ? " or NA" : "");
+    };
+    return "InstantAmperage " + range([](const power_row &r) { return r.p.instant_amperage_ma; }) +
+           " mA, ExternalConnected " +
+           range([](const power_row &r) { return r.p.external_connected; });
 }
 
 } // namespace
@@ -229,13 +259,29 @@ battery_report summarise_battery(const power_sample &gate, const std::vector<pow
     r.reads = static_cast<int>(reads.size());
     std::vector<double> seen; // UpdateTimes already counted
     double prev_w = gate.adapter_watts_ips;
+    std::vector<const power_row *> stretch; // reads during a part, one after another, all out
+    auto close_stretch = [&] {
+        if (stretch.size() == 1) {
+            r.out_of_condition.push_back("battery out of condition " + where(*stretch.front()) +
+                                         ": " + fields_of(stretch));
+        } else if (!stretch.empty()) {
+            r.out_of_condition.push_back("battery out of condition from " +
+                                         hours(*stretch.front()) + " to " + where(*stretch.back()) +
+                                         ", " + std::to_string(stretch.size()) +
+                                         " reads: " + fields_of(stretch));
+        }
+        stretch.clear();
+    };
     for (const power_row &row : reads) {
         const bool in = battery_in_condition(row.p, v);
-        if (!in) {
-            r.out_of_condition.push_back("battery out of condition " + where(row) +
-                                         ": InstantAmperage " + fmt(row.p.instant_amperage_ma, 0) +
-                                         " mA, ExternalConnected " +
-                                         fmt(row.p.external_connected, 0));
+        if (in || row.kind != "during") {
+            close_stretch();
+        }
+        if (!in && row.kind == "during") {
+            stretch.push_back(&row);
+        } else if (!in) {
+            r.out_of_condition.push_back("battery out of condition " + where(row) + ": " +
+                                         fields_of({&row}));
         }
         const double w = row.p.adapter_watts_ips;
         if (!same_watts(prev_w, w)) {
@@ -253,6 +299,7 @@ battery_report summarise_battery(const power_sample &gate, const std::vector<pow
         ++r.updates;
         r.updates_in += in ? 1 : 0;
     }
+    close_stretch();
     if (r.updates > 0) {
         r.share_in = static_cast<double>(r.updates_in) / r.updates;
     }

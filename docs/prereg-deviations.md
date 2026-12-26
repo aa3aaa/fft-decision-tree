@@ -1086,3 +1086,40 @@ those at 216091 and 404213.
   so next to each.
 
 No test length has been timed.
+
+## 17. E0's and T0's parts read the battery while they run, and sleep is recorded
+
+**What changed.** Entry 5 has every session read the battery and the adapter before each length
+and once at the end. An E0 or T0 part has one length, so that was one read as it starts and one as
+it ends. From this entry:
+- **Reads during a part.** An E0 or T0 part, or its rehearsal, also reads them once 60 s have passed
+  since its last read, at the next point where it checks its time limit: after a planner's call, a
+  ledger line, a window of entry 16's waits, or an accuracy check. No read falls inside a timing.
+  Each is a row of `power.tsv` (kind `during`), written at once.
+- **The report.** These reads count in entry 5's share like the others. Those that leave the
+  condition one after another are one line: from when to when, how many, and the range of their
+  values.
+- **Sleep.** The end record of every S, E and T slot and part gives the seconds the Mac slept
+  since the attempt's opening (`slept_s`), and the report says so from 1 s on. The harness's
+  clock stops in sleep, so no other time in the record shows it.
+
+As in entry 5, all of this is information. No threshold applies, and no attempt or part is voided,
+re-scored or repeated for it. Rule (d) is unchanged.
+
+**Why.** In the rehearsal at 966056 on 25 and 26 Dec the charger came out between 21:07 and 21:23,
+by the system's power log. The part ran on the battery until 02:51, when it was at 1% and the Mac
+went to sleep for 18 026 s. On the charger again, the part went on by itself and ended at 15:42.
+Its two reads, at the start and at the end, were both in condition. So its report said "2 reads,
+2 distinct updates, 2 in condition, share 1.0000", and nothing in its record showed the five and a
+half hours on the battery or the five asleep.
+
+**Results it can affect.**
+- **Planning time and break-even calls**, by the reads that fall inside B3m's and B4's planning.
+  The 18 reads of the nine rehearsed parts took 0.4 to 2.7 ms each, so one a minute adds less than
+  0.01%. They are not subtracted.
+- **No plan's time, and so no choice.** A read comes between two timings, and each timing starts
+  from its own probe. It draws nothing from the part's generator and decides nothing.
+
+The nine rehearsed parts of E0 ran before this entry's code, and are kept as they ran.
+
+No test length has been timed.

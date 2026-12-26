@@ -17,6 +17,9 @@ namespace fcp::bench {
 // Monotonic ticks (mach_absolute_time) and their length in nanoseconds.
 std::uint64_t now_ticks();
 double ticks_to_ns(std::uint64_t ticks);
+// Ticks the Mac has slept since it started: now_ticks() stops in sleep, mach_continuous_time()
+// does not.
+std::uint64_t asleep_ticks();
 
 // One prepared candidate. run(ctx) performs one transform. release() frees everything that
 // make() allocated. layout describes where make() put the instance's memory (plan_instance.hpp
