@@ -1123,3 +1123,23 @@ half hours on the battery or the five asleep.
 The nine rehearsed parts of E0 ran before this entry's code, and are kept as they ran.
 
 No test length has been timed.
+
+## 18. The rehearsals' pushes were added to the provenance page late
+
+**What changed.** §0 says that after each push of a start record or an attempt's ledger, its commit
+SHA and GitHub's push time are added to `docs/prereg-provenance.md` within a day. §2 has each
+rehearsal run "the start record, pushes, ledger and void checks", so the rule covers the
+rehearsals' pushes too. The twelve rehearsal attempts, pushed from 20 to 26 Dec 2026, had no rows
+until 26 Dec. Of their 24 pushes, 21 were added after more than a day.
+
+**Why.** The rule was read as one for the evaluation's slots. It was noticed when the rehearsals'
+branches were merged.
+
+**The fix.** All 24 pushes are on the page, with the times from GitHub's activity log. The log
+shows one creation of each branch and only pushes after it, so no record was rewritten. The
+commits are in `main`'s history, unchanged.
+
+**Results it can affect.** None. The rehearsals are train data and decide no outcome. What they set,
+the watchdog's time and the time limit of a part, was read from the ledgers themselves.
+
+No test length has been timed.
