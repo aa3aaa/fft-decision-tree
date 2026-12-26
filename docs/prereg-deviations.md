@@ -1143,3 +1143,19 @@ commits are in `main`'s history, unchanged.
 the watchdog's time and the time limit of a part, was read from the ledgers themselves.
 
 No test length has been timed.
+
+## 19. Automatic macOS updates were still on when `model-v1` was pushed
+
+**What changed.** §3 says that automatic macOS updates are off from `model-v1` until `freeze-end`.
+When the tag was pushed, at 2026-12-26T22:06:41Z, the Mac was still set to install macOS updates by
+itself. The author turned the setting off about half an hour later: it was read as off at
+2026-12-26T22:35:36Z, by the Mac's clock.
+
+**Why.** Only the author changes that setting, and nothing that was run before the tag reads it,
+`fcp_freeze check` included. It was noticed a few minutes after the push.
+
+**The fix.** The setting is off. The script that starts the evaluation's slots, kept outside the
+repository, now refuses to start one while it is on. No slot had started, and no update was
+installed in between: the Mac still ran macOS 26.6.2 (25G83), installed on 2 Sep 2026.
+
+**Results it can affect.** None. No test length had been timed.
