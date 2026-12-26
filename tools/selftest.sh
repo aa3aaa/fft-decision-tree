@@ -32,7 +32,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=279
+expected=281
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -419,6 +419,19 @@ stage "$R" "docs/$course_like-notes.md" 'x\n'
 expect fail "provenance: a course code in a file name" prov "$R"
 expect pass "provenance: ... and the report withholds that name" \
     sh -c 'cd "$1" && tools/check_provenance.sh >"$2" 2>&1; ! grep -q -i -F "$3" "$2"' _ "$R" "$tmp/prov.out" "$course_like"
+new_repo "$R"
+for i in 1 2 3 4 5 6 7 8 9; do
+    stage "$R" "many/$i.txt" 'see %s, file %s\n' "$course_like" "$i"
+done
+each_named() { # each_named [--history]: the check fails and names all nine files, each once
+    prov "$R" "$@" >"$tmp/many.out" 2>&1 && return 1
+    [ "$(grep -c 'many/[1-9]\.txt (a student-ID' "$tmp/many.out")" -eq 9 ]
+}
+expect pass "provenance: every bad file is named, whichever part of the scan it falls in" each_named
+gcommit "$R" -m many
+git -C "$R" rm -q -r many
+gcommit "$R" -m 'none of them'
+expect pass "provenance: ... and every bad file that only the history has" each_named --history
 new_repo "$R"
 ln -s "../$course_like-report.pdf" "$R/report-link"
 git -C "$R" add report-link
@@ -1187,7 +1200,8 @@ expect fail "proofs: no z3" env Z3="$P/none" "$P/tools/check_proofs.sh"
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
 rm -rf "$H" && mkdir -p "$H"
-(cd "$root" && git ls-files -z | xargs -0 tar cf -) | tar xf - -C "$H"
+# Without results/, about 1 GB, which the hook leaves out of its copy too: lint checks the real index.
+(cd "$root" && git ls-files -z -- . ':(exclude)results' | xargs -0 tar cf -) | tar xf - -C "$H"
 if [ ! -f "$H/core/status.c" ]; then
     echo "selftest: $root is not a git checkout, so the hook fixture is empty" >&2
     exit 2

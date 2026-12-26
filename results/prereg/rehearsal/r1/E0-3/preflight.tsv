@@ -1,0 +1,19 @@
+key	value
+tool	fcp_slot
+mode	rehearsal
+slot	E0
+attempt	3
+preflight_utc	2026-12-20T17:52:19Z
+preflight.ac_power	ok AC Power
+preflight.battery_idle	ok InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 17 W
+preflight.low_power_mode_off	ok lowpowermode         0
+preflight.thermal_nominal	ok pressure level 0
+preflight.no_fuzz_processes	ok none
+preflight.load_average	ok 1/5/15 min 1.52 1.31 1.44 as the tool started (15-min limit 1.50); 1.52 1.31 1.44 now
+preflight.bench_lock	ok held ~/.fcp-bench.lock
+preflight.no_pageouts	ok 0 pageouts in 2.000000 s
+sentinel_preflight	ok
+sentinel_m	64
+sentinel_ns	1729.818
+reference_frequency_hz	4414093187
+reference_guard	ok

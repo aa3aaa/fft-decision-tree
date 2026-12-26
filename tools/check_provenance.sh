@@ -119,6 +119,28 @@ scan_blob() {
     fi
     return 0
 }
+# in_parts <file> <function>: the function reads the file's lines from its standard input, in 4
+# parts at the same time, each with a $blob of its own. A part that fails ends the script.
+in_parts() {
+    awk -v base="$tmpd/part" 'BEGIN { for (i = 0; i < 4; i++) printf "" >(base i) }
+        { print >(base (NR % 4)) }' "$1" || fatal "splitting a list failed"
+    parts=$(cat "$tmpd/part0" "$tmpd/part1" "$tmpd/part2" "$tmpd/part3" | wc -l)
+    [ "$parts" -eq "$(wc -l <"$1")" ] || fatal "splitting a list lost a line"
+    pids=
+    for i in 0 1 2 3; do
+        (
+            blob=$tmpd/blob$i
+            "$2" <"$tmpd/part$i" >"$tmpd/found$i"
+        ) &
+        pids="$pids $!"
+    done
+    failed=0
+    for pid in $pids; do
+        wait "$pid" || failed=1
+    done
+    [ "$failed" -eq 0 ] || fatal "scanning a part of the files failed"
+    cat "$tmpd/found0" "$tmpd/found1" "$tmpd/found2" "$tmpd/found3"
+}
 
 # ---- The index ------------------------------------------------------------------
 # "mode object stage<TAB>path" per entry, NUL-terminated, so no name is C-quoted. A name with a
@@ -136,15 +158,18 @@ docs=$(printf '%s\n' "$paths" | grep -i -E "$doc_re" || true)
 n=$(printf '%s\n' "$paths" | grep -c -i -E "$any_re" || true)
 [ "$n" -gt 0 ] && report "$n file name(s) shaped like a student ID or a course code (git ls-files | grep to find them)"
 # Every entry's blob by object name (a name such as "1:x" would otherwise be read as a stage).
-bad=$(while IFS="$tab" read -r head path; do
-    set -- $head
-    [ "$1" = 160000 ] && continue # a gitlink (submodule) has no blob here
-    git cat-file blob "$2" >"$blob" || {
-        echo "$path (git cannot read its blob)"
-        continue
-    }
-    scan_blob "$path" "$path"
-done <"$tmpd/entries")
+scan_entries() {
+    while IFS="$tab" read -r head path; do
+        set -- $head
+        [ "$1" = 160000 ] && continue # a gitlink (submodule) has no blob here
+        git cat-file blob "$2" >"$blob" || {
+            echo "$path (git cannot read its blob)"
+            continue
+        }
+        scan_blob "$path" "$path"
+    done
+}
+bad=$(in_parts "$tmpd/entries" scan_entries)
 [ -n "$bad" ] && report "files the repository may not hold:" "$bad"
 
 # ---- Commit identities: the next commit's, and every commit already made ---------------
@@ -185,13 +210,18 @@ if [ "$mode" = history ] && [ -s "$tmpd/refs" ]; then
     if grep -q ' missing$' "$tmpd/types"; then
         fatal "objects are missing (a partial clone?)"
     fi
-    bad=$(awk '$1 == "blob" { sub(/^blob /, ""); print }' "$tmpd/types" | while IFS=' ' read -r sha path; do
-        git cat-file blob "$sha" >"$blob" || {
-            echo "$sha (git cannot read this blob)"
-            continue
-        }
-        scan_blob "$sha ${path:-?}" "${path:-}"
-    done | sort -u)
+    awk '$1 == "blob" { sub(/^blob /, ""); print }' "$tmpd/types" >"$tmpd/blobs"
+    scan_history() {
+        while IFS=' ' read -r sha path; do
+            git cat-file blob "$sha" >"$blob" || {
+                echo "$sha (git cannot read this blob)"
+                continue
+            }
+            scan_blob "$sha ${path:-?}" "${path:-}"
+        done
+    }
+    in_parts "$tmpd/blobs" scan_history >"$tmpd/found"
+    bad=$(sort -u "$tmpd/found")
     [ -n "$bad" ] && report "blobs in history the repository may not hold (blob path):" "$bad"
     msgs=$(git log --all -i -E --grep="$id_re" --grep="$course_re" --format=%h) || fatal "git log failed"
     [ -n "$msgs" ] && report "a student-ID-shaped string or a course code in the message of:" "$msgs"

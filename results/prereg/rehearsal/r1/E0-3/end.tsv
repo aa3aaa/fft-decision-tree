@@ -1,0 +1,25 @@
+key	value
+n	216091
+started	1
+done	1
+stopped	-
+planners_planned	11
+b3m_plan	1
+b3m_pieces	167289
+b3m_no_time	0
+b4_timed_plans	11
+b4_no_time	0
+b4_no_plan	0
+b4_choice_rank	1
+b4_checks	1
+ledger_lines	167324
+timed	114698
+rehearsed	52626
+spins	95
+batch_reruns	1053
+ended_utc	2026-12-20T18:26:52Z
+wall_s	2072.928
+exit	0
+peak_rss_bytes	982433792
+largest_ledger_bytes	41473752
+battery	battery: 2 reads, 2 distinct updates, 2 in condition, share 1.0000 (information; no threshold applies)

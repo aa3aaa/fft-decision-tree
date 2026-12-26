@@ -1,0 +1,180 @@
+fcp_slot: S1, attempt 1, rehearsal mode (train lengths only)
+preflight at 2026-12-20T15:03:05Z
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 17 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.20 1.18 1.41 as the tool started (15-min limit 1.50); 1.69 1.29 1.45 now
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+sentinel reference 4.415 GHz; preflight passed
+1/160 n 271  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+2/160 n 233  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+3/160 n 4201  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+4/160 n 1344  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+5/160 n 83  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+6/160 n 45360  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+7/160 n 96491  candidates 3  missing 0  batch re-runs 1  round re-runs 1
+8/160 n 12  try 1 lost whole (round flags); waiting for a quiet Mac
+8/160 n 12  try 1 waited 300 s: quiet
+8/160 n 12  candidates 2  missing 0  batch re-runs 0  round re-runs 2
+9/160 n 42337  candidates 3  missing 0  batch re-runs 0  round re-runs 4
+10/160 n 393660  candidates 3  missing 0  batch re-runs 3  round re-runs 1
+11/160 n 140263  candidates 3  missing 0  batch re-runs 1  round re-runs 1
+12/160 n 43991  candidates 5  missing 0  batch re-runs 0  round re-runs 3
+13/160 n 11251  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+14/160 n 31  try 1 lost whole (round flags); waiting for a quiet Mac
+14/160 n 31  try 1 waited 510 s: quiet
+14/160 n 31  candidates 4  missing 0  batch re-runs 0  round re-runs 1
+15/160 n 404213  candidates 3  missing 0  batch re-runs 6  round re-runs 3
+16/160 n 6912  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+17/160 n 1637  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+18/160 n 516698  candidates 4  missing 0  batch re-runs 4  round re-runs 0
+19/160 n 2400  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+20/160 n 204120  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+21/160 n 43  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+22/160 n 13721  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+23/160 n 20813  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+24/160 n 811  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+25/160 n 1051  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+26/160 n 7149  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+27/160 n 663552  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+28/160 n 27239  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+29/160 n 448  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+30/160 n 804  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+31/160 n 64910  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+32/160 n 168  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+33/160 n 74384  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+34/160 n 1089  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+35/160 n 301  candidates 4  missing 0  batch re-runs 0  round re-runs 1
+36/160 n 966056  candidates 3  missing 0  batch re-runs 11  round re-runs 0
+37/160 n 7561  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+38/160 n 555179  candidates 4  missing 0  batch re-runs 7  round re-runs 0
+39/160 n 450  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+40/160 n 241  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+41/160 n 173  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+42/160 n 125441  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+43/160 n 240  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+44/160 n 1048576  candidates 3  missing 0  batch re-runs 3  round re-runs 0
+45/160 n 26  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+46/160 n 3181  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+47/160 n 2401  candidates 2  missing 0  batch re-runs 0  round re-runs 1
+48/160 n 89  candidates 5  missing 0  batch re-runs 0  round re-runs 3
+49/160 n 121501  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+50/160 n 500000  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+51/160 n 245  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+52/160 n 500  candidates 3  missing 0  batch re-runs 0  round re-runs 3
+53/160 n 2266  candidates 3  missing 0  batch re-runs 0  round re-runs 2
+54/160 n 19552  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+55/160 n 21168  candidates 3  missing 0  batch re-runs 1  round re-runs 1
+56/160 n 784  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+57/160 n 54880  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+58/160 n 4320  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+59/160 n 256  candidates 4  missing 0  batch re-runs 1  round re-runs 1
+60/160 n 67228  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+61/160 n 47  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+62/160 n 85  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+63/160 n 785033  candidates 3  missing 0  batch re-runs 13  round re-runs 0
+64/160 n 46303  candidates 4  missing 0  batch re-runs 1  round re-runs 0
+65/160 n 65536  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+66/160 n 25600  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+67/160 n 1600  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+68/160 n 8712  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+69/160 n 1621  candidates 3  missing 0  batch re-runs 0  round re-runs 2
+70/160 n 235298  candidates 3  missing 0  batch re-runs 1  round re-runs 1
+71/160 n 4421  candidates 3  missing 0  batch re-runs 1  round re-runs 1
+72/160 n 62208  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+73/160 n 604801  candidates 4  missing 0  batch re-runs 6  round re-runs 0
+74/160 n 2083  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+75/160 n 30161  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+76/160 n 19  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+77/160 n 123  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+78/160 n 50177  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+79/160 n 2613  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+80/160 n 1215  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+81/160 n 101833  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+82/160 n 22273  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+83/160 n 70451  candidates 3  missing 0  batch re-runs 2  round re-runs 0
+84/160 n 25  candidates 2  missing 0  batch re-runs 1  round re-runs 0
+85/160 n 2016  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+86/160 n 247472  candidates 3  missing 0  batch re-runs 7  round re-runs 0
+87/160 n 437401  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+88/160 n 144949  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+89/160 n 23  try 1 lost whole (round flags); waiting for a quiet Mac
+89/160 n 23  try 1 waited 330 s: quiet
+89/160 n 23  candidates 4  missing 0  batch re-runs 0  round re-runs 3
+90/160 n 10368  try 1 lost whole (round flags); waiting for a quiet Mac
+90/160 n 10368  try 1 waited 300 s: quiet
+90/160 n 10368  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+91/160 n 64  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+92/160 n 126  candidates 4  missing 0  batch re-runs 0  round re-runs 1
+93/160 n 72  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+94/160 n 954  candidates 4  missing 0  batch re-runs 0  round re-runs 2
+95/160 n 714420  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+96/160 n 179  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+97/160 n 16384  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+98/160 n 192  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+99/160 n 560  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+100/160 n 127  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+101/160 n 36015  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+102/160 n 465761  candidates 3  missing 0  batch re-runs 6  round re-runs 0
+103/160 n 551  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+104/160 n 349  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+105/160 n 211681  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+106/160 n 50176  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+107/160 n 420175  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+108/160 n 30241  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+109/160 n 33  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+110/160 n 236196  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+111/160 n 13049  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+112/160 n 3137  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+113/160 n 587  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+114/160 n 16807  candidates 2  missing 0  batch re-runs 0  round re-runs 1
+115/160 n 3036  candidates 4  missing 0  batch re-runs 0  round re-runs 1
+116/160 n 1024  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+117/160 n 10584  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+118/160 n 3457  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+119/160 n 140  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+120/160 n 73  candidates 4  missing 0  batch re-runs 0  round re-runs 0
+121/160 n 757  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+122/160 n 70  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+123/160 n 421  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+124/160 n 214326  candidates 4  missing 0  batch re-runs 1  round re-runs 1
+125/160 n 11  candidates 2  missing 0  batch re-runs 0  round re-runs 1
+126/160 n 317520  candidates 3  missing 0  batch re-runs 0  round re-runs 2
+127/160 n 163  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+128/160 n 1237  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+129/160 n 15120  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+130/160 n 18144  candidates 3  missing 0  batch re-runs 1  round re-runs 2
+131/160 n 216091  candidates 3  missing 0  batch re-runs 1  round re-runs 0
+132/160 n 4050  candidates 4  missing 0  batch re-runs 0  round re-runs 6
+133/160 n 350  candidates 5  missing 0  batch re-runs 1  round re-runs 1
+134/160 n 21  candidates 2  missing 0  batch re-runs 0  round re-runs 1
+135/160 n 1176  candidates 3  missing 0  batch re-runs 1  round re-runs 3
+136/160 n 285979  candidates 3  missing 0  batch re-runs 1  round re-runs 2
+137/160 n 100  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+138/160 n 16  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+139/160 n 675  candidates 3  missing 0  batch re-runs 0  round re-runs 3
+140/160 n 518616  candidates 3  missing 0  batch re-runs 1  round re-runs 1
+141/160 n 35  candidates 2  missing 0  batch re-runs 0  round re-runs 0
+142/160 n 23041  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+143/160 n 4608  candidates 3  missing 0  batch re-runs 0  round re-runs 4
+144/160 n 10  candidates 2  missing 0  batch re-runs 0  round re-runs 1
+145/160 n 165888  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+146/160 n 839  candidates 4  missing 0  batch re-runs 1  round re-runs 0
+147/160 n 339  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+148/160 n 8269  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+149/160 n 6229  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+150/160 n 524288  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+151/160 n 63  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+152/160 n 42  candidates 4  missing 0  batch re-runs 0  round re-runs 3
+153/160 n 50426  candidates 4  missing 0  batch re-runs 1  round re-runs 0
+154/160 n 172439  candidates 5  missing 0  batch re-runs 2  round re-runs 1
+155/160 n 306441  candidates 3  missing 0  batch re-runs 3  round re-runs 3
+156/160 n 4149  candidates 4  missing 0  batch re-runs 0  round re-runs 1
+157/160 n 117  candidates 3  missing 0  batch re-runs 0  round re-runs 0
+158/160 n 111  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+159/160 n 720  candidates 3  missing 0  batch re-runs 1  round re-runs 1
+160/160 n 113400  candidates 3  missing 0  batch re-runs 0  round re-runs 1
+fcp_slot: every length ran; logical batches 21493, still flagged 0, lengths missing 0 of 160; void (b) no, (c) no

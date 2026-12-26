@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 516698, attempt 7, rehearsal: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+516698	b3m	gt 516698 scratch (bluestein 15197 M=32768 K=15 (stockham 32768 dit [8 16 16 16]) (stockham 32768 dit [8 16 16 16])) (codelet 2) (rader 17 a M=16 K=4 (stockham 16 dit [8 2]) (codelet 16))	38f619fa3cb7ac38d9e4983534c265f8ef73ca5e948f54e8fd19106b9853c6ed
+516698	b4	bluestein 516698 M=1048576 K=20 (stockham 1048576 dif [8 8 4 8 8 8 8]) (stockham 1048576 dif [8 8 4 8 8 8 8])	d270af041b7d8e891b820b7bcec179b65929463781d86c96f7b135520b33656f

@@ -265,10 +265,11 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   another night with the lengths left, and `fcp_fit` reads the parts together. `fcp_stageb` and
   `fcp_slot` now judge the load as they start, before their own check of the plans raises it.
   Run 3 was made this way, in two parts (§12).
-- the rehearsals, prepared ([rehearsals.md](rehearsals.md)): S1's plan list from the six fits, E1's
+- the rehearsals ([rehearsals.md](rehearsals.md)): S1's plan list from the six fits, E1's
   16 lengths, and how long each should take (E0's nine lengths, about 31 hours). Counting what E0
   writes found that a part kept every piece's file to its end, up to 1.2 TB; each file now goes
-  after its plan's last batch. S1 and three of E0's nine lengths have run, by 23 Dec 2026.
+  after its plan's last batch. All of them ran by 26 Dec 2026, and two limits of `model-v1` are
+  agreed from them (§7): 3600 s for the watchdog, 48 hours for a part of E0 or T0.
 - the null control's session ([gate.md](gate.md) §6): `fcp_slotlist --null-control` makes its list,
   `fcp_slot` never shares its copies, and `fcp_read --null-control` gives the gate its tables. It
   ran on 21 Dec 2026, and none of the nine conditions passed.
@@ -278,8 +279,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   gives vDSP's error column. They have run on no test length.
 - the thread test, left over from `docs/plan.md` §5 item 10 ([checks.md](checks.md)): one loaded
   plan runs on four threads at once under ThreadSanitizer, and 10,000 calls allocate nothing.
-- a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026: every
-  command from step 1 to `freeze-end`, in a scratch clone, on a virtual clock and train lengths.
+- a dry run of the freeze and the whole evaluation ([eval.md](eval.md) §11), on 23 Dec 2026 and
+  again on 26 Dec: every command from step 1 to `freeze-end`, in a scratch clone, on a virtual clock and
+  train lengths.
 - the two ways out that eval mode still lacked ([eval.md](eval.md) §2 and §5): `--settle`, for an
   attempt whose end the system's records do not explain, and a launcher fixed on `post-freeze`.
   Without the first, one such attempt would have stopped every later slot.

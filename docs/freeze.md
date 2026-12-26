@@ -1,6 +1,6 @@
 # The model freeze
 
-Status: **built, and run once as a dry run** ([eval.md](eval.md) §11), not for real. The tools that
+Status: **built, and run twice as a dry run** ([eval.md](eval.md) §11), not for real. The tools that
 make the files of `docs/prereg.md` §2's three steps, and the check of a commit before the tag
 `model-v1` goes on it. Nothing here times anything, and none of it has touched a test length.
 
@@ -33,8 +33,8 @@ fcp_freeze args --vdsp RULE --time-limit-s S --watchdog-s S --max-load15 1.5 \
 fcp_audit --set testA > results/prereg/audit-testA.tsv
 fcp_audit --set testB > results/prereg/audit-testB.tsv
 ```
-- RULE comes from the vDSP session ([vdsp.md](vdsp.md) §4). The two times come from the rehearsals
-  ([rehearsals.md](rehearsals.md)).
+- RULE comes from the vDSP session ([vdsp.md](vdsp.md) §4). The two times come from the rehearsals:
+  172800 and 3600 ([rehearsals.md](rehearsals.md) §7).
 - The null control's tables go to `results/prereg/null-control/` ([gate.md](gate.md) §6), and the
   rehearsals' branches are merged.
 
@@ -57,8 +57,9 @@ PRESET=release-b2 tools/check_builds.sh COMMIT OUT-B2 fcp_slot > B2.tsv
 fcp_freeze builds --release RELEASE.tsv --release-b2 B2.tsv --out results/prereg/builds.tsv
 fcp_freeze check
 ```
-`builds` refuses two copies that differ, two builds that do not, and two compilers or SDKs. Keep
-`OUT-B2`: S2, E2 and T2 run its `1/build/release-b2/bench/fcp_slot`. Each step's files must be on
+`builds` refuses two copies that differ, two builds that do not, and two compilers or SDKs. The four
+trees need about 5 GB, since each holds the rehearsals' records. Keep `OUT-B2`: S2, E2 and T2 run
+its `1/build/release-b2/bench/fcp_slot`. Each step's files must be on
 `main` before the next step's commands run, since the tools read them from the commit.
 
 **After E0 and after T0**, the same tool makes the list of E1 to E3 and of T1 to T3, with the plans
@@ -91,7 +92,7 @@ only be reported, not mended, so the check is what the launcher and `fcp_slot` w
 The last one plans every test length with every planner again. It takes most of an hour.
 
 It does not judge the time limit of a part or the watchdog's time against the rehearsals. A person
-does.
+does ([rehearsals.md](rehearsals.md) §7).
 
 ## 4. Builds
 

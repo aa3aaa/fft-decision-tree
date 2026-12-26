@@ -322,7 +322,8 @@ finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the
 
 On 23 Dec 2026 the freeze ([freeze.md](freeze.md) §2) and all of §10 ran end to end in a scratch
 clone, with the real tools. After `model-v1` a fault in a frozen file can only be reported, and
-until then each tool had been tested alone.
+until then each tool had been tested alone. On 26 Dec it all ran again, since frozen files had
+changed.
 
 **What was not real:**
 - **The time.** `fcp_slot` ran on a virtual clock. A plan's time was what B2_1 predicts, with 0.5%
@@ -333,9 +334,9 @@ until then each tool had been tested alone.
   The date of the Mac's last start was given to the launcher.
 
 **First with nothing going wrong.** `fcp_freeze check` found the commit ready, and every slot had
-its session. Each wrong start that was tried was refused: a slot out of order or run twice, the other
-build, no restart before S3 and E3, a tag missing, another commit, and times read early. With B2_1
-planted as the best model, the gate passed 9 of 9 and G was 100%.
+its session. Each wrong start that was tried was refused: a slot out of order or run twice, the
+other build, no restart before S3 and E3, a tag missing, another commit, and times read early. With
+B2_1 planted as the best model, the gate passed 9 of 9 and G was 100%.
 
 **Then with faults planted:**
 
@@ -352,5 +353,14 @@ planted as the best model, the gate passed 9 of 9 and G was 100%.
   `tools/plot.py` then refused every figure. The report now opens with the choice.
 - Nothing checked E's or T's list before it was committed for good. `--check-list` does.
 
-A change to a frozen file before `model-v1` is a reason to run it again. `--settle` and the fix on
-`post-freeze` came after this run, so it is owed one.
+**The second run**, on 26 Dec 2026, was on commit `4a705cc`: with `--settle`, a launcher fixed on
+`post-freeze`, B4 keeping trees in place of plans, the battery read during a part, and the two
+limits of [rehearsals.md](rehearsals.md) §7 in `eval-args.tsv`. Both halves above gave the same
+results, and it found nothing to mend. New among the faults:
+
+| Fault | What happened |
+| --- | --- |
+| `fcp_slot` killed in E1, with a crash-report folder that could not be read | unresolved, and no slot could start. `--settle` refused to settle it without evidence, to settle it twice, and to settle an attempt that was judged already. Settled as `battery`, it was void under (d), and E1's next attempt was valid |
+| a fix of the launcher | refused while it was on the Mac alone, and when it changed `results/prereg/`. Once on `post-freeze`, E3 ran from it, and `launch.tsv` says so |
+
+A change to a frozen file before `model-v1` is a reason to run it again.

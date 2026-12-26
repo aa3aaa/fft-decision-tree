@@ -1,9 +1,9 @@
 # The rehearsals
 
-Status: **under way.** `docs/prereg.md` §2 asks for three before `model-v1`: an S slot, E0 and E1,
-through the launcher ([launch.md](launch.md)), on train lengths. S1 and three of E0's nine lengths
-have run, on the nights of 21 and 23 Dec 2026 (§6). This page says what each runs on, how long it
-should take, what it writes and what has run.
+Status: **done**, from 21 to 26 Dec 2026 (§6). `docs/prereg.md` §2 asks for three before
+`model-v1`: an S slot, E0 and E1, through the launcher ([launch.md](launch.md)), on train lengths.
+This page says what each runs on, how long it should take, what it writes, what has run, and the two
+limits that `model-v1` takes from them (§7).
 
 ## 1. What each one runs
 
@@ -48,7 +48,8 @@ as one of S1: all 160 train lengths, B2_1 to 3, a second copy of each, and the t
   `fcp_slotlist`'s for these lengths, with the lines of `choices.tsv` (`fcp_read --parts`,
   [reader.md](reader.md) §4) at 465761 and 966056 added. Made without those lines, it has 1 031:
   the ten planners' at every length, 870 of the 1 024 audit plans (the others have no plan, as
-  their notes say), and vDSP's at 16384.
+  their notes say), and vDSP's at 16384. The list that ran is `results/dev/rehearsal-lists/e1.tsv`,
+  whose SHA-256 is the one in E1-12's start record.
 
 - **The null control's:** `results/dev/rehearsal-lists/null-control.tsv`, B2_1 to 3's lines of S1's
   list, each twice: 960 lines. The 160 lengths have 174 distinct plans of B2's, so with the copies
@@ -138,7 +139,9 @@ build of commit 5fa3608.
 | E0, 404213 | `r1` E0-4 | 2.1 | 1.7 | valid: 327 841 pieces, none without a time |
 
 - **Where they are.** The launcher pushed each start record before the timing and the files after
-  it, to the branches `rehearsal/r1/S1`, `rehearsal/null1/S1` and `rehearsal/r1/E0`.
+  it, to the branches `rehearsal/r1/S1`, `rehearsal/null1/S1`, `rehearsal/r1/E0` and
+  `rehearsal/r1/E1`. All four are merged, unchanged: every attempt on this page has its directory
+  under `results/prereg/rehearsal/`. E0's nine parts are nearly all of the 1.0 GB there.
 - **The waits.** S1 lost four lengths to round flags, waited 0.4 h in all for a quiet Mac, and timed
   them again (deviation 13). The null control did so for two lengths, and vDSP's session for one.
 - **E0's two parts ran before entries 15 and 16** of the deviation log. Their pieces took no flag 2,
@@ -229,3 +232,40 @@ The last run, on the same build, went from the evening of 25 Dec to the next aft
 planning, and 16.5 of waits. At these rates the real E0 is about 50 hours of work, and about 70 with
 its waits. The longest wait for a heartbeat in any part is 363 s, and the longest part 16.3 hours.
 Nothing is left to rehearse.
+
+## 7. The two limits `model-v1` fixes
+
+Agreed by the author on 26 Dec 2026, for `fcp_freeze args` ([freeze.md](freeze.md) §2):
+
+| Limit | Value | The most a rehearsal took |
+|---|---|---|
+| the watchdog's time, `--watchdog-s` | 3600 s | 363 s, at 555179 |
+| the time limit of one E0 or T0 part, `--time-limit-s` | 172800 s, 48 hours awake | 16.3 hours, at 966056 |
+
+Test lengths go up to 1046849, past the largest rehearsed. No fitted planner may run on one before
+step 1, so they were judged by unlisted lengths of the same class and of like factors and size: two
+for each test length from 400000 up, and 248 above 800000 to see how far a class goes. Nothing was
+timed but the planners' own calls.
+
+**The watchdog.**
+- In each of the nine parts the longest wait for a heartbeat was the planners' calls, before the
+  first piece. One planner's call took at most 1.13 times as long at 32 of the unlisted lengths as
+  at 555179, so about 410 s is expected.
+- In eval mode the check of every plan comes first, and it gives a heartbeat after each call.
+- A lower time would save at most an hour when something hangs. One that is too low would stop the
+  same length each time, and after three attempts the length has no B3m or B4 plan.
+
+**The time limit.**
+
+| Part | Work (h) | With waits (h) |
+|---|---|---|
+| 966056, as rehearsed | 12.6 | 16.3 |
+| the heaviest test length, 1046849, as estimated | 11 | 23 |
+| the heaviest of 90 random `prime_rough` lengths above 800000 | 15 | 33 |
+
+- **Work** was 1.75 to 1.92 times the hours that θ0 predicts for the pieces, at all nine lengths.
+  The estimates take 1.92, and 3% more for the re-runs of the pieces that a rehearsal does not time.
+  The two lengths like 1046849 differ by more than a factor of two, and the larger was taken.
+- **Waits** were from none to 1.18 times the work, at 465761. The estimates take 1.18.
+- A part past the limit is void, and all its hours are lost. A limit that is too high costs time
+  only when the Mac never goes quiet. So it is well above the largest estimate.
