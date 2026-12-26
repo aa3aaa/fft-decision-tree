@@ -1,0 +1,3 @@
+binary	build	sha256	clang	sdk
+fcp_slot	1	8a8c2d635320e8f9a43b5a239acc7fbb308da710379c255daabe97a207e881c5	Apple clang version 21.0.0 (clang-2100.5.3.3)	27.3
+fcp_slot	2	1c0087d473b0187750b68d53559450877bf1109bfc929171b61bd1549ac11b58	Apple clang version 21.0.0 (clang-2100.5.3.3)	27.3
