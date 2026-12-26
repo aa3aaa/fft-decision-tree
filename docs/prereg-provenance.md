@@ -60,7 +60,7 @@ than the workflow: two CI runs give its time, below the table.
 | deviation 17 merged into `main` | merge `82c418dd10850f80a25e4a6f726cecbbfe370e33` | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T10:02:29Z | activity log (PR merge) |
 | step 1 of the model freeze merged into `main` | merge `ee420ba3a59926ef7d63428eb0ce78b27eedb55d` | `13a89bbf94b98958864eee9c122e9a159dcb3502` | 2026-12-26T11:29:50Z | activity log (PR merge) |
 | step 2 of the model freeze (the accuracy file) merged into `main` | merge `c031d41a90dbcb93f23619a9eac526967c588f5e` | `44b24cfa929df1abd98b1f503cee9c20ddf79d8d` | 2026-12-26T13:05:05Z | activity log (PR merge) |
-| the S slots' list and `builds.tsv` (steps 2 and 3) merged into `main` | merge `6c6293840b0c82d9af29159f6c2398ba2dd0f153` | `89a80b94aedc9680a1118f9b0e33293f67775041` | 2026-12-26T13:37:27Z | activity log (PR merge) |
+| the S slots' list and `builds.tsv` (steps 2 and 3) merged into `main` | merge `6c6293840b0c82d9af29159f6c2398ba2dd0f153` | `89a80b94aedc9680a1118f9b0e33293f67775041` | 2026-12-26T13:37:26Z | activity log (PR merge) |
 | deviation 18 pushed (branch `m4/deviation-18`, created at `7e6b63c`) | — | `7e6b63c0cc048b5ecbf46f51ed9707c68a753946` | 2026-12-26T14:40:49Z | activity log (branch creation) |
 
 **The rehearsals' records.** Each rehearsal attempt's start record and files, pushed by the launcher
