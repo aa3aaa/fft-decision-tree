@@ -129,7 +129,8 @@ B1′-fit_f. Every r is then A/A, and none of the nine conditions may pass.
   The session, its tables and the gate's report are committed under `results/prereg/` before
   `model-v1` (§2).
 - **The result: 0 of 9.** The session ran on 21 Dec 2026 over all 160 train lengths (attempt S1-2,
-  on the branch `rehearsal/null1/S1`). None is missing, so the gate set is all 160. D is 0.0005 to
+  in `results/prereg/rehearsal/null1/`). Its tables and the gate's report are in
+  `results/prereg/null-control/`. None is missing, so the gate set is all 160. D is 0.0005 to
   0.0006 for the three fits, against a floor M of 0.0036. Every lower bound of Δ is about −0.004,
   and every two-sided interval lies below 0.
 - **A test** runs a made-up session through all of it. With copies as fast as their plans, no

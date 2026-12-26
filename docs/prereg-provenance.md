@@ -57,6 +57,28 @@ than the workflow: two CI runs give its time, below the table.
 | deviation 16 merged into `main` | merge `69ec3605bb6a97f19730cd571a0c2d15e7482ce5` | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T03:00:42Z | activity log (PR merge) |
 | tag `tag-record-test` (annotated), a test of the `tag` workflow: it freezes nothing and is none of §0's tags | `0569dd711bfec156550ab114d139c29f9ef51877` | `c10d5e1fcc9bd6ea989bac6415d2e3c6e30d0f42` | 2026-12-22T12:32:30Z | the `tag` workflow's run 51058292323 |
 | deviation 17 pushed (branch `m4/part-battery`, created at `eccee20`) | — | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T09:44:16Z | activity log (branch creation) |
+| deviation 17 merged into `main` | merge `82c418dd10850f80a25e4a6f726cecbbfe370e33` | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T10:02:29Z | activity log (PR merge) |
+
+**The rehearsals' records.** Each rehearsal attempt's start record and files, pushed by the launcher
+to `rehearsal/<series>/<slot>`, with the times from the activity log. The rule above covers them
+too, and it was missed: these rows were all added on 26 Dec 2026, so only the last three pushes
+(E0-11's files, and both of E1-12's) have theirs within a day. The times are GitHub's own, so the
+delay changes none of them.
+
+| Attempt | Start record | Pushed | Its files | Pushed |
+|---|---|---|---|---|
+| `r1` S1-1 | `b8e3b0c6051a26683330ba10948a81b740951dc0` | 2026-12-20T15:03:13Z | `c1785923f908ce0c97966e573ebb7f6c0494df5a` | 2026-12-20T16:10:23Z |
+| `null1` S1-2 | `c9f5db7e42e930c9ead85ea92ad98fb33dae5bc2` | 2026-12-20T16:25:38Z | `cc787f30c4804cbde157bf0ede2999c3f7f102f8` | 2026-12-20T17:41:17Z |
+| `r1` E0-3 | `2615e3bdc4df73c138af8fbf19459248f7570d84` | 2026-12-20T17:52:27Z | `5aaafb934a9399640d8c6c93c1e758e6560a1dad` | 2026-12-20T18:27:01Z |
+| `r1` E0-4 | `4d3a92158a8114f7670e1d61287281a5a6e40ec9` | 2026-12-20T18:27:09Z | `96a8cbd961745df4adb10b96507c3e0b951cef87` | 2026-12-20T20:35:36Z |
+| `r1` E0-5 | `7540b8fa206834b129ca469b38ca2891615b2b6d` | 2026-12-22T14:09:26Z | `4c760791372f875be12a9cd2c0e204b573ebb81c` | 2026-12-22T16:47:27Z |
+| `r1` E0-6 | `6d7c129796763f8f31cc5445930678dd03ece5e2` | 2026-12-23T07:59:05Z | `4bd5a7376b8acd7086951770dc4563a40c27f11a` | 2026-12-23T17:16:16Z |
+| `r1` E0-7 | `deb2369c4893cb2515a4cb776dca569890c978dc` | 2026-12-23T17:16:24Z | `16b5c63fd6c0b6dd7c4acae8280c4b66115466ad` | 2026-12-24T01:33:43Z |
+| `r1` E0-8 | `7670c7ffa5939f30980885487da017872e228282` | 2026-12-24T14:51:58Z | `d9cf8a8de09480e02737c36a0ed830d27dddc832` | 2026-12-24T17:56:24Z |
+| `r1` E0-9 | `ccb0674879432a51d3f2255af258f0f188b86f15` | 2026-12-24T17:56:31Z | `6782643ef6789fa9ff9acd72dcb907feba7d964c` | 2026-12-25T02:28:31Z |
+| `r1` E0-10 | `3bb75dc6a28831ad748d6b9849105de6f86c1831` | 2026-12-25T02:44:42Z | `4baeed3afd7bd9278b53610751debd36613701b4` | 2026-12-25T06:32:48Z |
+| `r1` E0-11 | `a6b25fdf14f77c16eabde018eb495af16453b1f1` | 2026-12-25T07:22:09Z | `6854ddbdb2409ee2331b0a0d97de38bb64c84c06` | 2026-12-26T04:42:57Z |
+| `r1` E1-12 | `dba05f0e419f6adc3d757123b717abf7c14a1be4` | 2026-12-26T05:03:58Z | `f9aa2c146a83abcd8769c8662aca9d545bd3fb96` | 2026-12-26T06:14:20Z |
 
 **When `prereg-v1` was pushed.** At 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record. What GitHub has is the

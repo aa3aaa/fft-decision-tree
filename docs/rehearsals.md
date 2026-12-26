@@ -48,7 +48,8 @@ as one of S1: all 160 train lengths, B2_1 to 3, a second copy of each, and the t
   `fcp_slotlist`'s for these lengths, with the lines of `choices.tsv` (`fcp_read --parts`,
   [reader.md](reader.md) §4) at 465761 and 966056 added. Made without those lines, it has 1 031:
   the ten planners' at every length, 870 of the 1 024 audit plans (the others have no plan, as
-  their notes say), and vDSP's at 16384.
+  their notes say), and vDSP's at 16384. The list that ran is `results/dev/rehearsal-lists/e1.tsv`,
+  whose SHA-256 is the one in E1-12's start record.
 
 - **The null control's:** `results/dev/rehearsal-lists/null-control.tsv`, B2_1 to 3's lines of S1's
   list, each twice: 960 lines. The 160 lengths have 174 distinct plans of B2's, so with the copies
@@ -138,7 +139,9 @@ build of commit 5fa3608.
 | E0, 404213 | `r1` E0-4 | 2.1 | 1.7 | valid: 327 841 pieces, none without a time |
 
 - **Where they are.** The launcher pushed each start record before the timing and the files after
-  it, to the branches `rehearsal/r1/S1`, `rehearsal/null1/S1` and `rehearsal/r1/E0`.
+  it, to the branches `rehearsal/r1/S1`, `rehearsal/null1/S1`, `rehearsal/r1/E0` and
+  `rehearsal/r1/E1`. All four are merged, unchanged: every attempt on this page has its directory
+  under `results/prereg/rehearsal/`. E0's nine parts are nearly all of the 1.0 GB there.
 - **The waits.** S1 lost four lengths to round flags, waited 0.4 h in all for a quiet Mac, and timed
   them again (deviation 13). The null control did so for two lengths, and vDSP's session for one.
 - **E0's two parts ran before entries 15 and 16** of the deviation log. Their pieces took no flag 2,

@@ -1,0 +1,4 @@
+session	attempt	lengths	lengths_missing	logical_batches	still_flagged	batches_not_run	written_lengths_missing	written_still_flagged	written_batches_not_run	as_written
+S1	2	160	0	30920	3	0	2	3	0	computed
+S2	2	160	0	30920	3	0	2	3	0	computed
+S3	2	160	0	30920	3	0	2	3	0	computed
