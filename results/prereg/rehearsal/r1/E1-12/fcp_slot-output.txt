@@ -1,0 +1,28 @@
+fcp_slot: E1, attempt 12, rehearsal mode (train lengths only)
+preflight at 2026-12-26T05:03:50Z
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 17 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           1/5/15 min 1.04 1.14 1.40 as the tool started (15-min limit 1.50); 1.40 1.22 1.42 now
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+sentinel reference 4.415 GHz; preflight passed
+1/16 n 245  candidates 70  missing 0  batch re-runs 0  round re-runs 1
+2/16 n 500  candidates 70  missing 0  batch re-runs 1  round re-runs 2
+3/16 n 839  candidates 69  missing 0  batch re-runs 5  round re-runs 1
+4/16 n 121501  candidates 71  missing 0  batch re-runs 363  round re-runs 0
+5/16 n 127  candidates 71  missing 0  batch re-runs 0  round re-runs 0
+6/16 n 30161  candidates 49  missing 0  batch re-runs 54  round re-runs 0
+7/16 n 7149  candidates 28  missing 0  batch re-runs 5  round re-runs 1
+8/16 n 72  candidates 70  missing 0  batch re-runs 6  round re-runs 3
+9/16 n 26  candidates 71  missing 0  batch re-runs 3  round re-runs 3
+10/16 n 3181  candidates 48  missing 0  batch re-runs 6  round re-runs 0
+11/16 n 966056  candidates 30  missing 21  batch re-runs 106  round re-runs 0
+12/16 n 54880  candidates 70  missing 0  batch re-runs 28  round re-runs 0
+13/16 n 465761  candidates 50  missing 42  batch re-runs 203  round re-runs 1
+14/16 n 1621  candidates 71  missing 0  batch re-runs 2  round re-runs 0
+15/16 n 16384  candidates 71  missing 0  batch re-runs 3  round re-runs 1
+16/16 n 235298  candidates 70  missing 0  batch re-runs 199  round re-runs 2
+fcp_slot: every length ran; logical batches 29955, still flagged 63, lengths missing 0 of 16; void (b) no, (c) no

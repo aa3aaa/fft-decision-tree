@@ -1,0 +1,15 @@
+key	value
+length_order	245,500,839,121501,127,30161,7149,72,26,3181,966056,54880,465761,1621,16384,235298
+lengths_begun	16
+lengths_done	16
+batch_reruns	984
+round_reruns	15
+lengths_retried	0
+quiet_waits	0
+quiet_wait_s	0.000
+ended_utc	2026-12-26T06:14:14Z
+wall_s	4258.685
+exit	0
+peak_rss_bytes	2506915840
+largest_ledger_bytes	900197
+battery	battery: 17 reads, 17 distinct updates, 17 in condition, share 1.0000 (information; no threshold applies)
