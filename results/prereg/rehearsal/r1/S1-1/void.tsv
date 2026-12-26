@@ -1,0 +1,24 @@
+key	value
+judged	1
+logical_batches	21493
+still_flagged	0
+flagged_share	0.000000
+void_b	0
+lengths	160
+lengths_missing	0
+missing_share	0.000000
+band [8,2^8)	0 of 39 missing
+band [2^8,2^12)	0 of 42 missing
+band [2^12,2^16)	0 of 40 missing
+band [2^16,2^20]	0 of 39 missing
+void_c	0
+batches_not_run	0
+written_logical_batches	20940
+written_still_flagged	0
+written_batches_not_run	0
+written_flagged_share_min	0.000000
+written_flagged_share_max	0.000000
+written_void_b	0
+written_lengths_missing	4
+written_void_c	0
+void_b_or_c	0
