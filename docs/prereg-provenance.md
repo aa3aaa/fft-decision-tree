@@ -56,6 +56,7 @@ than the workflow: two CI runs give its time, below the table.
 | deviation 16 pushed (branch `m4/piece-load`, created at `63598c3`) | — | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T00:12:11Z | activity log (branch creation) |
 | deviation 16 merged into `main` | merge `69ec3605bb6a97f19730cd571a0c2d15e7482ce5` | `63598c3495f03988fcad531892c720635549f287` | 2026-12-21T03:00:42Z | activity log (PR merge) |
 | tag `tag-record-test` (annotated), a test of the `tag` workflow: it freezes nothing and is none of §0's tags | `0569dd711bfec156550ab114d139c29f9ef51877` | `c10d5e1fcc9bd6ea989bac6415d2e3c6e30d0f42` | 2026-12-22T12:32:30Z | the `tag` workflow's run 51058292323 |
+| deviation 17 pushed (branch `m4/part-battery`, created at `eccee20`) | — | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T09:44:16Z | activity log (branch creation) |
 
 **When `prereg-v1` was pushed.** At 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record. What GitHub has is the
