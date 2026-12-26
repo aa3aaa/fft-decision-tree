@@ -93,10 +93,8 @@ The ctest tests:
 - the gate set: ordering, the reasons for leaving out, r1, and refusals;
 - parsing and the report.
 
-## 5. Not yet
+## 5. Elsewhere
 
-- **The null control's place in the freeze** (§6). It ran on 21 Dec 2026, and no condition passed.
-  Its session, tables and report are not under `results/prereg/` yet.
 - **The secondary outcomes of §6** (G, regret, τ_b, the sign tests) are in [outcomes.md](outcomes.md).
   `fcp_gate --above-64` gives the gate statistics with N ≤ 64 removed, which §6 reports, and
   `--without` test-B's without N = 8 or without deviation 10's 18 lengths.

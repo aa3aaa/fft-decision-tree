@@ -205,11 +205,10 @@ sentinel's reference frequency is preflight output, which the start record holds
 
 ## 6. Not yet
 
-- Eval lists: `fcp_slotlist` (§8) still takes train lengths only.
-- Both builds' SHA-256 in `builds.tsv`, at the model freeze.
-- The watchdog's time, fixed at `model-v1` from the rehearsals' longest waits. The watchdog itself
-  is the launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that
-  hangs inside one call among them (§9, reading 5).
+- Both builds' SHA-256 in `builds.tsv`, at step 3 of the model freeze ([freeze.md](freeze.md)).
+- The watchdog's time is in `results/prereg/eval-args.tsv` since step 1. The watchdog itself is the
+  launcher's ([launch.md](launch.md) §3): no batch ending within that time, a part that hangs inside
+  one call among them (§9, reading 5).
 
 ## 7. Readings
 

@@ -209,8 +209,8 @@ and these differences:
 
 ## 8. Not yet
 
-- `eval-args.tsv`, `builds.tsv`, `accuracy-model-v1.tsv` and the slots' plan lists themselves, at
-  the model freeze. The tools that make them are built ([freeze.md](freeze.md)).
+- `accuracy-model-v1.tsv`, `builds.tsv` and the slots' plan lists themselves, from step 2 of the
+  model freeze on. The tools that make them are built ([freeze.md](freeze.md)).
 - The exploratory test-A runs after `freeze-end`.
 
 ## 9. Readings
