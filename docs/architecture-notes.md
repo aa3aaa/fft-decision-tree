@@ -14,7 +14,8 @@ another reason than it gives, and the third not at all.
 - **§3**: there is no cliff at a stride of a page, and the model's page coefficient is 0.
 
 **§4** is not one of the three: it is what `-fbounds-safety` costs the core, which
-[plan.md](plan.md) §5 asks for in its item 5. Its session is built and has not run.
+[plan.md](plan.md) §5 asks for in its item 5. Its session ran on 27 Dec 2026: a plan's run takes
+3.1 times as long with the checks, and its load 5.6 times.
 
 `tools/arch_notes.py` makes the tables:
 
@@ -289,7 +290,7 @@ has no such case. The answer would change no plan, so none is planned.
 
 ## 4. What `-fbounds-safety` costs
 
-Status: **built, not timed.** What is below comes from the machine code alone.
+Status: **timed on 27 Dec 2026** (`results/dev/bounds-1`), at 16 train lengths.
 
 CI's macOS part builds the core with Apple clang's `-fbounds-safety` and replays the C tests and the
 fuzz corpus on it ([guarantee.md](guarantee.md)). There every access through a pointer is checked
@@ -325,8 +326,39 @@ build/release/bench/fcp_stageb --plans bench/bounds_plans.tsv --out results/dev/
 python3 -I tools/arch_notes.py bounds results/dev/bounds-1/cells.tsv
 ```
 
-The last line prints the table that goes here: each length's run and load, their ratios with the
-checks, and the geometric means.
+The last line prints this table. "With checks" is the checked core's time over the release core's:
+
+| N | Run (ns) | with checks | Load (ns) | with checks | Load / run |
+|---|---|---|---|---|---|
+| 26 | 202 | 2.44 | 888 | 2.12 | 4.39 |
+| 72 | 111 | 4.01 | 280 | 3.07 | 2.51 |
+| 127 | 943 | 2.98 | 1425 | 3.16 | 1.51 |
+| 245 | 427 | 3.35 | 311 | 4.97 | 0.73 |
+| 500 | 987 | 3.77 | 432 | 6.75 | 0.44 |
+| 839 | 11685 | 3.39 | 4060 | 7.38 | 0.35 |
+| 1621 | 14625 | 3.13 | 5997 | 5.74 | 0.41 |
+| 3181 | 47042 | 3.36 | 13932 | 7.19 | 0.30 |
+| 7149 | 115917 | 2.96 | 21766 | 4.95 | 0.19 |
+| 16384 | 58958 | 3.57 | 5038 | 13.85 | 0.09 |
+| 30161 | 567833 | 3.21 | 106917 | 6.60 | 0.19 |
+| 54880 | 171833 | 3.60 | 15969 | 14.74 | 0.09 |
+| 121501 | 1608667 | 2.77 | 391542 | 4.41 | 0.24 |
+| 235298 | 931833 | 3.38 | 71521 | 14.04 | 0.08 |
+| 465761 | 14822125 | 2.58 | 2068625 | 5.12 | 0.14 |
+| 966056 | 29814000 | 2.00 | 5607125 | 2.21 | 0.19 |
+| geometric mean | | 3.11 | | 5.62 | 0.34 |
+
+- **A run takes 3.1 times as long**, from 2.0 at N = 966056 to 4.0 at N = 72. It executes 3.9 times
+  the instructions.
+- **A load takes 5.6 times as long**, from 2.1 to 14.7. The three largest ratios are at 16384, 54880
+  and 235298, where the release core's load is cheapest beside a run. Why they are so large was not
+  looked into.
+- **In the release build, a load costs 0.34 of one run** in the geometric mean, and under a tenth at
+  those three lengths. A plan is loaded once, however often it runs, so checking it first is far
+  cheaper than checking every access.
+
+All 64 plans were timed in 11 rounds each, with none missing and no batch still flagged. The
+session took three minutes.
 
 ## What these notes do not show
 

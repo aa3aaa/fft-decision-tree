@@ -1,0 +1,65 @@
+n	id	group	m	T_ns	cycles	instructions	status	tree
+16384	run	9	2	58958.333	261151.500	1001543.000	timed	bounds:run stockham 16384 dit [8 8 8 4 8]
+16384	run-checked	9	1	210458.333	930911.000	7118659.000	timed	bounds:run-checked stockham 16384 dit [8 8 8 4 8]
+16384	load	9	32	5037.760	22302.188	45125.906	timed	bounds:load stockham 16384 dit [8 8 8 4 8]
+16384	load-checked	9	2	69791.667	309120.000	2765798.000	timed	bounds:load-checked stockham 16384 dit [8 8 8 4 8]
+3181	run	7	4	47041.667	208218.000	1466373.250	timed	bounds:run rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+3181	run-checked	7	1	157875.000	698745.000	5726136.000	timed	bounds:run-checked rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+3181	load	7	8	13932.292	61762.250	342142.750	timed	bounds:load rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+3181	load-checked	7	1	100208.333	444135.000	3936325.000	timed	bounds:load-checked rader 3181 b M=6400 K=13 fuse (stockham 6400 dif [8 5 5 4 8]) (stockham 6400 dit [8 8 5 4 5])
+72	run	1	1024	111.450	493.676	3727.974	timed	bounds:run stockham 72 dit [8 3 3]
+72	run-checked	1	256	447.266	1981.902	15045.656	timed	bounds:run-checked stockham 72 dit [8 3 3]
+72	load	1	512	280.192	1240.367	7639.877	timed	bounds:load stockham 72 dit [8 3 3]
+72	load-checked	1	128	860.026	3810.961	30528.508	timed	bounds:load-checked stockham 72 dit [8 3 3]
+245	run	3	256	426.595	1891.180	14397.777	timed	bounds:run stockham 245 dif [7 5 7]
+245	run-checked	3	128	1429.688	6325.312	53425.578	timed	bounds:run-checked stockham 245 dif [7 5 7]
+245	load	3	512	311.035	1376.477	7821.883	timed	bounds:load stockham 245 dif [7 5 7]
+245	load-checked	3	128	1544.596	6833.211	56884.508	timed	bounds:load-checked stockham 245 dif [7 5 7]
+30161	run	10	1	567833.333	2509360.000	16043426.000	timed	bounds:run rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+30161	run-checked	10	1	1824250.000	8057510.000	65896950.000	timed	bounds:run-checked rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+30161	load	10	1	106916.667	473862.000	2851609.000	timed	bounds:load rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+30161	load-checked	10	1	705416.667	3116828.000	27158809.000	timed	bounds:load-checked rader 30161 b M=61440 K=16 fuse (stockham 61440 dif [8 8 8 5 3 8]) (stockham 61440 dit [8 8 8 3 5 8])
+127	run	2	128	943.359	4177.258	31193.594	timed	bounds:run rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+127	run-checked	2	64	2808.594	12429.141	99427.406	timed	bounds:run-checked rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+127	load	2	128	1424.805	6304.867	39374.477	timed	bounds:load rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+127	load-checked	2	32	4497.396	19904.906	162444.031	timed	bounds:load-checked rader 127 a M=126 K=7 fuse (adapter 126 to_scratch (stockham 126 dif [7 3 3 2])) (stockham 126 dit [7 3 3 2])
+54880	run	11	1	171833.333	760038.000	4850079.000	timed	bounds:run stockham 54880 dif [7 7 7 5 4 8]
+54880	run-checked	11	1	618041.667	2731080.000	22254414.000	timed	bounds:run-checked stockham 54880 dif [7 7 7 5 4 8]
+54880	load	11	8	15968.750	70722.875	126273.250	timed	bounds:load stockham 54880 dif [7 7 7 5 4 8]
+54880	load-checked	11	1	235333.333	1040942.000	9256399.000	timed	bounds:load-checked stockham 54880 dif [7 7 7 5 4 8]
+839	run	5	16	11684.896	51708.188	389811.125	timed	bounds:run rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+839	run-checked	5	4	39593.750	175297.750	1428044.250	timed	bounds:run-checked rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+839	load	5	32	4059.896	17976.438	115558.562	timed	bounds:load rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+839	load-checked	5	4	29979.167	132783.750	1163216.500	timed	bounds:load-checked rader 839 b M=1680 K=11 fuse (stockham 1680 dif [7 5 3 2 8]) (stockham 1680 dit [7 8 5 2 3])
+7149	run	8	1	115916.667	513820.000	3407056.000	timed	bounds:run stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+7149	run-checked	8	1	343375.000	1517857.000	12138072.000	timed	bounds:run-checked stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+7149	load	8	8	21765.625	96317.875	675194.250	timed	bounds:load stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+7149	load-checked	8	1	107750.000	477551.000	4197021.000	timed	bounds:load-checked stockham 7149 dit [2383 3] (rader 2383 b M=4800 K=13 (stockham 4800 dif [8 5 5 3 8]) (stockham 4800 dif [8 5 5 3 8]))
+26	run	0	512	202.474	897.432	6826.947	timed	bounds:run stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+26	run-checked	0	256	494.629	2190.676	17135.711	timed	bounds:run-checked stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+26	load	0	128	888.021	3932.812	23453.508	timed	bounds:load stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+26	load-checked	0	64	1883.464	8341.266	64096.016	timed	bounds:load-checked stockham 26 dit [13 2] (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+121501	run	12	1	1608666.667	7105516.000	42117161.000	timed	bounds:run rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+121501	run-checked	12	1	4461166.667	19622546.000	158316598.000	timed	bounds:run-checked rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+121501	load	12	1	391541.667	1730828.000	10847719.000	timed	bounds:load rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+121501	load-checked	12	1	1727500.000	7630531.000	66492440.000	timed	bounds:load-checked rader 121501 a M=121500 K=17 (adapter 121500 to_scratch (stockham 121500 dif [5 5 5 3 3 3 3 3 4])) (stockham 121500 dif [5 5 5 3 3 3 3 3 4])
+966056	run	15	1	29814000.000	129550391.000	425233740.000	timed	bounds:run gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+966056	run-checked	15	1	59672666.667	250483690.000	1719359662.000	timed	bounds:run-checked gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+966056	load	15	1	5607125.000	23832782.000	164066280.000	timed	bounds:load gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+966056	load-checked	15	1	12419166.667	52077949.000	430369753.000	timed	bounds:load-checked gt 966056 scratch (rader 1327 b M=2744 K=12 fuse (stockham 2744 dif [7 7 7 8]) (stockham 2744 dit [7 7 7 8])) (codelet 8) (codelet 7) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [3 4])) (stockham 12 dit [3 4]))
+465761	run	14	1	14822125.000	64274756.000	320527745.000	timed	bounds:run rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+465761	run-checked	14	1	38267916.667	158953173.000	1243965956.000	timed	bounds:run-checked rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+465761	load	14	1	2068625.000	9052202.000	43147243.000	timed	bounds:load rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+465761	load-checked	14	1	10595500.000	45101574.000	397162313.000	timed	bounds:load-checked rader 465761 b M=941192 K=20 fuse (stockham 941192 dif [7 7 7 7 7 7 8]) (stockham 941192 dit [7 8 7 7 7 7 7])
+235298	run	13	1	931833.333	4116441.000	25142651.000	timed	bounds:run stockham 235298 dif [7 7 7 7 7 2 7]
+235298	run-checked	13	1	3153291.667	13926590.000	111310426.000	timed	bounds:run-checked stockham 235298 dif [7 7 7 7 7 2 7]
+235298	load	13	2	71520.833	316685.000	499033.000	timed	bounds:load stockham 235298 dif [7 7 7 7 7 2 7]
+235298	load-checked	13	1	1004416.667	4437047.000	39570083.000	timed	bounds:load-checked stockham 235298 dif [7 7 7 7 7 2 7]
+1621	run	6	8	14625.000	64782.000	467715.625	timed	bounds:run rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+1621	run-checked	6	4	45791.667	202647.500	1618414.500	timed	bounds:run-checked rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+1621	load	6	32	5997.396	26533.781	185643.031	timed	bounds:load rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+1621	load-checked	6	4	34395.833	152314.250	1330146.500	timed	bounds:load-checked rader 1621 a M=1620 K=11 fuse (adapter 1620 to_scratch (stockham 1620 dif [5 3 3 3 3 4])) (stockham 1620 dit [4 5 3 3 3 3])
+500	run	4	128	987.305	4372.742	32675.594	timed	bounds:run stockham 500 dif [5 5 5 4]
+500	run-checked	4	32	3723.958	16492.125	132651.375	timed	bounds:run-checked stockham 500 dif [5 5 5 4]
+500	load	4	256	432.454	1916.344	10628.754	timed	bounds:load stockham 500 dif [5 5 5 4]
+500	load-checked	4	64	2919.271	12917.953	110440.906	timed	bounds:load-checked stockham 500 dif [5 5 5 4]

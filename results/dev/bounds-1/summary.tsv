@@ -1,0 +1,8 @@
+band	lengths	plans	missing
+[8,2^8)	4	16	0
+[2^8,2^12)	4	16	0
+[2^12,2^16)	4	16	0
+[2^16,2^20]	4	16	0
+# logical batches still flagged after their re-runs	0	of	885
+# incomplete	0
+# Stage B has no pass or fail

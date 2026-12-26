@@ -1,7 +1,10 @@
 # The model freeze
 
-Status: **steps 1 to 3 made on 26 and 27 Dec 2026**, after two dry runs of all three
-([eval.md](eval.md) §11). `fcp_freeze check` and the tag `model-v1` are left.
+Status: **done, and frozen.** Steps 1 to 3 were made on 26 and 27 Dec 2026, after two dry runs of
+all three ([eval.md](eval.md) §11). `fcp_freeze check` found nothing left on `a1ee076`, and the tag
+`model-v1` was pushed on it at 2026-12-26T22:06:41Z. The frozen paths stay as they are until the
+tag `freeze-end`, and `tools/check_frozen.sh` holds them to it in CI.
+
 The tools that make the files of `docs/prereg.md` §2's three steps, and the check of a commit before
 the tag `model-v1` goes on it. Nothing here times anything.
 
