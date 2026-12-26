@@ -8,7 +8,9 @@
 set -eu
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/fcp-pre-commit.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
-git checkout-index -a --prefix="$tmp/"
+# Without results/, about 1 GB: the provenance check reads the index's own blobs, results/ included,
+# and the core rules read core/ and include/.
+git ls-files -z -- ':(top)' ':(top,exclude)results' | git checkout-index -z --stdin --prefix="$tmp/"
 "$tmp/tools/check_provenance.sh"
 "$tmp/tools/check_core_rules.sh"
 

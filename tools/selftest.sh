@@ -1187,7 +1187,8 @@ expect fail "proofs: no z3" env Z3="$P/none" "$P/tools/check_proofs.sh"
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
 rm -rf "$H" && mkdir -p "$H"
-(cd "$root" && git ls-files -z | xargs -0 tar cf -) | tar xf - -C "$H"
+# Without results/, about 1 GB, which the hook leaves out of its copy too: lint checks the real index.
+(cd "$root" && git ls-files -z -- . ':(exclude)results' | xargs -0 tar cf -) | tar xf - -C "$H"
 if [ ! -f "$H/core/status.c" ]; then
     echo "selftest: $root is not a git checkout, so the hook fixture is empty" >&2
     exit 2
