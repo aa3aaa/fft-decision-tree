@@ -96,9 +96,8 @@ The exit criteria are met:
 
 Two items of the plan's §5 came after the tag:
 
-- the cost of the `-fbounds-safety` build (item 5). The build itself runs in CI; its cost is a
-  timing, taken on a quiet machine. Its session is built
-  ([architecture-notes.md](architecture-notes.md) §4) and has not run;
+- the cost of the `-fbounds-safety` build (item 5), timed on 27 Dec: a run takes 3.1 times as long
+  and a load 5.6 times ([architecture-notes.md](architecture-notes.md) §4);
 - CBMC's bounded proof of `fcp_load` (item 8), done on 6 Dec for blobs of at most 224 bytes
   (`tools/cbmc_load.py`). Its bound and what it leaves out are in
   [known-gaps.md](known-gaps.md).
@@ -304,6 +303,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   asks for and GitHub does not keep by itself, and the evidence for `prereg-v1`'s
   ([prereg-provenance.md](prereg-provenance.md)). A test tag on 22 Dec showed that it works.
 - the session that times what `-fbounds-safety` costs
-  ([architecture-notes.md](architecture-notes.md) §4), left from M3. It has not run.
+  ([architecture-notes.md](architecture-notes.md) §4), left from M3. It ran on 27 Dec 2026.
 - step 1 of the model freeze ([freeze.md](freeze.md) §2), on 26 Dec 2026: the six fits, every slot's
   options and the audit sample. From its merge on, the fitted planners may run on the test lengths.

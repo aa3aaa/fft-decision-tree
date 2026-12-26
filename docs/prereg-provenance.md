@@ -62,6 +62,7 @@ than the workflow: two CI runs give its time, below the table.
 | step 2 of the model freeze (the accuracy file) merged into `main` | merge `c031d41a90dbcb93f23619a9eac526967c588f5e` | `44b24cfa929df1abd98b1f503cee9c20ddf79d8d` | 2026-12-26T13:05:05Z | activity log (PR merge) |
 | the S slots' list and `builds.tsv` (steps 2 and 3) merged into `main` | merge `6c6293840b0c82d9af29159f6c2398ba2dd0f153` | `89a80b94aedc9680a1118f9b0e33293f67775041` | 2026-12-26T13:37:26Z | activity log (PR merge) |
 | deviation 18 pushed (branch `m4/deviation-18`, created at `7e6b63c`) | — | `7e6b63c0cc048b5ecbf46f51ed9707c68a753946` | 2026-12-26T14:40:49Z | activity log (branch creation) |
+| deviation 18 merged into `main` | merge `a1ee076a9e747d586f49418769f5f3785ee8362b` | `a2ac6376cd4166b3b8fbe87d9ea97c6c5c38829f` | 2026-12-26T15:00:30Z | activity log (PR merge) |
 
 **The rehearsals' records.** Each rehearsal attempt's start record and files, pushed by the launcher
 to `rehearsal/<series>/<slot>`, with the times from the activity log. The rule above covers them

@@ -281,9 +281,9 @@ The full list is in [known-gaps.md](known-gaps.md). The main points:
 - **The planner's bugs are 20 chosen by hand**, run on 24 requests. A bug elsewhere in the planner,
   or one that only another request would reach, is not tried. The evidence for a planner bug that
   nobody thought of is the rest of this document: the core checks every plan the same way.
-- **The cost of the `-fbounds-safety` build is not reported yet.** It is a timing, and timings are
-  taken on a quiet machine, apart from this work. Its session is built
-  ([architecture-notes.md](architecture-notes.md) §4) and has not run.
+- **The `-fbounds-safety` build is an oracle in CI, not what is released.** It would make a run 3.1
+  times as long and a load 5.6 times, at 16 train lengths
+  ([architecture-notes.md](architecture-notes.md) §4).
 
 ## Checking it again
 
