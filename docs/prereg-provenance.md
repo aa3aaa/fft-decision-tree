@@ -59,6 +59,7 @@ than the workflow: two CI runs give its time, below the table.
 | deviation 17 pushed (branch `m4/part-battery`, created at `eccee20`) | — | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T09:44:16Z | activity log (branch creation) |
 | deviation 17 merged into `main` | merge `82c418dd10850f80a25e4a6f726cecbbfe370e33` | `eccee201e1973b9039ff0b3a1b17bdf8e954fa8f` | 2026-12-26T10:02:29Z | activity log (PR merge) |
 | step 1 of the model freeze merged into `main` | merge `ee420ba3a59926ef7d63428eb0ce78b27eedb55d` | `13a89bbf94b98958864eee9c122e9a159dcb3502` | 2026-12-26T11:29:50Z | activity log (PR merge) |
+| step 2 of the model freeze (the accuracy file) merged into `main` | merge `c031d41a90dbcb93f23619a9eac526967c588f5e` | `44b24cfa929df1abd98b1f503cee9c20ddf79d8d` | 2026-12-26T13:05:05Z | activity log (PR merge) |
 
 **The rehearsals' records.** Each rehearsal attempt's start record and files, pushed by the launcher
 to `rehearsal/<series>/<slot>`, with the times from the activity log. The rule above covers them

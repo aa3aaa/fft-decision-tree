@@ -1,7 +1,7 @@
 # The model freeze
 
-Status: **step 1 done on 26 Dec 2026, and step 2 the same day but for the S slots' list**, after two
-dry runs of all three ([eval.md](eval.md) §11).
+Status: **steps 1 to 3 made on 26 and 27 Dec 2026**, after two dry runs of all three
+([eval.md](eval.md) §11). `fcp_freeze check` and the tag `model-v1` are left.
 The tools that make the files of `docs/prereg.md` §2's three steps, and the check of a commit before
 the tag `model-v1` goes on it. Nothing here times anything.
 
@@ -101,15 +101,15 @@ does ([rehearsals.md](rehearsals.md) §7).
 
 ## 4. Builds
 
-Tried on 20 Dec 2026 on commit `085e1a5`, ahead of step 3. For each preset, two clean builds in
-directories of different names gave the same `fcp_slot`, and neither holds its path or the commit:
+Step 3 made them on 26 Dec 2026 from step 1's commit, `ee420ba`; no code has changed since. For each
+preset, two clean builds in directories of different names gave the same `fcp_slot`, and neither
+holds its path or the commit. `results/prereg/builds.tsv` has the whole hashes:
 
 | Build | Preset | SHA-256 |
 | --- | --- | --- |
-| 1 | `release` | `325af374…830cc6` |
-| 2 | `release-b2` | `2cd6a09a…5e30f` |
+| 1 | `release` | `8a8c2d63…e881c5` |
+| 2 | `release-b2` | `1c0087d4…ac11b58` |
 
 `tools/compare_builds.py` finds that the two differ as §3 says and in nothing else. The compiler was
-Apple clang 21.0.0 (2100.5.3.3) with SDK 27.3. An Xcode update changes the hashes, so both builds of
-step 3 must be made with the Xcode that will still be there for the slots, or the binaries kept: a
-slot may run any copy whose SHA-256 is listed.
+Apple clang 21.0.0 (2100.5.3.3) with SDK 27.3. An Xcode update changes the hashes, so a copy of each
+binary is kept: a slot may run any copy whose SHA-256 is listed.

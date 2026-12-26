@@ -209,8 +209,9 @@ and these differences:
 
 ## 8. Not yet
 
-- `accuracy-model-v1.tsv`, `builds.tsv` and the slots' plan lists themselves, from step 2 of the
-  model freeze on. The tools that make them are built ([freeze.md](freeze.md)).
+- The lists of E1 to E3 and of T1 to T3, which need E0's and T0's choices
+  ([freeze.md](freeze.md) §2). The S slots' list, `accuracy-model-v1.tsv` and `builds.tsv` are in
+  `results/prereg/`.
 - The exploratory test-A runs after `freeze-end`.
 
 ## 9. Readings
