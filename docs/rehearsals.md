@@ -1,9 +1,9 @@
 # The rehearsals
 
-Status: **under way.** `docs/prereg.md` §2 asks for three before `model-v1`: an S slot, E0 and E1,
-through the launcher ([launch.md](launch.md)), on train lengths. S1 and three of E0's nine lengths
-have run, on the nights of 21 and 23 Dec 2026 (§6). This page says what each runs on, how long it
-should take, what it writes and what has run.
+Status: **done**, from 21 to 26 Dec 2026 (§6). `docs/prereg.md` §2 asks for three before
+`model-v1`: an S slot, E0 and E1, through the launcher ([launch.md](launch.md)), on train lengths.
+This page says what each runs on, how long it should take, what it writes, what has run, and the two
+limits that `model-v1` takes from them (§7).
 
 ## 1. What each one runs
 
@@ -229,3 +229,40 @@ The last run, on the same build, went from the evening of 25 Dec to the next aft
 planning, and 16.5 of waits. At these rates the real E0 is about 50 hours of work, and about 70 with
 its waits. The longest wait for a heartbeat in any part is 363 s, and the longest part 16.3 hours.
 Nothing is left to rehearse.
+
+## 7. The two limits `model-v1` fixes
+
+Agreed by the author on 26 Dec 2026, for `fcp_freeze args` ([freeze.md](freeze.md) §2):
+
+| Limit | Value | The most a rehearsal took |
+|---|---|---|
+| the watchdog's time, `--watchdog-s` | 3600 s | 363 s, at 555179 |
+| the time limit of one E0 or T0 part, `--time-limit-s` | 172800 s, 48 hours awake | 16.3 hours, at 966056 |
+
+Test lengths go up to 1046849, past the largest rehearsed. No fitted planner may run on one before
+step 1, so they were judged by unlisted lengths of the same class and of like factors and size: two
+for each test length from 400000 up, and 248 above 800000 to see how far a class goes. Nothing was
+timed but the planners' own calls.
+
+**The watchdog.**
+- In each of the nine parts the longest wait for a heartbeat was the planners' calls, before the
+  first piece. One planner's call took at most 1.13 times as long at 32 of the unlisted lengths as
+  at 555179, so about 410 s is expected.
+- In eval mode the check of every plan comes first, and it gives a heartbeat after each call.
+- A lower time would save at most an hour when something hangs. One that is too low would stop the
+  same length each time, and after three attempts the length has no B3m or B4 plan.
+
+**The time limit.**
+
+| Part | Work (h) | With waits (h) |
+|---|---|---|
+| 966056, as rehearsed | 12.6 | 16.3 |
+| the heaviest test length, 1046849, as estimated | 11 | 23 |
+| the heaviest of 90 random `prime_rough` lengths above 800000 | 15 | 33 |
+
+- **Work** was 1.75 to 1.92 times the hours that θ0 predicts for the pieces, at all nine lengths.
+  The estimates take 1.92, and 3% more for the re-runs of the pieces that a rehearsal does not time.
+  The two lengths like 1046849 differ by more than a factor of two, and the larger was taken.
+- **Waits** were from none to 1.18 times the work, at 465761. The estimates take 1.18.
+- A part past the limit is void, and all its hours are lost. A limit that is too high costs time
+  only when the Mac never goes quiet. So it is well above the largest estimate.

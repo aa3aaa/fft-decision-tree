@@ -307,8 +307,8 @@ peak memory, largest ledger file and longest wait for a heartbeat, from its `end
 ## 8. Not yet
 
 - Eval mode: see [eval.md](eval.md) §8.
-- The watchdog's time for eval mode, fixed at `model-v1` from the rehearsals' longest waits, and at
-  least 120 s.
+- The watchdog's time for eval mode, which `model-v1` fixes: 3600 s
+  ([rehearsals.md](rehearsals.md) §7).
 
 ## 9. Readings for the author
 

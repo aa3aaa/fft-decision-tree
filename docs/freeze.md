@@ -33,8 +33,8 @@ fcp_freeze args --vdsp RULE --time-limit-s S --watchdog-s S --max-load15 1.5 \
 fcp_audit --set testA > results/prereg/audit-testA.tsv
 fcp_audit --set testB > results/prereg/audit-testB.tsv
 ```
-- RULE comes from the vDSP session ([vdsp.md](vdsp.md) §4). The two times come from the rehearsals
-  ([rehearsals.md](rehearsals.md)).
+- RULE comes from the vDSP session ([vdsp.md](vdsp.md) §4). The two times come from the rehearsals:
+  172800 and 3600 ([rehearsals.md](rehearsals.md) §7).
 - The null control's tables go to `results/prereg/null-control/` ([gate.md](gate.md) §6), and the
   rehearsals' branches are merged.
 
@@ -91,7 +91,7 @@ only be reported, not mended, so the check is what the launcher and `fcp_slot` w
 The last one plans every test length with every planner again. It takes most of an hour.
 
 It does not judge the time limit of a part or the watchdog's time against the rehearsals. A person
-does.
+does ([rehearsals.md](rehearsals.md) §7).
 
 ## 4. Builds
 
