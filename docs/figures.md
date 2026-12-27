@@ -41,6 +41,19 @@ beside them, under these names:
 - **An attempt with tables of its own** ([reader.md](reader.md) §6) has its reports beside them:
   `S2-4.gate.txt`, `E1-7.outcomes.txt`, and both for a T slot.
 
+**`eval/reports.py` makes them all**, and leaves none unless every one is made and `plot.py` takes
+them:
+
+```
+python3 -I eval/reports.py --bin BIN [--planning FILE] [--test-a DIR] SET
+```
+
+`BIN` has `model-v1`'s `fcp_gate` and `fcp_outcomes`. `DIR` is E's directory, for T. It works out
+nothing and prints no outcome. It says what it left out: planning times when E0 or T0 ended early,
+the reports as written when `fcp_read` wrote no tables for them, and the confirmation of test-A's G
+when E has no tables. Its test (`tests/eval_reports_test.py`) spells out the command behind each
+report, and on 27 Dec 2026 it made the null control's committed report again, byte for byte.
+
 ## 2. What it draws
 
 Each figure is made twice, for light pages and for dark ones (`-dark`), as `NAME-SET.svg` or
