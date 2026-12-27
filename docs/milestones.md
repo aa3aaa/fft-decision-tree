@@ -313,3 +313,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   nine sessions, and `eval/reports.py` makes every report of a set at once
   ([figures.md](figures.md) §1). The first made the rehearsals' 12 rows again as they had been
   written by hand.
+- the README's results, before there are any: `eval/readme.py` writes them from the reports, and its
+  sentences for every verdict, of either sign, were pushed before the first slot started
+  ([figures.md](figures.md) §1).

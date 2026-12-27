@@ -293,18 +293,18 @@ finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the
 | 2 | | `fcp_launch --eval --slot S2 --records RAW --fcp-slot B2` |
 | 3 | | restart the Mac, on a later date than S1 and S2 ended |
 | 4 | | `fcp_launch --eval --slot S3 --records RAW` |
-| 5 | | `fcp_read --eval S --out results/eval/S`, then `eval/reports.py` on it ([figures.md](figures.md) §1) |
+| 5 | | `fcp_read --eval S --out results/eval/S`, then the reports, the figures and the README ([figures.md](figures.md) §1) |
 | 6 | | `fcp_launch --eval --slot E0 --records RAW`, over as many nights as it takes (`--parts K`) |
 | 7 | | `fcp_read --eval E0 --out results/eval/E0` |
 | 8 | `main` | `fcp_slotlist --eval --slot E1 --choices results/eval/E0/choices.tsv --out results/eval/e-slots.tsv` |
 | 9 | | `fcp_launch --eval --slot E1 --check-list results/eval/e-slots.tsv` (§5); then commit `results/eval/`, push, and tag the commit `eval-v1` |
 | 10 | `model-v1` | E1, E2 with `B2`, a restart, E3: as 1 to 4 |
-| 11 | | `fcp_read --eval E --out results/eval/E`, then `eval/reports.py` on it |
-| 12 | `main` | commit the reports and figures, push, and tag the commit `analysis-frozen` |
+| 11 | | `fcp_read --eval E --out results/eval/E`, then as in 5 |
+| 12 | `main` | commit the reports, the figures and the README, push, and tag the commit `analysis-frozen` |
 | 13 | `model-v1` | T0, as 6 and 7, to `results/eval/T0` |
 | 14 | `main` | `fcp_slotlist --eval --slot T1 --choices results/eval/T0/choices.tsv --out results/eval/t-slots.tsv`, and `--check-list` for T1; then commit and push, with no tag |
 | 15 | `model-v1` | T1, T2 with `B2`, a restart, T3 |
-| 16 | | `fcp_read --eval T --out results/eval/T`, then `eval/reports.py` on it |
+| 16 | | `fcp_read --eval T --out results/eval/T`, then as in 5 |
 | 17 | `main` | commit, push, and tag the commit `freeze-end` |
 
 - **On `model-v1`** means `git checkout model-v1`: the launcher refuses any other commit.
@@ -373,3 +373,8 @@ results, and it found nothing to mend. New among the faults:
 | a fix of the launcher | refused while it was on the Mac alone, and when it changed `results/prereg/`. Once on `post-freeze`, E3 ran from it, and `launch.tsv` says so |
 
 A change to a frozen file before `model-v1` is a reason to run it again.
+
+**The third run**, on 27 Dec 2026, was on the same commit and for the two tools in `eval/` that came
+after the tag. `eval/reports.py` made all 20 reports that the first two runs had made by hand, byte
+for byte. `eval/provenance.py` gave the 61 attempts their rows, and the 122 push times in them were
+the ones the hook had kept.

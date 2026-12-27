@@ -47,8 +47,8 @@ The rules are in [docs/format.md](docs/format.md) §6, the threat model in
 | M1 Core and Cooley-Tukey | the plan format, verifier and executor, codelets, the Cooley-Tukey planner, a double-double reference, the benchmark harness | done, `v0.1` |
 | M2 All four algorithms | Good-Thomas, Rader and Bluestein, a composer that nests them, three baseline planners; plan format v1 frozen | done, `v0.2` |
 | M3 Verifier complete | proofs, mutation testing, an access monitor, fuzzing, planner bug injection, the guarantee document | done, `v0.3` |
-| M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | in progress |
-| M5 Evaluation | the pre-registered measurements on held-out lengths | not started |
+| M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | model frozen, `model-v1`; the test has no result yet |
+| M5 Evaluation | the pre-registered measurements on held-out lengths | rehearsed; no result yet |
 
 What has been shown so far:
 
@@ -83,12 +83,22 @@ This work is agent-driven, so the plan's hour estimates do not measure it;
 
 ## Results
 
-None yet. The evaluation is pre-registered: the lengths that will judge the model are fixed in
-`results/prereg/lengths.tsv` by the tag `prereg-v1`, which was pushed before the harness timed
-anything ([docs/prereg-provenance.md](docs/prereg-provenance.md)). Every measurement of one of
-those lengths will be appended to a ledger under `results/raw/`. Development runs on the other
-lengths, such as the A/A check, are kept under `results/dev/`, failed ones included. Departures from
-the registered plan are listed in [docs/prereg-deviations.md](docs/prereg-deviations.md).
+<!-- results: written by eval/readme.py from results/eval/, not by hand -->
+
+None yet: no set of evaluation times has been opened.
+
+<!-- end of results -->
+
+**How they are made.** The evaluation is pre-registered: the lengths that judge the model are fixed
+in `results/prereg/lengths.tsv` by the tag `prereg-v1`, which was pushed before the harness timed
+anything. The tag `model-v1` then froze the model, its fits and both builds of the benchmark, before
+any of those lengths was timed ([docs/prereg-provenance.md](docs/prereg-provenance.md)). Every
+attempt's ledger, void ones included, is pushed to a branch `raw/<slot>` as soon as it ends.
+[docs/eval.md](docs/eval.md) §10 has the whole run as commands. Departures from the registered plan
+are listed in [docs/prereg-deviations.md](docs/prereg-deviations.md). `eval/readme.py` writes the
+part above from the reports. Its sentences for a pass and for a fail were both committed before the
+first of these measurements. Development runs on the other lengths, such as the A/A check, are kept
+under `results/dev/`, failed ones included.
 
 ## Building and testing
 
@@ -197,9 +207,12 @@ fft-decision-tree/
 │   ├── b0.cpp                 # Baseline planners; also b1.cpp, b1prime.cpp
 │   ├── serialize.cpp          # Writes and parses plan blobs
 │   └── ...
+├── model/                     # The fit of the cost model's coefficients
 ├── ref/                       # Double-double reference DFT and pre-registered accuracy inputs
-├── bench/                     # Benchmark harness, preflight, A/A check, clock diagnostics and
-│                              #   context test (macOS only)
+├── bench/                     # Benchmark harness, preflight, A/A check, clock diagnostics, context
+│                              #   test, and the evaluation's slots and launcher (macOS only)
+├── analysis/                  # The gate and the other pre-registered outcomes, from times tables
+├── eval/                      # The evaluation's reports, provenance rows and README section
 ├── core_tests/                # Plain-C17 tests of the core, and the sanitizer and bounds canaries
 │   └── golden/                # Frozen blobs of plan format v1 and what each must give
 ├── tests/                     # GoogleTest suite: planner, exit sweep (accuracy), properties, harness
@@ -217,7 +230,7 @@ fft-decision-tree/
 │   ├── hooks/                 # Git hooks
 │   └── ...
 ├── results/
-│   ├── prereg/                # The frozen transform lengths
+│   ├── prereg/                # The frozen transform lengths, fits, plan lists and builds
 │   ├── fuzz/                  # The long fuzz runs
 │   └── dev/                   # Development runs on train lengths, failed ones included
 ├── docs/
@@ -226,11 +239,12 @@ fft-decision-tree/
 │   ├── threat-model.md        # The attacker, and what is trusted
 │   ├── guarantee.md           # The guarantee, clause by clause, with its evidence
 │   ├── prereg.md              # The pre-registered evaluation; also its deviations and provenance
+│   ├── eval.md                # How the evaluation runs, from `model-v1` to `freeze-end`
 │   ├── checks.md              # Every check on the core, and the planted bugs
 │   ├── known-gaps.md          # What the checks do not cover
 │   ├── milestones.md          # What each milestone delivered, and when
 │   ├── lowerings/             # Each algorithm's lowering on paper
-│   ├── planners/              # The baselines B0, B1 and B1'
+│   ├── planners/              # The baselines and the cost model's planner, B2
 │   └── ...
 ├── .github/workflows/
 │   ├── ci.yml                 # CI on every push
