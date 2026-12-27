@@ -54,6 +54,26 @@ the reports as written when `fcp_read` wrote no tables for them, and the confirm
 when E has no tables. Its test (`tests/eval_reports_test.py`) spells out the command behind each
 report, and on 27 Dec 2026 it made the null control's committed report again, byte for byte.
 
+**Then the figures and the README.** With every set opened so far, in place of the last figures:
+
+```
+rm -r results/eval/figures
+python3 -I tools/plot.py --out results/eval/figures results/eval/S results/eval/E results/eval/T
+python3 -I eval/readme.py --write
+```
+
+`eval/readme.py` writes the README's results between two markers: the headline table, and one
+sentence for each verdict, as registered first and then with the deviations.
+- **The sentences are fixed.** The file has one for each verdict that the gate, G and test-B can
+  have, a failed gate and an empty gap included. They were pushed before the first slot started, so
+  they cannot lean on the numbers. The reports alone decide which is used.
+- **It refuses** figures that were not made from these reports, sets opened out of order, a verdict
+  that it does not know, and a report as registered that is missing without a reason.
+- **`--check`** fails when the README is not what `results/eval/` gives. CTest runs it as
+  `eval_readme_is_current`, so a set's reports, its figures and the README go into one commit.
+- Its test, `tests/eval_readme_test.py`, meets every sentence. Thirty faults planted in the code,
+  one at a time, each fail it.
+
 ## 2. What it draws
 
 Each figure is made twice, for light pages and for dark ones (`-dark`), as `NAME-SET.svg` or

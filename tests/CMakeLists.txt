@@ -252,12 +252,18 @@ gtest_discover_tests(fcp_outcomes_tests DISCOVERY_MODE PRE_TEST)
 add_test(NAME plot_draws_the_reports
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/plot_test.py
           $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
-# The evaluation's two tools (docs/eval.md section 10): a set's reports, and the provenance rows.
+# The evaluation's tools (docs/eval.md section 10): a set's reports, the provenance rows, and the
+# README's results. The last also checks this checkout's own README against results/eval/.
 add_test(NAME eval_reports_of_a_set
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_reports_test.py
           $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
 add_test(NAME eval_provenance_rows
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_provenance_test.py)
+add_test(NAME eval_readme_results
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_readme_test.py
+          $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
+add_test(NAME eval_readme_is_current
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/eval/readme.py --check)
 
 # The accuracy check of docs/prereg.md section 4 over a plan list (docs/accuracy.md): fcp_accuracy,
 # which step 2 of the model freeze runs to write accuracy-model-v1.tsv, and its tests on train
