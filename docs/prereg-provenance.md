@@ -88,6 +88,13 @@ delay changes none of them.
 | `r1` E0-11 | `a6b25fdf14f77c16eabde018eb495af16453b1f1` | 2026-12-25T07:22:09Z | `6854ddbdb2409ee2331b0a0d97de38bb64c84c06` | 2026-12-26T04:42:57Z |
 | `r1` E1-12 | `dba05f0e419f6adc3d757123b717abf7c14a1be4` | 2026-12-26T05:03:58Z | `f9aa2c146a83abcd8769c8662aca9d545bd3fb96` | 2026-12-26T06:14:20Z |
 
+**The evaluation's records.** Each attempt's start record and files, pushed by the launcher to
+`raw/<slot>`, with the times from the activity log. `eval/provenance.py` writes these rows from
+GitHub, and checks the ones already here against it.
+
+| Attempt | Start record | Pushed | Its files | Pushed |
+|---|---|---|---|---|
+
 **When `prereg-v1` was pushed.** At 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record. What GitHub has is the
 log of CI's job `lint`, which fetches every branch and tag. Its runner, a machine of GitHub's, wrote

@@ -206,7 +206,8 @@ and these differences:
 ## 7. Reading a set
 
 `fcp_read --eval` writes the tables of a set from GitHub, once its times may be read
-([reader.md](reader.md) §5).
+([reader.md](reader.md) §5). `eval/reports.py` makes every report of the set from them
+([figures.md](figures.md) §1).
 
 ## 8. Not yet
 
@@ -292,18 +293,18 @@ finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the
 | 2 | | `fcp_launch --eval --slot S2 --records RAW --fcp-slot B2` |
 | 3 | | restart the Mac, on a later date than S1 and S2 ended |
 | 4 | | `fcp_launch --eval --slot S3 --records RAW` |
-| 5 | | `fcp_read --eval S --out results/eval/S`, and the gate's reports beside it ([figures.md](figures.md) §1) |
+| 5 | | `fcp_read --eval S --out results/eval/S`, then `eval/reports.py` on it ([figures.md](figures.md) §1) |
 | 6 | | `fcp_launch --eval --slot E0 --records RAW`, over as many nights as it takes (`--parts K`) |
 | 7 | | `fcp_read --eval E0 --out results/eval/E0` |
 | 8 | `main` | `fcp_slotlist --eval --slot E1 --choices results/eval/E0/choices.tsv --out results/eval/e-slots.tsv` |
 | 9 | | `fcp_launch --eval --slot E1 --check-list results/eval/e-slots.tsv` (§5); then commit `results/eval/`, push, and tag the commit `eval-v1` |
 | 10 | `model-v1` | E1, E2 with `B2`, a restart, E3: as 1 to 4 |
-| 11 | | `fcp_read --eval E --out results/eval/E`, and the outcomes' reports beside it |
+| 11 | | `fcp_read --eval E --out results/eval/E`, then `eval/reports.py` on it |
 | 12 | `main` | commit the reports and figures, push, and tag the commit `analysis-frozen` |
 | 13 | `model-v1` | T0, as 6 and 7, to `results/eval/T0` |
 | 14 | `main` | `fcp_slotlist --eval --slot T1 --choices results/eval/T0/choices.tsv --out results/eval/t-slots.tsv`, and `--check-list` for T1; then commit and push, with no tag |
 | 15 | `model-v1` | T1, T2 with `B2`, a restart, T3 |
-| 16 | | `fcp_read --eval T --out results/eval/T`, and both kinds of report beside it |
+| 16 | | `fcp_read --eval T --out results/eval/T`, then `eval/reports.py` on it |
 | 17 | `main` | commit, push, and tag the commit `freeze-end` |
 
 - **On `model-v1`** means `git checkout model-v1`: the launcher refuses any other commit.
@@ -314,6 +315,12 @@ finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the
 - **The tags must be on GitHub** (`git push origin TAG`). A tag on the Mac alone does not count.
 - **After every tag, start record and attempt pushed**, its commit and push time go into
   `docs/prereg-provenance.md` within a day (`docs/prereg.md` §0), never while an attempt runs.
+  `python3 -I eval/provenance.py` says which rows of the attempts `main`'s page still lacks, and
+  `--write docs/prereg-provenance.md` adds them, all from GitHub. It never prints a time. The tags'
+  rows are added by hand.
+- **So no run of slots or parts may last a day.** The first start record's row is due 24 hours
+  after its push, and cannot be added while the next part runs. `--parts K` ends a run in time, and
+  the next one starts once the rows are on `main`.
 - **If a slot is blocked** by an unresolved attempt, settle it first (§2).
 - **If E0 or T0 ended early**, `fcp_read` writes no `choices.tsv`, and the list is made without
   `--choices` ([reader.md](reader.md) §5).

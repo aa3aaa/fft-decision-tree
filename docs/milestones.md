@@ -307,3 +307,9 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   ([architecture-notes.md](architecture-notes.md) §4), left from M3. It ran on 27 Dec 2026.
 - step 1 of the model freeze ([freeze.md](freeze.md) §2), on 26 Dec 2026: the six fits, every slot's
   options and the audit sample. From its merge on, the fitted planners may run on the test lengths.
+- two tools for the evaluation's days, in `eval/`, outside what `model-v1` froze:
+  `eval/provenance.py` writes the attempts' rows of
+  [prereg-provenance.md](prereg-provenance.md) from GitHub, two pushes for each of 238 parts and
+  nine sessions, and `eval/reports.py` makes every report of a set at once
+  ([figures.md](figures.md) §1). The first made the rehearsals' 12 rows again as they had been
+  written by hand.
