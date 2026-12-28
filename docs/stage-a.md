@@ -64,8 +64,8 @@ move.
 
 ### Machine loops (7 + 29 cases)
 
-Plain C++ loops in `bench/micro`, each on memory the instance allocates at a 128-byte offset drawn
-from the session's generator, as plan buffers are. The unit is one operation, as listed.
+Plain C++ loops in `bench/micro.cpp`, each on memory the instance allocates at a 128-byte offset
+drawn from the session's generator, as plan buffers are. The unit is one operation, as listed.
 
 | Case | One call | Units |
 |---|---|---|

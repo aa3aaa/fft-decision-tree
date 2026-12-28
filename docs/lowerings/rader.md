@@ -1,10 +1,11 @@
 # Rader lowering (unpadded and padded)
 
-Status: **M1, on paper and in the model.** Every plan here is built by
+Status: **on paper and in the model (M1), and ported to C++ (M2).** Every plan here is built by
 `tools/lowerings/lower_rader.py` with `tools/fmt_model.py`, checked by the model's verifier and
-executor, and its op count, W(P) and scratch are checked against the formulas of §8 (§11). Rule
-names (O3, D1, A1, ...) are those of `docs/format.md` §6, "the format" means that document, and
-"ambiguity n" is item n of the reading list at the top of `tools/fmt_model.py`.
+executor, and its op count, W(P) and scratch are checked against the formulas of §8 (§11). The port
+is `planner/rader.cpp`, and `tests/rader_test.cpp` holds it to the model. Rule names (O3, D1, A1,
+...) are those of `docs/format.md` §6, "the format" means that document, and "ambiguity n" is item n
+of the reading list at the top of `tools/fmt_model.py`.
 
 ## 1. What is lowered
 

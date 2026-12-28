@@ -9,9 +9,9 @@ through the in-context timer, checks their plans against §4, and times every pl
 It runs in **rehearsal mode**, where every length must be a train length (§2, Rehearsals), and in
 **eval mode** ([eval.md](eval.md) §6), on test lengths. The launcher, `fcp_launch`
 ([launch.md](launch.md)), runs its attempts: it pushes each start record before the timing starts.
-Only the launcher starts eval mode, and only once the tags of the freeze are on GitHub, which they
-are not yet. This page describes rehearsals; where eval mode differs, it says so or points to
-eval.md.
+Only the launcher starts eval mode, and only once the tag `model-v1` is on GitHub, where it has been
+since 26 Dec 2026 (UTC). This page describes rehearsals; where eval mode differs, it says so or
+points to eval.md.
 
 - Code: `bench/slot.hpp`, `bench/slot.cpp`, the tool `bench/slot_main.cpp`, and
   `bench/digest.hpp` (SHA-256 through CommonCrypto). E0's and T0's parts (§9): `bench/part.hpp`
@@ -203,7 +203,7 @@ sentinel's reference frequency is preflight output, which the start record holds
 - Neither is judged for an attempt that stopped before its end, or for a smoke run. Rule (d), and
   whether a stop counts as void, is the launcher's to record.
 
-## 6. Not yet
+## 6. What the model freeze fixed
 
 - Both builds' SHA-256 are in `results/prereg/builds.tsv` since step 3 of the model freeze
   ([freeze.md](freeze.md) §4).
@@ -242,7 +242,8 @@ as in every session since deviation 5: the assertion adds no thread.
 battery and with the Mac busy (1-minute load 18 at the preflight).
 - At n = 555179, 21 of 27 candidates were still flagged after round 1's re-runs, every one of them
   for context switches. Rounds 2 and 3 timed the other 6 alone, and `batches_not_run` was 42.
-- No length was lost whole, so deviation 13's retry has still not run on the Mac.
+- No length was lost whole, so deviation 13's retry did not run. It first ran on the Mac in S1's
+  rehearsal on 21 Dec, at four lengths ([rehearsals.md](rehearsals.md) §6).
 - `fcp_read --check` worked the attempt out again from its ledger and agreed with every file.
 
 ## 8. Making a list: `fcp_slotlist`
@@ -291,9 +292,9 @@ fcp_slotlist --eval (--for-accuracy | --slot SLOT [--choices FILE]) --out FILE
   B3m's and B4's lines come from E0 and T0, which plan by timing: `--choices` adds them last.
 - **A full list** needs all six θ and, in an E or T slot, all 64 audit places and a `--vdsp` rule.
   `--partial` lifts those three, for smoke runs and tests; its list says so in its first line.
-- **vDSP's entry point:** `model-v1` fixes the rule from train timings. Until then `--vdsp` says
-  which: `dft` takes the DFT routine wherever vDSP has it, and `fft-else-dft` takes the FFT routine
-  at the powers of two, else the DFT routine.
+- **vDSP's entry point:** `--vdsp` says which: `dft` takes the DFT routine wherever vDSP has it, and
+  `fft-else-dft` takes the FFT routine at the powers of two, else the DFT routine. `model-v1` fixed
+  `dft` for the slots, from train timings ([vdsp.md](vdsp.md) §4).
 - **A planner or audit plan with no plan at n** (it throws `unlowerable`) gets no line there, and a
   `# note:` line says so. `fcp_slot` then has no candidate for that role (§7, reading 2).
 - **Checks before writing:**
@@ -332,8 +333,9 @@ fcp_slot --rehearsal --slot E0 --attempt K --n N --estimate THETA0 --out DIR
 - **`--following-part`** marks a part after the first of one launcher run. Its preflight reads the
   load average but does not check it (§3, Slots: only the first part of such a run checks it), and
   `preflight.tsv` says "not checked".
-- **`--time-limit-s S`** is the part's limit. `model-v1` fixes it from E0's rehearsal; until then
-  it is optional. A part past it stops, void under (d), with exit 7.
+- **`--time-limit-s S`** is the part's limit, optional in a rehearsal. `model-v1` fixed it for the
+  slots at 172800 s, from E0's rehearsal ([rehearsals.md](rehearsals.md) §7). A part past it stops,
+  void under (d), with exit 7.
 
 **What a part does**, after §4's opening (refusals, the system preflight, the sentinel's
 reference, the start record):

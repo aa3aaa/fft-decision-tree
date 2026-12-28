@@ -130,7 +130,8 @@ The first takes the fits from step 1's commit, and refuses before there is one
 | all | 238 | 17 612 | 16 378 | 1 234 | 0 | 0 |
 
 - **The ten planners pass at every test length**, so none is dropped anywhere (`docs/prereg.md`
-  §4). The largest error of theirs is 0.057 of its bound (B2⁻ at N = 15).
+  §4). The largest error of theirs is 0.057 of its bound (at N = 15, where the seven planners with a
+  θ share one plan).
 - **Among the audit plans** the largest is 0.064 of its bound (at N = 60); above 65536 it is 0.027.
 - **The 1 234 lines with no plan are all audit places.** 1 204 are trees that would need more than
   the format's 64 tables, the same ones that `audit-testA.tsv` and `audit-testB.tsv` mark, 7.9% of

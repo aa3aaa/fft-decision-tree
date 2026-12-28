@@ -24,8 +24,8 @@ test-runner durations of test lengths, are in [prereg-deviations.md](prereg-devi
 The exit criteria are met:
 
 - every 7-smooth N ≤ 4096 is within the hard error bound 8·u·L;
-- every out-of-place codelet but one pair is vectorised, with `fmla.2d` in the release core (checked
-  in CI by `tools/check_vectorised.sh`);
+- every out-of-place codelet but one pair is vectorised, with `.2d` instructions in the release core
+  (checked in CI by `tools/check_vectorised.sh`);
 - the harness's A/A precision is within 1%.
 
 The last one took seven attempts, all kept under `results/dev/`, and most of M1's time went into
@@ -116,7 +116,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the cost model's features (41 coefficients in 9 groups), B2's DP over exact contexts with fixed
   point costs, B2⁻ and B1′-fit's structure, and `fcp_explain`
   ([planners/b2.md](planners/b2.md)). The additivity check holds on every plan of the prototypes
-  and the tests, all on train lengths; no coefficient is fitted yet.
+  and the tests, all on train lengths. The fits came later (below).
 - the plan space: the counting DP, plan enumeration by rank and the uniform draw of
   `docs/prereg.md` §6 ([planners/plan-space.md](planners/plan-space.md)). B2's minimum equals the
   least prediction over every plan at twelve small train and unlisted lengths, in both
@@ -236,11 +236,12 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the ledger reader, the seventh piece of PR E ([reader.md](reader.md)): `fcp_read` works an
   attempt out again from its ledger, refuses one whose own files differ, and writes the tables
   `fcp_gate` and `fcp_outcomes` read, under deviations 12 and 13 and as the prereg is written. It
-  also gathers E0's and T0's planning times. Rehearsals only. It is tested on attempts made on a
-  fake machine, and on files changed by hand.
+  also gathers E0's and T0's planning times. The thirteenth piece added eval mode. It is tested on
+  attempts made on a fake machine, and on files changed by hand.
 - build 2, the eighth piece of PR E ([slot.md](slot.md) §10): the preset `release-b2` links
   `fcp_slot`'s object files in the reverse of build 1's order and aligns functions to 64 bytes.
-  `tools/compare_builds.py` checks that nothing else differs. It has not run on the Mac yet.
+  `tools/compare_builds.py` checks that nothing else differs. Its first slot was S2-2, on 29 Dec
+  2026 ([prereg-provenance.md](prereg-provenance.md)).
 - eval mode's rules for starting a slot, the ninth piece of PR E ([eval.md](eval.md)): the tags,
   the order of the slots, the restart before S3, E3 and T3, `builds.tsv`, the attempts a slot may
   have, and when its times may be read
@@ -256,7 +257,7 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   time every plan ([eval.md](eval.md) §6), and `fcp_read --eval`, which writes a set's tables from
   GitHub once its times may be read ([reader.md](reader.md) §5). An E or T slot starts only on a
   list that has E0's or T0's choices ([eval.md](eval.md) §5). Tested on fakes and on a bare
-  repository in a temporary directory; nothing has run on a test length.
+  repository in a temporary directory, before anything ran on a test length.
 - the readings of the prereg that were still open, settled on 19 Dec by an adversarial review the
   author asked for ([outcomes.md](outcomes.md) §9): the outcomes' eight, the null control's nine
   conditions, the vDSP rule, the audit draw, the accuracy check's placement, and those of B3m, B4

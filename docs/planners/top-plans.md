@@ -125,8 +125,8 @@ fcp_top16 --theta THETA_FILE --out FILE [--n N]...
 ```
 
 B2's features use b2.md's constants (T₁, T₂, H, S_conf, S_page), as `fcp_prior` and `fcp_fit` do;
-the θ file holds the coefficients only. If the author decides that Stage A may move the constants
-(fit.md §4), this tool has to take the new ones too.
+the θ file holds the coefficients only. Stage A could have moved T₁ and T₂, and did not
+([fit.md](../fit.md) §2, "On run 1"), so the tool needs no others.
 
 `fcp_top16` writes the 16 plans of every train length, or of the train lengths given with `--n`, as
 a plan list that `fcp_stageb` reads ([stage-b.md](../stage-b.md) §2): comments with θ, the header
@@ -147,7 +147,7 @@ main at 90ba70a wrote Stage B's top 16 in `results/dev/stage-b-top16`:
 - `top16.tsv` is the plan list as `fcp_top16` wrote it, θ0 in its comments, and `run.tsv` its
   standard output, a line per length;
 - every one of the 160 train lengths has its 16 plans, in 381 s;
-- the searches took at most 144 steps for B1′ and 309 for B2 (at 1 237); no tree was passed
+- the searches took at most 144 steps for B1′ and 309 for B2 (at 121 501); no tree was passed
   over for having no plan, and 65 were passed over for the bytes of a plan found before, 6 of
   them at 555 179;
 - the slowest lengths were again those with a large prime factor: 75 s at 604 801, 50 s at
