@@ -66,6 +66,7 @@ than the workflow: two CI runs give its time, below the table.
 | tag `model-v1` (annotated): the model freeze | `be192e1d811720bf0a1d79314b6be53510caa831` | `a1ee076a9e747d586f49418769f5f3785ee8362b` | 2026-12-26T22:06:41Z | the `tag` workflow's run 52015660776 |
 | deviation 19 pushed (branch `m4/deviation-19`, created at `8f181db`) | — | `8f181db91ed4386e83c90ff09427fc39a0e16ae2` | 2026-12-26T22:46:09Z | activity log (branch creation) |
 | deviation 19 merged into `main` | merge `0a5507b051cc4be4dde435d4a1588d1536579f27` | `c01941b797abe28f82b5cd772cda3c7bef9bf5fe` | 2026-12-26T23:04:50Z | activity log (PR merge) |
+| deviation 20 pushed (branch `m5/deviation-20`, created at `b39074e`) | — | `b39074e9ecbb382e4bd28a27fa1dd029d40d3dc7` | 2026-12-28T00:40:29Z | activity log (branch creation) |
 
 **The rehearsals' records.** Each rehearsal attempt's start record and files, pushed by the launcher
 to `rehearsal/<series>/<slot>`, with the times from the activity log. The rule above covers them
