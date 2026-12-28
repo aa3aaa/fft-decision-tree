@@ -94,6 +94,7 @@ GitHub, and checks the ones already here against it.
 
 | Attempt | Start record | Pushed | Its files | Pushed |
 |---|---|---|---|---|
+| S1-1 | `525f910f0e5672162fd875f5399f1f0a83dd8305` | 2026-12-27T17:40:19Z | `9f7a7d5a0e9d3608eeb38536c86ffe194de74297` | 2026-12-27T19:39:26Z |
 
 **When `prereg-v1` was pushed.** At 2026-11-26T17:20:49Z by the pushing machine's clock (tagger date
 2026-11-26T17:20:47Z, also set by that machine); neither is GitHub's record. What GitHub has is the
