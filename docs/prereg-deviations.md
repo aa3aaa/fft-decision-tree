@@ -1159,3 +1159,22 @@ repository, now refuses to start one while it is on. No slot had started, and no
 installed in between: the Mac still ran macOS 26.6.2 (25G83), installed on 2 Sep 2026.
 
 **Results it can affect.** None. No test length had been timed.
+
+## 20. S1's total time was seen before S3
+
+**What changed.** §3 keeps S1 to S3 blind until S3 has ended: no time from them is shown to a
+person. On 28 Dec 2026, about five hours after attempt S1-1 had ended and been pushed, the coding
+agent that drives this work printed the attempt's `end.tsv` to see how it had ended. That file gives
+the attempt's whole wall time, and how long it waited for a quiet Mac. Reading 11 of
+[eval.md](eval.md) counts a slot's duration as blind too.
+
+**What was not seen.** No time of a length, a plan or a batch, and no ratio. The total covers every
+candidate at 158 lengths together with the waits, so it does not say which planner was faster. The
+page of push times gives much the same total: S1's start record and files were pushed 1 h 59 min
+apart.
+
+**The fix.** After an attempt, only `void.tsv` and the launcher's verdict are read until its set
+opens.
+
+**Results it can affect.** None. The code, the plans and the limits were frozen by `model-v1`, and
+nothing was changed or decided from it.
