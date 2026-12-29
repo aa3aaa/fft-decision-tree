@@ -250,10 +250,11 @@ depends on the plan:
   above N = 165 888.
 
 The temperature, the thermal level and the battery stayed where they were, so this is not
-throttling: the chip runs these plans at a lower clock, in every round. The opening sentinel
-measured under the reference in 17% of the rounds, probably after such a plan; flag 6 marked 42 of
-them, and 10 other rounds. Stage A's 25 cases missing for the clock, its largest working sets at
-2.0% to 6.2% under (`docs/stage-a.md`, Run 1), look like the same effect.
+throttling: the chip runs these plans at a lower clock, in every round. The opening sentinel was
+more than 2% under the reference in 80 of the 1 213 rounds, probably after such a plan, and in 42 of
+them it stayed there through its three retries. In 10 other rounds its time was more than 6% off
+(flag 6). Stage A's 25 cases missing for the clock, its largest working sets at 2.0% to 6.2% under
+(`docs/stage-a.md`, Run 1), look like the same effect.
 
 Run 1 cannot be fitted, and a second run under the same rules would again lose every large plan.
 §8 sets out what changed for run 2.
