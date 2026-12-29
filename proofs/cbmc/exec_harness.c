@@ -187,7 +187,26 @@ static uint32_t class_of(const fcp_op_d *op)
     return op->opcode == FCP_OP_DFT ? (is_staged(op) ? 2u : 1u) : 1u + op->opcode;
 }
 
+/* The slots have the same elements, if both are AFFINE. */
+static uint32_t same_place(const fcp_slot_d *a, const fcp_slot_d *b)
+{
+    return a->target == b->target && a->off == b->off && a->inner == b->inner &&
+           a->strides[0] == b->strides[0] && a->strides[1] == b->strides[1] &&
+           a->strides[2] == b->strides[2] && a->strides[3] == b->strides[3];
+}
+
 static struct fcp_plan plan;
+/* The plan before the loader's functions ran. */
+static struct fcp_plan given;
+
+/* What fcp_load sets before its four stages, and the executor relies on. */
+static uint32_t layout_kept(void)
+{
+    return plan.arena == given.arena && plan.blob_off == given.blob_off &&
+           plan.blob_len == given.blob_len && plan.ops_off == given.ops_off &&
+           plan.ivl_off == given.ivl_off && plan.max_ops == given.max_ops;
+}
+
 /* OPS has plans of one or two ops, and RUN of one. the_op is any op of the plan. */
 #define SOME_OPS (FCP_CBMC_PART == OPS ? 2u : 1u)
 static struct {
@@ -240,6 +259,10 @@ static load_ctx any_load(void)
     plan.arena = (uint8_t *)__CPROVER_allocate(lay.total, 0);
     plan.blob_off = lay.blob_off;
     plan.blob_len = blob_len;
+    plan.ops_off = lay.ops_off;
+    plan.ivl_off = lay.ivl_off;
+    plan.max_ops = lay.max_ops;
+    given = plan;
     return (load_ctx){&plan, 0};
 }
 
@@ -271,6 +294,8 @@ void harness(void)
         const uint32_t b = nondet_u32();
         __CPROVER_assert(limits_ok(&plan), "a plan that passes H1 to S2 meets limits_ok");
         __CPROVER_assert(b >= plan.n_buffers || buffer_ok(&plan, b), "each buffer meets buffer_ok");
+        __CPROVER_assert(plan.n_ops <= plan.max_ops, "the arena has room for the ops");
+        __CPROVER_assert(layout_kept(), "the arena's layout is as it was");
         REACHED("a plan that passes H1 to S2");
     }
 }
@@ -315,7 +340,9 @@ void harness(void)
     the_entry = (const uint32_t *)(plan.arena + plan.blob_off + entry_at);
     if (load_tables(&c) == FCP_OK) {
         __CPROVER_assert(limits_ok(&plan) && buffer_ok(&plan, b),
-                         "the rest of the plan is as it was");
+                         "the plan still meets limits_ok and buffer_ok");
+        __CPROVER_assert(layout_kept() && plan.n_ops == given.n_ops,
+                         "the arena's layout is as it was, with room for the ops");
         if (one_table < plan.n_tables) {
             const fcp_tab_d *d = &plan.tables[one_table];
             __CPROVER_assert(table_ok(&plan, one_table), "each table meets table_ok");
@@ -371,6 +398,42 @@ fcp_status prove_d1(const fcp_op_d *op, uint32_t e, uint64_t *extent)
     return nondet_u32() ? FCP_OK : FCP_E_D1_DENSE;
 }
 
+/* What load_ops was given, but for work and exec_work_elems. */
+static uint32_t plan_kept(void)
+{
+    uint32_t ok = plan.n == given.n && plan.flags == given.flags &&
+                  plan.work_elems == given.work_elems && plan.n_buffers == given.n_buffers &&
+                  plan.n_tables == given.n_tables && plan.n_ops == given.n_ops;
+    for (uint32_t b = 0; b < FCP_MAX_BUFFERS; ++b) {
+        ok = ok && plan.buffers[b].kind == given.buffers[b].kind &&
+             plan.buffers[b].len == given.buffers[b].len &&
+             plan.buffers[b].work_off == given.buffers[b].work_off;
+    }
+    for (uint32_t t = 0; t < FCP_MAX_TABLES; ++t) {
+        ok = ok && plan.tables[t].kind == given.tables[t].kind &&
+             plan.tables[t].flags == given.tables[t].flags &&
+             plan.tables[t].len == given.tables[t].len &&
+             plan.tables[t].bound == given.tables[t].bound &&
+             plan.tables[t].data == given.tables[t].data;
+    }
+    return ok;
+}
+
+static uint32_t slot_kept(const fcp_slot_d *a, const fcp_slot_d *b)
+{
+    return a->kind == b->kind && a->index == b->index && same_place(a, b);
+}
+
+/* The corners are of the op as it was when load_ops asked for them. */
+static uint32_t op_kept(const fcp_op_d *a, const fcp_op_d *b)
+{
+    return a->opcode == b->opcode && a->radix == b->radix && a->op_flags == b->op_flags &&
+           a->counts[0] == b->counts[0] && a->counts[1] == b->counts[1] &&
+           a->counts[2] == b->counts[2] && a->counts[3] == b->counts[3] &&
+           slot_kept(&a->dst, &b->dst) && slot_kept(&a->src, &b->src) &&
+           slot_kept(&a->aux, &b->aux);
+}
+
 void harness(void)
 {
     struct fcp_plan any_plan;
@@ -390,10 +453,14 @@ void harness(void)
         corner[i] = nondet_u64();
         corner_bad[i] = nondet_u32();
     }
+    given = plan;
     load_ctx c = {&plan, 0};
     if (load_ops(&c) == FCP_OK) {
         const load_schema sh = load_schema_of(the_op->opcode, the_op->radix, the_op->op_flags);
         __CPROVER_assert(op_ok(&plan, the_op, corner), "an op that passes O1 to D3 meets op_ok");
+        __CPROVER_assert(plan_kept() && layout_kept() && op_kept(&arena.ops[0], &any_op) &&
+                             op_kept(&arena.ops[1], &another_op),
+                         "the plan and its ops are as they were");
         __CPROVER_assert(!corner_bad[0] && (sh.e[1] == 0u || !corner_bad[1]) &&
                              (sh.aux == LOAD_AUX_NO || !corner_bad[2]),
                          "no corner of an accepted op overflows");
@@ -536,7 +603,7 @@ static void any_plan(void)
     plan.blob_len = blob_len;
     plan.ops_off = lay.ops_off;
     plan.exec_work_elems = plan.work_elems + (nondet_u32() ? FCP_STAGE_ELEMS : 0u);
-    __CPROVER_assume(plan_ok(&plan) && plan.n_ops <= lay.max_ops); /* fcp_load tests the second */
+    __CPROVER_assume(plan_ok(&plan) && plan.n_ops <= lay.max_ops); /* PLAN, TABLES */
 }
 #endif
 
@@ -602,6 +669,13 @@ void harness(void)
                          "a stage block lies past the plan's SCRATCH, in the work area");
     }
 
+    const uint64_t at = nondet_u64();
+    const exec_rslot plain_r = {.s = r, .ix = {.len = 0, .v = 0}, .indexed = 0};
+    const exec_wslot plain_w = {
+        .s = {.len = 0, .re = 0, .im = 0}, .ix = {.len = 0, .v = 0}, .indexed = 0};
+    __CPROVER_assert(exec_elem_r(&plain_r, at) == at && exec_elem_w(&plain_w, at) == at,
+                     "an AFFINE element is at its address");
+
     const uint32_t t = nondet_u32();
     if (t < plan.n_tables) {
         const fcp_tab_d *d = &plan.tables[t];
@@ -632,17 +706,36 @@ void harness(void)
 }
 #endif
 
-#if FCP_CBMC_PART == TOP
+#if FCP_CBMC_PART == TOP || FCP_CBMC_PART == RUN
+/* The arguments of the call. */
 static exec_ctx args;
+
+static uint32_t of_the_call(const exec_ctx *c)
+{
+    return c->pl == &plan && c->n == plan.n && c->n == args.n && c->in_re == args.in_re &&
+           c->in_im == args.in_im && c->out_re == args.out_re && c->out_im == args.out_im &&
+           c->work_elems == args.work_elems && c->work_elems >= plan.exec_work_elems &&
+           c->work_re == args.work_re && c->work_im == args.work_im;
+}
+#endif
+
+#if FCP_CBMC_PART == TOP
+static uint32_t is_aligned(const double *p)
+{
+    return (uintptr_t)p % 8u == 0u;
+}
 
 static void any_op_runs(const exec_ctx *c, const fcp_op_d *op)
 {
-    __CPROVER_assert(c->pl == &plan && c->n == plan.n && c->n == args.n && c->in_re == args.in_re &&
-                         c->in_im == args.in_im && c->out_re == args.out_re &&
-                         c->out_im == args.out_im && c->work_elems == args.work_elems &&
-                         c->work_elems >= plan.exec_work_elems && c->work_re == args.work_re &&
-                         c->work_im == args.work_im,
+    __CPROVER_assert(of_the_call(c),
                      "an op runs on the caller's arrays, which have the plan's lengths");
+    __CPROVER_assert(c->in_re != NULL && c->in_im != NULL && c->out_re != NULL &&
+                         c->out_im != NULL &&
+                         (c->work_elems == 0u || (c->work_re != NULL && c->work_im != NULL)),
+                     "no array that an op runs on is NULL");
+    __CPROVER_assert(is_aligned(c->in_re) && is_aligned(c->in_im) && is_aligned(c->out_re) &&
+                         is_aligned(c->out_im) && is_aligned(c->work_re) && is_aligned(c->work_im),
+                     "the arrays that an op runs on are aligned");
     const uint64_t at = (uint64_t)__CPROVER_POINTER_OFFSET(op) - plan.ops_off;
     __CPROVER_assert(__CPROVER_same_object(op, plan.arena) && at % sizeof(fcp_op_d) == 0u &&
                          at / sizeof(fcp_op_d) < plan.n_ops && __CPROVER_r_ok(op, sizeof(fcp_op_d)),
@@ -667,10 +760,11 @@ void prove_elementwise(const exec_ctx *c, const fcp_op_d *op)
     any_op_runs(c, op);
 }
 
-/* An array of n elements, or NULL. */
+/* An array of n elements at any byte of an object, or NULL. No part of TOP reads an element. */
 static double *array_or_null(uint64_t n)
 {
-    return nondet_u32() ? doubles(n) : NULL;
+    uint8_t *object = __CPROVER_allocate(n * sizeof(double) + 7u, 0);
+    return nondet_u32() ? (double *)(object + (nondet_u32() & 7u)) : NULL;
 }
 
 void harness(void)
@@ -717,10 +811,18 @@ uint64_t prove_addr(const fcp_slot_d *s, const exec_inv *v, uint64_t j)
     return a;
 }
 
+/* An array is asked for with the call's own arguments, for the slot of the op that names it. */
+static void any_span(const exec_ctx *c, uint32_t named)
+{
+    __CPROVER_assert(of_the_call(c), "an array is one of the call's");
+    __CPROVER_assert(named, "an array is the one that the op's slot names");
+}
+
 /* SPANS: an array of exactly the length that the buffer or the table declares. */
 exec_wspan prove_write_span(const exec_ctx *c, uint32_t id)
 {
     __CPROVER_assert(id < plan.n_buffers && id != FCP_BUF_IN, "DST is a buffer and not IN");
+    any_span(c, id == the_op->dst.target);
     const uint64_t len = plan.buffers[id].len;
     return (exec_wspan){.len = len, .re = doubles(len), .im = doubles(len)};
 }
@@ -728,6 +830,8 @@ exec_wspan prove_write_span(const exec_ctx *c, uint32_t id)
 exec_rspan prove_read_span(const exec_ctx *c, uint32_t id)
 {
     __CPROVER_assert(id < plan.n_buffers, "a slot that is read names a buffer");
+    any_span(c, (schema.e[1] != 0u && id == the_op->src.target) ||
+                    (schema.aux == LOAD_AUX_BUFFER && id == the_op->aux.target));
     const uint64_t len = plan.buffers[id].len;
     return (exec_rspan){.len = len, .re = doubles(len), .im = doubles(len)};
 }
@@ -736,6 +840,7 @@ exec_rspan prove_table_span(const exec_ctx *c, uint32_t t)
 {
     __CPROVER_assert(t < plan.n_tables && plan.tables[t].kind == FCP_TAB_COMPLEX,
                      "AUX names a COMPLEX table");
+    any_span(c, schema.aux == LOAD_AUX_TABLE && t == the_op->aux.target);
     const uint64_t len = plan.tables[t].len;
     return (exec_rspan){.len = len, .re = doubles(len), .im = doubles(len)};
 }
@@ -744,6 +849,8 @@ exec_ispan prove_index_span(const exec_ctx *c, uint32_t t)
 {
     __CPROVER_assert(t < plan.n_tables && plan.tables[t].kind == FCP_TAB_INDEX_U32,
                      "an INDEXED slot names an INDEX_U32 table");
+    any_span(c, (the_op->dst.kind == FCP_SLOT_INDEXED && t == the_op->dst.index) ||
+                    (the_op->src.kind == FCP_SLOT_INDEXED && t == the_op->src.index));
     const uint64_t len = plan.tables[t].len;
     return (exec_ispan){.len = len, .v = (const uint32_t *)__CPROVER_allocate(4u * len, 0)};
 }
@@ -817,6 +924,8 @@ int fcp_codelet_run(uint32_t radix, uint32_t tw, uint32_t inverse, uint32_t in_p
                          "a staged run has room in its twiddles");
         REACHED("a staged codelet");
     } else {
+        __CPROVER_assert(in_place == same_place(&op->dst, &op->src),
+                         "a run is in place exactly when SRC's elements are DST's");
         __CPROVER_assert(run->ys == op->dst.strides[0] && run->yj == op->dst.inner &&
                              batch[0] + inner[0] < run->ylen,
                          "a run has room in DST");
@@ -873,9 +982,17 @@ void harness(void)
     double *work_re = doubles(work);
     double *work_im = doubles(work);
     const uint32_t in_place = (plan.flags & FCP_PLAN_IN_PLACE) != 0u;
-    const fcp_status s =
-        fcp_execute(&plan, n, in_place ? out_re : doubles(n), in_place ? out_im : doubles(n),
-                    out_re, out_im, work, work_re, work_im);
+    args = (exec_ctx){.pl = &plan,
+                      .n = n,
+                      .in_re = in_place ? out_re : doubles(n),
+                      .in_im = in_place ? out_im : doubles(n),
+                      .out_re = out_re,
+                      .out_im = out_im,
+                      .work_elems = work,
+                      .work_re = work_re,
+                      .work_im = work_im};
+    const fcp_status s = fcp_execute(&plan, args.n, args.in_re, args.in_im, args.out_re,
+                                     args.out_im, args.work_elems, args.work_re, args.work_im);
     __CPROVER_assert(s != FCP_E_INTERNAL, "every accepted op has its executor");
     if (s == FCP_OK) {
         REACHED("the op has run");

@@ -329,6 +329,9 @@ bytes. What it does not show:
 every size the format allows ([guarantee.md](guarantee.md) has the claim and the parts). What it
 does not show:
 
+- **The parts are fitted together by hand.** What one part assumes, another must prove, and no tool
+  checks that every assumption has its proof. The first version of the harness lacked some, such as
+  that no array is NULL; they were found by reading, and each now has its assertion and a mutant.
 - **Two steps between the parts are read, not proven.** One is that `fcp_load` calls `load_header`,
   `load_buffers`, `load_tables` and `load_ops` in order, on the arena that `load_layout_for` lays
   out. A part for it was tried: the arena as one array of bytes with the plan in it did not finish
@@ -361,7 +364,7 @@ does not show:
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 20 of the loader and the executor and 4 of the codelets. Each
+- **The mutants are chosen by hand**: 31 of the loader and the executor and 4 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. The tool
   has no self-tests. An edit that does not fit the file, or a loop that it does not know, stops it.
 

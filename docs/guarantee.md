@@ -138,14 +138,14 @@ other part proves it can return.
 | Part | What it runs | What it proves |
 |---|---|---|
 | PRODUCT | C's 64-bit product | for i ≤ m ≤ 2^28 and s ≤ 2^28, m·s does not overflow and i·s ≤ m·s |
-| PLAN | `load_header`, `load_buffers` | H3, B1 and S1 hold of an accepted plan: every buffer has its length in the caller's arrays |
-| TABLES | `load_tables` | T1, T2 and T3 hold of every table: its data is aligned and in the blob, and every index entry is below its bound, also after T4 has put its marks in and taken them out |
-| OPS | `load_ops`, for any op of a plan of one or two | O1 to O4 and D3 hold of an accepted op |
+| PLAN | `load_header`, `load_buffers` | H3, B1 and S1 hold of an accepted plan: every buffer has its length in the caller's arrays; the arena has room for the ops, and its layout stays as it was |
+| TABLES | `load_tables` | T1, T2 and T3 hold of every table: its data is aligned and in the blob, and every index entry is below its bound, also after T4 has put its marks in and taken them out; what PLAN proves still holds |
+| OPS | `load_ops`, for any op of a plan of one or two | O1 to O4 and D3 hold of an accepted op; the ops and the rest of the plan stay as they were |
 | CORNER | `load_max_corner`, `exec_addr` | no address of an invocation is above the max corner that O3 compares with the length |
-| SPANS | the functions that give an op its arrays | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length |
+| SPANS | the functions that give an op its arrays and elements | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length; an AFFINE element is at its address, and an INDEXED one where the table's entry says |
 | ROOTS | `exec_generic` | every root it reads is in the table |
-| TOP | `fcp_execute`, with any number of ops | it runs only on a loaded plan, with the plan's lengths, and only the plan's ops |
-| RUN | `fcp_execute` on one accepted op, for each of the six kinds | every element is in its array, and every codelet gets arrays with room for its run |
+| TOP | `fcp_execute`, with any number of ops | it runs only on a loaded plan, on aligned arrays of the plan's lengths, and only the plan's ops |
+| RUN | `fcp_execute` on one accepted op, for each of the six kinds | every array is the one that the slot names, every element is in its array, and every codelet gets arrays with room for its run |
 | INDEX | the form that every index in the codelets has | below the length, for a run with room |
 | codelets | each of the 84, through the dispatcher | it uses only such indices, each with the right slot's array and strides |
 

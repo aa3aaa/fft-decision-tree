@@ -36,7 +36,7 @@ Three kinds of run must each give the answer they expect:
 
 Products of two 28-bit fields, and a sum of five of them, are too much for a SAT solver, so PRODUCT and
 CORNER go to z3, which reads 64-bit arithmetic as integers (INTEGER). The other parts go to CaDiCaL,
-and TABLES goes there a slice of its properties at a time (SLICES).
+and TABLES and OPS go there a slice of their properties at a time (SLICES).
 
 CC is the C compiler used to preprocess (default clang), CBMC, GOTO_CC, GOTO_INSTRUMENT and Z3 the
 tools (default cbmc, goto-cc, goto-instrument, z3). A run takes at most 3 GB.
@@ -108,8 +108,8 @@ LOOPS = [
     (r"harness\.0", r"i < 3u;", 4),
     (r"harness\.0", r"d < FCP_MAX_DIMS;", 5),
     (r"any_terms\.0", r"k < FCP_CORNER_TERMS;", 6),
-    (r"plan_ok\.0", r"b < FCP_MAX_BUFFERS;", 17),
-    (r"plan_ok\.1", r"t < FCP_MAX_TABLES;", 65),
+    (r"plan_(ok|kept)\.0", r"b < FCP_MAX_BUFFERS;", 17),
+    (r"plan_(ok|kept)\.1", r"t < FCP_MAX_TABLES;", 65),
     (r"load_corner_u64\.0", r"^FCP_DEFINE_CORNER\(", 6),
     (r"load_max_corner\.0", r"d < FCP_MAX_DIMS;", 5),
     (r"load_le\.0", r"k > 0;", 5),  # the four bytes of an entry, in SPANS
@@ -187,13 +187,18 @@ CONTRACTS = {
     ]},
 }
 
-# TABLES is solved a slice of its properties at a time: all at once they take many minutes.
+# These parts are solved a slice of their properties at a time: all at once TABLES takes many minutes,
+# and OPS over 4 GB.
+SLICES = {"TABLES": ("T1 and T2", "T3", "T4, its invariants", "T4, the rest", "the rest"),
+          "OPS": ("what it leaves alone", "the rest")}
 TABLE_LOOP = "for (uint32_t t = 0; t < pl->n_tables; ++t) {"
-SLICES = ("T1 and T2", "T3", "T4, its invariants", "T4, the rest", "the rest")
+OPS_KEPT = "the plan and its ops are as they were"
 
 
-def slice_of(p, starts):
-    """The slice of a property of TABLES. starts: the lines of load_tables's four loops over the tables."""
+def slice_of(part, p, starts):
+    """The slice of a property. starts: the lines of load_tables's four loops over the tables."""
+    if part == "OPS":
+        return SLICES[part][p["description"] != OPS_KEPT]
     where = p["sourceLocation"]
     if where.get("function") != "load_tables":
         return "the rest"
@@ -224,6 +229,11 @@ MUTANTS = [
     ("S1 forgets the buffer's length", "PLAN", 0, "load.c",
      "if ((uint64_t)b->work_off + b->len > pl->work_elems) {", "if (b->work_off > pl->work_elems) {",
      "each buffer meets buffer_ok"),
+    ("H4 forgets the ops", "PLAN", 0, "load.c",
+     "want += (uint64_t)FCP_OP_BYTES * no;", "want += no;", "the arena has room for the ops"),
+    ("the header moves the op records", "PLAN", 0, "load.c",
+     "    pl->n_ops = no;\n", "    pl->n_ops = no;\n    pl->ops_off = off_data;\n",
+     "the arena's layout is as it was"),
     ("T2 lets the data pass the blob's end", "TABLES", 0, "load.c",
      "&end) || end > pl->blob_len) {", "&end)) {", KEPT, "T1 and T2"),
     ("T3 lets an entry be the bound", "TABLES", 0, "load.c",
@@ -231,6 +241,9 @@ MUTANTS = [
      KEPT, "T3"),
     ("T4 leaves its marks", "TABLES", 0, "load.c",
      "base[4u * k + 3u] & 0x7Fu", "base[4u * k + 3u] & 0xFFu", KEPT, "T4, its invariants"),
+    ("the tables move the op records", "TABLES", 0, "load.c",
+     "    if (cursor != pl->blob_len) {\n", "    pl->ops_off = cursor;\n    if (cursor != pl->blob_len) {\n",
+     "the arena's layout is as it was, with room for the ops", "the rest"),
     ("O2 lets an INDEXED slot name a COMPLEX table", "OPS", 0, "load.c",
      "return s->index < pl->n_tables && pl->tables[s->index].kind == FCP_TAB_INDEX_U32;",
      "return s->index < pl->n_tables;", "an op that passes O1 to D3 meets op_ok"),
@@ -238,6 +251,8 @@ MUTANTS = [
      "if (bad || hi >= load_slot_limit(pl, slots[i], is_table)) {",
      "if (bad || hi > load_slot_limit(pl, slots[i], is_table)) {",
      "an op that passes O1 to D3 meets op_ok"),
+    ("W(P) lands in the plan's length", "OPS", 0, "load.c",
+     "    pl->work = work;\n", "    pl->n = (uint32_t)work;\n", OPS_KEPT),
     ("the corner leaves out the last element", "CORNER", 0, "load.c",
      "count[FCP_MAX_DIMS] = e;", "count[FCP_MAX_DIMS] = 1;", "a term of the corner"),
     ("an address uses another dimension's stride", "CORNER", 0, "exec.c",
@@ -249,15 +264,37 @@ MUTANTS = [
     ("an INDEXED DST takes the table's first entry", "SPANS", 0, "exec.c",
      "return w->indexed ? w->ix.v[q] : q;", "return w->indexed ? w->ix.v[0] : q;",
      "an INDEXED element is the table's entry"),
+    ("an AFFINE SRC is read one element late", "SPANS", 0, "exec.c",
+     "return r->indexed ? r->ix.v[q] : q;", "return r->indexed ? r->ix.v[q] : q + 1u;",
+     "an AFFINE element is at its address"),
+    ("an AFFINE DST is written one element late", "SPANS", 0, "exec.c",
+     "return w->indexed ? w->ix.v[q] : q;", "return w->indexed ? w->ix.v[q] : q + 1u;",
+     "an AFFINE element is at its address"),
     ("the root's index reaches r", "ROOTS", 0, "exec.c", "if (m >= r) {", "if (m > r) {", KEPT),
     ("the stage blocks are not asked for", "TOP", 0, "exec.c",
      "work_elems < pl->exec_work_elems", "work_elems < pl->work_elems",
      "only a loaded plan with its own lengths runs"),
+    ("a NULL array is let through", "TOP", 0, "exec.c",
+     "if (in_re == NULL || in_im == NULL || out_re", "if (in_re == NULL || out_re",
+     "no array that an op runs on is NULL"),
+    ("an array may be aligned to 4 bytes", "TOP", 0, "exec.c",
+     "if (p[k] % 8u != 0u) {", "if (p[k] % 4u != 0u) {", "the arrays that an op runs on are aligned"),
     ("one op too many runs", "TOP", 0, "exec.c",
      "for (uint32_t k = 0; k < pl->n_ops; ++k) {", "for (uint32_t k = 0; k <= pl->n_ops; ++k) {",
      "an op that runs is one of the plan's"),
     ("a run is one element longer than its array", "RUN", 1, "exec.c",
      ".ylen = y.len - yo,", ".ylen = y.len - yo + 1u,", "DST's arrays have the run's length"),
+    ("DST's array is SRC's buffer", "RUN", 1, "exec.c",
+     "exec_wspan y = exec_write_span(c, op->dst.target);",
+     "exec_wspan y = exec_write_span(c, op->src.target);", "an array is the one that the op's slot names"),
+    ("SRC is read with other arrays than the call's", "RUN", 1, "exec.c",
+     "    exec_rspan x = exec_read_span(c, op->src.target);\n",
+     "    exec_ctx other = *c;\n    other.in_re = c->work_re;\n"
+     "    exec_rspan x = exec_read_span(&other, op->src.target);\n", "an array is one of the call's"),
+    ("a DFT with two offsets runs in place", "RUN", 1, "exec.c",
+     "op->dst.target == op->src.target && op->dst.off == op->src.off &&",
+     "op->dst.target == op->src.target &&",
+     "a run is in place exactly when SRC's elements are DST's"),
     ("i1 passes its count", "RUN", 1, "exec.c",
      "iv.i[1] < op->counts[1]; ++iv.i[1]) {\n                const uint64_t yo",
      "iv.i[1] <= op->counts[1]; ++iv.i[1]) {\n                const uint64_t yo",
@@ -561,11 +598,12 @@ def prove(job, tmp):
     if (kind != "proof" or "slice" in job) and not whole:  # NO_BODY is not in the list of properties
         every = properties_of(goto, checks)
         if "slice" in job:
-            lines = read(os.path.join(d, "load.c")).split("\n")
+            path = os.path.join(d if part in APART else CORE, "load.c")
+            lines = read(path).split("\n")
             starts = [k for k, line in enumerate(lines, 1) if line.strip() == TABLE_LOOP]
             if len(starts) != 4:
                 raise RuntimeError("load_tables has %d loops over the tables, not 4" % len(starts))
-            every = [p for p in every if slice_of(p, starts) == job["slice"]]
+            every = [p for p in every if slice_of(part, p, starts) == job["slice"]]
         if kind == "reach":
             every = [p for p in every if p["description"].startswith("reach: ")]
         elif kind == "mutant":
@@ -599,8 +637,8 @@ def jobs_of(only, parts):
             job = {"kind": kind, "part": part, "class": c, "name": part, "want": REACH.get(part)}
             if part == "RUN":
                 job.update(name="RUN, %s" % CLASSES[c], want=REACH["RUN %d" % c])
-            if part == "TABLES" and kind == "proof":
-                jobs += [dict(job, slice=s, name="TABLES, %s" % s) for s in SLICES]
+            if part in SLICES and kind == "proof":
+                jobs += [dict(job, slice=s, name="%s, %s" % (part, s)) for s in SLICES[part]]
             else:
                 jobs.append(job)
     jobs += [{"kind": "proof", "part": "codelet", "codelet": k, "name": codelet_name(*k)} for k in codelets]
