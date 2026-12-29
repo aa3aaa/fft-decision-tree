@@ -9,7 +9,9 @@
 #   - each fuzz_canary_core_<probe> must die with its own UBSan report from the core's planted
 #     bugs (core/san_probe.c), which proves each UBSan group reached the core;
 #   - every member of the core archive must reference __asan_init, and every member with code the
-#     libFuzzer coverage hook, because the other canaries are separate translation units.
+#     libFuzzer coverage hook, because the other canaries are separate translation units. The
+#     archive must also hold a hook on a comparison (trace-cmp), which tells libFuzzer the values
+#     compared.
 # Every other target must run clean, and fuzz_load must have got somewhere: its log has to show that
 # fcp_load returned the status of every rule but W1, and that at least one input in a hundred was a
 # plan that ran. Its seeds are valid plans, so each rejection is one that the fuzzer found. W1 needs a
@@ -48,6 +50,10 @@ export ASAN_OPTIONS UBSAN_OPTIONS
 status=0
 "$root/tools/check_instrumented.sh" "$build/core/libfcp_core.a" __asan_init \
     code:__sanitizer_cov_8bit_counters_init || status=1
+if ! nm -u "$build/core/libfcp_core.a" 2>/dev/null | grep -q -E '__sanitizer_cov_trace_(const_)?cmp[1248]$'; then
+    echo "FAIL $build/core/libfcp_core.a has no hook on a comparison: it was built without trace-cmp"
+    status=1
+fi
 
 for c in fuzz_canary fuzz_canary_ubsan fuzz_canary_core_add fuzz_canary_core_inc \
     fuzz_canary_core_narrow fuzz_canary_core_shl1; do
