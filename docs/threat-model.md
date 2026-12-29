@@ -73,6 +73,16 @@ Each of these comes from the attacker model above.
   loader and the executor, the test that fails when it is broken, or why none can. And
   `docs/rule-witnesses.tsv` shows, for each of the loader's tests, the golden blobs that would break
   the guarantee if that test were gone.
+- **Judged by harm, not by rule.** `core_tests/field_sweep.c` asks of each plan that loads whether it
+  can do harm. It lists every element that each op touches, from the blob alone, and shares no
+  method with the loader: no hulls, no intervals, no sorted strides. It takes small plans of every
+  kind of op and slot, and one op of each shape in the golden blobs, and gives every field, and
+  every two fields at once, their boundary values: 210 million blobs, of which 1.48 million load.
+  None does harm. `ctest -R field_sweep` runs all of it in the plain builds, and a sixteenth in the
+  ASan/UBSan and `-fbounds-safety` builds. `tools/field_sweep_control.py` weakens a rule in nine
+  ways that the C driver and the access monitor do not notice, and the sweep must find each. Its
+  limits: it lists plans of at most 2 048 elements and 8 192 element-steps, changes one op at a
+  time, and does not try three wrong fields at once.
 - **An opaque plan type.** `fcp_plan` is an incomplete type, so a caller cannot cast arbitrary
   memory into a "verified" plan.
 - **A loaded plan is only read.** `fcp_execute` writes to neither the plan nor its arena, and the

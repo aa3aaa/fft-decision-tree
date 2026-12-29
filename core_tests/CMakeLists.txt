@@ -76,6 +76,33 @@ if(NOT (FCP_SANITIZE OR FCP_MSAN OR FCP_FUZZ OR FCP_BOUNDS_SAFETY))
     ENVIRONMENT "TSAN_OPTIONS=abort_on_error=0")
 endif()
 
+# fcp_load against a list of every element that a plan touches (field_sweep.c), in four parts. The
+# plain builds run all of it, on the core a further time at -O2: a Debug core would take minutes. The
+# sanitizer and -fbounds-safety builds run a sixteenth of it on their own core.
+if(NOT (FCP_MSAN OR FCP_FUZZ))
+  add_executable(field_sweep field_sweep.c)
+  target_include_directories(field_sweep PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  target_compile_options(field_sweep PRIVATE ${FCP_WARNINGS} -Wstrict-prototypes -O2)
+  if(FCP_SANITIZE OR FCP_BOUNDS_SAFETY)
+    target_link_libraries(field_sweep PRIVATE fcp_core)
+    set(_of 64)
+  else()
+    add_library(fcp_core_swept OBJECT ${_srcs})
+    target_include_directories(fcp_core_swept PRIVATE ${PROJECT_SOURCE_DIR}/include)
+    target_compile_options(fcp_core_swept PRIVATE $<TARGET_PROPERTY:fcp_core,COMPILE_OPTIONS> -O2)
+    target_sources(field_sweep PRIVATE $<TARGET_OBJECTS:fcp_core_swept>)
+    set(_of 4)
+    # What the sweep is for: holes in fcp_load that the other tests do not see.
+    add_test(NAME field_sweep_control
+      COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/field_sweep_control.py
+        ${PROJECT_BINARY_DIR})
+  endif()
+  foreach(_k RANGE 3)
+    add_test(NAME field_sweep_${_k}
+      COMMAND field_sweep ${CMAKE_CURRENT_SOURCE_DIR}/golden ${_k} ${_of})
+  endforeach()
+endif()
+
 # Null controls for the sanitizer builds: a planted bug per sanitizer that must be reported, and a
 # check that the core archive itself (not only the test binaries) carries the instrumentation.
 set(_fcp_canary_env "ASAN_OPTIONS=abort_on_error=0:detect_leaks=0"
