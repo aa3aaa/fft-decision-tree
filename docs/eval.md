@@ -312,6 +312,13 @@ finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the
   committed on `main`.
 - **Between slots**, `fcp_launch --eval --status` says what may start next, and why the rest may
   not.
+- **One command opens a set** (steps 5, 7 to 9, 11, 13, 14 and 16), from a checkout of `main`:
+  `python3 -I eval/open_set.py --bin BUILD SET`, with S, E0, E, T0 or T for `SET` and `model-v1`'s
+  `build/release` for `BUILD`. For S, E and T it makes the tables, the reports, the figures and the
+  README. For E0 and T0 it makes the tables and the next list, and checks the list; the checkout
+  must be clean and on a commit of GitHub's `main`, so the last set's commit is merged first. It
+  moves everything into `results/eval/` at the end, so a step that fails changes nothing. The
+  commit, the push and the tag stay with the author.
 - **The tags must be on GitHub** (`git push origin TAG`). A tag on the Mac alone does not count.
 - **After every tag, start record and attempt pushed**, its commit and push time go into
   `docs/prereg-provenance.md` within a day (`docs/prereg.md` §0), never while an attempt runs.
@@ -378,3 +385,13 @@ A change to a frozen file before `model-v1` is a reason to run it again.
 after the tag. `eval/reports.py` made all 20 reports that the first two runs had made by hand, byte
 for byte. `eval/provenance.py` gave the 61 attempts their rows, and the 122 push times in them were
 the ones the hook had kept.
+
+**The fourth run**, on 29 Dec 2026, was again on `4a705cc`, for `eval/open_set.py` and for the
+README's section, which only made-up tables had tested. The command opened each of the five sets
+when its turn came, and the slots ran from the lists that it made. The tables of S and E0 and all of
+S's reports were, byte for byte, the ones that the steps by hand had made. It found two things, both
+mended before a set was opened:
+- E0 was read for a minute, and then refused because the checkout's commit was not on GitHub's
+  `main`. The command now checks that first.
+- The README called an interval "−0.1% to 0.0%, which does not contain 0". An end that is not 0 now
+  has enough digits to show it. The sentences are the same.

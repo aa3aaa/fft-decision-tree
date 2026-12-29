@@ -316,3 +316,5 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
 - the README's results, before there are any: `eval/readme.py` writes them from the reports, and its
   sentences for every verdict, of either sign, were pushed before the first slot started
   ([figures.md](figures.md) §1).
+- one command that opens a set ([eval.md](eval.md) §10): `eval/open_set.py` runs the reader, the
+  reports, the figures and the README's results in order, or the list of the next three slots.

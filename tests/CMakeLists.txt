@@ -252,8 +252,9 @@ gtest_discover_tests(fcp_outcomes_tests DISCOVERY_MODE PRE_TEST)
 add_test(NAME plot_draws_the_reports
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/plot_test.py
           $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
-# The evaluation's tools (docs/eval.md section 10): a set's reports, the provenance rows, and the
-# README's results. The last also checks this checkout's own README against results/eval/.
+# The evaluation's tools (docs/eval.md section 10): a set's reports, the provenance rows, the
+# README's results, and the command that opens a set. eval_readme_is_current checks this checkout's
+# own README against results/eval/.
 add_test(NAME eval_reports_of_a_set
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_reports_test.py
           $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
@@ -261,6 +262,9 @@ add_test(NAME eval_provenance_rows
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_provenance_test.py)
 add_test(NAME eval_readme_results
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_readme_test.py
+          $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
+add_test(NAME eval_open_set_in_order
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_open_set_test.py
           $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
 add_test(NAME eval_readme_is_current
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/eval/readme.py --check)
