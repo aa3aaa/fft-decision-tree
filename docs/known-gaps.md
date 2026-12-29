@@ -209,7 +209,8 @@ corpus. What they leave open:
   every input that was tried.
 - **The bound on the loader's work is measured, not proven**: at most 32 accesses for each byte of the
   blob, and the looks at intervals that `docs/format.md` §6 states, on those blobs and on one plan of 1024
-  ops that is built to need the most.
+  ops that is built to need the most. The 32 is not a limit for every plan: `load_sets_add` writes
+  back each interval that it keeps, at every call, so a plan of more ops can need more.
 
 ## Fuzzing (M3)
 
@@ -337,13 +338,21 @@ parts). What it does not show:
   checks that every assumption has its proof. The first version of the harness lacked some, such as
   that no array is NULL, and an independent review found more. Each now has its assertion and a
   mutant.
-- **Two steps are read, not proven**, both about the executor. One is that it writes nothing to the
-  plan or the op outside its loops, and that no function of it which a stand-in replaces writes more
-  than the stand-in. They get the plan and the op as `const`, and `-Wcast-qual -Werror` sees to it:
-  each of four planted writes to the plan, the op or the counters needs a cast that the build
-  refuses. For the loader's functions that a stand-in replaces, the parts about them prove what they
-  write. The other step is that a running op does not change the arena: FRAME proves that its loops
-  write only DST's arrays and the stage blocks, and the contract keeps these apart from the arena.
+- **Three steps are read, not proven**, all about the executor. One is that an INDEXED slot takes
+  its entries from its own index table. The next is that the executor writes nothing to the plan or
+  the arena outside its loops, and that no function of it which a stand-in replaces writes more than
+  the stand-in. `const` and `-Wcast-qual -Werror` refuse the plain ways to do so, but not a write
+  through the plan's pointer to the arena, whose bytes are not `const`, nor a cast by way of
+  `uintptr_t`. For the loader's functions that a stand-in replaces, the parts about them prove what
+  they write. The last step is that a running op does not change the arena: FRAME proves that its
+  loops write only DST's arrays and the stage blocks, and the contract keeps these apart from the
+  arena.
+- **Faults that the tool does not see yet.** A third review planted faults in the executor, in the
+  steps above, that pass every part. Two of them make the real core write outside its arrays, or
+  crash, on a plan that it accepts: DST's entries taken from SRC's index table when the two have one
+  length, and a write to the index table by the function that hands it out. The core has neither,
+  and the tests and the monitor run it as it is. But this proof alone would not catch a change that
+  put one in.
 - **Parts of the arena are objects of their own.** The arena as one array of bytes, with the plan
   and the ops in it, does not fit in memory. So the plan is an object apart from the arena, and so
   are the record and the word of `raw_ok` that DECODE writes, the op that OPS reads, and the
@@ -356,10 +365,11 @@ parts). What it does not show:
   224 bytes that the loops end.
 - **A line that runs is not every case of it.** The tool checks that each line of the loader runs in
   some part, but for two that never do. An assumption that hides a whole line is seen. One that only
-  leaves out some values on a line is not, unless a mutant or a reader finds it. Three such
-  things were found by reading, before the claim about the loader was made. TABLES took a blob of 4
-  bytes or more for granted, and CORNER the caps of O1, and no part asserted them. And that no byte
-  of the arena changes was asserted of accepted plans only. All three held, and are asserted now.
+  leaves out some values on a line is not, unless a mutant or a reader finds it. Four such
+  things were found, by reading and by a review, before the claim about the loader was made. TABLES
+  took a blob of 4 bytes or more for granted, CORNER the caps of O1, and OPS that the ops are
+  decoded before they are read, and no part asserted them. And that no byte of the arena changes was
+  asserted of accepted plans only. All four held, and are asserted now.
 - **One op, or one table, stands for each.** OPS takes any op of the plan, chosen before `load_ops`
   runs. The loops over the ops have invariants that CBMC proves, from the first op to the last, and
   O1 to W1 pass over every op but the one, so the accesses that they make for an op are seen in the
@@ -396,7 +406,7 @@ parts). What it does not show:
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 78 of the loader and the executor and 5 of the codelets. Each
+- **The mutants are chosen by hand**: 80 of the loader and the executor and 5 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. An
   edit that does not fit the file, or a loop that the tool does not know, stops it. The tool has no
   self-tests, but one of the codelets' mutants shows that its check of their text stops it.
