@@ -357,14 +357,13 @@ does not show:
   back the file, and that no index of the codelets is left out.
 - **One check is not on for the codelets**: that computing a pointer does not leave the object. Each
   access there is an array and one index, which INDEX proves below a 32-bit length.
-- **Four parts rest on z3's integers.** PRODUCT, CORNER, ROOTS and INDEX go to z3 with its
-  translation of bit-vectors to integers with bounds, which is newer than its other solvers. The
-  controls of those parts fail as they should, but nothing else checks its answers.
+- **Two parts rest on z3's integers.** PRODUCT and CORNER go to z3 with its translation of
+  bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
+  parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
 - **The mutants are chosen by hand**: 20 of the loader and the executor and 4 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. The tool
-  has no self-tests, as the lint job has no CBMC: it carries its controls, and every edit, loop and
-  property that it does not expect stops it.
+  has no self-tests. An edit that does not fit the file, or a loop that it does not know, stops it.
 
 ## The M1 review (27 Nov 2026)
 

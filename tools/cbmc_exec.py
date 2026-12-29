@@ -34,9 +34,9 @@ Three kinds of run must each give the answer they expect:
     must report the property that the mutant names. The text an edit replaces must occur exactly
     once, or the tool stops.
 
-Products of two 28-bit fields are too much for a SAT solver, so PRODUCT, CORNER, ROOTS and INDEX go
-to z3, which reads 64-bit arithmetic as integers (INTEGER). The other parts go to CaDiCaL, and TABLES
-goes there a slice of its properties at a time (SLICES).
+Products of two 28-bit fields, and a sum of five of them, are too much for a SAT solver, so PRODUCT and
+CORNER go to z3, which reads 64-bit arithmetic as integers (INTEGER). The other parts go to CaDiCaL,
+and TABLES goes there a slice of its properties at a time (SLICES).
 
 CC is the C compiler used to preprocess (default clang), CBMC, GOTO_CC, GOTO_INSTRUMENT and Z3 the
 tools (default cbmc, goto-cc, goto-instrument, z3). A run takes at most 3 GB.
@@ -71,6 +71,7 @@ CODELET_CHECKS = ["--no-standard-checks", "--bounds-check", "--pointer-check", "
                   "--undefined-shift-check", "--div-by-zero-check"]
 CHECKS = CODELET_CHECKS + ["--pointer-overflow-check"]
 UNWIND = ["--unwind", "1", "--unwinding-assertions"]
+LIMIT = 900  # seconds for one run of CBMC; the longest takes about 1 minute on the development Mac
 MEMORY = "a memory error"
 MEMORY_CLASSES = ("pointer_dereference", "array_bounds", "pointer_arithmetic")
 NO_BODY = "no body for callee "  # a call of a codelet that was taken out
@@ -88,7 +89,7 @@ PARTS = {
                         "load_d1": "prove_d1"}},
     "CORNER": {"solver": "z3"},
     "SPANS": {},
-    "ROOTS": {"solver": "z3"},
+    "ROOTS": {},
     "TOP": {"replace": {"exec_dft_affine": "prove_dft_affine", "exec_dft_staged": "prove_dft_staged",
                         "exec_elementwise": "prove_elementwise"}},
     "RUN": {"replace": {"exec_addr": "prove_addr", "exec_write_span": "prove_write_span",
@@ -487,9 +488,11 @@ def verify(goto, checks, solver, d, names):
         command += ["--z3", "--external-smt2-solver", wrapper]
     else:
         command += ["--sat-solver", solver]
-    r = subprocess.run(command, capture_output=True, text=True)
     try:
+        r = subprocess.run(command, capture_output=True, text=True, timeout=LIMIT)
         out = json.loads(r.stdout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("cbmc has no verdict after %d s" % LIMIT) from None
     except json.JSONDecodeError:
         raise RuntimeError("cbmc gave no JSON (exit %d)\n%s%s" % (r.returncode, r.stdout[-2000:],
                                                                  r.stderr[-2000:])) from None
@@ -536,7 +539,6 @@ def prove(job, tmp):
         harness = "codelet_harness.c"
     elif part == "INDEX":
         defines.append("FCP_CBMC_INDEX")
-        solver = "z3"
         harness = "codelet_harness.c"
     else:
         defines += ["FCP_CBMC_PART=%s" % part, "FCP_CBMC_CLASS=%du" % job.get("class", 0)]
