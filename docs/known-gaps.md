@@ -209,7 +209,8 @@ corpus. What they leave open:
   every input that was tried.
 - **The bound on the loader's work is measured, not proven**: at most 32 accesses for each byte of the
   blob, and the looks at intervals that `docs/format.md` §6 states, on those blobs and on one plan of 1024
-  ops that is built to need the most.
+  ops that is built to need the most. The 32 is not a limit for every plan: `load_sets_add` writes
+  back each interval that it keeps, at every call, so a plan of more ops can need more.
 
 ## Fuzzing (M3)
 
@@ -333,18 +334,25 @@ does not show:
   checks that every assumption has its proof. The first version of the harness lacked some, such as
   that no array is NULL, and an independent review found more. Each now has its assertion and a
   mutant.
-- **Four steps are read, not proven.** One is that `fcp_load` copies the blob, calls
-  `load_header`, `load_buffers`, `load_tables` and `load_ops` in order, on the arena that
-  `load_layout_for` lays out, and accepts only when each has. A part for it was tried: the arena as
-  one array of bytes with the plan in it did not finish in 50 s and 2.4 GB. The next is where the
-  loader writes the decoded ops and I1's intervals (below). The third is that a function which a
-  stand-in replaces writes nothing that the stand-in does not, and that the executor writes nothing
-  to the plan. In the executor `const` and `-Wcast-qual -Werror` see to that: each of four planted
-  writes to the plan, the op or the counters needs a cast that the build refuses. In the loader
-  `load_le` and `load_zero` take a context that is not `const`, and a write to the plan there passes
-  the build and every part. The last is that a running op does not change the arena: FRAME proves
-  that its loops write only DST's arrays and the stage blocks, and the contract keeps these apart
-  from the arena.
+- **Six steps are read, not proven.** One is that `fcp_load` copies the blob, calls `load_header`,
+  `load_buffers`, `load_tables` and `load_ops` in order, on the arena that `load_layout_for` lays
+  out, and accepts only when each has. A part for it was tried: the arena as one array of bytes with
+  the plan in it did not finish in 50 s and 2.4 GB. The next is where the loader writes the decoded
+  ops and I1's intervals (below). The third is that `load_ops` decodes the ops before it checks
+  them, and the fourth that an INDEXED slot takes its entries from its own index table. The fifth is
+  that a function which a stand-in replaces writes nothing that the stand-in does not, and that the
+  executor writes nothing to the plan or the arena. `const` and `-Wcast-qual -Werror` refuse the
+  plain ways to do so, but not a write through the plan's pointer to the arena, whose bytes are not
+  `const`, nor a cast by way of `uintptr_t`. In the loader `load_le` and `load_zero` take a context
+  that is not `const`, and a write to the plan there passes the build and every part. The last is
+  that a running op does not change the arena: FRAME proves that its loops write only DST's arrays
+  and the stage blocks, and the contract keeps these apart from the arena.
+- **Faults that the tool does not see yet.** A third review planted faults in the core, in the steps
+  above, that pass every part. Three of them make the real core write outside its arrays, or crash,
+  on a plan that it accepts: the ops decoded after the checks, DST's entries taken from SRC's index
+  table when the two have one length, and a write to the index table by the function that hands it
+  out. The core has none of them, and the tests and the monitor run it as it is. But this proof
+  alone would not catch a change that put one in.
 - **The loader's own accesses at every size.** The parts about the loader prove what an accepted
   plan looks like. In OPS, the decoding and the functions of D1, I1 and F1 are stand-ins that write
   nothing. PLAN proves that the ops and the intervals each have room in a part of the arena of their
