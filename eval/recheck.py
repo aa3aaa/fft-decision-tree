@@ -11,7 +11,7 @@ analysis/gate.cpp or analysis/outcomes.cpp, so that a mistake in one shows again
 
 It takes the tables that fcp_read writes and prints every outcome, one a line. With --check it
 compares them with REPORT, the text that fcp_gate or fcp_outcomes printed for the same tables and
-options, and stops at the first difference.
+options, stops at the first difference, and prints only what REPORT does not say.
 
 Exit status: 0 done, and with --check the two agree; 1 they differ; 2 a usage error or an input
 that is not what docs/reader.md section 3 says.
@@ -863,7 +863,8 @@ def main(argv):
     if difference:
         print("recheck: %s differs:\n%s" % (args.check, difference))
         return 1
-    print("recheck: %s: the two versions agree on all %d lines" % (args.check, len(lines)))
+    print("\n".join(["recheck: %s: the two versions agree on all %d lines" %
+                     (args.check, len(lines))] + extra))
     return 0
 
 

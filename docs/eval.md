@@ -315,10 +315,11 @@ finds build 1's `fcp_slot` beside itself. `B2` is build 2's, which step 3 of the
 - **One command opens a set** (steps 5, 7 to 9, 11, 13, 14 and 16), from a checkout of `main`:
   `python3 -I eval/open_set.py --bin BUILD SET`, with S, E0, E, T0 or T for `SET` and `model-v1`'s
   `build/release` for `BUILD`. For S, E and T it makes the tables, the reports, the figures and the
-  README. For E0 and T0 it makes the tables and the next list, and checks the list; the checkout
-  must be clean and on a commit of GitHub's `main`, so the last set's commit is merged first. It
-  moves everything into `results/eval/` at the end, so a step that fails changes nothing. The
-  commit, the push and the tag stay with the author.
+  README, and holds every report to the second version of the statistics
+  ([outcomes.md](outcomes.md) §10). For E0 and T0 it makes the tables and the next list, and checks
+  the list; the checkout must be clean and on a commit of GitHub's `main`, so the last set's commit
+  is merged first. It moves everything into `results/eval/` at the end, so a step that fails changes
+  nothing. The commit, the push and the tag stay with the author.
 - **The tags must be on GitHub** (`git push origin TAG`). A tag on the Mac alone does not count.
 - **After every tag, start record and attempt pushed**, its commit and push time go into
   `docs/prereg-provenance.md` within a day (`docs/prereg.md` §0), never while an attempt runs.

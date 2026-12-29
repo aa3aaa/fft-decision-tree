@@ -5,8 +5,9 @@
 
 SET is S, E0, E, T0 or T. BUILD is model-v1's release build, with bench/ and analysis/ in it. Run it
 in a checkout of main, whose results/eval/ it fills:
-- S, E and T: fcp_read's tables, every report (eval/reports.py), the figures of every set opened so
-  far in place of the last ones, and the README's results;
+- S, E and T: fcp_read's tables, every report (eval/reports.py), what the second version of the
+  statistics makes of each report (eval/recheck.py, into recheck.txt), the figures of every set
+  opened so far in place of the last ones, and the README's results;
 - E0 and T0: fcp_read's tables and the list of the next three slots, e-slots.tsv or t-slots.tsv,
   which fcp_launch then checks as a slot will. The checkout must be clean and on
   a commit of GitHub's main.
@@ -16,9 +17,14 @@ leaves the checkout as it was. It works out nothing, commits nothing and prints 
 be the build that results/prereg/builds.tsv lists, and nothing may be running on this Mac: reading a
 set is heavy work, which an attempt would feel.
 
-Exit status: 0 done, 1 stopped, 2 a usage error.
+The reports of the frozen programs are the registered ones, whatever the second version says. So a
+report that it does not agree with stops nothing: the set is opened, recheck.txt says where they
+differ, and the exit status is 3.
+
+Exit status: 0 done, 1 stopped, 2 a usage error, 3 done, but the second version does not agree.
 """
 
+import concurrent.futures
 import csv
 import hashlib
 import importlib.util
@@ -29,14 +35,22 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location("provenance",
-                                              os.path.join(ROOT, "eval", "provenance.py"))
-provenance = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(provenance)
+
+
+def tool(name):
+    """A tool of eval/ as a module."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, "eval", name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+provenance, reports = tool("provenance"), tool("reports")
 
 LISTS = {"E0": ("E1", "e-slots.tsv"), "T0": ("T1", "t-slots.tsv")}
 BEFORE = {"S": "", "E0": "S", "E": "S E0", "T0": "S E0 E", "T": "S E0 E T0"}
 FIGURES = "figures"
+RECHECK = "recheck.txt"
 
 
 class Stop(Exception):
@@ -84,8 +98,32 @@ def on_main():
         raise Stop("the checkout's commit is not on origin's main: merge it first")
 
 
+def recheck(new, planning, test_a):
+    """Writes what the second version makes of every report in new, and gives those it does not
+    agree with. It gets what the report's own program got."""
+    _, commands = reports.wanted(new, planning, test_a, lambda note: None)
+
+    def one(name):
+        program, *args = commands[name]
+        r = subprocess.run([sys.executable, "-I", "-B", os.path.join(ROOT, "eval", "recheck.py"),
+                            program[len("fcp_"):], *args, "--check", os.path.join(new, name)],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        said = r.stdout.decode(errors="replace").strip().replace(new + os.sep, "")
+        return r.returncode == 0, said or "recheck: %s: no answer" % name
+
+    with concurrent.futures.ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        answers = dict(zip(commands, pool.map(one, commands)))
+    with open(os.path.join(new, RECHECK), "w", encoding="utf-8", newline="\n") as f:
+        f.write("# Each report against the second version of the statistics, eval/recheck.py"
+                " (docs/outcomes.md section 10).\n")
+        for name in sorted(answers):
+            f.write("\n%s\n" % answers[name][1])
+    return sorted(name for name, (agrees, _) in answers.items() if not agrees), len(answers)
+
+
 def open_set(name, build, stage):
-    """Makes everything in stage, laid out as the checkout is, and says what is to be moved in."""
+    """Makes everything in stage, laid out as the checkout is. Gives what is to be moved in, and the
+    reports that the second version does not agree with."""
     at = os.path.join(stage, "results", "eval")
     new = os.path.join(at, name)
     os.makedirs(at)
@@ -108,20 +146,26 @@ def open_set(name, build, stage):
             choices = []
         bench("fcp_slotlist", "--slot", slot, *choices, "--out", path, quiet=True)
         bench("fcp_launch", "--slot", slot, "--check-list", path)
-        return ["results/eval/" + name, "results/eval/" + file]
+        return ["results/eval/" + name, "results/eval/" + file], []
     more = []
     planning = os.path.join(at, name + "0", "planning.tsv")
     if os.path.exists(planning):  # without it, reports.py knows whether that is right
         more += ["--planning", planning]
-    if name == "T":
-        more += ["--test-a", os.path.join(at, "E")]
+    else:
+        planning = None
+    test_a = os.path.join(at, "E") if name == "T" else None
+    if test_a:
+        more += ["--test-a", test_a]
     python("eval/reports.py", "--bin", os.path.join(build, "analysis"), *more, new)
+    differ, count = recheck(new, planning, test_a)
+    if not differ:
+        print("the second version agrees with all %d reports" % count)
     python("tools/plot.py", "--out", os.path.join(at, FIGURES),
            *(os.path.join(at, k) for k in "SET" if os.path.isdir(os.path.join(at, k))))
     shutil.copy(os.path.join(ROOT, "README.md"), stage)
     os.symlink(os.path.join(ROOT, "docs"), os.path.join(stage, "docs"))
     python("eval/readme.py", "--write", "--root", stage)
-    return ["results/eval/" + name, "results/eval/" + FIGURES, "README.md"]
+    return ["results/eval/" + name, "results/eval/" + FIGURES, "README.md"], differ
 
 
 def main(argv):
@@ -144,7 +188,7 @@ def main(argv):
         raise Stop("%s, and a set is opened only when nothing runs" % busy)
     os.makedirs(os.path.dirname(here), exist_ok=True)
     with tempfile.TemporaryDirectory(dir=os.path.dirname(here), prefix=".open-") as stage:
-        made = open_set(name, build, stage)
+        made, differ = open_set(name, build, stage)
         os.makedirs(here, exist_ok=True)
         for path in made:
             to = os.path.join(ROOT, *path.split("/"))
@@ -152,12 +196,15 @@ def main(argv):
                 os.rename(to, os.path.join(stage, "old-figures"))
             os.replace(os.path.join(stage, *path.split("/")), to)
     print("set %s is open. In one commit: %s" % (name, " ".join(made)))
-    return 0
+    if differ:
+        print("WARNING: the second version does not agree with %s: results/eval/%s/%s says where. "
+              "Find out why before you believe either." % (", ".join(differ), name, RECHECK))
+    return 3 if differ else 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except (Stop, provenance.Stop, OSError, KeyError) as e:
+    except (Stop, provenance.Stop, reports.Stop, OSError, KeyError) as e:
         print("open_set.py: %s" % e, file=sys.stderr)
         sys.exit(1)

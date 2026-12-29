@@ -280,7 +280,10 @@ before its author had read the frozen code. `--check REPORT` compares it with a 
 or `fcp_outcomes`, line by line: counts, names and verdicts exactly, numbers to the six digits that
 a report prints. Both draw the same resamples, so nothing is left to Monte Carlo error.
 `tests/eval_recheck_test.py` holds the two together on the fixtures, the null control and made-up
-sets, and refuses a report with any one number changed. It does not check:
+sets, and refuses a report with any one number changed. `eval/open_set.py` runs `--check` on every
+report when a set is opened, and keeps the answers beside them in `recheck.txt`. The frozen
+programs' reports stay the registered ones: a difference stops nothing, but the command warns of it
+and ends with exit status 3. The second version does not check:
 - **the tables.** `fcp_read` makes them, and both versions read the same ones;
 - **the readings** of §9 and of [gate.md](gate.md) §6. The second version follows them, so a wrong
   one would be wrong in both.
