@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""CBMC's proof that fcp_execute stays inside its arrays, with its controls.
+"""CBMC's proof that fcp_load and fcp_execute stay inside their memory, with its controls.
 
-For every op that the loader's checks accept, at every size the format allows, every element that
-fcp_execute reads or writes lies in the buffer, table or stage block it belongs to, and no signed
-overflow, undefined shift or division by zero happens. docs/guarantee.md says what that rests on.
+For a blob of any length, every access that fcp_load makes lies in the blob, the arena, its own
+variables or *plan. For every op that the loader's checks accept, at every size the format allows,
+every element that fcp_execute reads or writes lies in the buffer, table or stage block it belongs to.
+Neither has a signed overflow, undefined shift or division by zero. docs/guarantee.md says what that
+rests on.
 
 The proof is in parts (proofs/cbmc/exec_harness.c and proofs/cbmc/codelet_harness.c say what each
 one shows). A part runs real functions of the core, and some of the functions they call are replaced
@@ -37,10 +39,12 @@ tool knows every loop, by the line it must be, and stops at one that it does not
     const double or an element of DST, by its text, or the tool stops.
 Every part starts with any values in its static variables, as an earlier call may have left them.
 
-Three kinds of run must each give the answer they expect:
+Four kinds of run must each give the answer they expect:
   - the proof: no property fails;
   - the reach controls: the same with FCP_CBMC_REACH, where every place marked REACHED must be
     reported. So the assumptions can hold at once, and no part passes for want of a case;
+  - the lines (LINES): every line of the functions that fcp_load reaches is reached in some part, by
+    CBMC's coverage of code, but for two that never run. So no stand-in and no assumption hides one;
   - the mutants (MUTANTS, CODELET_MUTANTS): one edit each of the core, in the temporary copy. CBMC
     must report the property that the mutant names, or the tool must stop at the text (STOPS). The
     text an edit replaces must occur exactly once, or the tool stops.
@@ -52,7 +56,7 @@ and TABLES goes there a slice of its properties at a time (SLICES).
 CC is the C compiler used to preprocess (default clang), CBMC, GOTO_CC, GOTO_INSTRUMENT and Z3 the
 tools (default cbmc, goto-cc, goto-instrument, z3). A run takes at most 3 GB.
 
-Usage: python3 -I tools/cbmc_exec.py [--jobs N] [--only proof|reach|mutants]
+Usage: python3 -I tools/cbmc_exec.py [--jobs N] [--only proof|reach|lines|mutants]
            [--part NAME]... | [--side loader|executor]
 """
 import argparse
@@ -99,6 +103,7 @@ PARTS = {
     "TABLES": {"replace": {"load_le": "prove_le", "load_zero": "prove_zero"}},
     "DECODE": {"replace": {"load_le": "prove_le", "load_zero": "prove_zero"}},
     "SETS": {},
+    "D1": {},
     "OPS": {"replace": {"load_max_corner": "prove_max_corner", "load_decode_ops": "prove_decode_ops",
                         "load_sets_add": "prove_sets_add", "load_sets_covers": "prove_sets_covers",
                         "load_d1": "prove_d1"}},
@@ -116,10 +121,16 @@ PARTS = {
                         "exec_stage": "prove_stage"}},
 }
 PARTS["FRAME"] = PARTS["RUN"]  # the same program, but for the loops
-EVERY = [*PARTS, "INDEX", "codelet"]
+EVERY = [*PARTS, "INDEX", "codelet", "LINES"]
 # CI runs the two sides in jobs of their own.
-LOADER = ["READ", "PLAN", "TABLES", "DECODE", "SETS", "OPS", "LOAD"]
-SIDES = {"loader": LOADER, "executor": [part for part in EVERY if part not in LOADER]}
+LOADER = ["READ", "PLAN", "TABLES", "DECODE", "SETS", "D1", "OPS", "LOAD"]
+SIDES = {"loader": LOADER, "executor": [part for part in EVERY if part not in LOADER]}  # and LINES
+# LINES: the lines of the functions that fcp_load reaches which no part of the loader's reaches. Each
+# is the return after a test that never holds: a product of two 32-bit fields fits 64 bits, and so does
+# r * r for r up to 64.
+UNREACHED = [("load_d1", "if (__builtin_mul_overflow(st[m - 1u], ct[m - 1u], extent)) {",
+              "return FCP_E_D1_DENSE;"),
+             ("load_ops", "if (__builtin_mul_overflow(per, per, &per)) {", "return FCP_E_W1_WORK;")]
 # class_of in exec_harness.c.
 CLASSES = {1: "DFT, AFFINE", 2: "DFT, staged", 3: "CMUL", 4: "COPY", 5: "ZERO", 7: "ADDB"}
 
@@ -137,6 +148,9 @@ LOOPS = [
     (r"load_le\.0", r"k > 0;", 9),
     (r"load_(decode_ops|slot)\.0", r"d < FCP_MAX_DIMS;", 5),
     (r"load_buffers\.[0123]", r"[ij] < pl->n_buffers;", 17),
+    (r"load_d1\.0", r"d < FCP_MAX_DIMS;", 5),
+    (r"load_d1\.1", r"^while \((j > 0 && )?\(st\[j - 1u\] > s", 5),
+    (r"load_d1\.[23]", r"i < m;", 5),
     (r"load_ops\.2", r"i < 3u;", 4),
     (r"load_ops\.(4|11)", r"i < 2u;", 3),
     (r"load_ops\.13", r"d < FCP_MAX_DIMS;", 5),
@@ -295,6 +309,7 @@ REACH = {
     "PRODUCT": ["the end"], "PLAN": ["a plan that passes H1 to S2"], "TABLES": ["an index entry"],
     "OPS": ["an op that passes"], "READ": ["a field", "a run of zeros"], "DECODE": ["an op is decoded"],
     "SETS": ["an interval is added", "an interval covers"],
+    "D1": ["five terms tile their range", "five terms do not", "a corner overflows"],
     "LOAD": ["a plan is given", "a call is refused before the plan is laid out"],
     "CORNER": ["an address"], "SPANS": ["a COMPLEX table", "an INDEX_U32 table"], "ROOTS": ["the end"],
     "TOP": ["an op runs"], "INDEX": ["an index"],
@@ -311,6 +326,12 @@ O3_ENDS = ("            if (bad || hi >= load_slot_limit(pl, slots[i], is_table)
            "                return FCP_E_O3_BOUNDS;\n            }\n        }\n")
 D3_ENDS = ("                (sh.aux == LOAD_AUX_BUFFER && op->aux.target == FCP_BUF_IN)) {\n"
            "                return FCP_E_D3_DST_TARGET;\n            }\n        }\n")
+O1_LOOP = ("    load_decode_ops(c);\n",
+           "    const fcp_op_d *ops = (const fcp_op_d *)(pl->arena + pl->ops_off);\n"
+           "    const uint32_t *raw_ok = (const uint32_t *)(pl->arena + pl->ivl_off);\n"
+           "    if (c->oob) {\n        return FCP_E_INTERNAL;\n    }\n    const uint32_t no = pl->n_ops;\n"
+           "    for (uint32_t k = 0; k < no; ++k) {\n        fcp_status s = load_o1(&ops[k], raw_ok[k]);\n"
+           "        if (s != FCP_OK) {\n            return s;\n        }\n    }\n")
 GATHER = ("                        sa.re[j] = x.s.re[e];\n", "                        sa.im[j] = x.s.im[e];\n")
 COPY_READS = "                        const uint64_t ex = exec_elem_r(&x, exec_addr(&op->src, &iv, 0));\n"
 MUTANTS = [
@@ -334,12 +355,27 @@ MUTANTS = [
      KEPT, "T3"),
     ("T4 leaves its marks", "TABLES", 0, "load.c",
      "base[4u * k + 3u] & 0x7Fu", "base[4u * k + 3u] & 0xFFu", KEPT, "T4, its invariants"),
+    ("T4 clears one entry too many", "TABLES", 0, "load.c",
+     "        for (uint64_t k = 0; k < e->len; ++k) {\n            base[4u * k + 3u]",
+     "        for (uint64_t k = 0; k <= e->len; ++k) {\n            base[4u * k + 3u]",
+     KEPT, "T4, its invariants"),
     ("T4 writes into the plan", "TABLES", 0, "load.c",
      "        uint32_t ok = 1;\n", "        uint32_t ok = 1;\n        pl->arena[96] = 0xFF;\n",
      "Check loop invariant before entry", "T4, its invariants"),
     ("H4 writes into the arena", "PLAN", 0, "load.c",
      "    pl->n_ops = no;\n", "    pl->n_ops = no;\n    pl->arena[off_data] = 0;\n",
      "each byte of the arena is as it was"),
+    ("B1 writes into the plan as it refuses", "PLAN", 0, "load.c",
+     "load_u32(c, at + 12) != 0u) {\n            return FCP_E_B1_BUFFER;",
+     "load_u32(c, at + 12) != 0u) {\n            pl->arena[0] = 0;\n            return FCP_E_B1_BUFFER;",
+     "each byte of the arena is as it was"),
+    ("T2 writes into the plan as it refuses", "TABLES", 0, "load.c",
+     "        if (e->data != cursor) {\n", "        if (e->data != cursor) {\n            pl->arena[0] = 0;\n",
+     "each byte of the arena but the blob's copy is as it was", "the rest"),
+    ("D2 writes into the plan as it refuses", "OPS", 0, "load.c",
+     "            return FCP_E_D2_SCATTER;\n",
+     "            pl->arena[0] = 0;\n            return FCP_E_D2_SCATTER;\n",
+     "load_ops itself writes no byte of the arena"),
     ("the tables move the op records", "TABLES", 0, "load.c",
      "    if (cursor != pl->blob_len) {\n", "    pl->ops_off = cursor;\n    if (cursor != pl->blob_len) {\n",
      "the arena's layout is as it was, with room for the ops", "the rest"),
@@ -371,6 +407,35 @@ MUTANTS = [
     ("a look at one interval too many", "SETS", 0, "load.c",
      "for (uint64_t r = 0; r < p->count; ++r) {\n        if (p->v[r].set",
      "for (uint64_t r = 0; r <= p->count; ++r) {\n        if (p->v[r].set", MEMORY),
+    ("the sort's arrays have no room for a fifth term", "D1", 0, "load.c",
+     "    uint64_t ct[FCP_MAX_DIMS + 1u];\n", "    uint64_t ct[FCP_MAX_DIMS];\n", MEMORY),
+    ("the sort goes on past the first term", "D1", 0, "load.c",
+     "while (j > 0 && (st[j - 1u] > s", "while ((st[j - 1u] > s", MEMORY),
+    ("a sorted term lands one place late", "D1", 0, "load.c",
+     "        st[j] = s;\n", "        st[j + 1u] = s;\n", MEMORY),
+    ("D1 writes into the op", "D1", 0, "load.c",
+     "    if (st[0] != 1u) {\n", "    ((fcp_op_d *)op)->pad = m;\n    if (st[0] != 1u) {\n",
+     "load_d1 and load_max_corner write nothing in the op"),
+    ("the corner writes into its slot", "D1", 0, "load.c",
+     "    stride[FCP_MAX_DIMS] = s->inner;\n",
+     "    stride[FCP_MAX_DIMS] = s->inner;\n    ((fcp_slot_d *)s)->index = 1u;\n",
+     "load_d1 and load_max_corner write nothing in the op"),
+    ("an INDEXED slot may name table 64", "OPS", 0, "load.c",
+     "return s->index < pl->n_tables && pl->tables[s->index].kind",
+     "return s->index <= FCP_MAX_TABLES && pl->tables[s->index].kind", MEMORY),
+    ("A1 takes the hull of the next table", "OPS", 0, "load.c",
+     "h.hi = (uint64_t)pl->tables[s->index].bound - 1u;",
+     "h.hi = (uint64_t)pl->tables[s->index + 1u].bound - 1u;", MEMORY),
+    ("D1's extent has no room for 64 bits", "OPS", 0, "load.c",
+     "        uint64_t extent = 0;\n        fcp_status s = load_d1(&ops[k], sh.e[0], &extent);",
+     "        uint32_t extent = 0;\n        fcp_status s = load_d1(&ops[k], sh.e[0], (uint64_t *)&extent);",
+     MEMORY),
+    ("O1 forgets the cap of a stride", "OPS", 0, "load.c",
+     "if (slots[i]->strides[d] > FCP_MAX_FIELD) {", "if (slots[i]->strides[d] > 2u * FCP_MAX_FIELD) {",
+     "CORNER's range, which O1 gives"),
+    ("the copy clears the caller's blob", "LOAD", 0, "load.c",
+     "    load_ctx c = {pl, 0};\n", "    if (blob_len > 0u) {\n        ((uint8_t *)blob)[0] = 0;\n    }\n"
+     "    load_ctx c = {pl, 0};\n", "fcp_load writes no byte of the caller's blob"),
     ("the copy starts one byte late", "LOAD", 0, "load.c",
      "a[lay.blob_off + k] = blob[k];", "a[lay.blob_off + k + 1u] = blob[k];", KEPT),
     ("one byte too many is copied", "LOAD", 0, "load.c",
@@ -392,6 +457,12 @@ MUTANTS = [
      "    const uint32_t no = pl->n_ops;\n    for", "    const uint32_t no = pl->n_ops;\n"
      "    load_sets early = {(load_ivl *)(pl->arena + pl->ivl_off), 2u * (uint64_t)no + 2u, 0};\n"
      "    load_sets_add(&early, 0, 0, pl->n);\n    for", "raw_ok is read before I1 takes its room"),
+    ("the ops are decoded after O1", "OPS", 0, "load.c", O1_LOOP[0] + O1_LOOP[1], O1_LOOP[1] + O1_LOOP[0],
+     "the ops are decoded before they are read"),
+    ("I1 takes the room of 4096 ops", "OPS", 0, "load.c",
+     "    load_sets sets = {\n        .v = (load_ivl *)(pl->arena + pl->ivl_off), .cap = 2u * (uint64_t)no + 2u,",
+     "    pl->n_ops = FCP_MAX_OPS;\n    load_sets sets = {\n        .v = (load_ivl *)(pl->arena + pl->ivl_off), "
+     ".cap = 2u * (uint64_t)pl->n_ops + 2u,", "I1's intervals have the room that parts_ok gives them"),
     ("I1 starts with more intervals than its room", "OPS", 0, "load.c",
      ".cap = 2u * (uint64_t)no + 2u, .count = 0};", ".cap = 2u * (uint64_t)no + 2u, .count = pl->n};",
      "I1's intervals have the room that parts_ok gives them"),
@@ -773,6 +844,49 @@ def properties_of(goto, checks):
     return [p for m in out for p in m.get("properties", [])]
 
 
+def cover(goto, *options):
+    """CBMC's coverage goals, one for each block of code: its lines, as (function, line of core/load.c), and
+    the goal."""
+    command = [TOOLS["cbmc"], goto, "--no-standard-checks", "--cover", "location", "--unwind", "2",
+               "--slice-formula", "--sat-solver", "cadical", "--json-ui", *options]
+    for m in json.loads(run(command)):
+        for goal in m.get("goals", m.get("properties", [])):
+            lines = set()
+            for path, functions in goal["basicBlockLines"].items():
+                if os.path.basename(path) == "load.c":
+                    for function, ranges in functions.items():
+                        for first, _, last in (x.partition("-") for x in ranges.split(",")):
+                            lines |= {(function, k) for k in range(int(first), int(last or first) + 1)}
+            yield lines, goal
+
+
+def lines_of_load(goto):
+    """The lines of the functions that fcp_load reaches in the core, before any is replaced."""
+    out = run([TOOLS["goto-instrument"], "--reachable-call-graph", goto])
+    edges = [line.split(" -> ") for line in out.split("\n") if " -> " in line]
+    reached, new = set(), {"fcp_load"}
+    while new:
+        reached |= new
+        new = {b for a, b in edges if a in reached} - reached
+    return {x for lines, _ in cover(goto, "--show-properties") for x in lines if x[0] in reached}
+
+
+def check_lines(jobs):
+    """Is each line of the functions that fcp_load reaches run for real by a part, but for UNREACHED? No
+    assumption and no stand-in hides one, then. The control: without part D1 all of load_d1 is missed."""
+    source = read(os.path.join(CORE, "load.c")).split("\n")
+    every = next(j["every"] for j in jobs if "every" in j)
+
+    def missed(parts):
+        return every - set().union(*(j["lines"] for j in jobs if j["of"] in parts))
+
+    left = sorted((f, source[k - 2].strip(), source[k - 1].strip()) for f, k in missed(LOADER))
+    without = missed([p for p in LOADER if p != "D1"])
+    ok = left == sorted(UNREACHED) and without >= {x for x in every if x[0] == "load_d1"}
+    return ok, "%d lines in %d functions, and no part reaches %d: %s" % (
+        len(every), len({f for f, _ in every}), len(left), "; ".join("%s: %s" % (f, x) for f, _, x in left))
+
+
 def is_wanted(want, name, description):
     """Is this property the one that a mutant must break? Its class is in its name."""
     return name.split(".")[-2] in MEMORY_CLASSES if want is MEMORY else description == want
@@ -832,7 +946,7 @@ def prove(job, tmp):
 def prove_with_cbmc(job, tmp):
     start = time.monotonic()
     d = tempfile.mkdtemp(dir=tmp)
-    kind, part = job["kind"], job["part"]
+    kind, part = job["kind"], job.get("of", job["part"])
     mutant = job.get("mutant")
     defines = ["FCP_CBMC_REACH"] if kind == "reach" else []
     sources = [os.path.join(d, "harness.i")]
@@ -873,6 +987,13 @@ def prove_with_cbmc(job, tmp):
     preprocess(os.path.join(PROOFS, harness), sources[0], defines, d)
     contracts = frame_of(job["class"], job["loop"]) if part == "FRAME" else CONTRACTS.get(part, {})
     goto = instrument(d, part, sources, contracts, kind == "mutant")
+    if kind == "lines":
+        job["lines"] = {x for lines, goal in cover(goto) if goal["status"] == "satisfied" for x in lines}
+        if part == "LOAD":
+            job["every"] = lines_of_load(os.path.join(d, "0.goto"))
+        shutil.rmtree(d)
+        return job, bool(job["lines"]), "%d lines of core/load.c are reached" % len(job["lines"]), (
+            time.monotonic() - start)
     names = None
     whole = kind == "mutant" and job["want"] is not MEMORY and job["want"].startswith(NO_BODY)
     if (kind != "proof" or "slice" in job) and not whole:  # NO_BODY is not in the list of properties
@@ -929,6 +1050,7 @@ def jobs_of(only, parts):
     jobs += [{"kind": "proof", "part": "codelet", "codelet": k, "name": codelet_name(*k)} for k in codelets]
     jobs += [{"kind": "reach", "part": "codelet", "codelet": k, "name": codelet_name(*k),
               "want": ["the codelet has run"]} for k in codelets if k[0] == 2]
+    jobs += [{"kind": "lines", "part": "LINES", "of": part, "name": part} for part in LOADER]
     jobs += [{"kind": "mutant", "part": part, "class": c, "file": file, "mutant": (old, new), "want": want,
               "name": "%s: %s" % (part, what), **dict(zip(("slice", "loop"), where))}
              for what, part, c, file, old, new, want, *where in MUTANTS]
@@ -940,7 +1062,7 @@ def jobs_of(only, parts):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--jobs", type=int, default=1)
-    p.add_argument("--only", choices=["proof", "reach", "mutants"])
+    p.add_argument("--only", choices=["proof", "reach", "lines", "mutants"])
     p.add_argument("--part", action="append", choices=EVERY, help="only this part")
     p.add_argument("--side", choices=SIDES, help="only the parts of the loader, or only the others")
     a = p.parse_args()
@@ -970,6 +1092,12 @@ def main():
                                                     seconds), flush=True)
                 if not ok:
                     bad.append("%s %s" % (job["kind"], job["name"]))
+    lines = [j for j in jobs if j["kind"] == "lines"]
+    if lines and not any(b.startswith("lines ") for b in bad):
+        ok, said = check_lines(lines)
+        print("%-4s lines  of what fcp_load reaches: %s" % ("ok" if ok else "FAIL", said), flush=True)
+        if not ok:
+            bad.append("lines of what fcp_load reaches")
     if bad:
         fail("%d of %d runs did not give the answer they expect: %s" % (
             len(bad), len(jobs), "; ".join(sorted(bad))))

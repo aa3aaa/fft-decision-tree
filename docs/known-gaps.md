@@ -287,13 +287,16 @@ makes of the plans (`docs/planner-bugs.tsv`, `docs/guarantee.md`). What it does 
 ## CBMC's proof of `fcp_load` (after M3)
 
 `tools/cbmc_load.py` runs CBMC on `proofs/cbmc/load_harness.c` once for each blob length up to 224
-bytes. What it does not show:
+bytes. The next section's proof covers the accesses of `fcp_load` at every length, but in parts that
+are fitted together by hand. This one is of the loader in one piece, with the plan, the copy and the
+ops in one arena, so at these lengths it needs none of that fitting. It also proves that every loop
+ends, which the other does not. What it does not show:
 
 - **Blobs of at most 224 bytes.** That is a header, IN and OUT, and one op: the smallest plan that
   loads. No table fits, so the proof never runs T1 to T4 on a table, O2's checks of a slot that
-  names a table always refuse, and no rule sees two ops. Every longer blob rests on the
-  tests, the sanitizer builds, the fuzzer and the access monitor. A run at 224 bytes takes about 3
-  minutes and 3.2 GB on the Mac, and lengths with more ops or tables would take more.
+  names a table always refuse, and no rule sees two ops. Every longer blob rests on the proof in
+  parts, the tests, the sanitizer builds, the fuzzer and the access monitor. A run at 224 bytes
+  takes about 3 minutes and 3.2 GB on the Mac, and lengths with more ops or tables would take more.
 - **Below 224 bytes, the proof runs on a copy of the loader** in which the calls after
   `load_header` are an assertion that they are not reached. CBMC proves the assertion, so the copy
   does what the loader does at those lengths. The cut control shows that the assertion fails where
@@ -323,37 +326,44 @@ bytes. What it does not show:
   39 minutes. The arena control, a write one byte past `fcp_arena_size` in the harness, shows
   instead that CBMC reports such a write, but not how soon it would find one deep in the loader.
 
-## CBMC's proof of `fcp_execute` (29 Dec 2026)
+## CBMC's proof in parts, of `fcp_load` and `fcp_execute` (29 Dec 2026)
 
-`tools/cbmc_exec.py` proves in parts that every element `fcp_execute` touches is in its array, at
-every size the format allows ([guarantee.md](guarantee.md) has the claim and the parts). What it
-does not show:
+`tools/cbmc_exec.py` proves in parts that every access of `fcp_load` is in the blob, the arena, its
+own variables or `*plan`, for a blob of any length, and that every element `fcp_execute` touches is
+in its array, at every size the format allows ([guarantee.md](guarantee.md) has the claims and the
+parts). What it does not show:
 
 - **The parts are fitted together by hand.** What one part assumes, another must prove, and no tool
   checks that every assumption has its proof. The first version of the harness lacked some, such as
   that no array is NULL, and an independent review found more. Each now has its assertion and a
   mutant.
-- **Two steps are read, not proven.** One is that the executor writes nothing to the plan or the op
-  outside its loops, and that no function which a stand-in replaces writes more than the stand-in.
-  For `load_le`, `load_zero`, `load_decode_ops`, `load_sets_add`, `load_sets_covers` and the four
-  stages of the loader, READ, DECODE, SETS, PLAN, TABLES and OPS prove it. The others get the plan
-  and the op as `const`, and `-Wcast-qual -Werror` sees to it: each of four planted writes to the
-  plan, the op or the counters needs a cast that the build refuses. The other step is that a running
-  op does not change the arena: FRAME proves that its loops write only DST's arrays and the stage
-  blocks, and the contract keeps these apart from the arena.
+- **Two steps are read, not proven**, both about the executor. One is that it writes nothing to the
+  plan or the op outside its loops, and that no function of it which a stand-in replaces writes more
+  than the stand-in. They get the plan and the op as `const`, and `-Wcast-qual -Werror` sees to it:
+  each of four planted writes to the plan, the op or the counters needs a cast that the build
+  refuses. For the loader's functions that a stand-in replaces, the parts about them prove what they
+  write. The other step is that a running op does not change the arena: FRAME proves that its loops
+  write only DST's arrays and the stage blocks, and the contract keeps these apart from the arena.
 - **Parts of the arena are objects of their own.** The arena as one array of bytes, with the plan
   and the ops in it, does not fit in memory. So the plan is an object apart from the arena, and so
   are the record and the word of `raw_ok` that DECODE writes, the op that OPS reads, and the
   intervals in SETS. An access past one of them leaves its object, which CBMC reports, and a
   stand-in checks where in the arena it lies. That a write to one is not seen in the others rests on
   PLAN's proof that the parts are apart, and is fitted by hand like the rest.
-- **The loader's own accesses at every size.** The parts about the loader are there for what the
-  executor needs. They run every function of `core/load.c` that `fcp_load` uses but `load_d1`, for
-  which OPS has a stand-in. So no claim is made about the loader itself above the 224 bytes of
-  `tools/cbmc_load.py`. The tests, the monitor and the fuzzer are the evidence there.
+- **Of the loader, only its accesses and what the executor needs of an accepted plan.** Not that its
+  loops end, that the status is the right one, or that every rule is checked as the format says. The
+  tests, the monitor and the fuzzer are the evidence there, and `tools/cbmc_load.py` proves up to
+  224 bytes that the loops end.
+- **A line that runs is not every case of it.** The tool checks that each line of the loader runs in
+  some part, but for two that never do. An assumption that hides a whole line is seen. One that only
+  leaves out some values on a line is not, unless a mutant or a reader finds it. Three such
+  things were found by reading, before the claim about the loader was made. TABLES took a blob of 4
+  bytes or more for granted, and CORNER the caps of O1, and no part asserted them. And that no byte
+  of the arena changes was asserted of accepted plans only. All three held, and are asserted now.
 - **One op, or one table, stands for each.** OPS takes any op of the plan, chosen before `load_ops`
   runs. The loops over the ops have invariants that CBMC proves, from the first op to the last, and
-  O1 to W1 pass over every op but the one. The choice changes nothing that the loader does, so what
+  O1 to W1 pass over every op but the one, so the accesses that they make for an op are seen in the
+  run where it is the one. The choice changes nothing that the loader does, so what
   holds of the one holds of each. That argument is the harness's, not CBMC's. It needs that an
   iteration returns an error or goes on to the next op, and never ends the loop early or passes over
   an op. CBMC proves that in the iteration of the one; an earlier version did not, and a second
@@ -386,7 +396,7 @@ does not show:
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 64 of the loader and the executor and 5 of the codelets. Each
+- **The mutants are chosen by hand**: 78 of the loader and the executor and 5 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. An
   edit that does not fit the file, or a loop that the tool does not know, stops it. The tool has no
   self-tests, but one of the codelets' mutants shows that its check of their text stops it.
