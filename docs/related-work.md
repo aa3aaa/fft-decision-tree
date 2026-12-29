@@ -70,7 +70,7 @@ each access; and refuse a read of memory that no op has written (rule I1).
 - **Verifiers have bugs too.** A check of the kernel's range analysis, made from its C code over 16
   versions, found bugs in older ones and none in 5.13 to 5.19 [11]. Here CBMC proves the
   executor's accesses for every op the loader accepts, but in parts fitted together by hand, with
-  six steps read, and the loader's own accesses only for blobs of up to 224 bytes
+  two steps read, and the loader's own accesses only for blobs of up to 224 bytes
   ([known-gaps.md](known-gaps.md)).
 
 ## Sources

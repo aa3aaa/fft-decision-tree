@@ -121,14 +121,16 @@ void harness(void)
     __CPROVER_assume(run.count >= 1u);
     run.yr = doubles(run.ylen);
     run.yi = doubles(run.ylen);
-    /* An array that the codelet has no business with is NULL. */
-    run.xr = FCP_CBMC_IN_PLACE ? NULL : doubles(run.xlen);
-    run.xi = FCP_CBMC_IN_PLACE ? NULL : doubles(run.xlen);
+    /* A codelet has no business with SRC in place, where the executor gives it DST's arrays, nor
+     * with twiddles that it does not use, where it gives NULL. Here that SRC has no element, so a
+     * read of it would be reported. */
+    run.xr = doubles(FCP_CBMC_IN_PLACE ? 0u : run.xlen);
+    run.xi = doubles(FCP_CBMC_IN_PLACE ? 0u : run.xlen);
     run.ar = FCP_CBMC_TW == FCP_TW_NONE ? NULL : doubles(run.alen);
     run.ai = FCP_CBMC_TW == FCP_TW_NONE ? NULL : doubles(run.alen);
     const fcp_dft_run given = run;
     /* Any byte of an array that it reads. */
-    const uint32_t w = nondet_u32() % 4u;
+    const uint32_t w = FCP_CBMC_IN_PLACE ? 2u + nondet_u32() % 2u : nondet_u32() % 4u;
     const uint8_t *array =
         (const uint8_t *)(w == 0u ? run.xr : (w == 1u ? run.xi : (w == 2u ? run.ar : run.ai)));
     const uint64_t at = ((uint64_t)nondet_u32() << 32) | nondet_u32();
@@ -137,6 +139,13 @@ void harness(void)
     const int ran =
         fcp_codelet_run(FCP_CBMC_RADIX, FCP_CBMC_TW, FCP_CBMC_INVERSE, FCP_CBMC_IN_PLACE, &given);
     __CPROVER_assert(ran == 1, "there is a codelet for the run");
+    __CPROVER_assert(given.count == run.count && given.ys == run.ys && given.yj == run.yj &&
+                         given.xs == run.xs && given.xj == run.xj && given.as == run.as &&
+                         given.aj == run.aj && given.ylen == run.ylen && given.xlen == run.xlen &&
+                         given.alen == run.alen && given.yr == run.yr && given.yi == run.yi &&
+                         given.xr == run.xr && given.xi == run.xi && given.ar == run.ar &&
+                         given.ai == run.ai,
+                     "a codelet does not change its run");
     __CPROVER_assert(array == NULL || array[at] == was,
                      "a codelet writes nothing to what it reads");
     REACHED("the codelet has run");

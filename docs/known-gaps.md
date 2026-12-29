@@ -332,16 +332,24 @@ does not show:
 
 - **The parts are fitted together by hand.** What one part takes for granted, another must prove.
   Three reviews in a row found facts that nothing proved. So `proofs/cbmc/assumptions.txt` now has a
-  row for each assumption, stand-in and separate object, 112 in all, with the assertions that prove
-  it. 31 of these rows had no assertion before, or one that said less than the fact. The tool checks
-  that each assumption and stand-in has its row, and that the assertions named hold in the proof. It
-  cannot check that an assertion says as much as the fact beside it, nor that every separate object
-  has a row. Those two were read. Not every assertion named has a mutant that breaks just that one:
-  the tool prints how many do.
-- **One step is read, not proven**: `load_max_corner` and `load_d1` write nothing but their result.
+  row for each assumption, stand-in and separate object, 115 in all, with the assertions that prove
+  it. The tool checks that each assumption and stand-in has its row, and that the assertions named
+  hold in the proof. It cannot check that an assertion says as much as the fact beside it, that
+  every separate object has a row, or that a harness runs every state that its row names. Those were
+  read. A fourth review found states that no part ran: a call in place, NULL work arrays, and two
+  slots with one array. They are in now, but nothing shows that there are no others. Not every
+  assertion named has a mutant that breaks just that one: the tool prints how many do.
+- **Two steps are read, not proven.** One is that `load_max_corner` and `load_d1` write nothing but
+  their result.
   `const` and `-Wcast-qual -Werror` refuse the plain ways to do so, but not a write through the
   plan's pointer to the arena, whose bytes are not `const`, nor a cast by way of `uintptr_t`. For the
-  other functions that a stand-in replaces, a part proves what they write.
+  other functions that a stand-in replaces, a part proves what they write. The other step is that
+  nothing in the core depends on where an object lies, but for seven tests: `fcp_load` tests that
+  the arena is aligned. `fcp_execute` tests that the plan is where it was loaded, that the call's
+  arrays are aligned, and whether IN and OUT are the same (one test for each half). `exec_overlap`
+  compares the ends of two arrays, twice. LOAD and TOP run these. A fault that compared other
+  addresses, an op's with the first op's say, could pass every part, because the harness has the op,
+  the plan and the arena apart.
 - **Parts of the arena are objects of their own.** The arena as one array of bytes, with the plan
   and the ops in it, does not fit in memory. So the plan is an object apart from the arena, and so
   are the record and the word of `raw_ok` that DECODE writes, the op that OPS reads, and the
@@ -387,7 +395,7 @@ does not show:
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 100 of the loader and the executor and 6 of the codelets. Each
+- **The mutants are chosen by hand**: 110 of the loader and the executor and 8 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. An
   edit that does not fit the file, or a loop that the tool does not know, stops it. The tool has no
   self-tests, but two of the mutants show that its checks of the text stop it, and its check of the

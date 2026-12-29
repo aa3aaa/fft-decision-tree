@@ -42,9 +42,11 @@ compares only the first `fcp_plan_work_elems` elements, the ones it uses. It can
 C gives it no way to test that a pointer really has that many elements behind it, or that nobody
 changes the memory during the call, and the arena is not among the arrays it compares.
 
-G0 has an assumption of its own, which `fcp_load` does not check: the blob and the arena do not
-overlap. Where they do, it writes over the caller's blob. What it accepts is still a plan that
-passed every rule, because the rules read only the copy in the arena.
+G0 has assumptions of its own, which `fcp_load` does not check: the blob and the arena do not
+overlap, nor does the pointer through which it returns P lie in the arena. Where the blob does, it
+writes over the caller's blob. What it accepts is still a plan that passed every rule, because the
+rules read only the copy in the arena. Where the pointer does, it writes P's address over the plan
+after the last check, and nothing is promised of that plan.
 
 Two parts go beyond the wording of `docs/plan.md` §2, from the attacker's goals in the threat
 model: the memory that `fcp_load` may touch, and W(P) ≤ 2^34 (W1).
@@ -129,7 +131,7 @@ Each part in more detail:
 ### CBMC's proof of the executor
 
 `tools/cbmc_exec.py` proves this about the C code of `core/exec.c` and `core/codelets/codelets.c`,
-in parts that are fitted together by hand, with one step read in the source:
+in parts that are fitted together by hand, with two steps read in the source:
 
 > For every plan that the loader's checks accept, with any counts, strides, lengths, tables and
 > number of ops within the format's limits, every element that `fcp_execute` reads or writes is
@@ -154,7 +156,7 @@ proves it can return.
 | CORNER | `load_max_corner`, `exec_addr` | no address of an invocation is above the max corner that O3 compares with the length |
 | SPANS | the functions that give an op its arrays and elements | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length; an AFFINE element is at its address, and an INDEXED one where the table's entry says; finding them changes nothing |
 | ROOTS | `exec_generic` | every root it reads is in the table, and it writes only stage block B |
-| TOP | `fcp_execute`, with any number of ops | it runs only on a loaded plan, on aligned arrays of the plan's lengths, and only the plan's ops, each by the function for its kind; but for them it writes nothing to the plan or the arena |
+| TOP | `fcp_execute`, with any number of ops | it runs only on a loaded plan, on aligned arrays of the plan's lengths, and only the plan's ops, each by the function for its kind; but for them it writes nothing to the plan or the arena, and nor do the four functions that a caller may ask for the plan's values |
 | RUN | `exec_dft_affine`, `exec_dft_staged` and `exec_elementwise` on an accepted op, for each of the six kinds | at each element, the array is the one that the slot names, or a stage block, and the element is in it; every codelet gets these arrays, with room for its run; the op changes nothing in the plan, the arena, itself or an array that it reads |
 | FRAME | the same three functions, one loop at a time | an iteration of a loop writes only the counters of the loops inside it, DST's arrays and the stage blocks, so RUN can take one iteration for all |
 | INDEX | the form that every index in the codelets has | below the length, for a run with room |
@@ -166,9 +168,16 @@ larger one in the core: what the fact is, which assertion proves it, for which s
 tool checks that no assumption or stand-in is without its row, and that every assertion named holds
 when its part's proof runs. That an assertion says as much as the fact beside it was read.
 
-One step is read in the source, not proven: `load_max_corner` and `load_d1` write nothing but their
-result, as OPS takes for granted where it has a stand-in for them. The tool would not notice a change
-of the core that broke this. What else the proof leaves out is in [known-gaps.md](known-gaps.md).
+Two steps are read in the source, not proven. The tool would not notice a change of the core that
+broke one of them:
+
+- `load_max_corner` and `load_d1` write nothing but their result, as OPS takes for granted where it
+  has a stand-in for them;
+- nothing in the core but seven tests looks at where an object lies. The parts give the plan, the
+  ops and the arena each a place of its own, so a fault that compared their addresses would not
+  show.
+
+What else the proof leaves out is in [known-gaps.md](known-gaps.md).
 
 ## The 23 rules
 
