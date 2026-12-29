@@ -341,10 +341,11 @@ parts). What it does not show:
   hold in the proof. It cannot check that an assertion says as much as the fact beside it, that
   every separate object has a row, or that a harness runs every state that its row names. Those were
   read. A fourth review found states that no part ran: a call in place, NULL work arrays, and two
-  slots with one array. The same search in the loader's parts found one more: a read after one that
-  was out of range. They are in now, but nothing shows that there are no others. Not every assertion
-  named has a mutant that breaks just that one: the tool prints how many do. Of each it shows that
-  it is reached, so none holds for want of a case.
+  slots with one array. The same search in the loader's parts found that READ and DECODE never
+  started after a read that was out of range, and that nothing asserted that a slot whose corner is
+  asked for has an element. They are in now, but nothing shows that there are no others. Not every
+  assertion named has a mutant that breaks just that one: the tool prints how many do. Of each it
+  shows that it is reached, so none holds for want of a case.
 - **One step is read, not proven**: that nothing in the core depends on where an object lies, but for
   seven tests. `fcp_load` tests that the arena is aligned. `fcp_execute` tests that the plan is where
   it was loaded, that the call's arrays are aligned, and whether IN and OUT are the same (one test for
@@ -405,7 +406,7 @@ parts). What it does not show:
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 125 of the loader and the executor and 8 of the codelets. Each
+- **The mutants are chosen by hand**: 127 of the loader and the executor and 8 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. An
   edit that does not fit the file, or a loop that the tool does not know, stops it. The tool has no
   self-tests, but two of the mutants show that its checks of the text stop it, and its check of the

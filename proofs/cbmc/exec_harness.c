@@ -607,6 +607,7 @@ uint32_t *prove_word(uint32_t *raw_ok, uint32_t k)
 void harness(void)
 {
     load_ctx c = any_load();
+    c.oob = nondet_u32();
     __CPROVER_assume(limits_ok(&plan) && parts_ok());
     const uint8_t *byte = any_byte();
     const uint8_t before = *byte;
@@ -915,7 +916,7 @@ uint64_t prove_max_corner(const fcp_op_d *op, const fcp_slot_d *s, uint32_t e, u
     __CPROVER_assert(*bad == 0u, "a corner starts with no overflow noted");
     __CPROVER_assert(count_ok(op->counts[0]) && count_ok(op->counts[1]) &&
                          count_ok(op->counts[2]) && count_ok(op->counts[3]) && strides_ok(s) &&
-                         e <= FCP_MAX_RADIX,
+                         e >= 1u && e <= FCP_MAX_RADIX,
                      "CORNER's range, which O1 gives");
     if (corner_bad[i]) {
         *bad = 1;

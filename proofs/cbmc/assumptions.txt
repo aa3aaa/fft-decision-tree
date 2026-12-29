@@ -78,7 +78,7 @@ assume  any_load 1
 
 object  any_load: the layout and the context
   fact    the arena is laid out by load_layout_for(blob_len), and no read was out of range so far.
-          READ starts from either: a stage reads on after one that was
+          READ and DECODE start from either: a stage reads on after one that was
   by      LOAD "a stage finds the layout, and the plan as the stage before left it"
   states  every call of fcp_load that gets past its first checks
   when    as each of the four stages starts

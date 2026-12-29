@@ -171,9 +171,10 @@ Several independent layers, each run in CI:
 - **A bounded proof of the loader.** CBMC proves that `fcp_load` stays inside the blob and the
   arena, and has no undefined behaviour, for every blob of at most 224 bytes with any contents.
   That bound holds the smallest plans that load: one op, no table.
-- **A proof of the executor's bounds.** CBMC proves, in parts, that every element `fcp_execute`
-  reads or writes is inside its buffer or table, for every op the loader accepts, at every size
-  the format allows. [docs/guarantee.md](docs/guarantee.md) says what that rests on.
+- **A proof of the bounds at every size.** In parts, CBMC proves the same of `fcp_load` for a blob
+  of any length, and that every element `fcp_execute` reads or writes is inside its buffer or
+  table, for every op the loader accepts. [docs/guarantee.md](docs/guarantee.md) says what that
+  rests on.
 - **Mutation testing.** Every condition in the loader and executor is broken in turn, and a test
   must notice, or the reason it does not is written down.
 - **An access monitor.** On every golden and corpus plan, it watches each load and store of the
