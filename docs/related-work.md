@@ -37,15 +37,16 @@ made for one length, and in return a small checker can judge a plan before it ru
 
 - **Learned.** Regression trees trained at N = 2^16 alone predict each node's time from sizes and
   strides, and a formula's time is the sum. From 2^12 to 2^18 the mean error was 5% to 19% [6,
-  §3.5]. This is the closest to this project: costs add over nodes, and are judged at sizes not
-  trained on.
+  §3.5]. Of the sources read, this is the closest to this project: costs add over nodes, and are
+  judged at sizes not trained on.
 - **Analytical.** A model of the memory system, with TLBs, physically addressed caches and
   prefetching, took the place of timing in the search at little cost in speed [7].
 - **Here** the cost is linear in 41 coefficients, none negative, pulled toward microbenchmarks and
   fitted to the times of whole plans ([fit.md](fit.md) §3). A sum over ops lets the DP find the
   model's exact minimum. Its view of the caches is coarser than that of [7].
-- **What this project adds is the test.** The lengths, primes among them, were split into train and
-  test before the harness timed anything, and the rule for a pass was fixed then too.
+- **The test here is fixed in advance.** The lengths, primes among them, were split into train and
+  test before the harness timed anything, and the rule for a pass was fixed then too
+  ([prereg.md](prereg.md) §1, §5).
 
 ## vDSP
 
