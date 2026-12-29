@@ -337,8 +337,9 @@ def calls(text, edits, what):
 
 def data_apart(text):
     """core/load.c with T4's table named to the harness."""
-    return calls(text, [("uint8_t *base = pl->arena + pl->blob_off + e->data;",
-                         "uint8_t *base = pl->arena + pl->blob_off + prove_data(t, e->data);")], "core/load.c")
+    edit = ("uint8_t *base = pl->arena + pl->blob_off + e->data;",
+            "uint8_t *base = pl->arena + pl->blob_off + prove_data(t, e->data);")
+    return calls(text, [edit], "core/load.c")
 
 
 def products_apart(text):
@@ -426,7 +427,8 @@ def bounds_of(goto, part, mutant):
         elif part == "codelet" and re.fullmatch(r"fcp_dft\w+\.\d+", name) and "; ++i) {" in line:
             hits = [ANY]
         else:
-            hits = [bound for n, pattern, bound in LOOPS if re.fullmatch(n, name) and re.search(pattern, line)]
+            hits = [bound for n, pattern, bound in LOOPS
+                    if re.fullmatch(n, name) and re.search(pattern, line)]
         if len(hits) != 1:
             raise RuntimeError("loop %s (%r) matches %d entries of LOOPS, not 1" % (name, line, len(hits)))
         if hits[0] != ANY:
@@ -507,7 +509,8 @@ def verify(goto, checks, solver, d, names):
     if names is not None and {p["property"] for p in results} != set(names):
         errors.append("not the properties that were asked for")
     if status != ["failure" if failed else "success"] or errors or not results:
-        raise RuntimeError("cbmc ended without a verdict (exit %d): %s" % (r.returncode, "; ".join(errors[:5])))
+        raise RuntimeError("cbmc ended without a verdict (exit %d): %s" % (
+            r.returncode, "; ".join(errors[:5])))
     return failed, passed
 
 
@@ -620,8 +623,8 @@ def main():
     for tool in TOOLS.values():
         if shutil.which(tool) is None:
             fail("needs %s" % tool)
-    print("CBMC %s; %s" % (run([TOOLS["cbmc"], "--version"]).strip(), run([TOOLS["z3"], "--version"]).strip()),
-          flush=True)
+    versions = [run([TOOLS[tool], "--version"]).strip() for tool in ("cbmc", "z3")]
+    print("CBMC %s; %s" % tuple(versions), flush=True)
     jobs = jobs_of("mutant" if a.only == "mutants" else a.only, a.part)
     bad, total = [], 0.0
     with tempfile.TemporaryDirectory(prefix="fcp-cbmc-exec.") as tmp:
@@ -639,7 +642,8 @@ def main():
                 if not ok:
                     bad.append("%s %s" % (job["kind"], job["name"]))
     if bad:
-        fail("%d of %d runs did not give the answer they expect: %s" % (len(bad), len(jobs), "; ".join(sorted(bad))))
+        fail("%d of %d runs did not give the answer they expect: %s" % (
+            len(bad), len(jobs), "; ".join(sorted(bad))))
     print("cbmc_exec: all %d runs as expected (%.0f s of work)" % (len(jobs), total))
     return 0
 
