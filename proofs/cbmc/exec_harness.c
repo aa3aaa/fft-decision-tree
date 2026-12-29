@@ -12,7 +12,8 @@
  *            the arena has room for all that is put into it.
  *   TABLES   load_tables: so are the tables of a plan it passes, and every index entry is below its
  *            table's bound. With PLAN, a plan that passes H1 to T4 meets plan_ok.
- *   OPS      load_ops: each op it passes, in a plan that meets plan_ok, meets op_ok.
+ *   OPS      load_ops: each op it passes, in a plan that meets plan_ok, meets op_ok, and none of
+ *            its loops leaves out an op.
  *   CORNER   exec_addr against load_max_corner: no address passes the max corner.
  *   SPANS    the functions that give an op its arrays: each lies in the caller's arrays or in the
  *            arena's copy of the blob.
@@ -73,7 +74,9 @@ uint64_t prove_data(uint32_t t, uint64_t data);
 /* RUN: the tool writes each loop as one iteration, whose number is prove_any. */
 uint64_t prove_any(void *counters, uint32_t d);
 /* OPS: the tool writes ops[k] and raw_ok[k] of load_ops as prove_ops(ops, k)[0] and
- * prove_raw_ok(raw_ok, k)[0], and has its checks pass over an op for which prove_other holds. */
+ * prove_raw_ok(raw_ok, k)[0], has its checks pass over an op for which prove_other holds, and has
+ * each loop over the ops start at prove_first(no). */
+uint32_t prove_first(uint32_t no);
 uint32_t prove_other(uint32_t k);
 const fcp_op_d *prove_ops(const fcp_op_d *ops, uint32_t k);
 const uint32_t *prove_raw_ok(const uint32_t *raw_ok, uint32_t k);
@@ -410,16 +413,29 @@ void harness(void)
 /* load_ops looks at each op in turn. one_op is any op, chosen before, and changes nothing that the
  * loader does: what holds after a loop for op one_op holds for each, and so does what is checked
  * inside it. The loops' invariants, in tools/cbmc_exec.py, say of op one_op that a loop which has
- * passed it returned no error for it: then the rules hold. */
+ * passed it returned no error for it: then the rules hold.
+ * The checks of the other ops are passed over, so what else an iteration can do must be seen in the
+ * one of one_op: it returns an error, or goes on to the next op, which next_op counts. If it could
+ * end the loop or move k, some choice of one_op would show it. */
 uint32_t one_op;
+uint32_t next_op;
 struct {
     uint32_t o1, o2, o3, o4, d3, staged;
 } rules;
 static uint32_t one_raw_ok;
 static uint32_t corner_bad[3];
 
+uint32_t prove_first(uint32_t no)
+{
+    __CPROVER_assert(next_op == no, "a loop over the ops ends after the last");
+    next_op = 0;
+    return 0;
+}
+
 uint32_t prove_other(uint32_t k)
 {
+    __CPROVER_assert(k == next_op, "a loop over the ops leaves none out");
+    next_op = k + 1u;
     return k != one_op;
 }
 
@@ -547,6 +563,7 @@ void harness(void)
     the_op = &one;
     one_op = nondet_u32();
     one_raw_ok = nondet_u32();
+    next_op = plan.n_ops;
     __CPROVER_assume(plan_ok(&plan) && one_op < plan.n_ops && parts_ok());
     for (uint32_t i = 0; i < 3u; ++i) {
         corner[i] = nondet_u64();
@@ -556,6 +573,7 @@ void harness(void)
     if (load_ops(&c) == FCP_OK) {
         const load_schema sh = load_schema_of(the_op->opcode, the_op->radix, the_op->op_flags);
         __CPROVER_assert(op_ok(&plan, the_op, corner), "an op that passes O1 to D3 meets op_ok");
+        __CPROVER_assert(next_op == plan.n_ops, "the last loop over the ops ends after the last");
         __CPROVER_assert(plan_kept() && layout_kept() && op_kept(&one, &any_op) && *byte == before,
                          "the plan and its ops are as they were");
         __CPROVER_assert(!corner_bad[0] && (sh.e[1] == 0u || !corner_bad[1]) &&
@@ -643,6 +661,7 @@ void harness(void)
     const uint64_t j = nondet_u32();
     __CPROVER_assume(e <= FCP_MAX_RADIX && j < e);
     any_terms(&op, &s, e);
+    corner_calls = address_calls = 0;
     uint32_t bad = 0;
     const uint64_t hi = load_max_corner(&op, &s, e, &bad);
     __CPROVER_assert(corner_calls == FCP_CORNER_TERMS, "the corner has all its terms");
@@ -893,8 +912,9 @@ void harness(void)
 
 #if FCP_CBMC_PART == RUN || FCP_CBMC_PART == FRAME
 static load_schema schema;
-/* DST's arrays, once the op has asked for them. */
+/* DST's arrays and the stage blocks, once the op has asked for them. */
 static exec_wspan dst;
+static exec_wspan stage[2];
 
 /* The arrays that the span is in hold any values. */
 static void any_values(exec_wspan s)
@@ -917,7 +937,10 @@ uint64_t prove_any(void *counters, uint32_t d)
     }
     any_values(dst);
     if (FCP_CBMC_CLASS == 2) {
-        any_values((exec_wspan){.len = args.work_elems, .re = args.work_re, .im = args.work_im});
+        __CPROVER_assert(stage[0].re != NULL && stage[1].re != NULL,
+                         "the stage blocks are found before the loops");
+        any_values(stage[0]);
+        any_values(stage[1]);
     }
     return nondet_u64();
 }
@@ -953,6 +976,16 @@ exec_wspan prove_write_span(const exec_ctx *c, uint32_t id)
     const uint64_t len = plan.buffers[id].len;
     dst = (exec_wspan){.len = len, .re = doubles(len), .im = doubles(len)};
     return dst;
+}
+
+/* A stage block is an array of its own: an access past it is not in the work area to CBMC. */
+exec_wspan prove_stage(const exec_ctx *c, uint32_t block)
+{
+    __CPROVER_assert(block < 2u, "a stage block is A or B");
+    any_span(c, is_staged(the_op));
+    stage[block] = (exec_wspan){
+        .len = FCP_MAX_RADIX, .re = doubles(FCP_MAX_RADIX), .im = doubles(FCP_MAX_RADIX)};
+    return stage[block];
 }
 
 exec_rspan prove_read_span(const exec_ctx *c, uint32_t id)
@@ -1087,6 +1120,7 @@ void harness(void)
     __CPROVER_assume(plan_ok(&plan));
     one = any_op;
     the_op = &one;
+    dst = stage[0] = stage[1] = (exec_wspan){.len = 0, .re = NULL, .im = NULL};
     for (uint32_t i = 0; i < 3u; ++i) {
         corner[i] = nondet_u64();
         batch[i] = nondet_u64();
