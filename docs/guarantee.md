@@ -79,8 +79,8 @@ The trusted part is as planned. The planner came out smaller.
 | Clause | Proven | Tested | Fuzzed |
 |---|---|---|---|
 | G0 loading | u64 arithmetic is integer arithmetic under the caps (`width.smt2`) | 161 negative golden blobs, all 23 statuses; the C loader against `tools/fmt_model.py` on over a thousand blobs; the access monitor | yes |
-| G1 reads | no address of a slot is above its max corner (`corner.smt2`) | the max-corner check at small widths (`test_corner.c`); the access monitor; the codelet footprints | yes, with guard pages and two fills |
-| G2 writes | the same lemma | the same tests | yes, with guard pages |
+| G1 reads | no address of a slot is above its max corner (`corner.smt2`); every element that `fcp_execute` reads is in its buffer, table or stage block (CBMC, below) | the max-corner check at small widths (`test_corner.c`); the access monitor; the codelet footprints | yes, with guard pages and two fills |
+| G2 writes | the same, for every element that it writes | the same tests | yes, with guard pages |
 | G3 work | W1's terms are at most 2^34 per op, and a dense DST's extent is its number of (invocation, element) pairs (`dense.smt2`) | `fcp_plan_work` against the model's W(P); the access monitor counts the element-steps | no: the target only bounds W(P) |
 | G4 output | that a tiling covers its range is not proven | F1's blobs; the access monitor; the outputs of the 105 positive golden blobs | yes, except in place |
 
@@ -89,8 +89,12 @@ Each part in more detail:
 - **The proofs** are in `proofs/z3/`, and `tools/check_proofs.sh` runs them in CI. Each lemma has
   controls next to it, showing that its premises can be met and that each is needed. The limits in
   the proofs are compared with the macros in the core's headers. The formulas themselves are
-  written by hand: that the C code computes them is tested, at 8 bits on every input of one term
-  and at 2 bits on every input of all five (`core_tests/test_corner.c`), not proven.
+  written by hand. That the C code computes them is tested, at 8 bits on every input of one term
+  and at 2 bits on every input of all five (`core_tests/test_corner.c`). CBMC proves it for the max
+  corner only.
+- **CBMC** reads the C code itself. `tools/cbmc_load.py` proves that `fcp_load` stays in its memory
+  on every blob of at most 224 bytes. `tools/cbmc_exec.py` proves it of `fcp_execute` at every size
+  the format allows ([below](#cbmcs-proof-of-the-executor)).
 - **The golden blobs** (`core_tests/golden/`, 266 of them, frozen with format v1) are 105 valid
   plans with their expected outputs, tied to the double-double reference, and 161 broken ones, each
   with the status it must get. Every rule has at least one.
@@ -115,6 +119,41 @@ Each part in more detail:
   ([results/fuzz/m3-campaign](../results/fuzz/m3-campaign/README.md)). Before it counts, the control
   (`tools/fuzz_control.py`) switches off each of twelve of the loader's tests and requires the
   fuzzer to find the hole.
+
+### CBMC's proof of the executor
+
+`tools/cbmc_exec.py` proves this about the C code of `core/exec.c` and `core/codelets/codelets.c`:
+
+> For every plan that the loader's checks accept, with any counts, strides, lengths, tables and
+> number of ops within the format's limits, every element that `fcp_execute` reads or writes is
+> inside the buffer, table or stage block that its slot names, and `fcp_execute` has no signed
+> overflow, undefined shift or division by zero.
+
+It assumes that the caller keeps the contract above, that the loader's own writes stay in the
+arena, and that the work arrays have at most 2^32 elements each. No solver takes this in one go, so
+it is in parts. Each part runs real functions of the core. Where one of them calls a function that
+another part is about, a stand-in checks what the function needs and returns any value that the
+other part proves it can return.
+
+| Part | What it runs | What it proves |
+|---|---|---|
+| PRODUCT | C's 64-bit product | for i ≤ m ≤ 2^28 and s ≤ 2^28, m·s does not overflow and i·s ≤ m·s |
+| PLAN | `load_header`, `load_buffers` | H3, B1 and S1 hold of an accepted plan: every buffer has its length in the caller's arrays |
+| TABLES | `load_tables` | T1, T2 and T3 hold of every table: its data is aligned and in the blob, and every index entry is below its bound, also after T4 has put its marks in and taken them out |
+| OPS | `load_ops`, for any op of a plan of one or two | O1 to O4 and D3 hold of an accepted op |
+| CORNER | `load_max_corner`, `exec_addr` | no address of an invocation is above the max corner that O3 compares with the length |
+| SPANS | the functions that give an op its arrays | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length |
+| ROOTS | `exec_generic` | every root it reads is in the table |
+| TOP | `fcp_execute`, with any number of ops | it runs only on a loaded plan, with the plan's lengths, and only the plan's ops |
+| RUN | `fcp_execute` on one accepted op, for each of the six kinds | every element is in its array, and every codelet gets arrays with room for its run |
+| INDEX | the form that every index in the codelets has | below the length, for a run with room |
+| codelets | each of the 84, through the dispatcher | it uses only such indices, each with the right slot's array and strides |
+
+Two steps between the parts are read in the source, not proven: that `fcp_load` calls the four
+stages in order and accepts only when each has, and that a plan's ops do not depend on each other,
+so that what holds for any op of a plan of two holds in a longer one, and `fcp_execute` on one op
+stands for its turn in the loop. What else the proof leaves out is in
+[known-gaps.md](known-gaps.md).
 
 ## The 23 rules
 
@@ -262,14 +301,19 @@ passes the planner's checks on one request, and A1 rejects it.
 
 The full list is in [known-gaps.md](known-gaps.md). The main points:
 
-- **Freedom from undefined behaviour is tested, not proven, except in one corner.** CBMC proves it
-  for `fcp_load` on every blob of at most 224 bytes, with every arena size up to `fcp_arena_size`:
-  every access stays in the blob or the arena, and no signed overflow, undefined shift or division
-  by zero happens (`tools/cbmc_load.py`, after M3). That is the smallest plan that loads, with one
-  op and no table. Longer blobs, and the executor, rest on UBSan, ASan, MSan and `-fbounds-safety`
-  over the golden blobs, the corpus and the fuzzer.
-- **The lemmas cover the formulas, not the C code.** The tests at small widths link the two. The
-  executor's own address code (`exec_addr`, and the codelets' inner loops) is tested, not proven.
+- **Freedom from undefined behaviour is proven in part.** For `fcp_load`, CBMC proves it on every
+  blob of at most 224 bytes, with every arena size up to `fcp_arena_size`: every access stays in the
+  blob or the arena, and no signed overflow, undefined shift or division by zero happens
+  (`tools/cbmc_load.py`, after M3). That is the smallest plan that loads, with one op and no table.
+  For `fcp_execute`, it proves the same kinds at every size, in parts
+  ([above](#cbmcs-proof-of-the-executor)). The rest is tested: the loader on longer blobs, and
+  everywhere the kinds that these two leave out (a read of what nothing wrote, `restrict`, alignment
+  but for the arrays an op is given), by UBSan, ASan, MSan and `-fbounds-safety` over the golden
+  blobs, the corpus and the fuzzer.
+- **That G1's elements are already written, and G3 and G4, are not in CBMC's proof.** The loader's
+  interval rules (I1, F1) and W1 rest on the tests, the monitor and the fuzzer.
+- **The z3 lemmas cover the formulas, not the C code.** CBMC's proof links the max corner's to the
+  code, at full width. For D1's tiling and W(P), the tests at small widths are the link.
 - **The access monitor sees the core at -O0**, on the plans it is given, up to 2^20 element-steps. An
   optimiser may merge or reorder accesses. The sanitizer builds and the fuzzer run the optimised
   core.
@@ -288,11 +332,11 @@ The full list is in [known-gaps.md](known-gaps.md). The main points:
 ## Checking it again
 
 Every number in this document comes from a check that CI runs on each push: `tools/check_proofs.sh`,
-the ctests of the plain and sanitizer builds (golden blobs, `test_load`, `test_corner`, the access
-monitor), `tools/mutation_sweep.py`, `tools/rule_witness.py` and `tools/planner_bugs.py` in the
-verifier job, and the fuzz smoke run and its control. The long fuzz run is
-`.github/workflows/fuzz.yml`, dispatched by hand. To rerun the rule witnesses and the planner's bugs
-on a configured build:
+`tools/cbmc_load.py`, `tools/cbmc_exec.py`, the ctests of the plain and sanitizer builds (golden
+blobs, `test_load`, `test_corner`, the access monitor), `tools/mutation_sweep.py`,
+`tools/rule_witness.py` and `tools/planner_bugs.py` in the verifier job, and the fuzz smoke run and
+its control. The long fuzz run is `.github/workflows/fuzz.yml`, dispatched by hand. To rerun the
+rule witnesses and the planner's bugs on a configured build:
 
 ```bash
 python3 -I tools/rule_witness.py build/dev --jobs 2

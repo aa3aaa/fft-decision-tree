@@ -300,9 +300,9 @@ bytes. What it does not show:
   `load_header` are an assertion that they are not reached. CBMC proves the assertion, so the copy
   does what the loader does at those lengths. The cut control shows that the assertion fails where
   a blob can pass the header.
-- **`fcp_load` only.** The executor, and what a loaded plan does when it runs, are not in the proof.
-  Nor are a NULL pointer or a misaligned arena: the harness gives neither, and `fcp_load` returns
-  before it touches memory for each.
+- **`fcp_load` only.** What a loaded plan does when it runs is the next section's proof. A NULL
+  pointer and a misaligned arena are not in this one: the harness gives neither, and `fcp_load`
+  returns before it touches memory for each.
 - **The arena's size is at most `fcp_arena_size`.** A larger arena is not in the proof. `fcp_load`
   only compares `arena_size` with the size it needs and stores it in the plan.
 - **CBMC reads the source, not the binary.** It checks the preprocessed C with its own semantics. What
@@ -324,6 +324,49 @@ bytes. What it does not show:
   the interval pool, the blob copied there) each used more than 3 GB without a verdict, one after
   39 minutes. The arena control, a write one byte past `fcp_arena_size` in the harness, shows
   instead that CBMC reports such a write, but not how soon it would find one deep in the loader.
+
+## CBMC's proof of `fcp_execute` (29 Dec 2026)
+
+`tools/cbmc_exec.py` proves in parts that every element `fcp_execute` touches is in its array, at
+every size the format allows ([guarantee.md](guarantee.md) has the claim and the parts). What it
+does not show:
+
+- **Two steps between the parts are read, not proven.** One is that `fcp_load` calls `load_header`,
+  `load_buffers`, `load_tables` and `load_ops` in order, on the arena that `load_layout_for` lays
+  out. A part for it was tried: the arena as one array of bytes with the plan in it did not finish
+  in 50 s and 2.4 GB. The other is that ops do not depend on each other. OPS runs `load_ops` on
+  plans of one and two ops and proves its claim for either. Each test that the claim rests on is in
+  a loop that looks at one op alone, so a third op would change nothing. RUN runs `fcp_execute` on
+  one op, and TOP proves that with any number of ops each one that runs is the plan's.
+- **The loader's own accesses at every size.** The parts about the loader prove what an accepted
+  plan looks like. In OPS, the functions of D1, I1 and F1 and the decoding are stand-ins that write
+  nothing, so that they stay in their part of the arena is assumed: `tools/cbmc_load.py` proves it
+  up to 224 bytes, and the tests, the monitor and the fuzzer are the evidence above that.
+- **Initialisation, aliasing and the rest of the guarantee.** CBMC gives any value to an element
+  that nothing wrote, and does not report the read, so G1's "already written" is not in the proof.
+  Nor are `restrict`, the order of reads and writes that A1 is about, termination, G3 or G4.
+- **The work arrays have at most 2^32 elements.** `fcp_execute` accepts longer ones and uses the
+  first `exec_work_elems` only, at most 2^28 + 128.
+- **A loop is one arbitrary iteration.** For the loops over invocations, elements and ops,
+  `goto-instrument --havoc-loops` gives every variable that the loop assigns any value, runs the
+  body once, and goes on with any value. These loops carry only their counters and the data in the
+  arrays from one iteration to the next: read in the source, and shown for a counter by the mutants
+  that run one iteration too many. The loops of `load_tables` and `exec_generic` need more than
+  that, and have invariants, which CBMC proves, with what each may change.
+- **The source is edited in three places, in a temporary copy.** The products in `exec_addr` and
+  `exec_generic`, the indices of the codelets, and the address of T4's marks are written as calls,
+  so that the harness can say what is known of them. The tool checks that undoing the edits gives
+  back the file, and that no index of the codelets is left out.
+- **One check is not on for the codelets**: that computing a pointer does not leave the object. Each
+  access there is an array and one index, which INDEX proves below a 32-bit length.
+- **Four parts rest on z3's integers.** PRODUCT, CORNER, ROOTS and INDEX go to z3 with its
+  translation of bit-vectors to integers with bounds, which is newer than its other solvers. The
+  controls of those parts fail as they should, but nothing else checks its answers.
+- **CBMC reads the source, not the binary**, as above.
+- **The mutants are chosen by hand**: 20 of the loader and the executor and 4 of the codelets. Each
+  shows that a kind of property can fail, not that every bug of its kind would be found. The tool
+  has no self-tests, as the lint job has no CBMC: it carries its controls, and every edit, loop and
+  property that it does not expect stops it.
 
 ## The M1 review (27 Nov 2026)
 
