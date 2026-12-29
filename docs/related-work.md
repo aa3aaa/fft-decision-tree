@@ -68,9 +68,10 @@ each access; and refuse a read of memory that no op has written (rule I1).
   with its buffer ([guarantee.md](guarantee.md)). The price is that a plan can express little but an
   FFT.
 - **Verifiers have bugs too.** A check of the kernel's range analysis, made from its C code over 16
-  versions, found bugs in older ones and none in 5.13 to 5.19 [11]. Here z3 proves the lemmas, but
-  that the C code computes them is tested, not proven, and CBMC proves the loader's own accesses
-  only for blobs of up to 224 bytes ([known-gaps.md](known-gaps.md)).
+  versions, found bugs in older ones and none in 5.13 to 5.19 [11]. Here CBMC proves the
+  executor's accesses for every op the loader accepts, but in parts, with three steps between them
+  read by hand, and the loader's own accesses only for blobs of up to 224 bytes
+  ([known-gaps.md](known-gaps.md)).
 
 ## Sources
 

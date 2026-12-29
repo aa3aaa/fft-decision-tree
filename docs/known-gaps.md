@@ -209,7 +209,8 @@ corpus. What they leave open:
   every input that was tried.
 - **The bound on the loader's work is measured, not proven**: at most 32 accesses for each byte of the
   blob, and the looks at intervals that `docs/format.md` §6 states, on those blobs and on one plan of 1024
-  ops that is built to need the most.
+  ops that is built to need the most. The 32 is not a limit for every plan: `load_sets_add` writes
+  back each interval that it keeps, at every call, so a plan of more ops can need more.
 
 ## Fuzzing (M3)
 
