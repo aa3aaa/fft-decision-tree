@@ -10,7 +10,7 @@ Status: **the fourth and fifth pieces of PR E of M4**. `fcp_launch` runs `fcp_sl
   judges an attempt with no end record from the system's reports (§3; the fifth piece).
 
 This describes its **rehearsals** (§2, Rehearsals), on train lengths. [eval.md](eval.md) has eval
-mode, which cannot start before the freeze's tags are on GitHub.
+mode, which starts only with the freeze's tags on GitHub.
 
 - Code: `bench/launch.hpp` and `bench/launch.cpp` (the logic, on injected hooks),
   `bench/launch_git.hpp` and `bench/launch_git.cpp` (the real hooks: `posix_spawn`, git's
@@ -174,8 +174,8 @@ hangs inside one call (reading 5 of [slot.md](slot.md) §9).
   as the watchdog fired), when the end record judges it.
 - **The longest wait.** Each attempt's longest wait for a heartbeat (from the start to the
   handshake, from the reply to the first heartbeat, between two, and from the last to the end)
-  goes into `launch.tsv` and the rehearsal's report. The rehearsals' longest waits are what
-  `model-v1` fixes the watchdog's time from. Until then, rehearsals use 3600 s.
+  goes into `launch.tsv` and the rehearsal's report. The rehearsals used 3600 s, and from their
+  longest waits `model-v1` fixed the same time for the slots ([rehearsals.md](rehearsals.md) §7).
 - **After the end**, the launcher reads `fcp_slot`'s output for 2 s at most, so a process it left
   behind holding the pipes cannot keep the launcher waiting. The heartbeat's descriptor is
   `fcp_slot`'s alone: the commands it runs (`pmset`, `sysctl`) do not inherit it.
@@ -304,10 +304,10 @@ peak memory, largest ledger file and longest wait for a heartbeat, from its `end
 | 3 | an attempt stopped other than under (d) (Ctrl-C among them), or is unresolved: the run stopped |
 | 4 | a push failed: the run stopped (push the files within 24 hours with `--push-record`) |
 
-## 8. Not yet
+## 8. Eval mode
 
-- Eval mode: see [eval.md](eval.md) §8. The watchdog's time there is 3600 s
-  ([rehearsals.md](rehearsals.md) §7), in `results/prereg/eval-args.tsv`.
+[eval.md](eval.md) has it, and its §8 what is left. The watchdog's time there is 3600 s
+([rehearsals.md](rehearsals.md) §7), in `results/prereg/eval-args.tsv`.
 
 ## 9. Readings for the author
 

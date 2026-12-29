@@ -155,9 +155,10 @@ ran on commit 69ec360, with entries 15 and 16 of the deviation log in:
 | E0, 437401 | `r1` E0-5 | 2.6 | 1.6 | valid: 274 445 pieces, none without a time; 0.8 h of it was waits |
 | E0, 465761 | `r1` E0-6 | - | 3.3 | did not start: the preflight found the battery giving 11 mA |
 
-- **Entry 16's first night.** 195 628 pieces were timed; the rest hold a test length and are only
-  rehearsed. 376 of them met host load and were timed again, and so was 1 of 24 whole plans. Of the
-  385 waits, none lasted the full 30 minutes.
+- **Entry 16's first night.** 195 244 pieces were timed; the rest hold a test length and are only
+  rehearsed. 384 of them were timed again, 376 for host load and 8 for a batch whose every try was
+  flagged, and so was 1 of 23 whole plans, for load. Of the 385 waits, none lasted the full 30
+  minutes.
 - **Entry 15's first night.** Flag 2 was on 0.24% of the pieces' first tries. 321 batches stayed
   flagged, and no piece was left without a time.
 - **The battery.** The charger gave 35 W at the start and 17 W at the end, less than the Mac used.

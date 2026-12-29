@@ -1,12 +1,13 @@
 # Bluestein (chirp-z): the lowering on paper
 
-Status: **on paper and in the model (M1), and ported to C++ (M2).** It is written against plan
-format v1 as drafted in `docs/format.md`. The model is `tools/lowerings/lower_bluestein.py`. It
-builds every plan below through `tools/fmt_model.py`, verifies it, decodes it, runs the decoded
-plan and compares the result with a naive DFT. It also checks the closed forms of §6 against every
-plan it builds. The port is `planner/bluestein.cpp` (API in `fcp/planner/bluestein.hpp`).
-`tests/bluestein_test.cpp` holds its bytes to the model's, up to the rounding of the COMPLEX table
-values, and its results to the error bound 8uL of `docs/plan.md` §3.
+Status: **on paper and in the model (M1), and ported to C++ (M2).** It was written against plan
+format v1 as drafted, which M2 froze (`docs/format.md`). The model is
+`tools/lowerings/lower_bluestein.py`. It builds every plan below through `tools/fmt_model.py`,
+verifies it, decodes it, runs the decoded plan and compares the result with a naive DFT. It also
+checks the closed forms of §6 against every plan it builds. The port is `planner/bluestein.cpp` (API
+in `fcp/planner/bluestein.hpp`). `tests/bluestein_test.cpp` holds its bytes to the model's, up to
+the rounding of the COMPLEX table values, and its results to the error bound 8uL of `docs/plan.md`
+§3.
 
 ## 1. What is lowered
 

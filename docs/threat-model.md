@@ -18,7 +18,7 @@ Status: **final (M3)**. The guarantee below is restated with its evidence, claus
   - a plan cache file on disk that another user or process can write;
   - a plan received over IPC from a less trusted process;
   - a bug in the planner itself.
-- **The planner** (`planner/`, C++20, about 8k lines). It is outside the trusted computing base
+- **The planner** (`planner/`, C++20, about 17k lines). It is outside the trusted computing base
   by design. A planner bug may make a plan slow or numerically wrong, or get it rejected; it must
   never make the core unsafe. M3's planner bug injection tests that claim.
 

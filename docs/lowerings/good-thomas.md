@@ -1,8 +1,9 @@
 # Good-Thomas lowering
 
-Status: **M1, on paper and in the model.** Every plan here is built by
+Status: **on paper and in the model (M1), and ported to C++ (M2).** Every plan here is built by
 `tools/lowerings/lower_goodthomas.py` with `tools/fmt_model.py` and checked by its verifier and
-executor (§10). Rule names (O3, D1, A1, ...) are those of `docs/format.md` §6; "the format" means
+executor (§10). The port is `planner/goodthomas.cpp`, and `tests/goodthomas_test.cpp` holds it to
+the model. Rule names (O3, D1, A1, ...) are those of `docs/format.md` §6; "the format" means
 that document.
 
 ## 1. The algorithm
