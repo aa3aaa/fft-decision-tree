@@ -147,9 +147,10 @@ source:
 
 The first assumes that the blob and the arena have the lengths that the caller gives and lie apart,
 and that the pointer through which P is returned lies in neither. The second assumes that the caller
-keeps the contract above. No solver takes either in one go, so they are in parts. Each part runs real functions of the core, and proves that every access they make
-is inside its object. Where one of them calls a function that another part is about, a stand-in
-checks what the function needs and returns any value that the other part proves it can return.
+keeps the contract above. No solver takes either in one go, so they are in parts. Each part runs
+real functions of the core, and proves that every access they make is inside its object. Where one
+of them calls a function that another part is about, a stand-in checks what the function needs and
+returns any value that the other part proves it can return.
 
 | Part | What it runs | What it proves |
 |---|---|---|
