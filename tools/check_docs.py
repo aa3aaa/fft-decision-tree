@@ -31,7 +31,8 @@ SOURCE = (".c", ".h", ".inc", ".cpp", ".hpp", ".py", ".sh", ".md", ".yml", ".txt
 
 # Names that are right though git tracks no such file: (the document that may use it, or a pattern,
 # the name as it writes it, why). A name that ends in / covers what is below it. An entry that no
-# document uses is an error, so the list cannot outlive its reasons.
+# document names any more is an error, so the list cannot outlive its reasons. One whose file has come
+# since is not: a run's files come and go with the branch.
 EXCEPTIONS = [
     ("docs/*.md", "results/raw/", "an attempt's records, on `main` once its set may be read"),
     ("docs/*.md", "results/eval/", "the evaluation's reports, made once a set may be read"),
@@ -173,7 +174,8 @@ def check(texts, files, exceptions):
                 ends = [p for p in tree.ending_with(m.group(1)) if p in documents]
                 path = ends[0] if len(ends) == 1 else None
             if path is None:
-                if not (near and tree.has(near)) and not excepted(doc, m.group(1)):
+                known = excepted(doc, m.group(1))
+                if not (near and tree.has(near)) and not known:
                     text = "%s: no such document, or more than one" % m.group(1)
                     fault(doc, m.start(1), "section", text)
                 continue
@@ -189,11 +191,12 @@ def check(texts, files, exceptions):
                 source = alone and name.endswith(SOURCE) and name[0] not in ".~/*"
                 if not in_tree and not source:
                     continue
+                known = excepted(doc, name)
                 if tree.has(name) or tree.has(resolve(doc, name) or name):
                     continue
                 if source and tree.ending_with(name):
                     continue
-                if not excepted(doc, name):
+                if not known:
                     fault(doc, offset, "path", "no file %s" % name)
 
     for i, (who, name, _) in enumerate(exceptions):
@@ -278,16 +281,18 @@ TEST_FAULTS = [
 
 
 def selftest():
-    def kinds(texts, exceptions):
-        return [f[2] for f in check(texts, TEST_FILES, exceptions)]
+    def kinds(texts, exceptions, files=TEST_FILES):
+        return [f[2] for f in check(texts, files, exceptions)]
 
     def planted(doc, text):
         return dict(TEST_TEXTS, **{doc: TEST_TEXTS[doc] + "\n" + text + "\n"})
 
     excepted = planted("docs/a.md", "`results/raw/S1-1/`")
+    come = TEST_FILES + ["results/raw/S1-1/void.tsv"]
     cases = [
         ("control: every reference is right", kinds(TEST_TEXTS, []), []),
         ("control: a path that is an exception", kinds(excepted, TEST_EXCEPTIONS), []),
+        ("control: an exception whose file has come", kinds(excepted, TEST_EXCEPTIONS, come), []),
         ("an exception that no document uses", kinds(TEST_TEXTS, TEST_EXCEPTIONS), ["exception"]),
     ]
     for name, doc, text, want in TEST_FAULTS:
