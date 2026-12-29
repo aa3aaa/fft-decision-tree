@@ -17,7 +17,10 @@ Exit status: 0 done, and with --check the two agree; 1 they differ; 2 a usage er
 that is not what docs/reader.md section 3 says.
 """
 
+import argparse
+import functools
 import math
+import operator
 import sys
 from fractions import Fraction
 
@@ -143,10 +146,13 @@ def read_set(plans, times, planning=None):
         if key in ("-", "NA"):
             continue
         order = int(row["order"])
-        if at.order.setdefault(key, order) != order:
-            raise Refused("n %d: two orders of one plan" % n)
+        if at.order.setdefault(key, order) != order or \
+                any(o == order and k != key for k, o in at.order.items()):
+            raise Refused("n %d: one plan with two orders, or two with one" % n)
         if row["predicted"] != "NA":
             at.predicted[key] = positive(row["predicted"], "n %d: predicted" % n)
+    if any(not BANDS[0][0] <= n < BANDS[-1][1] for n in lengths):
+        raise Refused("a length outside every size band")
     if len(early) == 2:
         raise Refused("b3m and b4 are NA at some lengths only")
     letter = set()
@@ -173,13 +179,15 @@ def read_set(plans, times, planning=None):
             raise Refused("planning time of %s" % role)
         if n not in lengths or role in lengths[n].planning:
             raise Refused("n %d: planning time of %s twice, or no plans" % (n, role))
-        at = lengths[n]
-        if role != "vdsp" and row["sha256"] != at.key.get("b4" if role == "b4_own" else role, "-"):
-            raise Refused("n %d: %s planned another plan" % (n, role))
+        at, timed = lengths[n], lengths[n].plan(role)
+        if role != "vdsp" and row["sha256"] != "-" and timed not in (None, row["sha256"]):
+            raise Refused("n %d: the plan of %s is not the one timed" % (n, role))
         if row["measured_ns"] != "NA":
             at.planning[role] = [positive(row[w + "_ns"], "n %d: planning" % n) for w in WAYS]
     if not letter:
         raise Refused("%s: no times" % times)
+    if planning and True in early:
+        raise Refused("planning times, but b3m and b4 are NA: E0 or T0 ended early")
     return letter.pop(), True in early, lengths
 
 
@@ -214,11 +222,13 @@ def spread(values):
     return rank(values, 50), rank(values, 25), rank(values, 75)
 
 
+def total(values):
+    """Added up in order. From Python 3.12 on, sum() corrects its rounding, which C++ does not."""
+    return functools.reduce(operator.add, values)
+
+
 def mean(values):
-    total = 0.0  # not sum(): from Python 3.12 on it corrects its rounding, and C++ does not
-    for v in values:
-        total += v
-    return total / len(values)
+    return total(values) / len(values)
 
 
 def tau_b(x, y):
@@ -294,21 +304,23 @@ def class_order(members):
     return sorted(members, key=lambda at: (CLASSES.index(at.cls), at.n))
 
 
-def resampled_sums(members, columns, replicates, seed=SEED):
-    """For each replicate, the sum of each column over its resample. COLUMNS[i] belongs to
-    MEMBERS[i], which are in class order."""
-    strata = [[c for at, c in zip(members, columns) if at.cls == cls] for cls in CLASSES]
-    rng = SplitMix64(seed)
-    width = range(len(columns[0]))
-    for _ in range(replicates):
-        sums = [0.0] * len(columns[0])
-        for stratum in strata:
-            size = len(stratum)
-            for _ in range(size):
-                drawn = stratum[rng.below(size)]
-                for i in width:
-                    sums[i] += drawn[i]
-        yield sums
+@functools.lru_cache(maxsize=1)
+def draws(sizes, replicates, seed):
+    """Each replicate's draws, as places in the class order. SIZES has each class's n_c. Kept for
+    the next call, since the three fits' sets are most often of the same sizes."""
+    below = SplitMix64(seed).below
+    strata = [(sum(sizes[:c]), size) for c, size in enumerate(sizes)]
+    return [[start + below(size) for start, size in strata for _ in range(size)]
+            for _ in range(replicates)]
+
+
+def resampled_sums(members, rows, replicates, seed=SEED):
+    """For each replicate, the sum of each column of ROWS over its resample, in the order drawn.
+    ROWS[i] belongs to MEMBERS[i], which are in class order."""
+    sizes = tuple(sum(at.cls == cls for at in members) for cls in CLASSES)
+    columns = [column.__getitem__ for column in zip(*rows)]
+    for drawn in draws(sizes, replicates, seed):
+        yield [total(map(column, drawn)) for column in columns]
 
 
 def bounds(values):
@@ -333,8 +345,9 @@ def gate(lengths, excluded, replicates):
             kept.append(at)
     for n in sorted(set(excluded) - set(lengths)):
         out.append((n, None, excluded[n], [], [None] * 3))
-    conditions = []
+    conditions = [(s, f) + (None,) * 7 for s in range(3) for f in (1, 2, 3)]
     if kept:
+        conditions = []
         columns = [[abs(at.lt["twin", s] - at.lt["b2_1", s]) for s in range(3)]
                    + [at.lt["b1fit_%d" % f, s] - at.lt["b2_%d" % f, s]
                       for s in range(3) for f in (1, 2, 3)] for at in kept]
@@ -348,9 +361,9 @@ def gate(lengths, excluded, replicates):
             effect = mean([row[3 + c] for row in columns])
             conditions.append((c // 3, c % 3 + 1, effect, floor, effect - floor)
                               + bounds(values[c]))
-    passed = sum(c[5] > 0 for c in conditions)
+    passed = sum(c[5] > 0 for c in conditions) if kept else 0
     return {"set": kept, "out": out, "conditions": conditions, "passed": passed,
-            "gate": len(conditions) == 9 and passed == 9}
+            "gate": passed == 9}
 
 
 # ---- Section 6: G
@@ -417,19 +430,14 @@ def gap(members, f, best, replicates, seed=SEED):
 
 def confirmation(test_a, test_b, test_b_again):
     """G(test-B) - G(test-A). TEST_B_AGAIN has test-B's replicates from 'FCPBSTR2'."""
-    if test_a is None or not test_a["reported"]:
-        return {"verdict": "no verdict"}
-    if test_b is None:
-        return {"verdict": "not confirmed"}
-
-    def less(b, a):
-        return 0.0 if b == a else b - a
-
-    pairs = zip(test_b_again["replicates"], test_a["replicates"])
-    interval = bounds([less(b, a) for b, a in pairs])[2:]
-    good = test_b["reported"] and interval[0] <= 0 <= interval[1]
-    return {"verdict": "confirmed" if good else "not confirmed",
-            "difference": less(test_b["g"], test_a["g"]), "interval": interval}
+    interval = (None, None)
+    if test_a and test_b:
+        pairs = zip(test_b_again["replicates"], test_a["replicates"])
+        interval = bounds([0.0 if b == a else b - a for b, a in pairs])[2:]
+    if not (test_a and test_a["reported"]):
+        return interval + ("no verdict",)
+    good = test_b and test_b["reported"] and interval[0] <= 0 <= interval[1]
+    return interval + ("confirmed" if good else "not confirmed",)
 
 
 # ---- Section 6: the descriptive outcomes
@@ -530,25 +538,27 @@ def calibration(lengths):
 def claims(lengths, x, bands):
     """The family of X against B2_1, and every N where one is declared slower."""
     family = [at for _, at in sorted(lengths.items()) if at.has(x, "b2_1")]
-    ps, medians = [], []
+    ps, sides = [], []
     for s in range(3):
         d = [signs(at, at.plan(x), at.plan("b2_1"), s) for at in family]
         ps.append(holm([sign_p(v.count(1), v.count(-1)) for v in d]))
-        medians.append([sorted(v)[ROUNDS // 2] for v in d])
+        sides.append([sorted(v)[ROUNDS // 2] for v in d])
     out = []
     for i, at in enumerate(family):
-        side = {medians[s][i] for s in range(3)}
+        side = {sides[s][i] for s in range(3)}
         if len(side) == 1 and 0 not in side and all(ps[s][i] <= ALPHA for s in range(3)):
             allowed = next(b["allowed"] for b in bands if b["low"] <= at.n < b["high"])
+            medians = [rank([math.log(a) - math.log(b) for a, b in zip(
+                at.rounds[at.plan(x), s], at.rounds[at.plan("b2_1"), s])], 50) for s in range(3)]
             out.append((at.n, x if side == {1} else "b2_1", allowed,
-                        [float(ps[s][i]) for s in range(3)]))
+                        [float(ps[s][i]) for s in range(3)], medians))
     return {"family": len(family), "slower": out}
 
 
 # ---- The breakdowns
 
 def groups_of(members):
-    out = [(cls, [at for at in members if at.cls == cls]) for cls in CLASSES]
+    out = [("class " + cls, [at for at in members if at.cls == cls]) for cls in CLASSES]
     for cls in SPLIT_CLASSES:
         for name, small in (("lpf<=64", True), ("lpf>64", False)):
             out.append(("%s %s" % (cls, name), [
@@ -560,9 +570,10 @@ def groups_of(members):
 def outcomes(data, replicates, test_a=None):
     """Every outcome of section 6 for one set, as {name: value}."""
     letter, early, lengths = data
-    out = {"letter": letter, "early": early, "near": []}
+    if replicates < 40 or replicates % 40:
+        raise Refused("the replicates are not a positive multiple of 40")
+    out = {"letter": letter, "early": early, "size": len(lengths), "near": []}
     members = gap_set(lengths, 1)
-    out["members"] = members
     out["left_out"] = []
     for n in sorted(set(lengths) - {at.n for at in members}):
         at = lengths[n]
@@ -570,19 +581,24 @@ def outcomes(data, replicates, test_a=None):
         for s in range(3):
             both = [(at.plan(role), s) for role in ("b1fit_1", "b2_1")]
             r1.append(at.lt[both[0]] - at.lt[both[1]] if all(b in at.lt for b in both) else None)
-        out["left_out"].append((at, r1))
+        none = [role for role in ("b1fit_1", "b2_1") if at.plan(role) is None]
+        lost = [s for s in range(3)
+                if any((at.plan(role), s) not in at.lt for role in ("b1fit_1", "b2_1", "twin"))]
+        why = "no plan: " + ", ".join(none) if none else "missing in %s%d" % (letter, lost[0] + 1)
+        out["left_out"].append((n, at.cls, why, r1))
     out["tau"] = rank_correlation(members)
     out["error"] = prediction_error(members)
     out["calibration"] = calibration(lengths)
     out["claims"] = {x: None if early and x == "b3m" else claims(lengths, x, out["calibration"])
                      for x in CLAIMS}
     if early:
+        out["groups"] = [name for name, _ in groups_of(members)]
         return out
     best = {n: held_out_best(at, out["near"]) for n, at in lengths.items() if candidates(at)}
     out["g"] = {f: gap(gap_set(lengths, f), f, best, replicates) for f in (1, 2, 3)}
     out["regret"] = {role: regret(members, role, best) for role in PLANNERS + ["vdsp"]}
     out["groups"] = [(name, gap(of, 1, best, replicates),
-                      {role: regret(of, role, best) for role in PLANNERS + ["vdsp"]}, len(of))
+                      {role: regret(of, role, best) for role in PLANNERS + ["vdsp"]})
                      for name, of in groups_of(members)]
     if any(at.planning for at in lengths.values()):
         roles = PLANNERS + ["b4_own", "vdsp"]
@@ -592,11 +608,264 @@ def outcomes(data, replicates, test_a=None):
                              for w, way in enumerate(WAYS) for x, y in PAIRS
                              for which in ("all", "differ")}
     if test_a is not None:
-        if test_a[1]:
-            out["confirmation"] = None
-        else:
+        if not test_a[1]:
             best_a = {n: held_out_best(at) for n, at in test_a[2].items() if candidates(at)}
             out["confirmation"] = confirmation(
                 gap(gap_set(test_a[2], 1), 1, best_a, replicates), out["g"][1],
                 gap(members, 1, best, replicates, SEED_DIFFERENCE))
     return out
+
+
+# ---- The report, in the layout of fcp_gate's and fcp_outcomes's
+#
+# A line is a list of fields, and a field a value or a tuple of words. Numbers stay numbers, so that
+# a comparison sees every digit; None is "NA".
+
+def gate_lines(letter, result):
+    out = [["gate_set", len(result["set"])]]
+    out += [["class", cls, sum(at.cls == cls for at in result["set"])] for cls in CLASSES]
+    left = [(n, cls, tuple((why or "missing in %s%d" % (letter, missing[0] + 1)).split(" ")), r1)
+            for n, cls, why, missing, r1 in sorted(result["out"], key=lambda o: o[0])]
+    for why in sorted({o[2] for o in left}, key=" ".join):
+        out.append(["dropped", why, sum(o[2] == why for o in left)])
+    out += [["left_out", n, cls, why] + r1 for n, cls, why, r1 in left]
+    out.append("session fit D M delta lower_95 upper_95 two_sided_lo two_sided_hi".split(" "))
+    for s, f, effect, floor, delta, lower, upper, low, high in result["conditions"]:
+        out.append(["%s%d" % (letter, s + 1), f, effect, floor, delta, lower, upper, low, high])
+    return out + [["conditions", result["passed"], "of", 9],
+                  [("gate", "pass" if result["gate"] else "fail")]]
+
+
+def gap_lines(letter, name, f, g):
+    head = [tuple(name.split(" ")), ("fit", f)]
+    if g is None:
+        return [["G"] + head + [0, ("no", "lengths")]]
+    verdict = ("reported",) if g["reported"] else ("no", "gap", "to", "close")
+    out = [["G"] + head + [g["lengths"], g["num"] * g["lengths"], g["den"] * g["lengths"], g["g"],
+                           g["interval"][0], g["interval"][1], g["den"] - g["null"], g["guard"],
+                           verdict]]
+    for s in range(3):
+        out.append(["G_session"] + head + ["%s%d" % (letter, s + 1)] + list(g["sessions"][s]))
+    return out
+
+
+def regret_line(head, role, r, with_n):
+    if r is None:
+        return head + [role, 0, None, None, None] + [0] * with_n
+    return head + [role, r["lengths"], r["mean"], r["p95"], r["max"]] + [r["at"]] * with_n
+
+
+def calls(k):
+    return "never" if k == INF else k
+
+
+def ranks(values, *percents):
+    return [rank(values, percent) if values else None for percent in percents]
+
+
+def outcome_lines(out, planning_given, a_early=None):
+    """The report of outcomes(). A_EARLY is whether test-A's E0 ended early, None without test-A."""
+    letter, early = out["letter"], out["early"]
+    zero = "T0" if letter == "T" else "E0"
+    none = [("not", "computed:", zero, "ended", "early")]
+    lines = [["set", ("test-B", "(T1", "to", "T3)") if letter == "T"
+              else ("test-A", "(E1", "to", "E3)"), (out["size"], "lengths")]]
+    for f in (1, 2, 3):
+        lines += [["G", "all", ("fit", f)] + none] if early \
+            else gap_lines(letter, "all", f, out["g"][f])
+    lines += [["left_out", n, cls, tuple(why.split(" "))] + r1 for n, cls, why, r1 in
+              out["left_out"]]
+    if early and a_early is not None:
+        lines.append(["confirm_G"] + none)
+    elif a_early:
+        lines.append(["confirm_G", ("not", "computed:", "E0", "ended", "early")])
+    elif a_early is not None:
+        low, high, verdict = out["confirmation"]
+        lines.append(["confirm_G", low, high, tuple(verdict.split(" "))])
+    if early:
+        lines.append(["regret"] + none)
+    else:
+        lines += [regret_line(["regret"], role, r, True) for role, r in out["regret"].items()]
+    tau = out["tau"]
+    model, reference = ranks(tau["model"], 50, 25, 75), ranks(tau["reference"], 50, 25, 75)
+    lines.append(["tau_b", (tau["lengths"], "lengths"), (tau["skipped"], "skipped"),
+                  ("median", model[0]), ("IQR", model[1], model[2]),
+                  ("reference", "median", reference[0]), ("IQR", reference[1], reference[2])])
+    middle, high = ranks(out["error"], 50, 95)
+    lines.append(["prediction_error", len(out["error"]), ("median", middle), ("p95", high)])
+    if planning_given:
+        for (way, role), values in out["planning"].items():
+            lines.append(["planning", way, role, len(values)] + ranks(values, 50, 25, 75, 95))
+        for (way, x, y, which), (k, no_time) in out["break_even"].items():
+            never, at_once = k.count(INF), k.count(0)
+            lines.append(["break_even", way, (x, "over", y), which, len(k), at_once,
+                          len(k) - never - at_once, never, no_time]
+                         + [calls(v) for v in ranks(k, 50, 25, 75, 95)])
+    else:
+        why = none if early else [("not", "computed:", "no", "planning", "table")]
+        lines += [["planning"] + why, ["break_even"] + why]
+    for b, band in enumerate(out["calibration"]):
+        lines.append(["calibration", b, band["pairs"], band["fired"], band["p0"], band["p"],
+                      "allowed" if band["allowed"] else "withheld"])
+    for x, of in out["claims"].items():
+        pair = (x, "vs", "b2_1")
+        if of is None:
+            lines.append(["claims", pair] + none)
+            continue
+        lines += [["claim", pair, n, slower if allowed else "withheld"] + ps + medians
+                  for n, slower, allowed, ps, medians in of["slower"]]
+        lines.append(["claims", pair, ("family", of["family"]),
+                      ("made", sum(c[2] for c in of["slower"]))])
+    if early:
+        for name in out["groups"]:
+            lines += [["G", tuple(name.split(" ")), ("fit", 1)] + none,
+                      ["regret", tuple(name.split(" "))] + none]
+        return lines
+    for name, g, of in out["groups"]:
+        lines += gap_lines(letter, name, 1, g)
+        lines += [regret_line(["regret", tuple(name.split(" "))], role, r, False)
+                  for role, r in of.items()]
+    return lines
+
+
+def notes(out):
+    """What fcp_outcomes does not say: where a group's largest regret is, and the near ties."""
+    lines = []
+    for name, _, of in out["groups"] if not out["early"] else []:
+        at = [(role, r["at"]) for role, r in of.items() if r]
+        if at:
+            lines.append("# largest regret, %s: %s" % (name, ", ".join("%s at %d" % v for v in at)))
+    for n, s in sorted(set(out["near"])):
+        lines.append("# n %d, session %d: the two best plans are within rounding of each other"
+                     % (n, s + 1))
+    return lines
+
+
+def words(field):
+    return field if isinstance(field, tuple) else (field,)
+
+
+def written(value):
+    return "NA" if value is None else "%.12g" % value if isinstance(value, float) else str(value)
+
+
+def text_of(line):
+    return "\t".join(" ".join(map(written, words(field))) for field in line)
+
+
+# ---- The comparison
+
+def agrees(value, said):
+    """Whether SAID, as the report prints it, is this value. Counts, names and verdicts must be the
+    same. A report has six significant digits, so a number may be half a unit of the sixth away, or
+    1e-9 of itself, or 1e-15, where a sum of logs that should be 0 is not quite."""
+    if not isinstance(value, float):
+        return written(value) == said
+    try:
+        there = float(said)
+    except ValueError:
+        return False
+    if there == value:
+        return True
+    if not (math.isfinite(there) and math.isfinite(value)):
+        return False
+    half = 0.5 * 10.0**(math.floor(math.log10(abs(there))) - 5) if there else 0.0
+    return abs(there - value) <= half * (1 + 1e-6) + 1e-9 * abs(value) + 1e-15
+
+
+def first_difference(lines, report):
+    """The first place where the REPORT's text is not LINES, or None. Its '#' lines are headings,
+    but for the two that say which lengths were left out."""
+    said = [line for line in report.split("\n") if line and
+            (line[0] != "#" or line.startswith(("# without", "# above")))]
+    for i, line in enumerate(lines):
+        if i >= len(said):
+            return "the report ends before: %s" % text_of(line)
+        fields = [field.split(" ") for field in said[i].split("\t")]
+        same = len(fields) == len(line) and all(
+            len(theirs) == len(words(ours)) and all(map(agrees, words(ours), theirs))
+            for ours, theirs in zip(line, fields))
+        if not same:
+            return "the report says  %s\nand this version  %s" % (said[i], text_of(line))
+    if len(said) > len(lines):
+        return "the report goes on: %s" % said[len(lines)]
+    return None
+
+
+# ---- The command line
+
+def left_out_of(args, letter):
+    """The lengths that --without leaves out of test-B."""
+    if not args.without:
+        return set()
+    if letter != "T":
+        raise Refused("--without is for test-B, T1 to T3")
+    return {8} if args.without == "n8" else ROOT18
+
+
+def run_gate(args):
+    letter, lengths, excluded = read_gate(args.times, args.excluded)
+    lines = []
+    if args.above_64:
+        lines.append([("#", "above", "64")])
+        excluded.update({n: "N <= 64 removed" for n in lengths if n <= 64 and n not in excluded})
+    if args.without:
+        lines.append([("#", "without", args.without)])
+        excluded.update({n: "left out for --without " + args.without
+                         for n in left_out_of(args, letter) & set(lengths) - set(excluded)})
+    return lines + gate_lines(letter, gate(lengths, excluded, args.replicates)), []
+
+
+def run_outcomes(args):
+    letter, early, lengths = read_set(args.plans, args.times, args.planning)
+    gone = left_out_of(args, letter)
+    data = letter, early, {n: at for n, at in lengths.items() if n not in gone}
+    test_a = None
+    if args.test_a_plans:
+        test_a = read_set(args.test_a_plans, args.test_a_times)
+        if letter != "T" or test_a[0] != "E":
+            raise Refused("the confirmation needs test-B's tables and test-A's")
+    out = outcomes(data, args.replicates, test_a)
+    lines = [[("#", "without", args.without)]] if args.without else []
+    return lines + outcome_lines(out, bool(args.planning), test_a and test_a[1]), notes(out)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="recheck.py", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    of = parser.add_subparsers(dest="what", required=True)
+    for what in ("gate", "outcomes"):
+        p = of.add_parser(what)
+        p.add_argument("--times", required=True)
+        p.add_argument("--without", choices=("n8", "root18"))
+        p.add_argument("--replicates", type=int, default=10000)
+        p.add_argument("--check", metavar="REPORT")
+        if what == "gate":
+            p.add_argument("--excluded")
+            p.add_argument("--above-64", action="store_true")
+        else:
+            p.add_argument("--plans", required=True)
+            for option in ("--planning", "--test-a-plans", "--test-a-times"):
+                p.add_argument(option)
+    args = parser.parse_args(argv[1:])
+    if args.what == "outcomes" and bool(args.test_a_plans) != bool(args.test_a_times):
+        parser.error("--test-a-plans and --test-a-times go together")
+    try:
+        lines, extra = (run_gate if args.what == "gate" else run_outcomes)(args)
+        if not args.check:
+            print("\n".join([text_of(line) for line in lines] + extra))
+            return 0
+        with open(args.check, encoding="utf-8") as fh:
+            difference = first_difference(lines, fh.read())
+    except (Refused, OSError, ValueError) as e:
+        print("recheck: %s" % e, file=sys.stderr)
+        return 2
+    if difference:
+        print("recheck: %s differs:\n%s" % (args.check, difference))
+        return 1
+    print("recheck: %s: the two versions agree on all %d lines" % (args.check, len(lines)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
