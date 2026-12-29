@@ -73,8 +73,10 @@ jobs:
       - run: ctest --preset ci-linux
       - name: The golden plans are compared with today's planner
         run: tools/require_tests.sh ci-linux golden_matches_planner
-      - name: The access monitor and the fuzz replay are registered
-        run: tools/require_tests.sh ci-linux access_monitor thread_test thread_test_control fuzz_replay
+      - name: The access monitor, the field sweep and the fuzz replay are registered
+        run: |
+          tools/require_tests.sh ci-linux access_monitor thread_test thread_test_control \
+            field_sweep_0 field_sweep_1 field_sweep_2 field_sweep_3 field_sweep_control fuzz_replay
       - name: The exit sweep is registered, each case under its own preset only
         # The routine presets exclude the label exit-full (CMakePresets.json). A broken split in
         # tests/CMakeLists.txt would drop such a case from every run, or run it routinely, and
@@ -128,6 +130,7 @@ jobs:
           ctest --preset ci-linux-asan -j 4 --timeout 300
           tools/require_tests.sh ci-linux-asan canary_asan canary_ubsan core_is_instrumented \
             canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 fuzz_replay \
+            field_sweep_0 field_sweep_1 field_sweep_2 field_sweep_3 \
             ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
       - name: MSan on the core, the C driver and the fuzz replay (with canary)
         run: |
@@ -319,6 +322,7 @@ jobs:
           ctest --preset asan -j 3 --timeout 300
           tools/require_tests.sh asan canary_asan canary_ubsan core_is_instrumented \
             canary_core_add canary_core_inc canary_core_narrow canary_core_shl1 fuzz_replay \
+            field_sweep_0 field_sweep_1 field_sweep_2 field_sweep_3 \
             ExitM2.TestLengthsWithinTheErrorBound ExitM2.EveryNFrom2To4096IsCovered
       - name: -fbounds-safety core (with the trap canary and the fuzz replay)
         if: matrix.part == 'bounds-safety'
