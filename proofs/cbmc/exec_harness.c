@@ -256,8 +256,8 @@ static uint32_t op_kept(const fcp_op_d *a, const fcp_op_d *b)
 {
     return a->opcode == b->opcode && a->radix == b->radix && a->op_flags == b->op_flags &&
            a->counts[0] == b->counts[0] && a->counts[1] == b->counts[1] &&
-           a->counts[2] == b->counts[2] && a->counts[3] == b->counts[3] &&
-           slot_kept(&a->dst, &b->dst) && slot_kept(&a->src, &b->src) &&
+           a->counts[2] == b->counts[2] && a->counts[3] == b->counts[3] && a->ndims == b->ndims &&
+           a->pad == b->pad && slot_kept(&a->dst, &b->dst) && slot_kept(&a->src, &b->src) &&
            slot_kept(&a->aux, &b->aux);
 }
 
@@ -443,6 +443,7 @@ static uint64_t any_le(load_ctx *c, uint32_t width)
 void harness(void)
 {
     load_ctx c = any_load();
+    c.oob = nondet_u32(); /* a read before this one may have been out of range */
     arena_len = plan.blob_off + plan.blob_len;
     plan.arena = (uint8_t *)__CPROVER_allocate(arena_len, 0);
     given = plan;
@@ -911,6 +912,7 @@ uint64_t prove_max_corner(const fcp_op_d *op, const fcp_slot_d *s, uint32_t e, u
     const uint32_t i = slot_number(s);
     const load_schema sh = load_schema_of(op->opcode, op->radix, op->op_flags);
     __CPROVER_assert(op == the_op && e == sh.e[i], "the corner of the op's own elements");
+    __CPROVER_assert(*bad == 0u, "a corner starts with no overflow noted");
     __CPROVER_assert(count_ok(op->counts[0]) && count_ok(op->counts[1]) &&
                          count_ok(op->counts[2]) && count_ok(op->counts[3]) && strides_ok(s) &&
                          e <= FCP_MAX_RADIX,
@@ -1081,36 +1083,56 @@ uint64_t prove_product(uint64_t a, uint64_t b)
     return product_below(address_calls++, a, b);
 }
 
+/* In the core the slot is one of the op's own. Each is a case of its own here: with one pointer to
+ * any of them, z3 had no answer after 8 minutes. */
+static void of_slot(const fcp_op_d *op, const fcp_slot_d *s, const exec_inv *v, uint32_t e,
+                    uint64_t j)
+{
+    any_terms(op, s, e);
+    corner_calls = address_calls = 0;
+    uint32_t bad = 0;
+    const uint64_t hi = load_max_corner(op, s, e, &bad);
+    __CPROVER_assert(corner_calls == FCP_CORNER_TERMS, "the corner has all its terms");
+    const uint64_t a = exec_addr(s, v, j);
+    __CPROVER_assert(address_calls == FCP_CORNER_TERMS, "the address has all its terms");
+    __CPROVER_assert(!bad && hi < UINT64_C(1) << 59, "no corner overflows");
+    __CPROVER_assert(a <= hi, "no address passes the corner");
+    __CPROVER_assert(j != 0u || a + term[4] <= hi, "nor do the invocation's other elements");
+    __CPROVER_assert(j != 0u || v->i[0] != 0u || a + term[0] + term[4] <= hi,
+                     "nor do dimension 0's other invocations");
+    __CPROVER_assert(s->off + term[4] <= hi, "nor do the elements at the slot's offset");
+    REACHED("an address");
+}
+
 void harness(void)
 {
     fcp_op_d op;
-    fcp_slot_d s;
     exec_inv v;
-    s.off = nondet_u32();
-    s.inner = any_field();
+    op.dst.off = nondet_u32();
+    op.dst.inner = any_field();
+    op.src.off = nondet_u32();
+    op.src.inner = any_field();
+    op.aux.off = nondet_u32();
+    op.aux.inner = any_field();
     for (uint32_t d = 0; d < FCP_MAX_DIMS; ++d) {
         op.counts[d] = any_field();
-        s.strides[d] = any_field();
+        op.dst.strides[d] = any_field();
+        op.src.strides[d] = any_field();
+        op.aux.strides[d] = any_field();
         v.i[d] = nondet_u32();
         __CPROVER_assume(op.counts[d] >= 1u && v.i[d] < op.counts[d]);
     }
     const uint32_t e = nondet_u32();
     const uint64_t j = nondet_u32();
     __CPROVER_assume(e <= FCP_MAX_RADIX && j < e);
-    any_terms(&op, &s, e);
-    corner_calls = address_calls = 0;
-    uint32_t bad = 0;
-    const uint64_t hi = load_max_corner(&op, &s, e, &bad);
-    __CPROVER_assert(corner_calls == FCP_CORNER_TERMS, "the corner has all its terms");
-    const uint64_t a = exec_addr(&s, &v, j);
-    __CPROVER_assert(address_calls == FCP_CORNER_TERMS, "the address has all its terms");
-    __CPROVER_assert(!bad && hi < UINT64_C(1) << 59, "no corner overflows");
-    __CPROVER_assert(a <= hi, "no address passes the corner");
-    __CPROVER_assert(j != 0u || a + term[4] <= hi, "nor do the invocation's other elements");
-    __CPROVER_assert(j != 0u || v.i[0] != 0u || a + term[0] + term[4] <= hi,
-                     "nor do dimension 0's other invocations");
-    __CPROVER_assert(s.off + term[4] <= hi, "nor do the elements at the slot's offset");
-    REACHED("an address");
+    const uint32_t which = nondet_u32();
+    if (which == 0u) {
+        of_slot(&op, &op.dst, &v, e, j);
+    } else if (which == 1u) {
+        of_slot(&op, &op.src, &v, e, j);
+    } else {
+        of_slot(&op, &op.aux, &v, e, j);
+    }
 }
 #endif
 
@@ -1154,8 +1176,9 @@ void harness(void)
     const uint64_t len = nondet_u32();
     __CPROVER_assume(aux.off + term[4] < len);
     const exec_rspan roots = {.len = len, .re = doubles(len), .im = doubles(len)};
-    const exec_wspan a = {.len = r, .re = doubles(r), .im = doubles(r)};
-    exec_wspan b = {.len = r, .re = doubles(r), .im = doubles(r)};
+    const uint64_t all = FCP_MAX_RADIX; /* RUN: they are the two stage blocks */
+    const exec_wspan a = {.len = all, .re = doubles(all), .im = doubles(all)};
+    exec_wspan b = {.len = all, .re = doubles(all), .im = doubles(all)};
     the_roots = roots;
     block_a = a;
     block_b = b;
@@ -1216,15 +1239,19 @@ void harness(void)
     /* No plan uses more of a longer work array, and an access past this one is reported. */
     const uint64_t work = work_elems < UINT64_C(1) << 33 ? work_elems : UINT64_C(1) << 33;
     const uint64_t n = plan.n;
+    const uint32_t in_place = nondet_u32();
+    const uint32_t no_work = work_elems == 0u && nondet_u32();
+    double *const out_re = doubles(n);
+    double *const out_im = doubles(n);
     const exec_ctx c = {.pl = &plan,
                         .n = n,
-                        .in_re = doubles(n),
-                        .in_im = doubles(n),
-                        .out_re = doubles(n),
-                        .out_im = doubles(n),
+                        .in_re = in_place ? out_re : doubles(n),
+                        .in_im = in_place ? out_im : doubles(n),
+                        .out_re = out_re,
+                        .out_im = out_im,
                         .work_elems = work_elems,
-                        .work_re = doubles(work),
-                        .work_im = doubles(work)};
+                        .work_re = no_work ? NULL : doubles(work),
+                        .work_im = no_work ? NULL : doubles(work)};
     __CPROVER_assume((uintptr_t)c.in_re % 8u == 0u && (uintptr_t)c.in_im % 8u == 0u &&
                      (uintptr_t)c.out_re % 8u == 0u && (uintptr_t)c.out_im % 8u == 0u &&
                      (uintptr_t)c.work_re % 8u == 0u && (uintptr_t)c.work_im % 8u == 0u);
@@ -1274,8 +1301,8 @@ void harness(void)
 
     const uint64_t at = nondet_u64();
     const exec_rslot plain_r = {.s = r, .ix = {.len = 0, .v = 0}, .indexed = 0};
-    const exec_wslot plain_w = {
-        .s = {.len = 0, .re = 0, .im = 0}, .ix = {.len = 0, .v = 0}, .indexed = 0};
+    const exec_wspan to = exec_write_span(&c, b != FCP_BUF_IN ? b : FCP_BUF_OUT);
+    const exec_wslot plain_w = {.s = to, .ix = {.len = 0, .v = 0}, .indexed = 0};
     __CPROVER_assert(exec_elem_r(&plain_r, at) == at && exec_elem_w(&plain_w, at) == at,
                      "an AFFINE element is at its address");
 
@@ -1312,7 +1339,7 @@ void harness(void)
             __CPROVER_assert(load_le(&l, d->data + 4u * q, 4) == s.v[q] && !l.oob,
                              "the loader read an entry as the executor does");
             const exec_rslot rs = {.s = r, .ix = s, .indexed = 1};
-            const exec_wslot ws = {.s = {.len = 0, .re = 0, .im = 0}, .ix = s, .indexed = 1};
+            const exec_wslot ws = {.s = to, .ix = s, .indexed = 1};
             __CPROVER_assert(exec_elem_r(&rs, q) == s.v[q] && exec_elem_w(&ws, q) == s.v[q],
                              "an INDEXED element is the table's entry");
             __CPROVER_assert(same_r(&rs.s, &r) && rs.ix.v == s.v && ws.ix.v == s.v &&
@@ -1409,6 +1436,13 @@ void harness(void)
     args.work_im = array_or_null();
     given = plan;
     watched = any_byte_of(plan.arena, load_layout_for(plan.blob_len).total);
+    /* What a caller may ask of a plan before it runs it. */
+    (void)fcp_plan_n(&plan);
+    (void)fcp_plan_flags(&plan);
+    (void)fcp_plan_work(&plan);
+    __CPROVER_assert(fcp_plan_work_elems(&plan) == plan.exec_work_elems && all_kept() &&
+                         *watched.p == watched.was,
+                     "asking for a plan's values changes nothing");
     const fcp_status s =
         fcp_execute(nondet_u32() ? &plan : NULL, args.n, args.in_re, args.in_im, args.out_re,
                     args.out_im, args.work_elems, args.work_re, args.work_im);
@@ -1589,13 +1623,22 @@ exec_wspan prove_stage(const exec_ctx *c, uint32_t block)
 
 static exec_rspan any_read(uint32_t is_table, uint32_t id, uint64_t len)
 {
-    const exec_rspan s = {.len = len, .re = doubles(len), .im = doubles(len)};
+    exec_rspan s = {.len = len, .re = doubles(len), .im = doubles(len)};
     const uint32_t k = read_count++;
     __CPROVER_assert(k < 2u, "an op asks once for the arrays of a slot that it reads");
     read_from[k].is_table = is_table;
     read_from[k].id = id;
     read_from[k].s = s;
     read_from[k].byte = any_byte_of(nondet_u32() ? s.re : s.im, 8u * len);
+    /* In the core two slots that name one buffer get the same arrays. Here they may also get two
+     * that are apart, so that an access to the wrong one shows. */
+    if (!is_table && id == the_op->dst.target && dst.re != NULL && nondet_u32()) {
+        s = (exec_rspan){.len = len, .re = dst.re, .im = dst.im};
+    } else if (k == 1u && read_from[0].is_table == is_table && read_from[0].id == id &&
+               nondet_u32()) {
+        s = read_from[0].s;
+    }
+    read_from[k].s = s;
     return s;
 }
 
@@ -1622,9 +1665,12 @@ exec_ispan prove_index_span(const exec_ctx *c, uint32_t t)
     any_span(c, (the_op->dst.kind == FCP_SLOT_INDEXED && t == the_op->dst.index) ||
                     (the_op->src.kind == FCP_SLOT_INDEXED && t == the_op->src.index));
     const uint64_t len = plan.tables[t].len;
-    const exec_ispan s = {.len = len, .v = (const uint32_t *)__CPROVER_allocate(4u * len, 0)};
+    exec_ispan s = {.len = len, .v = (const uint32_t *)__CPROVER_allocate(4u * len, 0)};
     const uint32_t k = index_count++;
     __CPROVER_assert(k < 2u, "an op asks once for the index table of an INDEXED slot");
+    if (k == 1u && index_from[0].id == t && nondet_u32()) {
+        s = index_from[0].s; /* the same table, as above */
+    }
     index_from[k].id = t;
     index_from[k].s = s;
     index_from[k].byte = any_byte_of(s.v, 4u * len);
@@ -1777,15 +1823,19 @@ void harness(void)
      * not by these pointers: they have no element, so that an access would be reported. */
     const uint64_t work = nondet_u64();
     __CPROVER_assume(work >= plan.exec_work_elems);
+    const uint32_t in_place = nondet_u32();
+    const uint32_t no_work = work == 0u && nondet_u32();
+    double *const out_re = doubles(0);
+    double *const out_im = doubles(0);
     args = (exec_ctx){.pl = &plan,
                       .n = plan.n,
-                      .in_re = doubles(0),
-                      .in_im = doubles(0),
-                      .out_re = doubles(0),
-                      .out_im = doubles(0),
+                      .in_re = in_place ? out_re : doubles(0),
+                      .in_im = in_place ? out_im : doubles(0),
+                      .out_re = out_re,
+                      .out_im = out_im,
                       .work_elems = work,
-                      .work_re = doubles(0),
-                      .work_im = doubles(0)};
+                      .work_re = no_work ? NULL : doubles(0),
+                      .work_im = no_work ? NULL : doubles(0)};
     const exec_ctx call = args;
     given = plan;
 #if FCP_CBMC_CLASS == 1

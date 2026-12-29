@@ -65,7 +65,7 @@ CC is the C compiler used to preprocess (default clang), CBMC, GOTO_CC, GOTO_INS
 tools (default cbmc, goto-cc, goto-instrument, z3). A run takes at most 3 GB.
 
 Usage: python3 -I tools/cbmc_exec.py [--jobs N] [--only proof|reach|lines|mutants]
-           [--part NAME]... | [--side loader|ops|executor]
+           [--part NAME]... | [--side loader|ops|loops|executor]
 """
 import argparse
 import concurrent.futures
@@ -131,9 +131,10 @@ PARTS = {
 PARTS["FRAME"] = PARTS["RUN"]  # the same program, but for the loops
 EVERY = [*PARTS, "INDEX", "codelet", "LINES"]
 LOADER = ["READ", "PLAN", "TABLES", "DECODE", "SETS", "D1", "OPS", "LOAD"]
-# CI runs the three sides in jobs of their own: OPS takes as long as the loader's other parts together.
-SIDES = {"loader": [part for part in LOADER if part != "OPS"], "ops": ["OPS", "LINES"],
-         "executor": [part for part in EVERY if part not in LOADER + ["LINES"]]}
+# CI runs the four sides in jobs of their own, each about a quarter of the work.
+LOOPS = ["FRAME", "INDEX", "codelet"]
+SIDES = {"loader": [part for part in LOADER if part != "OPS"], "ops": ["OPS", "LINES"], "loops": LOOPS,
+         "executor": [part for part in EVERY if part not in LOADER + LOOPS + ["LINES"]]}
 # LINES: the lines of the functions that fcp_load reaches which no part of the loader's reaches. Each
 # is the return after a test that never holds: a product of two 32-bit fields fits 64 bits, and so does
 # r * r for r up to 64.
@@ -347,6 +348,7 @@ COPY_READS = "                        const uint64_t ex = exec_elem_r(&x, exec_a
 COPY_VALUES = ("                        const double xr = x.s.re[ex];\n"
                "                        const double xi = x.s.im[ex];\n                        ")
 # The text and the replacement may be several, one for one.
+OUT_SPAN = "        return (exec_wspan){.len = c->n, .re = c->out_re, .im = c->out_im};\n"
 MUTANTS = [
     ("H3 lets work_elems be anything", "PLAN", 0, "load.c",
      "work > FCP_MAX_N || nb < 2u", "nb < 2u", "a plan that passes H1 to S2 meets limits_ok"),
@@ -400,6 +402,8 @@ MUTANTS = [
      "the arena's layout is as it was, with room for the ops", "the rest"),
     ("a field may pass the copy's end", "READ", 0, "load.c",
      "pl->blob_len - off < width", "pl->blob_len - off < width - 1u", MEMORY),
+    ("a word is read at any offset once a read was out of range", "READ", 0, "load.c",
+     "    if (off > pl->blob_len ||", "    if ((c->oob == 0u || width != 4u) && off > pl->blob_len ||", MEMORY),
     ("a byte of a field is added, not placed", "READ", 0, "load.c",
      "v = (v << 8) | b[k - 1u];", "v = (v << 9) | b[k - 1u];", "a field is below 2 to its width"),
     ("a field is read from the arena's start", "READ", 0, "load.c",
@@ -527,6 +531,9 @@ MUTANTS = [
      "a loop over the ops ends after the last"),
     ("O3 leaves out the op after a ZERO", "OPS", 0, "load.c", O3_ENDS,
      O3_ENDS + "        k += op->opcode == FCP_OP_ZERO;\n", KEPT),
+    ("O3 finds a corner with an overflow noted", "OPS", 0, "load.c",
+     "            uint32_t bad = 0;\n            uint64_t hi", "            uint32_t bad = 1;\n            uint64_t hi",
+     "a corner starts with no overflow noted"),
     ("I1 writes its intervals over the ops", "OPS", 0, "load.c",
      ".v = (load_ivl *)(pl->arena + pl->ivl_off)", ".v = (load_ivl *)(pl->arena + pl->ops_off)",
      "I1's intervals have the room that parts_ok gives them"),
@@ -538,6 +545,19 @@ MUTANTS = [
     ("an address uses another dimension's stride", "CORNER", 0, "exec.c",
      "v->i[3] * s->strides[3]", "v->i[3] * s->strides[2]",
      "a term of an address, at most the corner's"),
+    ("SRC's corner counts one element", "CORNER", 0, "load.c",
+     "    count[FCP_MAX_DIMS] = e;\n", "    count[FCP_MAX_DIMS] = s == &op->src ? 1u : e;\n",
+     "a term of the corner"),
+    ("OUT starts one element late in place", "SPANS", 0, "exec.c",
+     OUT_SPAN, OUT_SPAN.replace("c->out_re", "c->out_re + (c->in_re == c->out_re ? 1u : 0u)"),
+     "a DST's array is its buffer"),
+    ("OUT starts one element late without a work area", "SPANS", 0, "exec.c",
+     OUT_SPAN, OUT_SPAN.replace("c->out_re", "c->out_re + (c->work_re == 0 ? 1u : 0u)"),
+     "a DST's array is its buffer"),
+    ("DST's last element is written past its array", "SPANS", 0, "exec.c",
+     "    return w->indexed ? w->ix.v[q] : q;\n",
+     "    return w->indexed ? w->ix.v[q] : (w->s.len > 1u && q == w->s.len - 1u ? q + 1u : q);\n",
+     "an AFFINE element is at its address"),
     ("a table's im starts one element late", "SPANS", 0, "exec.c",
      ".re = re, .im = re + e->len};", ".re = re, .im = re + e->len + 1u};",
      "a COMPLEX table's arrays are its data"),
@@ -563,6 +583,9 @@ MUTANTS = [
      "    return s->off + v->i[0]", "    ((fcp_slot_d *)(uintptr_t)s)->off += 1u;\n    return s->off + v->i[0]",
      "finding an address or an element changes no slot"),
     ("the root's index reaches r", "ROOTS", 0, "exec.c", "if (m >= r) {", "if (m > r) {", KEPT),
+    ("a root's number wraps at the stage block's length", "ROOTS", 0, "exec.c",
+     "            if (m >= r) {\n                m -= r;\n",
+     "            if (m >= ak->len) {\n                m -= ak->len;\n", KEPT),
     ("the roots are the inputs, if as many", "ROOTS", 0, "exec.c",
      "    for (uint64_t k = 0; k < r; ++k) {\n        double sr = 0.0;",
      "    const exec_rspan own = {.len = ak->len, .re = ak->re, .im = ak->im};\n"
@@ -572,6 +595,9 @@ MUTANTS = [
      "    for (uint64_t k = 0; k < r; ++k) {\n        double sr = 0.0;",
      "    ak->re[0] = 0.0;\n    for (uint64_t k = 0; k < r; ++k) {\n        double sr = 0.0;",
      "a GENERIC DFT writes nothing but stage block B"),
+    ("fcp_plan_n writes op 0's record", "TOP", 0, "load.c",
+     "    return plan->n;\n", "    plan->arena[plan->ops_off + 40u] = 0xFF;\n    return plan->n;\n",
+     "asking for a plan's values changes nothing"),
     ("fcp_execute writes op 0's record", "TOP", 0, "exec.c",
      "    const exec_ctx c = {.pl = pl,",
      "    pl->arena[pl->ops_off + 40u] = 0xFF;\n    const exec_ctx c = {.pl = pl,",
@@ -685,6 +711,18 @@ MUTANTS = [
     ("an op writes the plan by way of an integer", "RUN", 4, "exec.c",
      AUX_KIND, "    ((struct fcp_plan *)(uintptr_t)c->pl)->n_ops += 1u;\n" + AUX_KIND,
      "an op changes nothing in the plan, itself or the call"),
+    ("an op writes a field of its own that nothing reads", "RUN", 4, "exec.c",
+     AUX_KIND, "    ((fcp_op_d *)(uintptr_t)op)->ndims = 9u;\n" + AUX_KIND,
+     "an op changes nothing in the plan, itself or the call"),
+    ("DST's arrays start one element late in place", "RUN", 4, "exec.c",
+     AUX_KIND, "    if (c->in_re == c->out_re) {\n        y.s.re += 1;\n    }\n" + AUX_KIND,
+     "DST's elements are in DST's arrays"),
+    ("DST's arrays start one element late if they are SRC's", "RUN", 4, "exec.c",
+     AUX_KIND, "    if (x.s.re == y.s.re) {\n        y.s.len -= 1u;\n        y.s.re += 1;\n"
+     "        y.s.im += 1;\n    }\n" + AUX_KIND, "DST's elements are in DST's arrays"),
+    ("DST's index table starts one entry late if it is SRC's", "RUN", 4, "exec.c",
+     AUX_KIND, "    if (y.indexed != 0u && x.ix.v == y.ix.v) {\n        y.ix.v += 1;\n    }\n" + AUX_KIND,
+     "an entry of the slot's own table"),
     ("an op writes into DST's index table", "RUN", 4, "exec.c",
      AUX_KIND, "    if (y.indexed != 0u) {\n        ((uint32_t *)(uintptr_t)y.ix.v)[0] = 0;\n    }\n" + AUX_KIND,
      "an op writes nothing to the arrays that it reads"),
@@ -727,6 +765,13 @@ CODELET_MUTANTS = [
     ("a codelet clears its first input", (4, 1, 0, 0), "    for (uint64_t i = 0; i < n; ++i) {",
      "    *(double *)(uintptr_t)xr = 0.0;\n    for (uint64_t i = 0; i < n; ++i) {",
      "a codelet writes nothing to what it reads"),
+    ("a codelet writes into its run", (2, 0, 0, 0), "    const uint64_t n = run->count;\n",
+     "    const uint64_t n = run->count;\n    ((fcp_dft_run *)(uintptr_t)run)->ylen = 0;\n",
+     "a codelet does not change its run"),
+    ("a codelet in place runs once too often if it is given SRC", (2, 0, 0, 1),
+     "    const uint64_t n = run->count;\n",
+     "    const uint64_t n = run->count + (run->xr != 0 ? 1u : 0u);\n",
+     "an index of the run's own invocations and strides"),
     ("SRC is read with DST's stride", (3, 0, 0, 0), "xr[i * xs + 1 * xj]", "xr[i * xs + 1 * yj]", MEMORY),
 ]
 
@@ -1366,7 +1411,7 @@ def main():
     only = "mutant" if a.only == "mutants" else a.only
     jobs = jobs_of(only, SIDES[a.side] if a.side else a.part)
     if sum(len(jobs_of(only, side)) for side in SIDES.values()) != len(jobs_of(only, None)):
-        fail("the three sides are not all the runs")
+        fail("the four sides are not all the runs")
     bad, total = [], 0.0
     wrong, rests = table_job()
     rests = set(rests)

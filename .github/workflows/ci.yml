@@ -208,6 +208,8 @@ jobs:
             run: tools/cbmc_exec.py --jobs 4 --side loader
           - part: fcp_load's checks of the ops, in parts
             run: tools/cbmc_exec.py --jobs 4 --side ops
+          - part: fcp_execute's loops and the codelets, in parts
+            run: tools/cbmc_exec.py --jobs 4 --side loops
           - part: fcp_execute, in parts
             run: tools/cbmc_exec.py --jobs 4 --side executor
     steps:
