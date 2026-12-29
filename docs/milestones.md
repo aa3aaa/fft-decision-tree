@@ -319,3 +319,6 @@ seed and 11 rounds, rehearsal E1 on 16 train lengths) were agreed on 7 Dec. Done
   ([figures.md](figures.md) §1).
 - one command that opens a set ([eval.md](eval.md) §10): `eval/open_set.py` runs the reader, the
   reports, the figures and the README's results in order, or the list of the next three slots.
+- the outcomes worked out a second time ([outcomes.md](outcomes.md) §10): `eval/recheck.py`, written
+  from the pre-registration before its author had read the frozen code, agrees with it on every
+  number. `eval/open_set.py` holds each report to it as a set is opened.

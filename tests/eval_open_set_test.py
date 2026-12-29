@@ -29,6 +29,11 @@ LISTS = {"E0": ("E1", "e-slots.tsv"), "T0": ("T1", "t-slots.tsv")}
 README = "# Made up\n\n" \
     "<!-- results: written by eval/readme.py from results/eval/, not by hand -->\n" \
     "\nold words\n\n<!-- end of results -->\n\nBy hand.\n"
+# The second version, with fcp_outcomes's few replicates.
+RECHECK = """import subprocess, sys
+args = sys.argv[1:] + (%r if sys.argv[1] == "outcomes" else [])
+sys.exit(subprocess.run([sys.executable, "-I", "-B", %r] + args, check=False).returncode)
+""" % (reports.FEW, os.path.join(ROOT, "eval", "recheck.py"))
 STAND_INS = {
     "fcp_read": 'echo "ok   $2: made up"; echo "fcp_read: $4/attempts.tsv"; cp -R "$SETS/$2" "$4"',
     "fcp_slotlist": 'for last; do :; done; echo "noise"; echo "the list for $3" >"$last"',
@@ -76,6 +81,7 @@ class Checkout:
         for name in ("eval/open_set.py", "eval/provenance.py", "eval/reports.py", "eval/readme.py",
                      "tools/plot.py"):
             shutil.copy(os.path.join(ROOT, name), os.path.join(self.repo, name))
+        write(os.path.join(self.repo, "eval", "recheck.py"), RECHECK)
         write(os.path.join(self.repo, "docs", "figures.md"), "made up\n")
         write(os.path.join(self.repo, "README.md"), README)
         for d in ("bench", "analysis"):
@@ -143,11 +149,12 @@ class Checkout:
         self.refused(what, says, name)
         write(path, good)
 
-    def opened(self, name):
-        """It works, and puts there what docs/eval.md section 10 says, and nothing else."""
+    def opened(self, name, differ=()):
+        """It works, and puts there what docs/eval.md section 10 says, and nothing else. The second
+        version does not agree with the reports differ."""
         before = tree(self.repo)
         code, said = self.run(name)
-        expect(code == 0, "%s: exit %d, %s" % (name, code, said))
+        expect(code == (3 if differ else 0), "%s: exit %d, %s" % (name, code, said))
         now = tree(self.repo)
         own = "results/eval/" + name
         want = [own, "results/eval/" + LISTS[name][1]] if name in LISTS else \
@@ -165,9 +172,29 @@ class Checkout:
         for args in [x.split(" ", 1) for x in read(self.log).splitlines()]:
             expect(self.repo not in args[1] or "/.open-" in args[1],
                    "%s: %s worked in the checkout itself" % (name, args[0]))
+        if name not in LISTS:
+            self.rechecked(name, now, said, differ)
         if problems:  # what follows builds on this set
             finish()
         return now, read(self.log)
+
+
+    @staticmethod
+    def rechecked(name, now, said, differ):
+        """recheck.txt has the second version's answer to every report."""
+        at = "results/eval/%s/" % name
+        made = {p[len(at):] for p in now if p.startswith(at) and
+                os.path.basename(p).split("-")[0].split(".")[0] in ("gate", "outcomes") and
+                p.endswith(".txt")}
+        text = now.get(at + "recheck.txt", "")
+        agrees = {x.split(": ")[1] for x in text.split("\n") if ": the two versions agree on" in x}
+        expect(made and agrees == made - set(differ), "%s: recheck.txt is on %s, not %s" %
+               (name, sorted(agrees), sorted(made)))
+        expect(("agrees with all %d reports" % len(made) in said) == (not differ) and
+               ("WARNING" in said and ", ".join(sorted(differ)) in said) == bool(differ),
+               "%s: what it says of the second version: %s" % (name, said))
+        expect(name == "S" or not agrees or "# largest regret, " in text or
+               "E0 ended early" in now[at + "outcomes.txt"], name + ": no N of a largest regret")
 
 
 def make_sets(d):
@@ -287,6 +314,31 @@ def main(argv):
         now, _ = c.opened("E")
         expect("planning\tmeasured" not in now["results/eval/E/outcomes.txt"],
                "E0 ended early: E has planning times")
+
+        # The second version does not agree, or has no answer: the set opens all the same.
+        def again():
+            for d in ("E", "figures"):
+                shutil.rmtree(os.path.join(c.repo, "results", "eval", d))
+            write(page, README)
+
+        good = read(os.path.join(c.build, "analysis", "fcp_outcomes"))
+        both = ["outcomes-written.txt", "outcomes.txt"]
+        again()
+        c.tool("analysis/fcp_outcomes", "'%s' \"$@\" %s | sed '/^tau_b/s/median [0-9.e-]*/"
+               "median 0.123456/'" % (outcomes, " ".join(reports.FEW)))
+        now, _ = c.opened("E", differ=both)
+        expect("the report says  tau_b" in now["results/eval/E/recheck.txt"],
+               "a report with another tau_b: " + now["results/eval/E/recheck.txt"])
+        write(os.path.join(c.build, "analysis", "fcp_outcomes"), good)
+        again()
+        write(os.path.join(c.repo, "eval", "recheck.py"), "raise RuntimeError('it broke')\n")
+        now, _ = c.opened("E", differ=both)
+        expect(now["results/eval/E/recheck.txt"].count("it broke") >= 2,
+               "a second version that fails: " + now["results/eval/E/recheck.txt"])
+        again()
+        write(os.path.join(c.repo, "eval", "recheck.py"), "raise SystemExit(2)\n")
+        now, _ = c.opened("E", differ=both)
+        expect("outcomes.txt: no answer" in now["results/eval/E/recheck.txt"], "no answer at all")
 
     finish()
 
