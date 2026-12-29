@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""CBMC's proof that fcp_execute stays inside its arrays, with its controls.
+"""CBMC's proof that fcp_load and fcp_execute stay inside their memory, with its controls.
 
-For every op that the loader's checks accept, at every size the format allows, every element that
-fcp_execute reads or writes lies in the buffer, table or stage block it belongs to, and no signed
-overflow, undefined shift or division by zero happens. docs/guarantee.md says what that rests on.
+For a blob of any length, every access that fcp_load makes lies in the blob, the arena, its own
+variables or *plan. For every op that the loader's checks accept, at every size the format allows,
+every element that fcp_execute reads or writes lies in the buffer, table or stage block it belongs to.
+Neither has a signed overflow, undefined shift or division by zero. docs/guarantee.md says what that
+rests on.
 
 The proof is in parts (proofs/cbmc/exec_harness.c and proofs/cbmc/codelet_harness.c say what each
 one shows). A part runs real functions of the core, and some of the functions they call are replaced
@@ -44,10 +46,13 @@ tool checks that no assumption or stand-in is without its row, that every assert
 harness, and that it is among those that hold when its part's proof runs (ROW, check_table).
 Every part starts with any values in its static variables, as an earlier call may have left them.
 
-Three kinds of run must each give the answer they expect:
+Four kinds of run must each give the answer they expect:
   - the proof: no property fails;
   - the reach controls: the same with FCP_CBMC_REACH, where every place marked REACHED must be
-    reported. So the assumptions can hold at once, and no part passes for want of a case;
+    reported, and so must every assertion of the harness, in some run of its part (check_reached). So
+    the assumptions can hold at once, and no assertion holds for want of a case;
+  - the lines (LINES): every line of the functions that fcp_load reaches is reached in some part, by
+    CBMC's coverage of code, but for two that never run. So no stand-in and no assumption hides one;
   - the mutants (MUTANTS, CODELET_MUTANTS): one edit each of the core, in the temporary copy. CBMC
     must report the property that the mutant names, or the tool must stop at the text (STOPS). The
     text an edit replaces must occur exactly once, or the tool stops.
@@ -59,8 +64,8 @@ and TABLES goes there a slice of its properties at a time (SLICES).
 CC is the C compiler used to preprocess (default clang), CBMC, GOTO_CC, GOTO_INSTRUMENT and Z3 the
 tools (default cbmc, goto-cc, goto-instrument, z3). A run takes at most 3 GB.
 
-Usage: python3 -I tools/cbmc_exec.py [--jobs N] [--only proof|reach|mutants]
-           [--part NAME]... | [--side loader|executor]
+Usage: python3 -I tools/cbmc_exec.py [--jobs N] [--only proof|reach|lines|mutants]
+           [--part NAME]... | [--side loader|ops|loops|executor]
 """
 import argparse
 import concurrent.futures
@@ -106,6 +111,7 @@ PARTS = {
     "TABLES": {"replace": {"load_le": "prove_le", "load_zero": "prove_zero"}},
     "DECODE": {"replace": {"load_le": "prove_le", "load_zero": "prove_zero"}},
     "SETS": {},
+    "D1": {},
     "OPS": {"replace": {"load_max_corner": "prove_max_corner", "load_decode_ops": "prove_decode_ops",
                         "load_sets_add": "prove_sets_add", "load_sets_covers": "prove_sets_covers",
                         "load_d1": "prove_d1"}},
@@ -123,10 +129,18 @@ PARTS = {
                         "exec_stage": "prove_stage"}},
 }
 PARTS["FRAME"] = PARTS["RUN"]  # the same program, but for the loops
-EVERY = [*PARTS, "INDEX", "codelet"]
-# CI runs the two sides in jobs of their own.
-LOADER = ["READ", "PLAN", "TABLES", "DECODE", "SETS", "OPS", "LOAD"]
-SIDES = {"loader": LOADER, "executor": [part for part in EVERY if part not in LOADER]}
+EVERY = [*PARTS, "INDEX", "codelet", "LINES"]
+LOADER = ["READ", "PLAN", "TABLES", "DECODE", "SETS", "D1", "OPS", "LOAD"]
+# CI runs the four sides in jobs of their own, each about a quarter of the work.
+LOOPS = ["FRAME", "INDEX", "codelet"]
+SIDES = {"loader": [part for part in LOADER if part != "OPS"], "ops": ["OPS", "LINES"], "loops": LOOPS,
+         "executor": [part for part in EVERY if part not in LOADER + LOOPS + ["LINES"]]}
+# LINES: the lines of the functions that fcp_load reaches which no part of the loader's reaches. Each
+# is the return after a test that never holds: a product of two 32-bit fields fits 64 bits, and so does
+# r * r for r up to 64.
+UNREACHED = [("load_d1", "if (__builtin_mul_overflow(st[m - 1u], ct[m - 1u], extent)) {",
+              "return FCP_E_D1_DENSE;"),
+             ("load_ops", "if (__builtin_mul_overflow(per, per, &per)) {", "return FCP_E_W1_WORK;")]
 # class_of in exec_harness.c.
 CLASSES = {1: "DFT, AFFINE", 2: "DFT, staged", 3: "CMUL", 4: "COPY", 5: "ZERO", 7: "ADDB"}
 
@@ -144,6 +158,9 @@ LOOPS = [
     (r"load_le\.0", r"k > 0;", 9),
     (r"load_(decode_ops|slot)\.0", r"d < FCP_MAX_DIMS;", 5),
     (r"load_buffers\.[0123]", r"[ij] < pl->n_buffers;", 17),
+    (r"load_d1\.0", r"d < FCP_MAX_DIMS;", 5),
+    (r"load_d1\.1", r"^while \((j > 0 && )?\(st\[j - 1u\] > s", 5),
+    (r"load_d1\.[23]", r"i < m;", 5),
     (r"load_ops\.2", r"i < 3u;", 4),
     (r"load_ops\.(4|11)", r"i < 2u;", 3),
     (r"load_ops\.13", r"d < FCP_MAX_DIMS;", 5),
@@ -302,6 +319,7 @@ REACH = {
     "PRODUCT": ["the end"], "PLAN": ["a plan that passes H1 to S2"], "TABLES": ["an index entry"],
     "OPS": ["an op that passes"], "READ": ["a field", "a run of zeros"], "DECODE": ["an op is decoded"],
     "SETS": ["an interval is added", "an interval covers"],
+    "D1": ["five terms tile their range", "five terms do not", "a corner overflows"],
     "LOAD": ["a plan is given", "a call is refused before the plan is laid out"],
     "CORNER": ["an address"], "SPANS": ["a COMPLEX table", "an INDEX_U32 table"], "ROOTS": ["the end"],
     "TOP": ["an op runs"], "INDEX": ["an index"],
@@ -310,6 +328,7 @@ REACH = {
     "RUN 3": ["the op has run"], "RUN 4": ["the op has run"], "RUN 5": ["the op has run"],
     "RUN 7": ["the op has run"],
 }
+NEVER = ("PRODUCT", "no factor is above the corner's")  # the one assertion that no run may reach
 
 # One edit each: (what, part, class, file, text, replacement, the property CBMC must find failing, in TABLES
 # and FRAME its slice, and in FRAME the loop).
@@ -351,12 +370,27 @@ MUTANTS = [
      KEPT, "T3"),
     ("T4 leaves its marks", "TABLES", 0, "load.c",
      "base[4u * k + 3u] & 0x7Fu", "base[4u * k + 3u] & 0xFFu", KEPT, "T4, its invariants"),
+    ("T4 clears one entry too many", "TABLES", 0, "load.c",
+     "        for (uint64_t k = 0; k < e->len; ++k) {\n            base[4u * k + 3u]",
+     "        for (uint64_t k = 0; k <= e->len; ++k) {\n            base[4u * k + 3u]",
+     KEPT, "T4, its invariants"),
     ("T4 writes into the plan", "TABLES", 0, "load.c",
      "        uint32_t ok = 1;\n", "        uint32_t ok = 1;\n        pl->arena[96] = 0xFF;\n",
      "Check loop invariant before entry", "T4, its invariants"),
     ("H4 writes into the arena", "PLAN", 0, "load.c",
      "    pl->n_ops = no;\n", "    pl->n_ops = no;\n    pl->arena[off_data] = 0;\n",
      "each byte of the arena is as it was"),
+    ("B1 writes into the plan as it refuses", "PLAN", 0, "load.c",
+     "load_u32(c, at + 12) != 0u) {\n            return FCP_E_B1_BUFFER;",
+     "load_u32(c, at + 12) != 0u) {\n            pl->arena[0] = 0;\n            return FCP_E_B1_BUFFER;",
+     "each byte of the arena is as it was"),
+    ("T2 writes into the plan as it refuses", "TABLES", 0, "load.c",
+     "        if (e->data != cursor) {\n", "        if (e->data != cursor) {\n            pl->arena[0] = 0;\n",
+     "each byte of the arena but the blob's copy is as it was", "the rest"),
+    ("D2 writes into the plan as it refuses", "OPS", 0, "load.c",
+     "            return FCP_E_D2_SCATTER;\n",
+     "            pl->arena[0] = 0;\n            return FCP_E_D2_SCATTER;\n",
+     "load_ops itself writes no byte of the arena"),
     ("the header forgets a field out of range", "PLAN", 0, "load.c",
      "    pl->n_ops = no;\n    return c->oob ? FCP_E_INTERNAL : FCP_OK;", "    pl->n_ops = no;\n    return FCP_OK;",
      "H1 to H4 leave the arena, its layout and the context as they were"),
@@ -368,6 +402,8 @@ MUTANTS = [
      "the arena's layout is as it was, with room for the ops", "the rest"),
     ("a field may pass the copy's end", "READ", 0, "load.c",
      "pl->blob_len - off < width", "pl->blob_len - off < width - 1u", MEMORY),
+    ("a word is read at any offset once a read was out of range", "READ", 0, "load.c",
+     "    if (off > pl->blob_len ||", "    if ((c->oob == 0u || width != 4u) && off > pl->blob_len ||", MEMORY),
     ("a byte of a field is added, not placed", "READ", 0, "load.c",
      "v = (v << 8) | b[k - 1u];", "v = (v << 9) | b[k - 1u];", "a field is below 2 to its width"),
     ("a field is read from the arena's start", "READ", 0, "load.c",
@@ -386,6 +422,11 @@ MUTANTS = [
      "a read changes nothing but the context's mark"),
     ("a write into the next op's record", "DECODE", 0, "load.c",
      "op->pad = 0;", "op[1].pad = 0;", MEMORY),
+    ("one op more is decoded if a read before was out of range", "DECODE", 0, "load.c",
+     "    fcp_op_d *ops = (fcp_op_d *)(pl->arena + pl->ops_off);\n    uint32_t *raw_ok = (uint32_t *)(pl->arena + pl->ivl_off);\n    for",
+     "    pl->n_ops += c->oob ? 1u : 0u;\n    fcp_op_d *ops = (fcp_op_d *)(pl->arena + pl->ops_off);\n"
+     "    uint32_t *raw_ok = (uint32_t *)(pl->arena + pl->ivl_off);\n    for",
+     "the plan is as it was"),
     ("one op too many is decoded", "DECODE", 0, "load.c",
      "k < pl->n_ops; ++k) {\n        uint64_t at = load_off_ops",
      "k <= pl->n_ops; ++k) {\n        uint64_t at = load_off_ops",
@@ -401,6 +442,32 @@ MUTANTS = [
     ("a look at one interval too many", "SETS", 0, "load.c",
      "for (uint64_t r = 0; r < p->count; ++r) {\n        if (p->v[r].set",
      "for (uint64_t r = 0; r <= p->count; ++r) {\n        if (p->v[r].set", MEMORY),
+    ("the sort's arrays have no room for a fifth term", "D1", 0, "load.c",
+     "    uint64_t ct[FCP_MAX_DIMS + 1u];\n", "    uint64_t ct[FCP_MAX_DIMS];\n", MEMORY),
+    ("the sort goes on past the first term", "D1", 0, "load.c",
+     "while (j > 0 && (st[j - 1u] > s", "while ((st[j - 1u] > s", MEMORY),
+    ("a sorted term lands one place late", "D1", 0, "load.c",
+     "        st[j] = s;\n", "        st[j + 1u] = s;\n", MEMORY),
+    ("D1 writes into the op", "D1", 0, "load.c",
+     "    if (st[0] != 1u) {\n", "    ((fcp_op_d *)op)->pad = m;\n    if (st[0] != 1u) {\n",
+     "load_d1 and load_max_corner write nothing in the op"),
+    ("the corner writes into its slot", "D1", 0, "load.c",
+     "    stride[FCP_MAX_DIMS] = s->inner;\n",
+     "    stride[FCP_MAX_DIMS] = s->inner;\n    ((fcp_slot_d *)s)->index = 1u;\n",
+     "load_d1 and load_max_corner write nothing in the op"),
+    ("an INDEXED slot may name table 64", "OPS", 0, "load.c",
+     "return s->index < pl->n_tables && pl->tables[s->index].kind",
+     "return s->index <= FCP_MAX_TABLES && pl->tables[s->index].kind", MEMORY),
+    ("A1 takes the hull of the next table", "OPS", 0, "load.c",
+     "h.hi = (uint64_t)pl->tables[s->index].bound - 1u;",
+     "h.hi = (uint64_t)pl->tables[s->index + 1u].bound - 1u;", MEMORY),
+    ("D1's extent has no room for 64 bits", "OPS", 0, "load.c",
+     "        uint64_t extent = 0;\n        fcp_status s = load_d1(&ops[k], sh.e[0], &extent);",
+     "        uint32_t extent = 0;\n        fcp_status s = load_d1(&ops[k], sh.e[0], (uint64_t *)&extent);",
+     MEMORY),
+    ("the copy clears the caller's blob", "LOAD", 0, "load.c",
+     "    load_ctx c = {pl, 0};\n", "    if (blob_len > 0u) {\n        ((uint8_t *)blob)[0] = 0;\n    }\n"
+     "    load_ctx c = {pl, 0};\n", "fcp_load writes no byte of the caller's blob"),
     ("the copy starts one byte late", "LOAD", 0, "load.c",
      "a[lay.blob_off + k] = blob[k];", "a[lay.blob_off + k + 1u] = blob[k];", KEPT),
     ("one byte too many is copied", "LOAD", 0, "load.c",
@@ -469,6 +536,12 @@ MUTANTS = [
      "a loop over the ops ends after the last"),
     ("O3 leaves out the op after a ZERO", "OPS", 0, "load.c", O3_ENDS,
      O3_ENDS + "        k += op->opcode == FCP_OP_ZERO;\n", KEPT),
+    ("O3 asks for the corner of a slot without elements", "OPS", 0, "load.c",
+     "            if (slots[i]->kind == FCP_SLOT_NONE) {\n                continue;\n            }\n            uint32_t bad",
+     "            uint32_t bad", "CORNER's range, which O1 gives"),
+    ("O3 finds a corner with an overflow noted", "OPS", 0, "load.c",
+     "            uint32_t bad = 0;\n            uint64_t hi", "            uint32_t bad = 1;\n            uint64_t hi",
+     "a corner starts with no overflow noted"),
     ("I1 writes its intervals over the ops", "OPS", 0, "load.c",
      ".v = (load_ivl *)(pl->arena + pl->ivl_off)", ".v = (load_ivl *)(pl->arena + pl->ops_off)",
      "I1's intervals have the room that parts_ok gives them"),
@@ -1093,6 +1166,63 @@ def properties_of(goto, checks):
     return [p for m in out for p in m.get("properties", [])]
 
 
+def cover(goto, *options):
+    """CBMC's coverage goals, one for each block of code: its lines, as (function, line of core/load.c), and
+    the goal."""
+    command = [TOOLS["cbmc"], goto, "--no-standard-checks", "--cover", "location", "--unwind", "2",
+               "--slice-formula", "--sat-solver", "cadical", "--json-ui", *options]
+    for m in json.loads(run(command)):
+        for goal in m.get("goals", m.get("properties", [])):
+            lines = set()
+            for path, functions in goal["basicBlockLines"].items():
+                if os.path.basename(path) == "load.c":
+                    for function, ranges in functions.items():
+                        for first, _, last in (x.partition("-") for x in ranges.split(",")):
+                            lines |= {(function, k) for k in range(int(first), int(last or first) + 1)}
+            yield lines, goal
+
+
+def lines_of_load(goto):
+    """The lines of the functions that fcp_load reaches in the core, before any is replaced."""
+    out = run([TOOLS["goto-instrument"], "--reachable-call-graph", goto])
+    edges = [line.split(" -> ") for line in out.split("\n") if " -> " in line]
+    reached, new = set(), {"fcp_load"}
+    while new:
+        reached |= new
+        new = {b for a, b in edges if a in reached} - reached
+    return {x for lines, _ in cover(goto, "--show-properties") for x in lines if x[0] in reached}
+
+
+def check_lines(jobs):
+    """Is each line of the functions that fcp_load reaches run for real by a part, but for UNREACHED? No
+    assumption and no stand-in hides one, then. The control: without part D1 all of load_d1 is missed."""
+    source = read(os.path.join(CORE, "load.c")).split("\n")
+    every = next(j["every"] for j in jobs if "every" in j)
+
+    def missed(parts):
+        return every - set().union(*(j["lines"] for j in jobs if j["of"] in parts))
+
+    left = sorted((f, source[k - 2].strip(), source[k - 1].strip()) for f, k in missed(LOADER))
+    without = missed([p for p in LOADER if p != "D1"])
+    ok = left == sorted(UNREACHED) and without >= {x for x in every if x[0] == "load_d1"}
+    return ok, "%d lines in %d functions, and no part reaches %d: %s" % (
+        len(every), len({f for f, _ in every}), len(left), "; ".join("%s: %s" % (f, x) for f, _, x in left))
+
+
+def check_reached(jobs):
+    """Is each assertion of the harnesses reached in some run of its part? But for the control, NEVER."""
+    seen, never = 0, set()
+    for part in {j["part"] for j in jobs}:
+        asserts, reached = (set().union(*(j[key] for j in jobs if j["part"] == part))
+                            for key in ("asserts", "reached"))
+        seen += sum(not text.startswith("reach: ") for text in reached)
+        never |= {(part, text) for text in asserts - reached}
+    control = {NEVER} if any(j["part"] == NEVER[0] for j in jobs) else set()
+    if never != control:
+        return False, "; ".join("%s: %s" % x for x in sorted(never ^ control))
+    return True, "each of the %d is reached%s" % (seen, ", but for the control" if control else "")
+
+
 def is_wanted(want, name, description):
     """Is this property the one that a mutant must break? Its class is in its name."""
     return name.split(".")[-2] in MEMORY_CLASSES if want is MEMORY else description == want
@@ -1152,11 +1282,11 @@ def prove(job, tmp):
 def prove_with_cbmc(job, tmp):
     start = time.monotonic()
     d = tempfile.mkdtemp(dir=tmp)
-    kind, part = job["kind"], job["part"]
+    kind, part = job["kind"], job.get("of", job["part"])
     mutant = job.get("mutant")
     defines = ["FCP_CBMC_REACH"] if kind == "reach" else []
     sources = [os.path.join(d, "harness.i")]
-    checks, solver = CHECKS, PARTS.get(part, {}).get("solver", "cadical")
+    checks, solver = CHECKS, "cadical" if kind == "reach" else PARTS.get(part, {}).get("solver", "cadical")
     if part == "codelet":
         radix, tw, inverse, in_place = job["codelet"]
         name = codelet_name(*job["codelet"])
@@ -1196,6 +1326,13 @@ def prove_with_cbmc(job, tmp):
     preprocess(os.path.join(PROOFS, harness), sources[0], defines, d)
     contracts = frame_of(job["class"], job["loop"]) if part == "FRAME" else CONTRACTS.get(part, {})
     goto = instrument(d, part, sources, contracts, kind == "mutant")
+    if kind == "lines":
+        job["lines"] = {x for lines, goal in cover(goto) if goal["status"] == "satisfied" for x in lines}
+        if part == "LOAD":
+            job["every"] = lines_of_load(os.path.join(d, "0.goto"))
+        shutil.rmtree(d)
+        return job, bool(job["lines"]), "%d lines of core/load.c are reached" % len(job["lines"]), (
+            time.monotonic() - start)
     names = None
     whole = kind == "mutant" and job["want"] is not MEMORY and job["want"].startswith(NO_BODY)
     if (kind != "proof" or "slice" in job) and not whole:  # NO_BODY is not in the list of properties
@@ -1208,7 +1345,8 @@ def prove_with_cbmc(job, tmp):
                 raise RuntimeError("load_tables has %d loops over the tables, not 4" % len(starts))
             every = [p for p in every if slice_of(part, p, starts) == job["slice"]]
         if kind == "reach":
-            every = [p for p in every if p["description"].startswith("reach: ")]
+            every = [p for p in every if p["name"].split(".")[-2] == "assertion"]  # the harness's own
+            job["asserts"] = {p["description"] for p in every}
         elif kind == "mutant":
             every = [p for p in every if is_wanted(job["want"], p["name"], p["description"])]
         names = [p["name"] for p in every]
@@ -1222,8 +1360,10 @@ def prove_with_cbmc(job, tmp):
         job["holds"] = {job["slice"]} if part == "FRAME" else set(passed)
         said = "%d properties hold" % len(passed) if ok else "fails: " + "; ".join(texts[:6])
     elif kind == "reach":
-        ok = texts == sorted("reach: " + x for x in job["want"])
-        said = "; ".join(texts) or "nothing is reached"
+        job["reached"] = set(texts)
+        marked = [x for x in texts if x.startswith("reach: ")]
+        ok = marked == sorted("reach: " + x for x in job["want"])
+        said = "; ".join(marked) or "nothing is reached"
     else:
         texts = sorted({text for name, text in failed if is_wanted(job["want"], name, text)})
         ok = bool(texts)
@@ -1253,6 +1393,7 @@ def jobs_of(only, parts):
     jobs += [{"kind": "proof", "part": "codelet", "codelet": k, "name": codelet_name(*k)} for k in codelets]
     jobs += [{"kind": "reach", "part": "codelet", "codelet": k, "name": codelet_name(*k),
               "want": ["the codelet has run"]} for k in codelets if k[0] == 2]
+    jobs += [{"kind": "lines", "part": "LINES", "of": part, "name": part} for part in LOADER]
     jobs += [{"kind": "mutant", "part": part, "class": c, "file": file, "mutant": (old, new), "want": want,
               "name": "%s: %s" % (part, what), **dict(zip(("slice", "loop"), where))}
              for what, part, c, file, old, new, want, *where in MUTANTS]
@@ -1264,9 +1405,9 @@ def jobs_of(only, parts):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--jobs", type=int, default=1)
-    p.add_argument("--only", choices=["proof", "reach", "mutants"])
+    p.add_argument("--only", choices=["proof", "reach", "lines", "mutants"])
     p.add_argument("--part", action="append", choices=EVERY, help="only this part")
-    p.add_argument("--side", choices=SIDES, help="only the parts of the loader, or only the others")
+    p.add_argument("--side", choices=SIDES, help="only the parts that one job of CI runs")
     a = p.parse_args()
     if a.part and a.side:
         p.error("--part and --side do not go together")
@@ -1278,7 +1419,7 @@ def main():
     only = "mutant" if a.only == "mutants" else a.only
     jobs = jobs_of(only, SIDES[a.side] if a.side else a.part)
     if sum(len(jobs_of(only, side)) for side in SIDES.values()) != len(jobs_of(only, None)):
-        fail("the two sides are not all the runs")
+        fail("the four sides are not all the runs")
     bad, total = [], 0.0
     wrong, rests = table_job()
     rests = set(rests)
@@ -1302,6 +1443,18 @@ def main():
                                                     seconds), flush=True)
                 if not ok:
                     bad.append("%s %s" % (job["kind"], job["name"]))
+    lines = [j for j in jobs if j["kind"] == "lines"]
+    if lines and not any(b.startswith("lines ") for b in bad):
+        ok, said = check_lines(lines)
+        print("%-4s lines  of what fcp_load reaches: %s" % ("ok" if ok else "FAIL", said), flush=True)
+        if not ok:
+            bad.append("lines of what fcp_load reaches")
+    reach = [j for j in jobs if j["kind"] == "reach"]
+    if reach and not any(b.startswith("reach ") for b in bad):
+        ok, said = check_reached(reach)
+        print("%-4s reach  of the harness's assertions: %s" % ("ok" if ok else "FAIL", said), flush=True)
+        if not ok:
+            bad.append("reach of the harness's assertions")
     for part in sorted({job["part"] for job in jobs if job["kind"] == "proof"}):
         holds = set().union(*(job.get("holds", ()) for job in jobs if job["part"] == part))
         gone = sorted({text for p, text in rests if p == part} - holds)

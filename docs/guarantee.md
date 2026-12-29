@@ -86,7 +86,7 @@ composer in it.
 
 | Clause | Proven | Tested | Fuzzed |
 |---|---|---|---|
-| G0 loading | u64 arithmetic is integer arithmetic under the caps (`width.smt2`) | 161 negative golden blobs, all 23 statuses; the C loader against `tools/fmt_model.py` on over a thousand blobs; the access monitor | yes |
+| G0 loading | u64 arithmetic is integer arithmetic under the caps (`width.smt2`); every access of `fcp_load` is in the blob, the arena, its stack or `*plan` (CBMC, below) | 161 negative golden blobs, all 23 statuses; the C loader against `tools/fmt_model.py` on over a thousand blobs; the access monitor | yes |
 | G1 reads | no address of a slot is above its max corner (`corner.smt2`); every element that `fcp_execute` reads is in its buffer, table or stage block (CBMC, below) | the max-corner check at small widths (`test_corner.c`); the access monitor; the codelet footprints | yes, with guard pages and two fills |
 | G2 writes | the same, for every element that it writes | the same tests | yes, with guard pages |
 | G3 work | W1's terms are at most 2^34 per op, and a dense DST's extent is its number of (invocation, element) pairs (`dense.smt2`) | `fcp_plan_work` against the model's W(P); the access monitor counts the element-steps | no: the target only bounds W(P) |
@@ -101,8 +101,9 @@ Each part in more detail:
   and at 2 bits on every input of all five (`core_tests/test_corner.c`). CBMC proves it for the max
   corner only.
 - **CBMC** reads the C code itself. `tools/cbmc_load.py` proves that `fcp_load` stays in its memory
-  on every blob of at most 224 bytes. `tools/cbmc_exec.py` proves it of `fcp_execute` at every size
-  the format allows ([below](#cbmcs-proof-of-the-executor)).
+  on every blob of at most 224 bytes, in one piece. `tools/cbmc_exec.py` proves it of `fcp_load` at
+  every length and of `fcp_execute` at every size the format allows, in parts
+  ([below](#cbmcs-proof-of-the-loader-and-the-executor)).
 - **The golden blobs** (`core_tests/golden/`, 266 of them, frozen with format v1) are 105 valid
   plans with their expected outputs, tied to the double-double reference, and 161 broken ones, each
   with the status it must get. Every rule has at least one.
@@ -128,30 +129,39 @@ Each part in more detail:
   (`tools/fuzz_control.py`) switches off each of twelve of the loader's tests and requires the
   fuzzer to find the hole.
 
-### CBMC's proof of the executor
+### CBMC's proof of the loader and the executor
 
-`tools/cbmc_exec.py` proves this about the C code of `core/exec.c` and `core/codelets/codelets.c`,
-in parts that are fitted together by hand, with two steps read in the source:
+`tools/cbmc_exec.py` proves this about the C code of `core/load.c`, `core/exec.c` and
+`core/codelets/codelets.c`, in parts that are fitted together by hand, with one step read in the
+source:
 
-> For every plan that the loader's checks accept, with any counts, strides, lengths, tables and
-> number of ops within the format's limits, every element that `fcp_execute` reads or writes is
-> inside the buffer, table or stage block that its slot names, and `fcp_execute` has no signed
-> overflow, undefined shift or division by zero.
+> **The loader.** For a blob of any length and contents, and an arena of any size, every access that
+> `fcp_load` makes is inside the blob, the arena, its own variables or `*plan`. It writes no byte of
+> the blob, and none of an arena that is misaligned or too small. It has no signed overflow,
+> undefined shift or division by zero.
+>
+> **The executor.** For every plan that the loader's checks accept, with any counts, strides,
+> lengths, tables and number of ops within the format's limits, every element that `fcp_execute`
+> reads or writes is inside the buffer, table or stage block that its slot names, and `fcp_execute`
+> has no signed overflow, undefined shift or division by zero.
 
-It assumes that the caller keeps the contract above. No solver takes this in one go, so it is in
-parts. Each part runs real functions of the core. Where one of them calls a function that another
-part is about, a stand-in checks what the function needs and returns any value that the other part
-proves it can return.
+The first assumes that the blob and the arena have the lengths that the caller gives and lie apart,
+and that the pointer through which P is returned lies in neither. The second assumes that the caller
+keeps the contract above. No solver takes either in one go, so they are in parts. Each part runs
+real functions of the core, and proves that every access they make is inside its object. Where one
+of them calls a function that another part is about, a stand-in checks what the function needs and
+returns any value that the other part proves it can return.
 
 | Part | What it runs | What it proves |
 |---|---|---|
 | PRODUCT | C's 64-bit product | for i ≤ m ≤ 2^28 and s ≤ 2^28, m·s does not overflow and i·s ≤ m·s |
-| LOAD | `fcp_load`, with any arguments that the contract allows, or NULL, or a misaligned or short arena | it copies the blob to its place in the arena, and itself writes no other byte there but the plan, whatever becomes of the caller's blob after that; it calls the four functions of PLAN, TABLES and OPS in order, each on the plan as the one before left it, and gives and marks the plan only when each has passed it |
+| LOAD | `fcp_load`, with any arguments that the contract allows, or NULL, or a misaligned or short arena | it reads the blob inside its length and copies it to its place in the arena, and itself writes no other byte there but the plan, and none of the blob, whatever others do to the blob after that; it touches an arena only if it is aligned and has the size that its layout needs; it calls the four functions of PLAN, TABLES and OPS in order, each on the plan as the one before left it, and gives and marks the plan only when each has passed it |
 | READ | `load_le`, `load_zero` | a read of the blob's copy stays in it, at any offset, gives the bytes there, and changes nothing but the mark that a field was out of range |
 | PLAN | `load_header`, `load_buffers` | H3, S1 and B1's lengths hold of an accepted plan: every buffer has its length in the caller's arrays; the parts of the arena are apart, each with room for what the loader puts there, and these two functions write nothing in it but the plan |
 | TABLES | `load_tables` | what the executor needs of T1 to T3 holds of every table: it is COMPLEX or INDEX_U32 and not empty, its data is aligned and in the blob, and every index entry is below its bound, also after T4 has put its marks in and taken them out; nothing in the arena changes but the plan and the blob's copy, and what PLAN proves still holds |
 | DECODE | `load_decode_ops`, for any number of ops | it writes only the ops' records and `raw_ok`, each in its own part of the arena. That a record holds its op's fields is not proven, and nothing here needs it |
 | SETS | `load_sets_add`, `load_sets_covers` | from any intervals that fit their room, they stay in it, and the intervals still fit |
+| D1 | `load_d1`, `load_max_corner`, on any op | they read the op and nothing past it, sort inside their own arrays, and write only their result |
 | OPS | `load_ops`, for any op of a plan of up to 4096 | the ops are decoded once, before the first is read; no check leaves out an op, and what the executor needs of O1 to O4 and D3 holds of every accepted op: its opcode, radix and flags are a kind that the format has, its counts and strides are at most 2^28, each slot names a buffer or a table of the right kind, each max corner is below that length, an INDEXED target is as long as the table's bound, and DST is not IN; I1's intervals get the part of the arena that PLAN gives them, once `raw_ok`, which was there, is read; the ops and the rest of the plan stay as they were |
 | CORNER | `load_max_corner`, `exec_addr` | no address of an invocation is above the max corner that O3 compares with the length |
 | SPANS | the functions that give an op its arrays and elements | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length; an AFFINE element is at its address, and an INDEXED one where the table's entry says; finding them changes nothing |
@@ -162,20 +172,22 @@ proves it can return.
 | INDEX | the form that every index in the codelets has | below the length, for a run with room |
 | codelets | each of the 84, through the dispatcher | it uses only such indices, each with the right slot's array and strides |
 
+The eight parts from LOAD to OPS run every function that `fcp_load` reaches. The tool checks it with
+CBMC's coverage of the code: each line of these 32 functions runs in some part, but for two that
+never run, each the return after a test whether a product that fits 64 bits overflows. So no
+stand-in and no assumption hides a line of the loader.
+
 What a part takes for granted, another part must prove. `proofs/cbmc/assumptions.txt` has a row for
 each assumption and each stand-in, and for each object that is one of its own there and part of a
 larger one in the core: what the fact is, which assertion proves it, for which states, and when. The
 tool checks that no assumption or stand-in is without its row, and that every assertion named holds
-when its part's proof runs. That an assertion says as much as the fact beside it was read.
+when its part's proof runs. A control shows that each assertion of the harnesses is reached, so none
+holds for want of a case. That an assertion says as much as the fact beside it was read.
 
-Two steps are read in the source, not proven. The tool would not notice a change of the core that
-broke one of them:
-
-- `load_max_corner` and `load_d1` write nothing but their result, as OPS takes for granted where it
-  has a stand-in for them;
-- nothing in the core but seven tests looks at where an object lies. The parts give the plan, the
-  ops and the arena each a place of its own, so a fault that compared their addresses would not
-  show.
+One step is read in the source, not proven. The tool would not notice a change of the core that
+broke it: nothing in the core but seven tests looks at where an object lies. The parts give the
+plan, the ops and the arena each a place of its own, so a fault that compared their addresses would
+not show.
 
 What else the proof leaves out is in [known-gaps.md](known-gaps.md).
 
@@ -325,15 +337,15 @@ passes the planner's checks on one request, and A1 rejects it.
 
 The full list is in [known-gaps.md](known-gaps.md). The main points:
 
-- **Freedom from undefined behaviour is proven in part.** For `fcp_load`, CBMC proves it on every
-  blob of at most 224 bytes, with every arena size up to `fcp_arena_size`: every access stays in the
-  blob or the arena, and no signed overflow, undefined shift or division by zero happens
-  (`tools/cbmc_load.py`, after M3). That is the smallest plan that loads, with one op and no table.
-  For `fcp_execute`, it proves the same kinds at every size, in parts
-  ([above](#cbmcs-proof-of-the-executor)). The rest is tested: the loader on longer blobs, and
-  everywhere the kinds that these two leave out (a read of what nothing wrote, `restrict`, alignment
-  but for the arrays an op is given), by UBSan, ASan, MSan and `-fbounds-safety` over the golden
-  blobs, the corpus and the fuzzer.
+- **Freedom from undefined behaviour is proven in part.** For `fcp_load` on every blob of at most
+  224 bytes, with every arena size up to `fcp_arena_size`, CBMC proves in one piece that every
+  access stays in the blob or the arena, and that no signed overflow, undefined shift or division by
+  zero happens (`tools/cbmc_load.py`, after M3). That is the smallest plan that loads, with one op
+  and no table. It proves the same kinds for `fcp_load` on longer blobs and for `fcp_execute` at
+  every size, but in parts that are fitted together by hand
+  ([above](#cbmcs-proof-of-the-loader-and-the-executor)). The rest is tested: the kinds that both
+  leave out (a read of what nothing wrote, `restrict`, alignment but for the arrays an op is given),
+  by UBSan, ASan, MSan and `-fbounds-safety` over the golden blobs, the corpus and the fuzzer.
 - **That G1's elements are already written, and G3 and G4, are not in CBMC's proof.** The loader's
   interval rules (I1, F1) and W1 rest on the tests, the monitor and the fuzzer.
 - **The z3 lemmas cover the formulas, not the C code.** CBMC's proof links the max corner's to the

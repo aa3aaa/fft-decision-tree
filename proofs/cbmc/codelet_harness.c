@@ -22,6 +22,8 @@
 
 #ifdef FCP_CBMC_REACH
 #define REACHED(text) __CPROVER_assert(0, "reach: " text)
+/* As in exec_harness.c: each assertion fails wherever it is reached. */
+#define __CPROVER_assert(condition, text) __CPROVER_assert((condition) && 0, text)
 #else
 #define REACHED(text) ((void)0)
 #endif

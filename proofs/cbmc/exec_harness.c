@@ -1,5 +1,7 @@
 /* exec_harness.c: CBMC's proof that fcp_execute stays inside its arrays, for every op that the
- * loader's checks accept and at every size the format allows. tools/cbmc_exec.py runs it.
+ * loader's checks accept and at every size the format allows, and that fcp_load stays inside the
+ * blob, the arena, its own variables and *plan, for a blob of any length. tools/cbmc_exec.py runs
+ * it.
  *
  * It is proven in parts (FCP_CBMC_PART), as no solver takes a full-width product and the memory in
  * one go. Each part runs real functions of core/load.c and core/exec.c, which this file includes.
@@ -18,6 +20,8 @@
  *            table's bound. With PLAN, a plan that passes H1 to T4 meets plan_ok.
  *   DECODE   load_decode_ops: op k goes into record k and raw_ok[k], and nothing else is written.
  *   SETS     load_sets_add and load_sets_covers: they stay in the room that OPS gives I1.
+ *   D1       load_d1 and load_max_corner, on any op: they stay in it and in their own arrays, and
+ *            write only their result.
  *   OPS      load_ops: each op it passes, in a plan that meets plan_ok, meets op_ok, and none of
  *            its loops leaves out an op.
  *   LOAD     fcp_load: it copies the blob, runs these four in order, and gives the plan only if
@@ -38,8 +42,8 @@
  *
  * No count is bounded here. A loop with no fixed bound has an invariant that CBMC proves. In RUN
  * and the codelets it is instead one iteration of any number, from any state that the iterations
- * before it may leave. With FCP_CBMC_REACH the places marked REACHED must be reached: the
- * assumptions can all hold at once. */
+ * before it may leave. With FCP_CBMC_REACH the places marked REACHED must be reached, and so must
+ * each assertion: the assumptions can all hold at once, and none hides what another part names. */
 #include <stddef.h>
 #include <stdint.h>
 
@@ -59,12 +63,16 @@
 #define DECODE 12
 #define SETS 13
 #define LOAD 14
+#define D1 15
 #ifndef FCP_CBMC_PART
 #error "define FCP_CBMC_PART, the part to prove"
 #endif
 
 #ifdef FCP_CBMC_REACH
 #define REACHED(text) __CPROVER_assert(0, "reach: " text)
+/* Each assertion fails wherever it is reached, so one that holds in the proof for want of a case is
+ * seen here: it does not fail. */
+#define __CPROVER_assert(condition, text) __CPROVER_assert((condition) && 0, text)
 #else
 #define REACHED(text) ((void)0)
 #endif
@@ -350,6 +358,9 @@ void harness(void)
     __CPROVER_assert(m * s <= UINT64_C(1) << 56, "a product is at most 2^56");
     __CPROVER_assert(i * s <= m * s && (i != 0u || i * s == 0u),
                      "a product grows with its factor, from 0");
+    if (i > m) { /* the control of the reach controls: they must see that this is not reached */
+        __CPROVER_assert(i > m, "no factor is above the corner's");
+    }
     REACHED("the end");
 }
 #endif
@@ -432,6 +443,7 @@ static uint64_t any_le(load_ctx *c, uint32_t width)
 void harness(void)
 {
     load_ctx c = any_load();
+    c.oob = nondet_u32(); /* a read before this one may have been out of range */
     arena_len = plan.blob_off + plan.blob_len;
     plan.arena = (uint8_t *)__CPROVER_allocate(arena_len, 0);
     given = plan;
@@ -486,10 +498,12 @@ void harness(void)
         __CPROVER_assert(plan.n_ops <= plan.max_ops, "the arena has room for the ops");
         __CPROVER_assert(parts_ok(), "the parts of the arena are apart, each with its room");
         __CPROVER_assert(layout_kept(), "the arena's layout is as it was");
-        __CPROVER_assert(*byte == before, "each byte of the arena is as it was");
         __CPROVER_assert(c.pl == &plan && !c.oob, "the context is as it was");
         REACHED("a plan that passes H1 to S2");
     }
+    /* Also of a plan that is refused: a write into the plan's own bytes could move what is read
+     * before that, and here the plan is an object of its own. */
+    __CPROVER_assert(*byte == before, "each byte of the arena is as it was");
 }
 #endif
 
@@ -543,8 +557,6 @@ void harness(void)
                          "the plan still meets limits_ok and buffer_ok");
         __CPROVER_assert(layout_kept() && plan.n_ops == given.n_ops,
                          "the arena's layout is as it was, with room for the ops");
-        __CPROVER_assert(*outside == outside_was,
-                         "each byte of the arena but the blob's copy is as it was");
         __CPROVER_assert(c.pl == &plan && !c.oob, "the context is as it was");
         if (one_table < plan.n_tables) {
             const fcp_tab_d *d = &plan.tables[one_table];
@@ -558,6 +570,8 @@ void harness(void)
             }
         }
     }
+    __CPROVER_assert(*outside == outside_was, /* or refused, as in PLAN */
+                     "each byte of the arena but the blob's copy is as it was");
 }
 #endif
 
@@ -593,6 +607,7 @@ uint32_t *prove_word(uint32_t *raw_ok, uint32_t k)
 void harness(void)
 {
     load_ctx c = any_load();
+    c.oob = nondet_u32();
     __CPROVER_assume(limits_ok(&plan) && parts_ok());
     const uint8_t *byte = any_byte();
     const uint8_t before = *byte;
@@ -628,6 +643,47 @@ void harness(void)
 }
 #endif
 
+/* ---- D1 ---------------------------------------------------------------------------------- */
+
+#if FCP_CBMC_PART == D1
+/* load_d1 and load_max_corner on any op at all, and any number of elements: nothing that O1 says of
+ * them is needed. The op and the result are objects of their own, and all the memory that these
+ * functions are given. */
+void harness(void)
+{
+    fcp_op_d any_op;
+    one = any_op;
+    const uint32_t e = nondet_u32();
+    const uint32_t at = nondet_u32();
+    __CPROVER_assume(at < sizeof(one));
+    const uint8_t before = ((const uint8_t *)&one)[at];
+    if (nondet_u32()) {
+        uint64_t extent = nondet_u64();
+        const fcp_status s = load_d1(&one, e, &extent);
+        __CPROVER_assert(s == FCP_OK || s == FCP_E_D1_DENSE, "load_d1 says OK or DENSE");
+        if (one.counts[0] > 1u && one.counts[1] > 1u && one.counts[2] > 1u && one.counts[3] > 1u &&
+            e > 1u) {
+            if (s == FCP_OK) {
+                REACHED("five terms tile their range");
+            } else {
+                REACHED("five terms do not");
+            }
+        }
+    } else {
+        const fcp_slot_d *slots[3] = {&one.dst, &one.src, &one.aux};
+        const uint32_t i = nondet_u32();
+        uint32_t bad = 0;
+        __CPROVER_assume(i < 3u);
+        load_max_corner(&one, slots[i], e, &bad);
+        if (bad) {
+            REACHED("a corner overflows");
+        }
+    }
+    __CPROVER_assert(((const uint8_t *)&one)[at] == before,
+                     "load_d1 and load_max_corner write nothing in the op");
+}
+#endif
+
 /* ---- LOAD -------------------------------------------------------------------------------- */
 
 #if FCP_CBMC_PART == LOAD
@@ -635,8 +691,9 @@ static const uint8_t *the_arena;
 static uint64_t arena_bytes;
 /* The plan is laid over the arena; and how many of the four stages have passed it, in order. */
 static uint32_t laid, passed, refused;
-/* The caller's blob: its bytes may change once they are copied. */
+/* The caller's blob: its bytes may change once they are copied, but fcp_load changes none. */
 static const uint8_t *the_blob;
+static kept_byte blob_byte;
 /* Any byte of the arena, and its value before: byte number copied of the blob's copy, which is to
  * become is_now, or a byte outside it, with copied above every number. */
 const uint8_t *any;
@@ -665,7 +722,9 @@ static fcp_status any_stage(load_ctx *c, uint32_t n)
                      "a stage finds the blob's copy at blob_off, and nothing else is written");
     __CPROVER_assert(n == 0u || plan.n_ops <= plan.max_ops, "the arena has room for the ops");
     __CPROVER_assert(plan.blob_len <= FCP_MAX_BLOB_BYTES, "the blob is no longer than any may be");
+    __CPROVER_assert(*blob_byte.p == blob_byte.was, "fcp_load writes no byte of the caller's blob");
     __CPROVER_havoc_object((void *)the_blob);
+    blob_byte.was = *blob_byte.p;
     struct fcp_plan next;
     const uint32_t s = nondet_u32();
     if (s != FCP_OK) {
@@ -750,6 +809,9 @@ void harness(void)
         is_now = blob[copied];
     }
 
+    const uint32_t no_byte = needs == 0u || blob_len == 0u;
+    blob_byte = any_byte_of(no_byte ? &none : blob, no_byte ? 1u : blob_len);
+
     const fcp_plan *out = nondet_u32() ? NULL : &given;
     const uint32_t no_blob = nondet_u32() != 0u;
     const uint32_t no_arena = nondet_u32() != 0u;
@@ -772,6 +834,7 @@ void harness(void)
     }
     __CPROVER_assert(*any == (laid && copied < blob_len ? is_now : was),
                      "fcp_load itself writes the blob's copy, and no other byte of the arena");
+    __CPROVER_assert(*blob_byte.p == blob_byte.was, "fcp_load writes no byte of the caller's blob");
     if (!laid) {
         REACHED("a call is refused before the plan is laid out");
     }
@@ -814,7 +877,7 @@ uint32_t prove_other(uint32_t k)
     return k != one_op;
 }
 
-/* What parts_ok says of the arena rests on these. */
+/* What parts_ok says of the arena rests on these. It must hold until a plan is refused, too. */
 static uint32_t room_kept(void)
 {
     return plan.n_ops == given.n_ops && layout_kept();
@@ -850,9 +913,10 @@ uint64_t prove_max_corner(const fcp_op_d *op, const fcp_slot_d *s, uint32_t e, u
     const uint32_t i = slot_number(s);
     const load_schema sh = load_schema_of(op->opcode, op->radix, op->op_flags);
     __CPROVER_assert(op == the_op && e == sh.e[i], "the corner of the op's own elements");
+    __CPROVER_assert(*bad == 0u, "a corner starts with no overflow noted");
     __CPROVER_assert(count_ok(op->counts[0]) && count_ok(op->counts[1]) &&
                          count_ok(op->counts[2]) && count_ok(op->counts[3]) && strides_ok(s) &&
-                         e <= FCP_MAX_RADIX,
+                         e >= 1u && e <= FCP_MAX_RADIX,
                      "CORNER's range, which O1 gives");
     if (corner_bad[i]) {
         *bad = 1;
@@ -871,7 +935,7 @@ void prove_decode_ops(load_ctx *c)
     c->oob = nondet_u32();
 }
 
-/* SETS. D1, I1 and F1 may say anything: nothing below rests on them. */
+/* SETS. D1 (below), I1 and F1 may say anything: nothing here rests on them. */
 static uint32_t any_set(const load_sets *p)
 {
     __CPROVER_assert((const uint8_t *)p->v == plan.arena + plan.ivl_off && room_kept() &&
@@ -948,7 +1012,7 @@ void harness(void)
         const load_schema sh = load_schema_of(the_op->opcode, the_op->radix, the_op->op_flags);
         __CPROVER_assert(op_ok(&plan, the_op, corner), "an op that passes O1 to D3 meets op_ok");
         __CPROVER_assert(next_op == plan.n_ops, "the last loop over the ops ends after the last");
-        __CPROVER_assert(plan_kept() && layout_kept() && op_kept(&one, &any_op) && *byte == before,
+        __CPROVER_assert(plan_kept() && layout_kept() && op_kept(&one, &any_op),
                          "the plan and its ops are as they were");
         __CPROVER_assert(!corner_bad[0] && (sh.e[1] == 0u || !corner_bad[1]) &&
                              (sh.aux == LOAD_AUX_NO || !corner_bad[2]),
@@ -960,6 +1024,8 @@ void harness(void)
                          "RUN's six kinds are all there are");
         REACHED("an op that passes");
     }
+    __CPROVER_assert(*byte == before, /* or refused, as in PLAN */
+                     "load_ops itself writes no byte of the arena");
 }
 #endif
 
