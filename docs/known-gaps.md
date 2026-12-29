@@ -330,35 +330,36 @@ bytes. What it does not show:
 every size the format allows ([guarantee.md](guarantee.md) has the claim and the parts). What it
 does not show:
 
-- **The parts are fitted together by hand.** What one part assumes, another must prove, and no tool
-  checks that every assumption has its proof. The first version of the harness lacked some, such as
-  that no array is NULL, and an independent review found more. Each now has its assertion and a
-  mutant.
-- **Six steps are read, not proven.** One is that `fcp_load` copies the blob, calls `load_header`,
-  `load_buffers`, `load_tables` and `load_ops` in order, on the arena that `load_layout_for` lays
-  out, and accepts only when each has. A part for it was tried: the arena as one array of bytes with
-  the plan in it did not finish in 50 s and 2.4 GB. The next is where the loader writes the decoded
-  ops and I1's intervals (below). The third is that `load_ops` decodes the ops before it checks
-  them, and the fourth that an INDEXED slot takes its entries from its own index table. The fifth is
-  that a function which a stand-in replaces writes nothing that the stand-in does not, and that the
-  executor writes nothing to the plan or the arena. `const` and `-Wcast-qual -Werror` refuse the
-  plain ways to do so, but not a write through the plan's pointer to the arena, whose bytes are not
-  `const`, nor a cast by way of `uintptr_t`. In the loader `load_le` and `load_zero` take a context
-  that is not `const`, and a write to the plan there passes the build and every part. The last is
-  that a running op does not change the arena: FRAME proves that its loops write only DST's arrays
-  and the stage blocks, and the contract keeps these apart from the arena.
-- **Faults that the tool does not see yet.** A third review planted faults in the core, in the steps
-  above, that pass every part. Three of them make the real core write outside its arrays, or crash,
-  on a plan that it accepts: the ops decoded after the checks, DST's entries taken from SRC's index
-  table when the two have one length, and a write to the index table by the function that hands it
-  out. The core has none of them, and the tests and the monitor run it as it is. But this proof
-  alone would not catch a change that put one in.
-- **The loader's own accesses at every size.** The parts about the loader prove what an accepted
-  plan looks like. In OPS, the decoding and the functions of D1, I1 and F1 are stand-ins that write
-  nothing. PLAN proves that the ops and the intervals each have room in a part of the arena of their
-  own, and OPS that `load_ops` hands I1 that part. That the stand-ins' functions stay in it is
-  assumed. `tools/cbmc_load.py` proves up to 224 bytes only that they stay in the arena; which part
-  of it is tested, not proven. The tests, the monitor and the fuzzer are the evidence above that.
+- **The parts are fitted together by hand.** What one part takes for granted, another must prove.
+  Three reviews in a row found facts that nothing proved. So `proofs/cbmc/assumptions.txt` now has a
+  row for each assumption, stand-in and separate object, 115 in all, with the assertions that prove
+  it. The tool checks that each assumption and stand-in has its row, and that the assertions named
+  hold in the proof. It cannot check that an assertion says as much as the fact beside it, that
+  every separate object has a row, or that a harness runs every state that its row names. Those were
+  read. A fourth review found states that no part ran: a call in place, NULL work arrays, and two
+  slots with one array. They are in now, but nothing shows that there are no others. Not every
+  assertion named has a mutant that breaks just that one: the tool prints how many do.
+- **Two steps are read, not proven.** One is that `load_max_corner` and `load_d1` write nothing but
+  their result.
+  `const` and `-Wcast-qual -Werror` refuse the plain ways to do so, but not a write through the
+  plan's pointer to the arena, whose bytes are not `const`, nor a cast by way of `uintptr_t`. For the
+  other functions that a stand-in replaces, a part proves what they write. The other step is that
+  nothing in the core depends on where an object lies, but for seven tests: `fcp_load` tests that
+  the arena is aligned. `fcp_execute` tests that the plan is where it was loaded, that the call's
+  arrays are aligned, and whether IN and OUT are the same (one test for each half). `exec_overlap`
+  compares the ends of two arrays, twice. LOAD and TOP run these. A fault that compared other
+  addresses, an op's with the first op's say, could pass every part, because the harness has the op,
+  the plan and the arena apart.
+- **Parts of the arena are objects of their own.** The arena as one array of bytes, with the plan
+  and the ops in it, does not fit in memory. So the plan is an object apart from the arena, and so
+  are the record and the word of `raw_ok` that DECODE writes, the op that OPS reads, and the
+  intervals in SETS. An access past one of them leaves its object, which CBMC reports, and a
+  stand-in checks where in the arena it lies. That a write to one is not seen in the others rests on
+  PLAN's proof that the parts are apart, and is fitted by hand like the rest.
+- **The loader's own accesses at every size.** The parts about the loader are there for what the
+  executor needs. They run every function of `core/load.c` that `fcp_load` uses but `load_d1`, for
+  which OPS has a stand-in. So no claim is made about the loader itself above the 224 bytes of
+  `tools/cbmc_load.py`. The tests, the monitor and the fuzzer are the evidence there.
 - **One op, or one table, stands for each.** OPS takes any op of the plan, chosen before `load_ops`
   runs. The loops over the ops have invariants that CBMC proves, from the first op to the last, and
   O1 to W1 pass over every op but the one. The choice changes nothing that the loader does, so what
@@ -370,8 +371,8 @@ does not show:
 - **Initialisation, aliasing and the rest of the guarantee.** CBMC gives any value to an element
   that nothing wrote, and does not report the read, so G1's "already written" is not in the proof.
   Nor are `restrict`, the order of reads and writes that A1 is about, termination, G3 or G4.
-- **The work arrays have at most 2^32 elements.** `fcp_execute` accepts longer ones and uses the
-  first `exec_work_elems` only, at most 2^28 + 128.
+- **SPANS cuts the work arrays at 2^33 elements**, for the memory that CBMC can address. A call may
+  give longer ones. An access past the cut would be reported, and a plan uses at most 2^28 + 128.
 - **In RUN and the codelets a loop is one iteration, of any number.** Before it, the harness gives
   any value to all that an earlier iteration may have written. For the functions that run an op,
   FRAME proves what that is. For the codelets the tool reads it from the text: each statement of
@@ -381,22 +382,24 @@ does not show:
   `goto-instrument --havoc-loops`, which skips what is written through a pointer in a struct. A
   review found that, and the mutant "an index depends on what a loop wrote" now looks for it.
 - **The source is edited, in a temporary copy.** The products in `exec_addr` and `exec_generic`, the
-  indices of the codelets, the address of T4's marks and the reads of the ops in `load_ops` are
-  written as calls, so that the harness can say what is known of them. The checks of `load_ops` pass
-  over the other ops, and the loops above become one iteration. The tool counts these edits and
-  checks that undoing them gives back the file. One edit is not undone: for each codelet, the bodies
-  of the other 83 are taken out. The tool checks instead that the file has the 84 by name, and
-  proves each.
+  indices of the codelets, the address of T4's marks, the reads of the ops in `load_ops`, the record
+  and the word that `load_decode_ops` writes and the plan that `fcp_load` lays over the arena are
+  written as calls, so that the harness can say what is known of them. So is each array at the place
+  where the functions that run an op use an element of it. The checks of `load_ops` pass over the
+  other ops, and the loops above become one iteration. The tool counts these edits and checks that
+  undoing them gives back the file. One edit is not undone: for each codelet, the bodies of the
+  other 83 are taken out. The tool checks instead that the file has the 84 by name, and proves each.
 - **One check is not on for the codelets**: that computing a pointer does not leave the object. Each
   access there is an array and one index, which INDEX proves below a 32-bit length.
 - **Two parts rest on z3's integers.** PRODUCT and CORNER go to z3 with its translation of
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 45 of the loader and the executor and 5 of the codelets. Each
+- **The mutants are chosen by hand**: 110 of the loader and the executor and 8 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. An
   edit that does not fit the file, or a loop that the tool does not know, stops it. The tool has no
-  self-tests, but one of the codelets' mutants shows that its check of their text stops it.
+  self-tests, but two of the mutants show that its checks of the text stop it, and its check of the
+  table of the assumptions must see five planted faults on each run.
 
 ## The M1 review (27 Nov 2026)
 
