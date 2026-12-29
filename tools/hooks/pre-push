@@ -1,0 +1,10 @@
+#!/bin/sh
+# Installed by: git config core.hooksPath tools/hooks
+# Before a push: the provenance check on what it would publish, with the staged copy of the check,
+# as pre-commit does. git revert, git cherry-pick and git rebase run no pre-commit hook, and CI's
+# --history sees their commits only once they are public.
+set -eu
+tmp=$(mktemp "${TMPDIR:-/tmp}/fcp-pre-push.XXXXXX")
+trap 'rm -f "$tmp"' EXIT INT TERM
+git show :tools/check_provenance.sh >"$tmp"
+sh "$tmp" --outgoing "$1"

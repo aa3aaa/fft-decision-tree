@@ -2,7 +2,8 @@
 
 Status: **PR C of M4, first part.** This is the counting DP, plan enumeration by rank and the
 uniform draw that `docs/plan.md` §3 (Stage B's random plans) and `docs/prereg.md` §6 (B4's plan
-count, the audit sample) need. Stage B's sample, its timing tool and the fits come next.
+count, the audit sample) need. Stage B's sample ([sample.md](sample.md)), its timing tool
+([stage-b.md](../stage-b.md)) and the fits ([fit.md](../fit.md)) were built on it.
 
 - Code: `planner/natural.*` (an unsigned integer of any size) and `planner/plan_space.*`.
 - Tests: `tests/plan_space_test.cpp`.

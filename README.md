@@ -30,7 +30,7 @@ fcp_execute (C17): runs it; no heap, no globals, no recursion, no libm
 ```
 
 Why split it like this? A plan can come from a cache file on disk, from another process, or from a
-bug in the planner's eight thousand lines. The aim is that a planner bug can make a plan slow or
+bug in the planner's seventeen thousand lines. The aim is that a planner bug can make a plan slow or
 wrong, or get it rejected, but can never make the core touch memory outside what it was given. So
 memory safety rests on the core alone: under 2,000 lines of hand-written C, plus generated codelets.
 To test that, 20 bugs were put into the planner on purpose: the core rejected the plans of 16 of
@@ -243,12 +243,14 @@ fft-decision-tree/
 │   ├── checks.md              # Every check on the core, and the planted bugs
 │   ├── known-gaps.md          # What the checks do not cover
 │   ├── milestones.md          # What each milestone delivered, and when
+│   ├── related-work.md        # FFTW, SPIRAL, cost models, vDSP and the eBPF verifier
 │   ├── lowerings/             # Each algorithm's lowering on paper
 │   ├── planners/              # The baselines and the cost model's planner, B2
 │   └── ...
 ├── .github/workflows/
 │   ├── ci.yml                 # CI on every push
-│   └── fuzz.yml               # The long fuzz run, started by hand
+│   ├── fuzz.yml               # The long fuzz run, started by hand
+│   └── tag.yml                # GitHub's record of when a tag is pushed
 ├── CMakeLists.txt
 ├── CMakePresets.json          # The presets listed under "Building"
 ├── README.md

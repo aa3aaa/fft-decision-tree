@@ -15,9 +15,12 @@ list=$(ctest --preset "$preset" -N) || {
     echo "require_tests: ctest --preset $preset -N failed" >&2
     exit 2
 }
+# "  Test #12: name", and " (Disabled)" after the name of a test that would not run. A name is
+# compared as it stands: as a pattern, the dot of ExitM2.Checks would match any character.
+names=$(printf '%s\n' "$list" | sed -n 's/^ *Test *#[0-9]*: //p')
 status=0
 for t in "$@"; do
-    if ! printf '%s\n' "$list" | grep -q -E "Test +#[0-9]+: $t\$"; then
+    if ! printf '%s\n' "$names" | grep -q -x -F -e "$t"; then
         echo "FAIL ctest preset $preset does not register $t: its null control is gone"
         status=1
     fi

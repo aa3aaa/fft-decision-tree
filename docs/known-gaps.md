@@ -9,12 +9,11 @@ Items move out of this file when a later milestone fixes them.
 
 ## Core source rules (`tools/check_core_rules.sh`)
 
-- It is a lexical check, not a preprocessor. It resolves trigraphs, line splices, comments and
-  digraphs, but it does not expand macros. A forbidden identifier assembled by token pasting
-  (`mal##loc`) is caught only by the compiler, since `#pragma clang poison` applies to macro
-  expansions. A `-fbounds-safety` escape hatch assembled the same way is not caught at all,
-  because those names cannot be poisoned without breaking `<ptrcheck.h>`. Fix if needed: run the
-  rules on `clang -E` output.
+- The rules run on the source text, and then on clang's preprocessed text, where a name that `##`
+  pasted together is whole. The second pass sees one configuration, that of the core's own flags on
+  the machine that runs it: a name pasted together in a branch of `#if` that this machine does not
+  take is missed. The core has no such branch today. The rules on headers and `#include` are lexical
+  only.
 - The poison list in `core_config.h` is best-effort (common libm, allocation, stdio and process
   names). The guarantee that the built core calls nothing else is `tools/check_freestanding.sh`.
 
@@ -38,9 +37,10 @@ Items move out of this file when a later milestone fixes them.
   and assembly are poisoned in the core.
 - Mach-O `__DATA,__const` is allowed: it holds `const` data that needs relocation. Writing to it
   would mean casting away `const`, which is not detected.
-- `check_instrumented.sh` requires only the 8-bit-counter coverage hook in fuzz builds. Dropping
-  `trace-cmp` or `indirect-calls` coverage would weaken fuzzing, not the sanitizers, and it goes
-  unnoticed.
+- `check_instrumented.sh` requires the 8-bit-counter coverage hook of each member of a fuzz build,
+  and `run_fuzzers.sh` a hook on at least one comparison of the core (`trace-cmp`). It does not
+  check that each member's comparisons have one. Dropping `indirect-calls` goes unnoticed; the core
+  calls nothing through a pointer.
 - The bounds canary accepts any `SIGTRAP` (exit 133) as the `-fbounds-safety` trap.
 
 ## UBSan null controls
@@ -55,16 +55,11 @@ Items move out of this file when a later milestone fixes them.
 
 It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human review.
 
-- `--history` judges the binary-directory rule by one path per blob, the first one `git rev-list`
-  prints. A blob that also sits outside the allowed directories is missed if its allowed path
-  comes first. The walk also strips leading spaces from paths.
-- Nested tags (a tag of a tag) and the paths inside a tree that a tag points at directly are not
-  checked.
-- `git revert`, `git cherry-pick` and `git rebase` run no pre-commit hook. CI's `--history` is
-  the backstop for commits made that way.
-- Contents are read as bytes, with NULs removed (so ASCII, UTF-8 and UTF-16 text are read).
-  Compressed data without a signature at offset 0, base64, UTF-32 and other encodings are not
-  decoded.
+- `git revert`, `git cherry-pick` and `git rebase` run no pre-commit hook. The pre-push hook checks
+  what they made before it is published, where the hooks are installed and `--no-verify` is not
+  given. Behind it, CI's `--history` sees such a commit only once it is public.
+- Contents are read as bytes, with NULs removed (so ASCII, UTF-8, UTF-16 and UTF-32 text are read).
+  Compressed data without a signature at offset 0, base64 and other encodings are not decoded.
 - The patterns cover the one course-code shape (`COMP`, up to three separators, four digits) and
   the one student-ID shape (`z` and seven digits). Other course prefixes or spelled-out codes are
   not caught.
@@ -75,12 +70,13 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
 
 ## Self-tests
 
-- The "core flags" self-tests compile with a copy of the flag list, not the one CMake uses. The
-  CMake-built core is covered by the build itself, the canaries and the configure-time guards.
-- The tidy preset's no-recursion check, `check_format.sh`, `require_tests.sh` and the `#error`
-  guards other than fast-math and the x86-64 FMA check have no self-tests.
-- `tools/mutation_sweep.py` has none either. Each run first requires the core without a mutant to pass,
-  and then every mutant listed as killed to be noticed again.
+- The "core flags" self-tests read their flags from `core/CMakeLists.txt`, but they run the compiler
+  themselves. The CMake-built core is covered by the build itself, the canaries and the
+  configure-time guards.
+- `tools/mutation_sweep.py` has self-tests for how it finds and breaks the conditions of a function,
+  what it takes for a failing test, and its verdict on the table, not for its build nor for the
+  mutants that are listed by hand. Each run first requires the core without a mutant to pass, and
+  then every mutant listed as killed to be noticed again.
 - `tools/rule_witness.py` has self-tests for how it finds the tests and reads the monitor's output, not
   for its build. Each run first requires every golden blob to get its own status without a mutant. The
   monitor's `--one` mode has one ctest, on a blob that is rejected: a correct core gives it no
@@ -88,7 +84,8 @@ It is a best-effort net. The go-public gate in `docs/plan.md` §10 is a human re
 - `tools/planner_bugs.py` has self-tests for how it puts an edit behind its switch, how it reads the
   core's outcome, and the switch of the monitor's mutants, not for its build or its runs. Each run
   first requires every request to plan and run right, and clean under the monitor, without a bug.
-- `tools/cbmc_load.py` has none, as the lint job has no CBMC. Each run carries its controls: a blob
+- `tools/cbmc_load.py` has self-tests with a stub in CBMC's place, as the lint job has no CBMC:
+  which of CBMC's answers it refuses, not what CBMC proves. Each run carries its controls: a blob
   that loads, the cut reached where it must be, a write past the arena, and three mutants that CBMC
   must catch.
 
@@ -186,9 +183,10 @@ What they do not show:
 
 ## The mutation sweep and the access monitor (M3)
 
-`docs/mutation-sweep.tsv` lists every condition of `core/load.c` and `core/exec.c`, broken one at a
-time, and what notices it. `core_tests/access_monitor.c` checks every load and store of the core on the
-golden blobs and the corpus. What they leave open:
+`docs/mutation-sweep.tsv` lists every condition of `core/load.c`, of `core/corner.h`, which it
+includes, and of `core/exec.c`, broken one at a time, and what notices it.
+`core_tests/access_monitor.c` checks every load and store of the core on the golden blobs and the
+corpus. What they leave open:
 
 - **Nine of the sweep's mutants change something that no test sees**; their reasons start with "not
   seen". Seven make an in-place DFT take the out-of-place codelet, whose `restrict` no longer holds then:

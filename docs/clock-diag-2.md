@@ -4,6 +4,13 @@ This diagnostic decides the one change that deviation 4 still allows before the 
 m1-aa-7. Deviation 4 says a diagnostic is not scored. This page fixes the diagnostic before any of
 its passes runs: what it runs, which passes count, and how they are read.
 
+Status: **it ran on the night of 30 Nov to 1 Dec 2026** (`results/dev/clock-diag-2`). Both idle
+passes were valid and lost no top-band length to flag 2. No charging pass could run, so the reading
+is `battery_rule_unconfirmed`: the battery rule was taken, and the cause is not shown. Both passes
+ran on the 17 W adapter, though this page asks for 35 W. Entry 5 of
+[prereg-deviations.md](prereg-deviations.md) has the details and the change. The rest of this page
+is as it was fixed before the passes.
+
 ## Why
 The sixth A/A run, `results/dev/m1-aa-6`, failed coverage with 55 of its 69 lengths present.
 - **Flag 2.** 10 of the 17 top-band lengths (n ≥ 65536) were lost to flag 2. Each is a long

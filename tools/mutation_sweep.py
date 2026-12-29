@@ -462,6 +462,39 @@ def read_table():
     return [tuple(line.split("\t")) for line in lines[1:-1]]
 
 
+def judge(keys, notices, table, write):
+    """The new table's rows, and what is wrong: each mutant (number n is key n - 1) and what notices
+    it, against the rows of docs/mutation-sweep.tsv. With `write` the list of mutants may differ."""
+    old = {row[:4]: row[4:] for row in table}
+    rows, bad = [], []
+    for n, key in enumerate(keys, 1):
+        by, was = notices[n], old.get(tuple(key), ("", ""))
+        name = "%s, %s: `%s` %s" % key
+        if was[0] == "either" and was[1]:
+            rows.append(tuple(key) + was)
+            continue
+        if by is not None and not by.startswith("only the corpus"):
+            rows.append(tuple(key) + ("killed", by))
+            if was[0] == "kept":
+                bad.append("%s: it is kept, but %s fails" % (name, by))
+            continue
+        why = was[1] if was[0] == "kept" else ""
+        rows.append(tuple(key) + ("kept", why))
+        if by is not None:
+            bad.append("%s: %s" % (name, by))
+        elif was[0] == "killed":
+            bad.append("%s: no test fails any more (it was %s)" % (name, was[1]))
+        elif not why:
+            bad.append("%s: no test fails, and there is no reason" % name)
+    if not write and [tuple(k) for k in keys] != [tuple(r[:4]) for r in table]:
+        now = {tuple(k) for k in keys}
+        bad.append("docs/mutation-sweep.tsv lists other mutants than the core has today, or in another "
+                   "order: run this with --write")
+        bad += ["  new: %s" % "\t".join(k) for k in keys if tuple(k) not in old]
+        bad += ["  gone: %s" % "\t".join(k) for k in old if k not in now]
+    return rows, bad
+
+
 def main():
     ap = argparse.ArgumentParser(usage=__doc__.split("Usage: ")[1])
     ap.add_argument("build")
@@ -486,36 +519,10 @@ def main():
             print("%d\t%s\t%s" % (n, "\t".join(keys[n - 1]), notices[n] or "PASSES"))
         return 0
 
-    old = {row[:4]: row[4:] for row in read_table()}
-    rows, bad = [], []
-    for n, key in zip(numbers, keys):
-        by, was = notices[n], old.get(tuple(key), ("", ""))
-        name = "%s, %s: `%s` %s" % key
-        if was[0] == "either" and was[1]:
-            rows.append(tuple(key) + was)
-            continue
-        if by is not None and not by.startswith("only the corpus"):
-            rows.append(tuple(key) + ("killed", by))
-            if was[0] == "kept":
-                bad.append("%s: it is kept, but %s fails" % (name, by))
-            continue
-        why = was[1] if was[0] == "kept" else ""
-        rows.append(tuple(key) + ("kept", why))
-        if by is not None:
-            bad.append("%s: %s" % (name, by))
-        elif was[0] == "killed":
-            bad.append("%s: no test fails any more (it was %s)" % (name, was[1]))
-        elif not why:
-            bad.append("%s: no test fails, and there is no reason" % name)
+    rows, bad = judge(keys, notices, read_table(), args.write)
     if args.write:
         with open(TABLE, "w", encoding="utf-8") as f:
             f.write(HEADER + "".join("\t".join(r) + "\n" for r in rows))
-    elif [tuple(k) for k in keys] != [tuple(r[:4]) for r in read_table()]:
-        now = {tuple(k) for k in keys}
-        bad.append("docs/mutation-sweep.tsv lists other mutants than the core has today, or in another "
-                   "order: run this with --write")
-        bad += ["  new: %s" % "\t".join(k) for k in keys if tuple(k) not in old]
-        bad += ["  gone: %s" % "\t".join(k) for k in old if k not in now]
     for b in bad:
         print("mutation_sweep: " + b, file=sys.stderr)
     count = collections.Counter(r[4] for r in rows if r[5] != "")

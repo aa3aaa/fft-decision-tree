@@ -358,6 +358,11 @@ jobs:
       - name: Self-tests of the checks
         if: needs.scope.outputs.results_only != 'true'
         run: CC=clang-18 tools/selftest.sh
+      - name: What README.md and docs/ point at is there
+        if: needs.scope.outputs.results_only != 'true'
+        run: |
+          python3 -I -B tools/check_docs.py --selftest
+          python3 -I -B tools/check_docs.py
       - name: No golden file has changed since format v1 was frozen
         if: needs.scope.outputs.results_only != 'true'
         run: tools/check_golden.sh
@@ -387,7 +392,7 @@ jobs:
         run: tools/check_format.sh
       - name: Core source rules
         if: needs.scope.outputs.results_only != 'true'
-        run: tools/check_core_rules.sh
+        run: CC=clang-18 tools/check_core_rules.sh
       - name: clang-tidy 21 on the core
         if: needs.scope.outputs.results_only != 'true'
         run: |

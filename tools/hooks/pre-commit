@@ -3,8 +3,8 @@
 # Checks the tree being committed (the index), not the working tree, so partial staging cannot
 # commit something other than what was checked. The checks themselves also run from the index, so
 # an unstaged edit to a check cannot weaken the commit it is checking. pre-merge-commit runs this
-# too; `git revert` and `git cherry-pick` run no pre-commit hook, so CI's --history is the
-# backstop for those.
+# too; `git revert` and `git cherry-pick` run no pre-commit hook, so pre-push checks what they made,
+# and CI's --history is the backstop.
 set -eu
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/fcp-pre-commit.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM

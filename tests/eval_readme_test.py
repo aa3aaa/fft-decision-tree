@@ -10,6 +10,7 @@ every verdict of docs/prereg.md sections 5 and 6 is met, whatever the made-up se
 
 import copy
 import importlib.util
+import math
 import os
 import random
 import shutil
@@ -270,10 +271,15 @@ def each_sentence(loaded):
                            ((0.1, 0.2, "not confirmed"), "does not contain 0, so test-B does not "),
                            ((-0.2, -0.1, "not confirmed"), "does not contain 0, so test-B does "),
                            ((-0.1, 0.2, "not confirmed"), "contains 0. Test-B's own G is not "),
+                           ((-0.000966, -0.000101, "not confirmed"),
+                            "interval of −0.1% to −0.01%, which does not contain 0,"),
                            ((None, None, "not confirmed"), "no difference to compute"),
                            ((-0.1, 0.2, "no verdict"), "nothing to confirm"),
                            (None, "Test-A's G was not computed, so there is nothing to confirm")):
         has("confirmation %s" % (confirm,), confirms(confirm), words)
+    got = [plot.bound(v) for v in (0.0, None, math.inf, -0.25, 0.0004, 0.00004, 1e-7, -3e-9)]
+    want = ["0.0%", "NA", "+∞", "−25.0%", "0.04%", "0.004%", "0.00001%", "0.0%"]
+    expect(got == want, "an interval's ends: %s, not %s" % (got, want))
     has("T0 ended early", confirms(None, "not computed: T0 ended early"),
         "Whether it confirms test-A's G was not computed: T0 ended early.")
     for wrong in ((0.1, 0.2, "confirmed"), (-0.1, 0.2, "yes")):

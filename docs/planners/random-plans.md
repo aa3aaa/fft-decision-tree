@@ -34,7 +34,8 @@ the random plans, and a neighbour must differ from the seed's random plans as we
 U4 runs over each seed's random plans and neighbours together, or the union list could hold one
 plan's bytes under two ids, which `fcp_stageb` refuses.
 
-The draw needs the seed's top 16 for U3, so its real run waits for θ0, as `fcp_top16` does.
+The draw needs the seed's top 16 for U3, so its real run came after `fcp_top16`'s, on 15 Dec
+([sample.md](sample.md) §3).
 
 ## 2. Why the root's kind comes first
 

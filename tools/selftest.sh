@@ -32,7 +32,7 @@ n=0
 failed=0
 # The number of cases this script runs. A case that cannot be set up fails rather than being
 # skipped, and the total is checked, so a check cannot drop out of the self-tests unnoticed.
-expected=281
+expected=364
 # setup_failed <description>: a case whose fixture could not be built.
 setup_failed() {
     n=$((n + 1))
@@ -204,7 +204,10 @@ else
 fi
 
 # ---- core_config.h and the core flags (the compiler-side guarantee) ---------------------
-core_flags='-std=c17 -ffreestanding -nostdlibinc -fno-common -fno-fast-math -fno-math-errno -fdenormal-fp-math=ieee -ffp-contract=off'
+# The flags are core/CMakeLists.txt's own list, without the -include, which each case adds itself.
+cmake_flags="-std=c17 $(sed -n '/^set(FCP_CORE_FLAGS$/,/)$/p' "$root/core/CMakeLists.txt" |
+    tr -s ' ' '\n' | grep '^-' | tr '\n' ' ')"
+core_flags=$cmake_flags
 case $(uname -m) in x86_64 | amd64) core_flags="$core_flags -mfma" ;; esac
 cc_core() { # cc_core <source text> [extra flags]: compile as the build compiles a core file
     printf '%s\n' "$1" >"$tmp/core_probe.c"
@@ -218,9 +221,29 @@ cc_core_no_libm() { # cc_core_no_libm <source text>: compiles, and the object ca
 cc_x86() { # cc_x86 <extra flags>: an FMA through the core flags, for an x86-64 target
     printf 'double fcp_f(double a, double b, double c);\ndouble fcp_f(double a, double b, double c) { return __builtin_fma(a, b, c); }\n' >"$tmp/x86.c"
     # shellcheck disable=SC2086 # one word per flag
-    "$CC" --target=x86_64-unknown-linux-gnu -std=c17 -ffreestanding -nostdlibinc -fno-fast-math \
-        -fno-math-errno -ffp-contract=off $1 -include "$root/core/core_config.h" -I"$root/include" \
-        -c "$tmp/x86.c" -o "$tmp/x86.o"
+    "$CC" --target=x86_64-unknown-linux-gnu $cmake_flags $1 -include "$root/core/core_config.h" \
+        -I"$root/include" -c "$tmp/x86.c" -o "$tmp/x86.o"
+}
+refused_for() { # refused_for <start of an #error's text> <extra flag>: it stops the compile
+    # No -mfma, which a target that is not x86-64 refuses before it reads a line.
+    echo 'int fcp_x(void);' >"$tmp/why.c"
+    # shellcheck disable=SC2086 # one word per flag
+    if "$CC" $cmake_flags "$2" -include "$root/core/core_config.h" -fsyntax-only "$tmp/why.c" \
+        >"$tmp/why" 2>&1; then return 1; fi
+    cat "$tmp/why"
+    grep -q "error: \"$1" "$tmp/why"
+}
+core_alone() { # every core .c file, compiled without core_config.h: its own #error stops it
+    find "$root/core" -name '*.c' >"$tmp/core.lst"
+    [ "$(wc -l <"$tmp/core.lst")" -ge 5 ] || return 1
+    while IFS= read -r f; do
+        # shellcheck disable=SC2086 # one word per flag
+        if "$CC" $core_flags -I"$root/include" -I"$root/core" -fsyntax-only "$f" >"$tmp/why" 2>&1 ||
+            ! grep -q 'error: "core_config.h was not force-included' "$tmp/why"; then
+            echo "$f compiles without core_config.h, or stops for another reason"
+            return 1
+        fi
+    done <"$tmp/core.lst"
 }
 expect pass "core flags: a clean core file compiles" cc_core '#include <stdint.h>
 #include "fcp/fcp.h"
@@ -238,6 +261,16 @@ expect fail "core flags: a section attribute is a compile error" cc_core 'int fc
 expect fail "core flags: file-scope assembly is a compile error" cc_core '__asm__(".data");'
 expect fail "core flags: an MSan opt-out attribute is a compile error" cc_core '__attribute__((no_sanitize_memory)) int fcp_m(int x); int fcp_m(int x) { return x; }'
 expect fail "core flags: -ffast-math is rejected" cc_core 'int fcp_x(void); int fcp_x(void) { return 0; }' -ffast-math
+expect pass "core flags: ... by its own #error" refused_for 'the core must not be built with -ffast-math' -ffast-math
+expect pass "core flags: finite math alone is refused" refused_for 'the core must not assume finite math' -ffinite-math-only
+expect pass "core flags: a hosted build is refused" refused_for 'the core is freestanding' -fhosted
+expect pass "core flags: extended-precision intermediates are refused" \
+    refused_for 'the core needs FLT_EVAL_METHOD == 0' -ffp-eval-method=extended
+expect pass "core flags: a big-endian target is refused" \
+    refused_for 'the core needs a little-endian target' --target=aarch64_be-unknown-linux-gnu
+expect pass "core flags: a compiler that is not clang is refused" \
+    refused_for 'the core is built with clang only' -U__clang__
+expect pass "core flags: no core .c file compiles without core_config.h" core_alone
 
 # ---- check_core_rules.sh -------------------------------------------------------------
 guard='#ifndef FCP_CORE_CONFIG_H
@@ -324,6 +357,28 @@ expect fail "core rules: another loop pragma in the generated codelets" rules_fi
 #pragma clang loop vectorize(enable)"
 expect fail "core rules: a section attribute" rules_case 'static int fcp_v __attribute__((section(".x")));'
 expect fail "core rules: a -fbounds-safety escape hatch" rules_case 'static int *__unsafe_indexable fcp_p;'
+expect fail "core rules: the escape hatch as an attribute without underscores" rules_case \
+    'static int *__attribute__((unsafe_indexable)) fcp_p;'
+expect fail "core rules: the builtin behind an escape hatch" rules_case \
+    'static int *fcp_f(int *p) { return __builtin_unsafe_forge_single(p); }'
+paste='#define GLUE(a, b) a##b'
+expect fail "core rules: a forbidden name that ## pastes together" rules_case "$paste
+void *fcp_h(void) { return GLUE(mal, loc)(4); }"
+expect fail "core rules: an escape hatch that ## pastes together" rules_case "$paste
+static int *GLUE(__unsa, fe_indexable) fcp_p;"
+expect fail "core rules: ... in a header that no core file includes" rules_file_case include/fcp_p.h "$paste
+static int *GLUE(__unsa, fe_indexable) fcp_p;"
+expect fail "core rules: a _Pragma that ## pastes together" rules_case "$paste
+GLUE(_Pra, gma)(\"clang fp contract(fast)\")"
+expect pass "core rules: an ordinary name that ## pastes together" rules_case "$paste
+static int GLUE(fcp_, x);"
+rm -rf "$tmp/rules2" && cp -R "$tmp/rules" "$tmp/rules2"
+printf '%s\n%s\n%s\n' "$guard" "$paste" 'static int *GLUE(__unsa, fe_indexable) fcp_p;' >"$tmp/rules2/core/probe two.c"
+expect pass "core rules: a pasted hatch is reported with its file and line" sh -c '
+    CC=${CC:-clang} "$1/tools/check_core_rules.sh" >"$1/out" 2>&1 && exit 1
+    cat "$1/out"
+    grep -q "^core/probe two.c:5: uses a -fbounds-safety escape hatch" "$1/out"' _ "$tmp/rules2"
+expect fail "core rules: no compiler to preprocess with" env CC="$tmp/none" "$tmp/rules/tools/check_core_rules.sh"
 expect fail "core rules: a pragma in a non-C file under core/" rules_file_case core/tables.inc '#pragma clang fp contract(fast)'
 expect fail "core rules: a pragma in a header under include/ outside include/fcp" rules_file_case include/fcp_fp.h '#pragma clang fp contract(fast)'
 expect fail "core rules: a file name with a space is still read" rules_file_case 'core/probe two.c' "$guard
@@ -443,6 +498,14 @@ new_repo "$R"
 stage "$R" '1:docs.bin' '\000\001\002'
 expect fail "provenance: a file name that looks like an index stage" prov "$R"
 new_repo "$R"
+stage "$R" "$(printf '\tfuzz/corpus/seed')" '\000\001\002'
+expect fail "provenance: a binary in a directory that is an allowed one but for a leading tab" prov "$R"
+new_repo "$R"
+mkdir -p "$R/fuzz/corpus"
+printf 'notes %s\n' "$course_like" | iconv -f UTF-8 -t UTF-32LE >"$R/fuzz/corpus/seed"
+git -C "$R" add -f fuzz
+expect fail "provenance: UTF-32 text" prov "$R"
+new_repo "$R"
 stage "$R" docs/old.pdf 'x\n'
 gcommit "$R" -m add
 git -C "$R" rm -q docs/old.pdf
@@ -499,6 +562,82 @@ new_repo "$R"
 git -C "$R" branch -q v0
 git -C "$R" tag -a v0 -m "for $course_like"
 expect fail "provenance: --history checks a tag that shares a branch's name" prov "$R" --history
+# A tag of a tag, whose inner one has no ref of its own any more.
+new_repo "$R"
+git -C "$R" tag -a inner -m "for $course_like"
+git -C "$R" -c advice.nestedTag=false tag -a outer -m fine inner
+git -C "$R" tag -d inner >/dev/null
+expect fail "provenance: --history checks a tag that only another tag points at" prov "$R" --history
+# tree_tag <tag options...>: the index as a tree, which a tag names and no commit holds.
+tree_tag() {
+    git -C "$R" tag "$@" "$(git -C "$R" write-tree)" && git -C "$R" reset -q --hard
+}
+new_repo "$R"
+stage "$R" docs/notes.md 'x\n'
+stage "$R" fuzz/corpus/seed '\000\001\002'
+tree_tag -a t -m tree
+expect pass "provenance: --history, a clean tag of a tree" prov "$R" --history
+new_repo "$R"
+stage "$R" docs/report.pdf 'x\n'
+tree_tag -a t -m tree
+expect fail "provenance: --history finds a document in the tree that a tag names" prov "$R" --history
+new_repo "$R"
+stage "$R" "docs/$course_like.md" 'x\n'
+tree_tag t
+expect fail "provenance: --history finds a file name in the tree that a light tag names" prov "$R" --history
+new_repo "$R"
+stage "$R" fuzz/corpus/seed '\000\001\002'
+stage "$R" zoo/seed '\000\001\002'
+tree_tag -a t -m tree
+expect fail "provenance: --history judges a binary by every path it has in such a tree" prov "$R" --history
+# One blob, first at a path where a binary is allowed: git rev-list names that path only.
+new_repo "$R"
+stage "$R" fuzz/corpus/seed '\000\001\002'
+gcommit "$R" -m add
+expect pass "provenance: --history, a binary seed that stayed in fuzz/corpus/" prov "$R" --history
+stage "$R" docs/seed '\000\001\002'
+gcommit "$R" -m copy
+git -C "$R" rm -q docs/seed
+gcommit "$R" -m remove
+expect fail "provenance: --history finds that seed at a second path" prov "$R" --history
+new_repo "$R"
+stage "$R" ' fuzz/corpus/seed' '\000\001\002'
+gcommit "$R" -m add
+git -C "$R" rm -q ' fuzz/corpus/seed'
+gcommit "$R" -m remove
+expect fail "provenance: --history finds a binary in an allowed directory but for a leading space" prov "$R" --history
+# A merge whose own tree holds a file that neither parent has.
+new_repo "$R"
+git -C "$R" checkout -q -b side
+stage "$R" a.md 'a\n'
+gcommit "$R" -m side
+git -C "$R" checkout -q -
+stage "$R" b.md 'b\n'
+gcommit "$R" -m main
+git -C "$R" merge -q --no-commit side >/dev/null 2>&1
+gcommit "$R" -m merge
+expect pass "provenance: --history, a clean merge" prov "$R" --history
+stage "$R" docs/old.pdf 'x\n'
+gcommit "$R" --amend -m merge
+git -C "$R" rm -q docs/old.pdf
+gcommit "$R" -m remove
+expect fail "provenance: --history finds a document that only a merge added" prov "$R" --history
+new_repo "$R"
+stage "$R" "$(printf 'docs/two\nlines.txt')" 'x\n'
+gcommit "$R" -m add
+git -C "$R" rm -q -r docs
+gcommit "$R" -m remove
+expect fail "provenance: --history finds a file name with a newline" prov "$R" --history
+new_repo "$R"
+git -C "$R" branch "notes-$course_like"
+expect fail "provenance: --history checks the names of branches" prov "$R" --history
+# git merge keeps the text of a signed tag in the commit; here such a commit is made by hand.
+new_repo "$R"
+git -C "$R" cat-file commit HEAD | awk -v code="$course_like" '
+    /^$/ && !done { print "mergetag object 0"; print " tag for " code; done = 1 } { print }' >"$tmp/commit"
+git -C "$R" update-ref refs/heads/merged "$(git -C "$R" hash-object -t commit -w --stdin --literally <"$tmp/commit")"
+expect fail "provenance: --history checks the other headers of a commit" prov "$R" --history
+
 new_repo "$R"
 stage "$R" notes.md 'x\n'
 gcommit "$R" -m add
@@ -556,7 +695,8 @@ expect pass "bench_lock: free again once the holder ends" python3 -I "$BL" -- tr
 # ---- run_fuzzers.sh, with stub targets -------------------------------------------------
 fz="$tmp/fz"
 mkdir -p "$fz/fuzz" "$fz/core"
-printf 'int fcp_a(int); int fcp_a(int x) { return x + 1; }\n' >"$fz/a.c"
+printf 'int fcp_a(int, int); int fcp_a(int x, int y) { return x > y ? x + 1 : y; }\n' >"$fz/a.c"
+fzcov="$cov,trace-cmp"
 stub() { # stub <name> <rc> <text>: a fake fuzz target
     printf '#!/bin/sh\necho "%s"\nexit %s\n' "$3" "$2" >"$fz/fuzz/$1"
     chmod +x "$fz/fuzz/$1"
@@ -567,7 +707,7 @@ core_from() { # core_from <flags>: rebuild the stub core archive
         ar rcs "$fz/core/libfcp_core.a" "$fz/a.o" 2>/dev/null
 }
 RF="$root/tools/run_fuzzers.sh"
-if core_from "$asan $cov" 2>/dev/null; then
+if core_from "$asan $fzcov" 2>/dev/null; then
     stub fuzz_smoke 0 "stat::number_of_executed_units: 7"
     expect fail "run_fuzzers: missing canaries fail the run" "$RF" "$fz" 1
     stub fuzz_canary 1 "ERROR: AddressSanitizer: heap-buffer-overflow"
@@ -612,9 +752,12 @@ if core_from "$asan $cov" 2>/dev/null; then
     if core_from "$asan" 2>/dev/null; then
         expect fail "run_fuzzers: a core with ASan but no coverage" "$RF" "$fz" 1
     else setup_failed "run_fuzzers: a core with ASan but no coverage"; fi
-    if core_from "$cov" 2>/dev/null; then
+    if core_from "$fzcov" 2>/dev/null; then
         expect fail "run_fuzzers: a core with coverage but no ASan" "$RF" "$fz" 1
     else setup_failed "run_fuzzers: a core with coverage but no ASan"; fi
+    if core_from "$asan $cov" 2>/dev/null; then
+        expect fail "run_fuzzers: a core without a hook on its comparisons" "$RF" "$fz" 1
+    else setup_failed "run_fuzzers: a core without a hook on its comparisons"; fi
 else
     for c in "missing canaries fail the run" "the core UBSan canaries are required" \
         "canaries that crash as planted" "refuses while the bench lock is held, before any target" \
@@ -623,7 +766,8 @@ else
         "a real target that crashes" "every rule but W1 was broken, and enough plans ran" \
         "a rule that no input broke" "fewer than one input in a hundred is a plan that runs" \
         "a load target that counts nothing" "a canary that runs clean" "an uninstrumented core" \
-        "a core with ASan but no coverage" "a core with coverage but no ASan"; do
+        "a core with ASan but no coverage" "a core with coverage but no ASan" \
+        "a core without a hook on its comparisons"; do
         setup_failed "run_fuzzers: $c"
     done
 fi
@@ -1197,6 +1341,218 @@ printf '#!/bin/sh\necho timeout\n' >"$P/z3" && chmod +x "$P/z3"
 expect fail "proofs: z3 gives up" env Z3="$P/z3" "$P/tools/check_proofs.sh"
 expect fail "proofs: no z3" env Z3="$P/none" "$P/tools/check_proofs.sh"
 
+# ---- check_format.sh ------------------------------------------------------------------------
+W="$tmp/format"
+rm -rf "$W" && mkdir -p "$W/tools"
+cp "$root/tools/check_format.sh" "$W/tools/"
+cp "$root/.clang-format" "$W/"
+git -C "$W" init -q
+git -C "$W" add tools .clang-format
+form() { (cd "$W" && CLANG_FORMAT="${1:-${CLANG_FORMAT:-clang-format}}" tools/check_format.sh); }
+expect fail "format: a repository with no C or C++ file is not passed" form
+for ext in c h cpp hpp; do stage "$W" "src/a.$ext" 'int fcp_f(int x);\n'; done
+expect pass "format: formatted files" form
+for ext in c h cpp hpp; do
+    stage "$W" "src/a.$ext" 'int  fcp_f( int x );\n'
+    expect fail "format: one .$ext file that is not formatted" form
+    stage "$W" "src/a.$ext" 'int fcp_f(int x);\n'
+done
+stage "$W" 'src/b c.c' 'int  fcp_f( int x );\n'
+expect fail "format: an unformatted file with a space in its name" form
+git -C "$W" rm -q -f 'src/b c.c'
+expect fail "format: no clang-format" form "$W/none"
+
+# ---- require_tests.sh, with a stub ctest ------------------------------------------------------
+rq="$tmp/rq"
+mkdir -p "$rq"
+cat >"$rq/ctest" <<'EOF'
+#!/bin/sh
+[ "$*" = "--preset asan -N" ] || exit 1
+cat <<'LIST'
+Test project /x/build/asan
+  Test  #1: canary_asan
+  Test #12: canary_ubsan_extra
+  Test #13: Sweep.Checks/n7
+  Test #14: SweepxBounds
+  Test #15: canary_off (Disabled)
+
+Total Tests: 5
+LIST
+EOF
+chmod +x "$rq/ctest"
+req() { PATH="$rq:$PATH" "$root/tools/require_tests.sh" "$@"; }
+expect pass "require_tests: every named test is registered" req asan canary_asan Sweep.Checks/n7
+expect fail "require_tests: one of two is not" req asan canary_asan canary_msan
+expect fail "require_tests: a name that only starts another test's" req asan canary_ubsan
+expect fail "require_tests: a name that only ends another test's" req asan asan
+expect fail "require_tests: the dot of a name matches only a dot" req asan Sweep.Bounds
+expect fail "require_tests: a disabled test" req asan canary_off
+expect fail "require_tests: ctest does not know the preset" req msan canary_asan
+expect fail "require_tests: no test is named" req asan
+
+# ---- the tidy preset: a recursion through two core files ----------------------------------------
+# This checkout's build files with four small core files. Each file alone looks fine to clang-tidy,
+# so only the translation unit that core/CMakeLists.txt makes of all of them can show the cycle.
+Y="$tmp/tidy"
+tidy_tree() { # tidy_tree <what load_b(x) returns>
+    rm -rf "$Y" && mkdir -p "$Y" &&
+        (cd "$root" && { git ls-files -z -- . ':(exclude)results' ':(exclude)docs' ':(exclude)core/*.c' &&
+            git ls-files -z -- results/prereg; } | xargs -0 tar cf -) | tar xf - -C "$Y" &&
+        printf '%s\nint load_b(int x);\nint status_a(int x);\nint status_a(int x) { return x > 0 ? load_b(x - 1) : 0; }\n' \
+            "$guard" >"$Y/core/status.c" &&
+        printf '%s\nint load_b(int x);\nint status_a(int x);\nint load_b(int x) { return %s; }\n' \
+            "$guard" "$1" >"$Y/core/load.c" &&
+        printf '%s\nint exec_c(void);\nint exec_c(void) { return 1; }\n' "$guard" >"$Y/core/exec.c" &&
+        printf '%s\nint codelet_d(void);\nint codelet_d(void) { return 1; }\n' "$guard" >"$Y/core/codelets/codelets.c"
+}
+tidy_run() ( # configure the tidy preset as CI's lint job does, and build the no-recursion target
+    cd "$Y" || exit 1
+    if [ "$(uname -s)" = Darwin ]; then
+        preset=tidy
+        set --
+    else
+        preset=ci-linux-tidy
+        set -- "-DFCP_CLANG_TIDY_ARGS=--extra-arg=-resource-dir=$(clang-18 -print-resource-dir)"
+    fi
+    if [ -n "${CLANG_TIDY:-}" ]; then set -- "$@" "-DFCP_CLANG_TIDY=$CLANG_TIDY"; fi
+    cmake --preset "$preset" "$@" && cmake --build "build/$preset" --target fcp_core_no_recursion
+)
+tidy_finds() { # the build fails, and misc-no-recursion names the function in load.c
+    if tidy_run >"$tmp/tidy.out" 2>&1; then return 1; fi
+    tail -15 "$tmp/tidy.out"
+    grep -q "function 'load_b' is within a recursive call chain \[misc-no-recursion" "$tmp/tidy.out"
+}
+if tidy_tree 'x + 1'; then expect pass "tidy: two core files with no cycle" tidy_run; else setup_failed "tidy: two core files with no cycle"; fi
+if tidy_tree 'status_a(x)'; then expect pass "tidy: a recursion through two core files is found" tidy_finds; else setup_failed "tidy: a recursion through two core files is found"; fi
+
+# ---- mutation_sweep.py: the mutants, what notices one, and the verdict --------------------------
+ms="$tmp/ms"
+mkdir -p "$ms"
+printf 'int f(int a, int b);\nint f(int a, int b)\n{\n    if (a < 3 && b != 0) {\n        return 10;\n    }\n    for (int i = 0; i < a; ++i) {\n        b += 1;\n    }\n    return !(a > 5 || b == 2) ? 20 + b : 30 + b;\n}\n' >"$ms/f.c"
+# ms_do <python statements>: m is mutation_sweep, d is $ms, cc the compiler; they set got and want
+ms_do() {
+    python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import mutation_sweep as m
+d, cc = sys.argv[2], sys.argv[3]
+m.ROOT = d
+exec(sys.argv[4]); print(got); sys.exit(got != want)' "$root/tools" "$ms" "$CC" "$1"
+}
+expect pass "mutation_sweep: every condition of a function, broken in each way" ms_do '
+f = m.SourceFile("f.c"); f.add_conditions([cc])
+got = [(k.code, k.mutation) for k in f.finish(1)[0]]
+both = ["never true", "always true"]
+want = ([("a < 3", x) for x in both + ["< becomes <="]] + [("b != 0", x) for x in both] +
+        [("i < a", "the last iteration is skipped")] +
+        [("a > 5", x) for x in both + ["> becomes >="]] + [("b == 2", x) for x in both])'
+# The function with all mutants in it, run at four inputs with each mutant switched on.
+expect pass "mutation_sweep: each mutant changes what its name says, and 0 changes nothing" ms_do '
+import os, subprocess
+f = m.SourceFile("f.c"); f.add_conditions([cc]); keys, text = f.finish(1)
+main = "int printf(const char *, ...);\nint main(void) { return printf(\"%d %d %d %d\", f(2, 1), f(3, 2), f(5, 0), f(6, 0)) < 0; }\n"
+open(d + "/all.c", "w").write(m.SELECT_C.replace("extern", m.SELECT_H + "extern", 1) + text + main)
+subprocess.run([cc, "-std=c17", "-w", d + "/all.c", "-o", d + "/all"], check=True)
+runs = [subprocess.run([d + "/all"], env=dict(os.environ, FCP_MUTANT=str(n)), capture_output=True, text=True).stdout
+        for n in range(len(keys) + 1)]
+got = [runs[0]] + ["%s %s: %s" % (k.code, k.mutation, r) for k, r in zip(keys, runs[1:]) if r != runs[0]]
+want = ["10 25 25 36",
+        "a < 3 never true: 23 25 25 36", "a < 3 always true: 10 10 25 36", "a < 3 < becomes <=: 10 10 25 36",
+        "b != 0 never true: 23 25 25 36",
+        "i < a the last iteration is skipped: 10 24 24 35",
+        "a > 5 never true: 10 25 25 26", "a > 5 always true: 10 35 35 36", "a > 5 > becomes >=: 10 25 35 36",
+        "b == 2 always true: 10 35 35 36"]'
+# A stub driver: mutant 1 passes, 2 fails a case, 3 a golden blob, 4 crashes in the second case,
+# 5 hangs, and only the corpus sees 6.
+cat >"$ms/driver" <<'EOF'
+#!/bin/sh
+case $FCP_MUTANT:$* in
+2:*) echo "not ok 7 - load_arena_size"; exit 1 ;;
+3:*) echo "golden_blobs: fft8.blob: status 3" >&2; echo "not ok 1 - golden_blobs"; exit 1 ;;
+4:*) echo "ok 1 - golden_blobs"; exit 1 ;;
+5:*) exec sleep 20 ;;
+6:load_corpus_matches_model) echo "not ok 1 - load_corpus_matches_model"; exit 1 ;;
+esac
+EOF
+chmod +x "$ms/driver"
+expect pass "mutation_sweep: what notices a mutant" ms_do '
+m.TIMEOUT = 1
+got = m.sweep(d + "/driver", [1, 2, 3, 4, 5, 6], 6)
+want = {1: None, 2: "load_arena_size", 3: "fft8.blob", 4: "golden_op_limit (sanitizer)",
+        5: "golden_blobs (does not end)", 6: "only the corpus: load_corpus_matches_model"}'
+# ms_judge <rows of the table: result|reason, comma-separated> <what notices each mutant now, or ->
+#          <how many problems> [<the text of one>]
+ms_judge() {
+    ms_do "
+keys = [m.Mutant('f.c', 'f', 'c%d' % n, 'never true') for n in range(1, 1 + len('$2'.split(',')))]
+table = [tuple(k) + tuple(r.split('|')) for k, r in zip(keys, '$1'.split(','))]
+notices = {n: None if by == '-' else by for n, by in enumerate('$2'.split(','), 1)}
+rows, bad = m.judge(keys, notices, table, False)
+got = (len(bad), any('${4:-}' in b for b in bad) or not bad); want = ($3, True)"
+}
+expect pass "mutation_sweep: the verdict on a list that still holds" ms_judge 'killed|t,kept|why,either|cc,either|cc' 't2,-,-,t' 0
+expect pass "mutation_sweep: a killed mutant that now passes" ms_judge 'killed|t,kept|why' '-,-' 1 'no test fails any more'
+expect pass "mutation_sweep: a kept mutant that a test now notices" ms_judge 'killed|t,kept|why' 't,t' 1 'it is kept, but t fails'
+expect pass "mutation_sweep: a kept mutant with no reason" ms_judge 'kept|' '-' 1 'there is no reason'
+expect pass "mutation_sweep: a mutant that only the corpus notices" ms_judge 'kept|why' 'only the corpus: x' 1 'only the corpus'
+expect pass "mutation_sweep: a mutant that the list does not have" ms_judge 'killed|t' 't,t' 2 'new: f.c'
+expect pass "mutation_sweep: a list in another order" ms_do '
+keys = [m.Mutant("f.c", "f", c, "never true") for c in "ab"]
+rows, bad = m.judge(keys, {1: "t", 2: "t"}, [tuple(k) + ("killed", "t") for k in reversed(keys)], False)
+got, want = len(bad), 1'
+
+# ---- cbmc_load.py, with a stub CBMC: the answers it must not accept -------------------------------
+cm="$tmp/cm"
+mkdir -p "$cm"
+cat >"$cm/cbmc" <<'EOF'
+#!/usr/bin/env python3
+"""CBMC's part in tools/cbmc_load.py: STUB says what it answers. It knows one loop, load.c's copy."""
+import json, os, sys
+stub, files = os.environ["STUB"], [a for a in sys.argv[1:] if a.endswith(".i")]
+if "--version" in sys.argv:
+    print("stub")
+    sys.exit(0)
+if "--show-loops" in sys.argv:
+    src = os.path.join(os.environ["ROOT"], "core", "load.c")
+    first = "static " if stub == "loop" else "for (uint64_t k = 0; k < blob_len; ++k)"
+    line = [n for n, text in enumerate(open(src), 1) if first in text][0]
+    print(json.dumps([{"loops": [{"name": "l.0", "sourceLocation": {"file": src, "line": str(line)}}]}]))
+    sys.exit(0)
+text = "".join(open(f).read() for f in files)
+memory = ("f.pointer_dereference.1", "dereference failure")
+refused = ("harness.assertion.1", "a smaller arena is refused, and nothing in it is written")
+if "reach: no blob loads" in text:
+    run, found = "reach", [("harness.assertion.1", "reach: no blob loads")]
+elif "cut: a blob this short" in text:
+    run, found = "cut", [("f.assertion.1", "cut: a blob this short does not pass load_header")]
+elif os.environ["KIND"] == "controls":
+    run, found = "arena", [memory]
+else:
+    run, found = os.environ["KIND"], [memory, refused]
+if stub in ("other", "other-" + run):
+    found = [("f.overflow.1", "arithmetic overflow")]
+failure = [{"result": [{"property": p, "status": "FAILURE", "description": s} for p, s in found]},
+           {"cProverStatus": "failure"}]
+success = [{"cProverStatus": "success"}]
+error = [{"messageType": "ERROR", "messageText": "out of memory"}]
+print(json.dumps({"success": success, "loop": success, "silent": [], "error": error + success}.get(stub, failure)))
+EOF
+chmod +x "$cm/cbmc"
+cbmc_says() { # cbmc_says <the stub's answer> <proof|controls|mutants>
+    STUB=$1 KIND=$2 ROOT=$root CBMC="$cm/cbmc" CC="$CC" python3 -I -B "$root/tools/cbmc_load.py" --only "$2" \
+        --lengths 0,224
+}
+expect pass "cbmc_load: a proof in which nothing fails" cbmc_says success proof
+expect fail "cbmc_load: a proof in which a property fails" cbmc_says other proof
+expect fail "cbmc_load: CBMC gives no verdict" cbmc_says silent proof
+expect fail "cbmc_load: CBMC reports an error next to a verdict" cbmc_says error proof
+expect fail "cbmc_load: a loop that has no bound" cbmc_says loop proof
+expect pass "cbmc_load: controls that fail as they must" cbmc_says finds controls
+expect fail "cbmc_load: controls that nothing refutes" cbmc_says success controls
+for c in reach cut arena; do
+    expect fail "cbmc_load: the $c control refuted by another property" cbmc_says "other-$c" controls
+done
+expect pass "cbmc_load: mutants whose fault is found" cbmc_says finds mutants
+expect fail "cbmc_load: mutants in which nothing fails" cbmc_says success mutants
+expect fail "cbmc_load: mutants in which another property fails" cbmc_says other mutants
+
 # ---- git hooks: they check the index with the index's own copy of each check ------------
 H="$tmp/hook"
 rm -rf "$H" && mkdir -p "$H"
@@ -1226,6 +1582,41 @@ printf 'fix for %s\n' "$course_like" >"$tmp/msg"
 expect fail "commit-msg: runs the staged provenance check, not an unstaged edit of it" hook commit-msg "$tmp/msg"
 cp "$tmp/prov.orig" "$H/tools/check_provenance.sh"
 git -C "$H" reset -q --hard
+
+# ---- the pre-push hook, on real pushes from a small repository to a bare one next to it ---------
+U="$tmp/push"
+rm -rf "$U.git" "$U"
+new_repo "$U"
+cp -R "$root/tools/hooks" "$U/tools/"
+git -C "$U" add tools && gcommit "$U" -m hooks
+git init -q --bare "$U.git"
+git -C "$U" remote add origin "$U.git"
+git -C "$U" config core.hooksPath tools/hooks
+push() { git -C "$U" push -q origin "$@"; }
+expect pass "pre-push: a clean first push" push HEAD:refs/heads/main
+gcommit "$U" --allow-empty -m "notes for $course_like"
+expect fail "pre-push: a commit message that no hook has seen" push HEAD:refs/heads/main
+printf '#!/bin/sh\nexit 0\n' >"$U/tools/check_provenance.sh"
+expect fail "pre-push: runs the staged provenance check, not an unstaged edit of it" push HEAD:refs/heads/main
+expect pass "pre-push: ... and nothing of these was published" \
+    sh -c '[ "$(git -C "$1" rev-list --all --count)" -eq 2 ]' _ "$U.git"
+git -C "$U" reset -q --hard HEAD~1
+stage "$U" notes.md 'see %s\n' "$course_like"
+gcommit "$U" -m add
+git -C "$U" rm -q notes.md
+gcommit "$U" -m remove
+expect fail "pre-push: a text that the last of two commits removes again" push HEAD:refs/heads/main
+git -C "$U" reset -q --hard HEAD~2
+expect fail "pre-push: the name of a new branch" push "HEAD:refs/heads/notes-$course_like"
+git -C "$U" tag -a v0 -m "for $course_like"
+expect fail "pre-push: an annotated tag" push v0
+stage "$U" fuzz/corpus/seed '\000\001\002'
+gcommit "$U" -m seed
+expect pass "pre-push: a clean second push" push HEAD:refs/heads/main HEAD:refs/heads/side
+stage "$U" docs/seed '\000\001\002'
+gcommit "$U" -m copy
+expect fail "pre-push: a published binary at a second path" push HEAD:refs/heads/main
+expect pass "pre-push: a branch is deleted" push :refs/heads/side
 
 echo "1..$n"
 if [ "$n" -ne "$expected" ]; then

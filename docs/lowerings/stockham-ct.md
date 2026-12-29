@@ -1,8 +1,11 @@
 # Stockham autosort Cooley-Tukey: the lowering on paper
 
-Status: **draft (M1)**, written against plan format v1 as drafted in `docs/format.md`. The
-executable form is `tools/lowerings/lower_stockham.py`. It builds every plan below through
+Status: **on paper and in the model, and in C++ (M1).** It was written against plan format v1 while
+that was a draft; the format is frozen since M2 (`docs/format.md`), and §9 says where the two met.
+The model is `tools/lowerings/lower_stockham.py`. It builds every plan below through
 `tools/fmt_model.py`, verifies it, runs it, and checks the cost formulas in §7 against each plan.
+The C++ is `planner/stockham.cpp` (API in `include/fcp/planner.hpp`), and `tests/planner_test.cpp`
+holds it to the model.
 
 ## 1. What is lowered
 
