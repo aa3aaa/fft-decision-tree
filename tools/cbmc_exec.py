@@ -9,22 +9,28 @@ The proof is in parts (proofs/cbmc/exec_harness.c and proofs/cbmc/codelet_harnes
 one shows). A part runs real functions of the core, and some of the functions they call are replaced
 by a stand-in, which asserts what the function needs and returns any value that another part proves
 it can return. The parts are run on the core's own source, preprocessed as core/CMakeLists.txt
-builds it, with four edits in a temporary copy. The tool checks that undoing each gives back the
-file:
+builds it, with these edits in a temporary copy. The tool counts them, and checks that undoing each
+gives back the file:
   - in CORNER and ROOTS, a product a * b of core/exec.c is written prove_product(a, b);
   - in TABLES, the table that T4 marks is named to the harness, by prove_data(t, ...);
+  - in OPS, ops[k] and raw_ok[k] are written prove_ops(ops, k)[0] and prove_raw_ok(raw_ok, k)[0], and
+    each check over the ops passes over all but one op, which is any;
   - in the codelets, an index i * S + k * J is written prove_index_y(i, S, k, J) (_x and _a for the
     other slots);
-  - and only one codelet keeps its body, so that a run of another would be reported.
+  - in RUN, FRAME and the codelets, a loop is written as one iteration (below).
+One edit is not undone: in the codelets, only one codelet keeps its body, so that a run of another
+would be reported. The tool checks that the file has the 84 codelets by name, and proves each.
 
-No count, stride, length or number of tables is bounded beyond the format's own limits. LOOPS and
-CONTRACTS name every loop, with the line it must be: a loop that they do not know stops the tool.
-  - A loop with a fixed bound is unrolled, and CBMC proves that the bound is enough.
-  - A loop over invocations, elements or ops becomes one arbitrary iteration (goto-instrument
-    --havoc-loops): everything the loop can change gets any value, then the body runs once if the
-    loop's test holds. Nothing is assumed of the iterations before it, so the one stands for all.
-  - The loops of load_tables and exec_generic need to know what the iterations before left. They
-    have invariants, and lists of what they may change, and CBMC proves both.
+No count, stride, length, or number of tables or ops is bounded beyond the format's own limits. The
+tool knows every loop, by the line it must be, and stops at one that it does not know:
+  - LOOPS: a loop with a fixed bound is unrolled, and CBMC proves that the bound is enough.
+  - CONTRACTS: a loop has an invariant, and a list of what an iteration may write. CBMC proves both,
+    and that one iteration keeps the invariant from any state that the two allow.
+  - The loops of the three functions that run an op, and of the codelets, become "i = any; if (i < n)
+    { body }". Before it the harness gives any value to all that an iteration may write, so the state
+    is any that the iterations before can leave. What that is, FRAME proves for the first, by a
+    contract for one loop at a time (FRAMES). In a codelet each statement of a loop must set a new
+    const double or an element of DST, by its text, or the tool stops.
 
 Three kinds of run must each give the answer they expect:
   - the proof: no property fails;
@@ -36,7 +42,7 @@ Three kinds of run must each give the answer they expect:
 
 Products of two 28-bit fields, and a sum of five of them, are too much for a SAT solver, so PRODUCT and
 CORNER go to z3, which reads 64-bit arithmetic as integers (INTEGER). The other parts go to CaDiCaL,
-and TABLES and OPS go there a slice of their properties at a time (SLICES).
+and TABLES goes there a slice of its properties at a time (SLICES).
 
 CC is the C compiler used to preprocess (default clang), CBMC, GOTO_CC, GOTO_INSTRUMENT and Z3 the
 tools (default cbmc, goto-cc, goto-instrument, z3). A run takes at most 3 GB.
@@ -70,7 +76,7 @@ TOOLS = {"cc": os.environ.get("CC", "clang"), "cbmc": os.environ.get("CBMC", "cb
 CODELET_CHECKS = ["--no-standard-checks", "--bounds-check", "--pointer-check", "--signed-overflow-check",
                   "--undefined-shift-check", "--div-by-zero-check"]
 CHECKS = CODELET_CHECKS + ["--pointer-overflow-check"]
-UNWIND = ["--unwind", "1", "--unwinding-assertions"]
+UNWIND = ["--unwind", "2", "--unwinding-assertions"]
 LIMIT = 900  # seconds for one run of CBMC; the longest takes about 1 minute on the development Mac
 MEMORY = "a memory error"
 MEMORY_CLASSES = ("pointer_dereference", "array_bounds", "pointer_arithmetic")
@@ -97,16 +103,16 @@ PARTS = {
                         "exec_index_span": "prove_index_span", "exec_elem_r": "prove_elem_r",
                         "exec_elem_w": "prove_elem_w", "exec_generic": "prove_generic"}},
 }
+PARTS["FRAME"] = PARTS["RUN"]  # the same program, but for the loops
 # class_of in exec_harness.c.
 CLASSES = {1: "DFT, AFFINE", 2: "DFT, staged", 3: "CMUL", 4: "COPY", 5: "ZERO", 7: "ADDB"}
 
-ANY = "any"  # one arbitrary iteration stands for the loop
-PER_OP = r"k < pl->n_ops;"
-# Every loop of the parts: its name to goto-instrument, its first line, and its bound (the iterations
-# plus one), or ANY.
+# The loops that are unrolled: the name to goto-instrument, the first line, and the bound (the iterations
+# plus one). Every other loop has a contract below, or is one iteration by loops_apart.
 LOOPS = [
     (r"harness\.0", r"i < 3u;", 4),
     (r"harness\.0", r"d < FCP_MAX_DIMS;", 5),
+    (r"find_rules\.0", r"i < 3u;", 4),
     (r"any_terms\.0", r"k < FCP_CORNER_TERMS;", 6),
     (r"plan_(ok|kept)\.0", r"b < FCP_MAX_BUFFERS;", 17),
     (r"plan_(ok|kept)\.1", r"t < FCP_MAX_TABLES;", 65),
@@ -114,7 +120,6 @@ LOOPS = [
     (r"load_max_corner\.0", r"d < FCP_MAX_DIMS;", 5),
     (r"load_le\.0", r"k > 0;", 5),  # the four bytes of an entry, in SPANS
     (r"load_buffers\.[0123]", r"[ij] < pl->n_buffers;", 17),
-    (r"load_ops\.([0135-9]|10|12|14|15)", r"k < no;", 3),  # two ops
     (r"load_ops\.2", r"i < 3u;", 4),
     (r"load_ops\.(4|11)", r"i < 2u;", 3),
     (r"load_ops\.13", r"d < FCP_MAX_DIMS;", 5),
@@ -123,13 +128,13 @@ LOOPS = [
     (r"fcp_execute\.0", r"k < 6u;", 7),
     (r"fcp_execute\.1", r"b < 6u;", 7),
     (r"fcp_execute\.2", r"a < 6u;", 7),
-    (r"exec_(dft_affine|dft_staged|elementwise)\.\d", r"iv\.i\[\d\] < op->counts\[\d\];", ANY),
-    (r"exec_dft_staged\.[01]", r"[jk] < r;", ANY),
+    (r"prove_any\.0", r"k < d;", 4),
 ]
 
-# The loops that need to know what the iterations before left: what holds before each iteration, what
-# one may change (CBMC checks both), and the names in them. TABLES's harness has one_table,
-# other_table and one_entry, which are any.
+# The loops with a contract: what holds before each iteration, and what one may change. CBMC proves the
+# first before the loop and after any iteration, and checks each write of an iteration against the
+# second. Then one iteration, from any state that the two allow, stands for all. The names are of the
+# core's variables: NAMES has those of a function that all its loops share.
 def is_table(t):
     return "((D.kind == 1 || D.kind == 2) && D.len >= 1)".replace("D", "pl->tables[%s]" % t)
 
@@ -156,8 +161,55 @@ BELOW = ENTRY % "*the_entry < pl->tables[one_table].bound"
 MARKED = ENTRY % "(*the_entry & 0x7fffffff) < pl->tables[one_table].bound"
 OOB = "c->oob"
 BYTES = "__CPROVER_object_whole(pl->arena)"
-GHOSTS = ("one_table", "other_table", "one_entry", "entry_at", "the_entry")
+OUTSIDE = "*outside == outside_was"  # T4 writes no byte of the arena but the blob's
+NAMES = {
+    "load_tables": {"pl": "1::pl", "c": "c"},
+    "load_ops": {"pl": "1::pl", "work": "1::work"},
+    "exec_dft_affine": {"iv": "1::iv", "y": "1::y"},
+    "exec_dft_staged": {"iv": "1::iv", "y": "1::y", "sa": "1::sa"},
+    "exec_elementwise": {"iv": "1::iv", "y": "1::y"},
+}
+# The harness's own names in the contracts.
+GHOSTS = {"TABLES": ("one_table", "other_table", "one_entry", "entry_at", "the_entry", "outside",
+                     "outside_was"),
+          "OPS": ("one_op", "rules")}
+ANY = "1 == 1"  # nothing is known of the iterations before
+
+# The functions that run an op, by class: the counters of its loops, inner ones first, and the arrays that
+# they write. RUN takes one iteration of each loop, from a state where these arrays and the counters of
+# the loops inside have any value. FRAME proves that an iteration writes nothing else, for one loop at a
+# time, by a contract that says so.
+FRAMED = "what a loop writes"  # the slice of its properties that FRAME proves
+DIMS = tuple("iv.i[%d]" % d for d in range(4))
+FRAMES = {1: ("exec_dft_affine", DIMS[1:], ("y.re", "y.im")),
+          2: ("exec_dft_staged", ("j", "k") + DIMS, ("y.s.re", "y.s.im", "sa.re", "sa.im")),
+          **{c: ("exec_elementwise", DIMS, ("y.s.re", "y.s.im")) for c in (3, 4, 5, 7)}}
+
+
+def frame_of(c, counter):
+    """The contract of the loop that FRAME proves, the only one left in class c's function."""
+    function, counters, arrays = FRAMES[c]
+    inner = [x for x in counters if x in DIMS and x < counter] if counter in DIMS else []
+    writes = [*inner, counter, *("__CPROVER_object_whole(%s)" % a for a in arrays)]
+    names = {"j": {"j": "1::1::1::1::1::1::j"}, "k": {"k": "1::1::1::1::1::4::k"}}
+    return {function: [("0", re.escape(counter) + r" <=? ", ANY, ", ".join(writes), names.get(counter, {}))]}
+
+
 CONTRACTS = {
+    "TOP": {"fcp_execute": [("3", r"k < pl->n_ops;", ANY, "k", {"k": "1::8::k"})]},
+    # Each loop over the ops: its number, k's scope, what holds of op one_op once it is passed, and what
+    # the loop writes besides k. O1, O2, O3, O4, D1, D2, D3, A1, A2, I1, W1, and the stage blocks, which
+    # are FCP_STAGE_ELEMS = 128 elements.
+    "OPS": {"load_ops": [
+        (number, r"k < no;", holds, "k" + writes, {"k": "1::%d::k" % scope})
+        for number, scope, holds, writes in (
+            ("0", 2, "one_op >= k || rules.o1", ""), ("1", 3, "one_op >= k || rules.o2", ""),
+            ("3", 4, "one_op >= k || rules.o3", ""), ("5", 5, "one_op >= k || rules.o4", ""),
+            ("6", 6, ANY, ""), ("7", 7, ANY, ""), ("8", 8, "one_op >= k || rules.d3", ""),
+            ("9", 9, ANY, ""), ("10", 10, ANY, ""), ("12", 12, ANY, ""), ("14", 13, ANY, ", work"),
+            ("15", 16, "pl->exec_work_elems == pl->work_elems + 128 || "
+                       "(pl->exec_work_elems == pl->work_elems && (one_op >= k || !rules.staged))",
+             ", pl->exec_work_elems"))]},
     "ROOTS": {"exec_generic": [
         ("0", r"j < r;", "j <= r && m < r", "j, m, sr, si",
          {"j": "1::1::1::1::j", "m": "1::1::1::m", "sr": "1::1::1::sr", "si": "1::1::1::si", "r": "r"}),
@@ -178,27 +230,25 @@ CONTRACTS = {
         ("2", r"k < e->len;", "one_table != t || one_entry >= k || " + BELOW, "k, " + OOB,
          {"k": "1::4::1::2::k", "t": "1::4::t"}),
         ("3", r"t < pl->n_tables;", "one_table >= t || " + BELOW, "t, " + OOB, {"t": "1::4::t"}),
-        ("4", r"k < e->len && ok;", "%s && (one_table == t || %s)" % (MARKED, BELOW),
+        ("4", r"k < e->len && ok;", "%s && %s && (one_table == t || %s)" % (OUTSIDE, MARKED, BELOW),
          "k, ok, %s, %s" % (OOB, BYTES), {"k": "1::6::1::2::k", "ok": "1::6::1::ok", "t": "1::6::t"}),
-        ("5", r"k < e->len;", "%s && (one_table == t ? (one_entry >= k || %s) : %s)" % (
-            MARKED, ENTRY % "*the_entry < 0x80000000", BELOW), "k, " + BYTES,
+        ("5", r"k < e->len;", "%s && %s && (one_table == t ? (one_entry >= k || %s) : %s)" % (
+            OUTSIDE, MARKED, ENTRY % "*the_entry < 0x80000000", BELOW), "k, " + BYTES,
          {"k": "1::6::1::3::k", "t": "1::6::t"}),
-        ("6", r"t < pl->n_tables;", BELOW, "t, %s, %s" % (OOB, BYTES), {"t": "1::6::t"}),
+        ("6", r"t < pl->n_tables;", "%s && %s" % (OUTSIDE, BELOW), "t, %s, %s" % (OOB, BYTES),
+         {"t": "1::6::t"}),
     ]},
 }
 
-# These parts are solved a slice of their properties at a time: all at once TABLES takes many minutes,
-# and OPS over 4 GB.
-SLICES = {"TABLES": ("T1 and T2", "T3", "T4, its invariants", "T4, the rest", "the rest"),
-          "OPS": ("what it leaves alone", "the rest")}
+# TABLES is solved a slice of its properties at a time: all at once it takes many minutes.
+SLICES = {"TABLES": ("T1 and T2", "T3", "T4, its invariants", "T4, the rest", "the rest")}
 TABLE_LOOP = "for (uint32_t t = 0; t < pl->n_tables; ++t) {"
-OPS_KEPT = "the plan and its ops are as they were"
 
 
 def slice_of(part, p, starts):
     """The slice of a property. starts: the lines of load_tables's four loops over the tables."""
-    if part == "OPS":
-        return SLICES[part][p["description"] != OPS_KEPT]
+    if part == "FRAME":  # the contract's own checks; RUN has the others
+        return FRAMED if p["description"].startswith("Check that ") else "RUN's"
     where = p["sourceLocation"]
     if where.get("function") != "load_tables":
         return "the rest"
@@ -220,8 +270,8 @@ REACH = {
     "RUN 7": ["the op has run"],
 }
 
-# One edit each: (what, part, class, file, text, replacement, the property CBMC must find failing, and in
-# TABLES its slice).
+# One edit each: (what, part, class, file, text, replacement, the property CBMC must find failing, in TABLES
+# and FRAME its slice, and in FRAME the loop).
 KEPT = "Check that loop invariant is preserved"  # CONTRACTS
 MUTANTS = [
     ("H3 lets work_elems be anything", "PLAN", 0, "load.c",
@@ -234,6 +284,9 @@ MUTANTS = [
     ("the header moves the op records", "PLAN", 0, "load.c",
      "    pl->n_ops = no;\n", "    pl->n_ops = no;\n    pl->ops_off = off_data;\n",
      "the arena's layout is as it was"),
+    ("I1's intervals lie on the ops", "PLAN", 0, "load.c",
+     "l.ivl_off = l.ops_off + load_round64(max_ops * sizeof(fcp_op_d));", "l.ivl_off = l.ops_off;",
+     "the parts of the arena are apart, each with its room"),
     ("T2 lets the data pass the blob's end", "TABLES", 0, "load.c",
      "&end) || end > pl->blob_len) {", "&end)) {", KEPT, "T1 and T2"),
     ("T3 lets an entry be the bound", "TABLES", 0, "load.c",
@@ -241,6 +294,12 @@ MUTANTS = [
      KEPT, "T3"),
     ("T4 leaves its marks", "TABLES", 0, "load.c",
      "base[4u * k + 3u] & 0x7Fu", "base[4u * k + 3u] & 0xFFu", KEPT, "T4, its invariants"),
+    ("T4 writes into the plan", "TABLES", 0, "load.c",
+     "        uint32_t ok = 1;\n", "        uint32_t ok = 1;\n        pl->arena[96] = 0xFF;\n",
+     "Check loop invariant before entry", "T4, its invariants"),
+    ("H4 writes into the arena", "PLAN", 0, "load.c",
+     "    pl->n_ops = no;\n", "    pl->n_ops = no;\n    pl->arena[off_data] = 0;\n",
+     "each byte of the arena is as it was"),
     ("the tables move the op records", "TABLES", 0, "load.c",
      "    if (cursor != pl->blob_len) {\n", "    pl->ops_off = cursor;\n    if (cursor != pl->blob_len) {\n",
      "the arena's layout is as it was, with room for the ops", "the rest"),
@@ -249,14 +308,20 @@ MUTANTS = [
      "return s->index < pl->n_tables;", "an op that passes O1 to D3 meets op_ok"),
     ("O3 lets a corner be the length", "OPS", 0, "load.c",
      "if (bad || hi >= load_slot_limit(pl, slots[i], is_table)) {",
-     "if (bad || hi > load_slot_limit(pl, slots[i], is_table)) {",
-     "an op that passes O1 to D3 meets op_ok"),
+     "if (bad || hi > load_slot_limit(pl, slots[i], is_table)) {", KEPT),
+    ("O3 leaves out op 4095", "OPS", 0, "load.c",
+     "        const fcp_slot_d *slots[3] = {", "        if (k == 4095u) {\n            continue;\n        }\n"
+     "        const fcp_slot_d *slots[3] = {", KEPT),
+    ("I1 writes its intervals over the ops", "OPS", 0, "load.c",
+     ".v = (load_ivl *)(pl->arena + pl->ivl_off)", ".v = (load_ivl *)(pl->arena + pl->ops_off)",
+     "I1's intervals have the room that parts_ok gives them"),
     ("W(P) lands in the plan's length", "OPS", 0, "load.c",
-     "    pl->work = work;\n", "    pl->n = (uint32_t)work;\n", OPS_KEPT),
+     "    pl->work = work;\n", "    pl->n = (uint32_t)work;\n",
+     "the plan and its ops are as they were"),
     ("the corner leaves out the last element", "CORNER", 0, "load.c",
      "count[FCP_MAX_DIMS] = e;", "count[FCP_MAX_DIMS] = 1;", "a term of the corner"),
     ("an address uses another dimension's stride", "CORNER", 0, "exec.c",
-     "prove_product(v->i[3], s->strides[3])", "prove_product(v->i[3], s->strides[2])",
+     "v->i[3] * s->strides[3]", "v->i[3] * s->strides[2]",
      "a term of an address, at most the corner's"),
     ("a table's im starts one element late", "SPANS", 0, "exec.c",
      ".re = re, .im = re + e->len};", ".re = re, .im = re + e->len + 1u};",
@@ -277,6 +342,9 @@ MUTANTS = [
     ("a NULL array is let through", "TOP", 0, "exec.c",
      "if (in_re == NULL || in_im == NULL || out_re", "if (in_re == NULL || out_re",
      "no array that an op runs on is NULL"),
+    ("an INDEXED SRC goes to exec_dft_affine", "TOP", 0, "exec.c",
+     "op->dst.kind == FCP_SLOT_INDEXED ||\n                op->src.kind == FCP_SLOT_INDEXED) {",
+     "op->dst.kind == FCP_SLOT_INDEXED) {", "an op goes to the function for its kind"),
     ("an array may be aligned to 4 bytes", "TOP", 0, "exec.c",
      "if (p[k] % 8u != 0u) {", "if (p[k] % 4u != 0u) {", "the arrays that an op runs on are aligned"),
     ("one op too many runs", "TOP", 0, "exec.c",
@@ -310,6 +378,15 @@ MUTANTS = [
      "iv.i[0] < op->counts[0]; ++iv.i[0]) {\n                    switch",
      "iv.i[0] <= op->counts[0]; ++iv.i[0]) {\n                    switch",
      "an address of one of the op's invocations"),
+    ("an index depends on what a loop wrote", "RUN", 2, "exec.c",
+     "                    for (uint64_t j = 0; j < r; ++j) {\n"
+     "                        const uint64_t e = exec_elem_r(&x, exec_addr(&op->src, &iv, j));",
+     "                    sa.re[0] = 0.0;\n                    for (uint64_t j = 0; j < r; ++j) {\n"
+     "                        const uint64_t e = exec_elem_r(&x, exec_addr(&op->src, &iv, j)) +\n"
+     "                                           (sa.re[0] != 0.0);", MEMORY),
+    ("the scatter loop sets an outer counter", "FRAME", 2, "exec.c",
+     "y.s.im[e] = res->im[k];\n", "y.s.im[e] = res->im[k];\n                        iv.i[3] = 0;\n",
+     "Check that iv.i[(signed long int)3] is assignable", FRAMED, "k"),
     ("ADDB takes its AUX for a table", "RUN", 7, "exec.c",
      "exec_resolve_read(c, &op->aux, aux_kind == 1u)", "exec_resolve_read(c, &op->aux, aux_kind != 0u)",
      "AUX names a COMPLEX table"),
@@ -372,6 +449,18 @@ def calls(text, edits, what):
     return out
 
 
+def ops_apart(text):
+    """core/load.c with the ops of load_ops named to the harness. A check over the ops looks at one op, any
+    one, and passes over the others."""
+    start = text.index("static fcp_status load_ops(")
+    f1, end = text.index("    /* F1: OUT", start), text.index("\n}\n", start)
+    checks = apart_by(r"(for \(uint32_t k = 0; k < no; \+\+k\) \{)", r"\1 if (prove_other(k)) { continue; }",
+                      r" if \(prove_other\(k\)\) \{ continue; \}", "", 11, text[start:f1], "core/load.c")
+    whole = apart_by(r"(?<!\w)(ops|raw_ok)\[k\]", r"prove_\1(\1, k)[0]",
+                     r"prove_\w+\((ops|raw_ok), k\)\[0\]", r"\1[k]", 24, checks + text[f1:end], "core/load.c")
+    return text[:start] + whole + text[end:]
+
+
 def data_apart(text):
     """core/load.c with T4's table named to the harness."""
     edit = ("uint8_t *base = pl->arena + pl->blob_off + e->data;",
@@ -379,13 +468,40 @@ def data_apart(text):
     return calls(text, [edit], "core/load.c")
 
 
+def apart_by(pattern, new, undo, old, count, text, what):
+    """The text with each match of pattern written as new. There are count of them, and undone it is the
+    text."""
+    out, n = re.subn(pattern, new, text)
+    if n != count:
+        raise RuntimeError("%s: %d places to edit, not %d" % (what, n, count))
+    if re.sub(undo, old, out) != text:
+        raise RuntimeError("%s: the edits do not go back to the file" % what)
+    return out
+
+
 def products_apart(text):
     """core/exec.c with the products of exec_addr and exec_generic as calls."""
-    edits = [("v->i[%d] * s->strides[%d]" % (d, d), "prove_product(v->i[%d], s->strides[%d])" % (d, d))
-             for d in range(4)]
-    edits += [("j * s->inner", "prove_product(j, s->inner)"),
-              ("m * aux->inner", "prove_product(m, aux->inner)")]
-    return calls(text, edits, "core/exec.c")
+    return apart_by(r"\b(v->i\[\d\]|j|m) \* (s->strides\[\d\]|s->inner|aux->inner)", r"prove_product(\1, \2)",
+                    r"prove_product\(([^,()]+), ([^,()]+)\)", r"\1 * \2", 6, text, "core/exec.c")
+
+
+def loops_apart(text, frame=(None, None)):
+    """core/exec.c with each loop of the functions that run an op as one iteration of any number. The one
+    that frame names, by its function and counter, stays a loop."""
+    def one(m):
+        if m[2] == kept:
+            return m[0]
+        return "%s%s = prove_any(&iv, %s); if (%s %s %s) {" % (m[1], m[2], m[3] or "0", m[2], m[4], m[5])
+
+    loop = r"for \(((?:uint64_t )?)(iv\.i\[(\d)\]|j|k) = 0; \2 (<=?) (\S+); \+\+\2\) \{"
+    undo = r"((?:uint64_t )?)(\S+) = prove_any\(&iv, \d\); if \(\2 (<=?) (\S+)\) \{"
+    old = r"for (\1\2 = 0; \2 \3 \4; ++\2) {"
+    for function, counters, _ in dict.fromkeys(FRAMES.values()):
+        body = re.search(r"^static \w+ %s\(.*?^\}\n" % function, text, re.M | re.S)
+        kept = frame[1] if function == frame[0] else None
+        text = text[:body.start()] + apart_by(loop, one, undo, old, len(counters), body[0],
+                                              "core/exec.c") + text[body.end():]
+    return text
 
 
 def indices_apart(text):
@@ -406,6 +522,19 @@ def indices_apart(text):
     return out
 
 
+def codelet_loops_apart(text):
+    """The codelets with each loop as one iteration of any number, DST's arrays with any values. An
+    iteration writes nothing else: each of its statements sets a new const double or one element of DST."""
+    for m in re.finditer(r"; \+\+i\) \{\n(.*?)^ *\}\n", text, re.M | re.S):
+        for line in m[1].rstrip("\n").split(";\n"):
+            if not re.fullmatch(r" *(const double \w+|y[ri]\[[^][]*\]) = [^;=]*;?", line):
+                raise RuntimeError("core/codelets/codelets.c: a loop has the statement %r" % line)
+    return apart_by(r"for \(uint64_t i = 0; i (<=?) n; \+\+i\) \{",
+                    r"uint64_t i = prove_any(yr, yi); if (i \1 n) {",
+                    r"uint64_t i = prove_any\(yr, yi\); if \(i (<=?) n\) \{",
+                    r"for (uint64_t i = 0; i \1 n; ++i) {", 154, text, "core/codelets/codelets.c")
+
+
 def codelet_name(radix, tw, inverse, in_place):
     return "fcp_dft%d_%s_%s%s" % (radix, "inv" if inverse else "fwd", TWIDDLES[tw][0],
                                   "_ip" if in_place else "")
@@ -420,12 +549,12 @@ def one_codelet(text, name):
         raise RuntimeError("core/codelets/codelets.c: its codelets are not the %d expected" % len(want))
     text = CODELET.sub(lambda m: m[0] if m[1] == name else "void %s(const fcp_dft_run *run);\n" % m[1], text)
     declare = "".join("uint64_t prove_index_%s(uint64_t i, uint64_t s, uint64_t k, uint64_t j);\n" % v
-                      for v in "yxa")
+                      for v in "yxa") + "uint64_t prove_any(double *re, double *im);\n"
     return replaced(text, '#include "codelets.h"\n', '#include "codelets.h"\n' + declare, "codelets.c")
 
 
-APART = {"TABLES": ("load.c", data_apart), "CORNER": ("exec.c", products_apart),
-         "ROOTS": ("exec.c", products_apart)}
+APART = {"TABLES": ("load.c", data_apart), "OPS": ("load.c", ops_apart), "CORNER": ("exec.c", products_apart),
+         "ROOTS": ("exec.c", products_apart), "RUN": ("exec.c", loops_apart)}
 
 
 def preprocess(source, out, defines, d):
@@ -449,57 +578,55 @@ def loops_of(goto):
     return found
 
 
-def bounds_of(goto, part, mutant):
-    """The loops to unroll, as name:bound. The others are ANY, or have a contract."""
-    unroll = []
+def plan_of_loops(goto, part, mutant, contracts_of):
+    """The loops to unroll, as name:bound, and the contracts of the others, as goto-instrument reads them."""
+    unroll, functions = [], {}
     for name, line in loops_of(goto):
         if mutant:  # it may change a loop's test
             line = line.replace(" <= ", " < ")
         function, _, number = name.rpartition(".")
-        contract = [c for c in CONTRACTS.get(part, {}).get(function, []) if c[0] == number]
-        if contract:
-            hits = [ANY] if re.search(contract[0][1], line) else []
-        elif name == "fcp_execute.3" and re.search(PER_OP, line):
-            hits = [ANY if part == "TOP" else 2]  # RUN's plan has one op
-        elif part == "codelet" and re.fullmatch(r"fcp_dft\w+\.\d+", name) and "; ++i) {" in line:
-            hits = [ANY]
-        else:
-            hits = [bound for n, pattern, bound in LOOPS
-                    if re.fullmatch(n, name) and re.search(pattern, line)]
-        if len(hits) != 1:
-            raise RuntimeError("loop %s (%r) matches %d entries of LOOPS, not 1" % (name, line, len(hits)))
-        if hits[0] != ANY:
-            unroll.append("%s:%d" % (name, hits[0]))
-    return unroll
+        contract = [c for c in contracts_of.get(function, []) if c[0] == number and re.search(c[1], line)]
+        bounds = [bound for n, pattern, bound in LOOPS if re.fullmatch(n, name) and re.search(pattern, line)]
+        if len(contract) + len(bounds) != 1:
+            raise RuntimeError("loop %s (%r) has %d bounds and contracts, not 1" % (
+                name, line, len(contract) + len(bounds)))
+        if bounds:
+            unroll.append("%s:%d" % (name, bounds[0]))
+            continue
+        _, _, invariant, assigns, names = contract[0]
+        loops = functions.setdefault(function, [])
+        # Its number once the others are unrolled.
+        spec = {"loop_id": str(len(loops)), "invariants": invariant, "assigns": assigns}
+        names = ["%s,%s::%s" % (v, function, x) for v, x in {**NAMES.get(function, {}), **names}.items()]
+        names += ["%s,%s" % (g, g) for g in GHOSTS.get(part, ())]
+        if names:
+            spec["symbol_map"] = ";".join(names)
+        loops.append(spec)
+    return unroll, {"functions": [{f: loops} for f, loops in functions.items()]}
 
 
-def instrument(d, part, sources, mutant=False):
-    """The program to prove: sources compiled, functions replaced, loops unrolled or abstracted."""
+def instrument(d, part, sources, contracts, mutant=False):
+    """The program to prove: sources compiled, functions replaced, and no loop left."""
     goto = [os.path.join(d, "%d.goto" % k) for k in range(4)]
     run([TOOLS["goto-cc"], "-o", goto[0], *sources, "--function", "harness"])
     tool = TOOLS["goto-instrument"]
     replace = [x for old, new in PARTS.get(part, {}).get("replace", {}).items()
                for x in ("--replace-calls", "%s:%s" % (old, new))]
     run([tool, *replace, "--drop-unused-functions", goto[0], goto[1]])
-    unroll = bounds_of(goto[1], part, mutant)
+    unroll, contracts = plan_of_loops(goto[1], part, mutant, contracts)
     if unroll:
         run([tool, "--unwindset", ",".join(unroll), "--unwinding-assertions", goto[1], goto[2]])
     else:
         shutil.copy(goto[1], goto[2])
-    if part in CONTRACTS:
-        spec = {"functions": [{function: [
-            {"loop_id": k, "invariants": invariant, "assigns": assigns, "symbol_map": ";".join(
-                ["%s,%s::%s" % (v, function, name) for v, name in names.items()] +
-                (["pl,%s::1::pl" % function, "c,%s::c" % function] + ["%s,%s" % (g, g) for g in GHOSTS]
-                 if part == "TABLES" else []))}
-            for k, _, invariant, assigns, names in loops]} for function, loops in CONTRACTS[part].items()]}
-        write(os.path.join(d, "contracts.json"), json.dumps(spec))
-        run([tool, "--apply-loop-contracts", "--loop-contracts-file", os.path.join(d, "contracts.json"),
-             goto[2], goto[3]])
+    if contracts["functions"]:
+        write(os.path.join(d, "contracts.json"), json.dumps(contracts))
+        run([tool, "--apply-loop-contracts", "--loop-contracts-no-unwind", "--loop-contracts-file",
+             os.path.join(d, "contracts.json"), goto[2], goto[3]])
     else:
-        run([tool, "--havoc-loops", goto[2], goto[3]])
-    if loops_of(goto[3]):  # which CBMC would cut after one iteration
-        raise RuntimeError("%s: a loop is left" % part)
+        shutil.copy(goto[2], goto[3])
+    # A loop with a contract ends its one iteration in assume(false). No other may be left.
+    if len(loops_of(goto[3])) != sum(len(x) for f in contracts["functions"] for x in f.values()):
+        raise RuntimeError("%s: a loop without a contract is left" % part)
     return goto[3]
 
 
@@ -570,7 +697,7 @@ def prove(job, tmp):
                 text = text[:m.start()] + m[0].replace(mutant[0], mutant[1], 1) + text[m.end():]
             else:  # in the dispatcher
                 text = replaced(text, mutant[0], mutant[1], job["name"])
-        write(os.path.join(d, "codelets.c"), one_codelet(indices_apart(text), name))
+        write(os.path.join(d, "codelets.c"), one_codelet(codelet_loops_apart(indices_apart(text)), name))
         preprocess(os.path.join(d, "codelets.c"), os.path.join(d, "codelets.i"), [], d)
         sources.append(os.path.join(d, "codelets.i"))
         defines += ["FCP_CBMC_RADIX=%du" % radix, "FCP_CBMC_TW=%du" % tw, "FCP_CBMC_INVERSE=%du" % inverse,
@@ -584,15 +711,18 @@ def prove(job, tmp):
         defines += ["FCP_CBMC_PART=%s" % part, "FCP_CBMC_CLASS=%du" % job.get("class", 0)]
         for file in ("load.c", "exec.c"):
             text = source = read(os.path.join(CORE, file))
-            if part in APART and APART[part][0] == file:
-                text = APART[part][1](text)
             if mutant and job["file"] == file:
                 text = replaced(text, mutant[0], mutant[1], job["name"])
+            if part == "FRAME" and file == "exec.c":
+                text = loops_apart(text, (FRAMES[job["class"]][0], job["loop"]))
+            elif part in APART and APART[part][0] == file:
+                text = APART[part][1](text)
             if text != source:
                 write(os.path.join(d, file), text)
         harness = "exec_harness.c"
     preprocess(os.path.join(PROOFS, harness), sources[0], defines, d)
-    goto = instrument(d, part, sources, kind == "mutant")
+    contracts = frame_of(job["class"], job["loop"]) if part == "FRAME" else CONTRACTS.get(part, {})
+    goto = instrument(d, part, sources, contracts, kind == "mutant")
     names = None
     whole = kind == "mutant" and job["want"] is not MEMORY and job["want"].startswith(NO_BODY)
     if (kind != "proof" or "slice" in job) and not whole:  # NO_BODY is not in the list of properties
@@ -629,23 +759,28 @@ def prove(job, tmp):
 
 def jobs_of(only, parts):
     jobs = []
-    units = [(p, 0) for p in PARTS if p != "RUN"] + [("INDEX", 0)] + [("RUN", c) for c in CLASSES]
+    units = [(p, 0) for p in PARTS if p not in ("FRAME", "RUN")] + [("INDEX", 0)]
+    units += [(p, c) for p in ("FRAME", "RUN") for c in CLASSES]
     codelets = [(r, tw, inv, ip) for r in reversed(RADICES) for _, tw in reversed(TWIDDLES) for inv in (0, 1)
                 for ip in (0, 1)]
     for kind in ("proof", "reach"):
         for part, c in units:
             job = {"kind": kind, "part": part, "class": c, "name": part, "want": REACH.get(part)}
-            if part == "RUN":
-                job.update(name="RUN, %s" % CLASSES[c], want=REACH["RUN %d" % c])
+            if c:
+                job.update(name="%s, %s" % (part, CLASSES[c]), want=REACH["RUN %d" % c])
             if part in SLICES and kind == "proof":
                 jobs += [dict(job, slice=s, name="%s, %s" % (part, s)) for s in SLICES[part]]
+            elif part == "FRAME":
+                if kind == "proof":  # RUN reaches the same places
+                    jobs += [dict(job, slice=FRAMED, loop=x, name="%s, %s" % (job["name"], x))
+                             for x in FRAMES[c][1]]
             else:
                 jobs.append(job)
     jobs += [{"kind": "proof", "part": "codelet", "codelet": k, "name": codelet_name(*k)} for k in codelets]
     jobs += [{"kind": "reach", "part": "codelet", "codelet": k, "name": codelet_name(*k),
               "want": ["the codelet has run"]} for k in codelets if k[0] == 2]
     jobs += [{"kind": "mutant", "part": part, "class": c, "file": file, "mutant": (old, new), "want": want,
-              "name": "%s: %s" % (part, what), **({"slice": where[0]} if where else {})}
+              "name": "%s: %s" % (part, what), **dict(zip(("slice", "loop"), where))}
              for what, part, c, file, old, new, want, *where in MUTANTS]
     jobs += [{"kind": "mutant", "part": "codelet", "codelet": k, "mutant": (old, new), "want": want,
               "name": "%s: %s" % (codelet_name(*k), what)} for what, k, old, new, want in CODELET_MUTANTS]

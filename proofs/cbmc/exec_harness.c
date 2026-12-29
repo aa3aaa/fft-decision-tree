@@ -8,27 +8,32 @@
  *
  *   PRODUCT  C's 64-bit products of the fields O1 caps, alone: no overflow, and i <= m gives
  *            i * s <= m * s.
- *   PLAN     load_header and load_buffers: a plan they pass has limits and buffers in order.
+ *   PLAN     load_header and load_buffers: a plan they pass has limits and buffers in order, and
+ *            the arena has room for all that is put into it.
  *   TABLES   load_tables: so are the tables of a plan it passes, and every index entry is below its
  *            table's bound. With PLAN, a plan that passes H1 to T4 meets plan_ok.
- *   OPS      load_ops: an op it passes, in a plan that meets plan_ok, meets op_ok.
+ *   OPS      load_ops: each op it passes, in a plan that meets plan_ok, meets op_ok.
  *   CORNER   exec_addr against load_max_corner: no address passes the max corner.
  *   SPANS    the functions that give an op its arrays: each lies in the caller's arrays or in the
  *            arena's copy of the blob.
  *   ROOTS    exec_generic: every root it reads is in the table.
- *   TOP      fcp_execute with any number of ops: its arguments' checks, and each op it runs.
- *   RUN      fcp_execute on one op that meets op_ok: every element it reads or writes is in the
- *            buffer, table or stage block it belongs to, and every codelet gets a run with room.
- *            FCP_CBMC_CLASS picks the kind of op.
+ *   TOP      fcp_execute with any number of ops: its arguments' checks, each op it runs, and which
+ *            of the three functions below it goes to.
+ *   RUN      exec_dft_affine, exec_dft_staged and exec_elementwise on an op that meets op_ok: every
+ *            element they read or write is in the buffer, table or stage block it belongs to, and
+ *            every codelet gets a run with room. FCP_CBMC_CLASS picks the kind of op.
+ *   FRAME    the same functions, one loop at a time: what one iteration of the loop may write.
  *
  * proofs/cbmc/codelet_harness.c is the last part: a codelet stays inside a run with room.
  *
- * The tool makes every loop over invocations, elements or ops one arbitrary iteration, or gives it
- * an invariant that CBMC proves, so no count is bounded here. OPS alone has plans of at most two
- * ops. With FCP_CBMC_REACH the places marked REACHED must be reached: the assumptions can all hold
- * at once. */
+ * No count is bounded here. A loop with no fixed bound has an invariant that CBMC proves. In RUN
+ * and the codelets it is instead one iteration of any number, from any state that the iterations
+ * before it may leave. With FCP_CBMC_REACH the places marked REACHED must be reached: the
+ * assumptions can all hold at once. */
 #include <stddef.h>
 #include <stdint.h>
+
+#include "plan.h"
 
 #define PRODUCT 1
 #define PLAN 2
@@ -39,6 +44,7 @@
 #define TOP 7
 #define RUN 8
 #define TABLES 9
+#define FRAME 10
 #ifndef FCP_CBMC_PART
 #error "define FCP_CBMC_PART, the part to prove"
 #endif
@@ -64,6 +70,13 @@ _Bool prove_product_overflow(uint64_t a, uint64_t b, uint64_t *p);
 #if FCP_CBMC_PART == TABLES
 uint64_t prove_data(uint32_t t, uint64_t data);
 #endif
+/* RUN: the tool writes each loop as one iteration, whose number is prove_any. */
+uint64_t prove_any(void *counters, uint32_t d);
+/* OPS: the tool writes ops[k] and raw_ok[k] of load_ops as prove_ops(ops, k)[0] and
+ * prove_raw_ok(raw_ok, k)[0], and has its checks pass over an op for which prove_other holds. */
+uint32_t prove_other(uint32_t k);
+const fcp_op_d *prove_ops(const fcp_op_d *ops, uint32_t k);
+const uint32_t *prove_raw_ok(const uint32_t *raw_ok, uint32_t k);
 #include "load.c"
 #undef __builtin_mul_overflow
 #include "exec.c"
@@ -207,13 +220,9 @@ static uint32_t layout_kept(void)
            plan.ivl_off == given.ivl_off && plan.max_ops == given.max_ops;
 }
 
-/* OPS has plans of one or two ops, and RUN of one. the_op is any op of the plan. */
-#define SOME_OPS (FCP_CBMC_PART == OPS ? 2u : 1u)
-static struct {
-    fcp_op_d ops[SOME_OPS];
-    uint64_t ivl[4u * SOME_OPS + 8u];
-} arena;
-static const fcp_op_d *the_op = &arena.ops[0];
+/* Any op of the plan. */
+static fcp_op_d one;
+static const fcp_op_d *the_op = &one;
 /* Of each slot of the_op: its max corner, (count[0] - 1) * stride[0] and (elements - 1) * inner. */
 static uint64_t corner[3];
 static uint64_t batch[3];
@@ -247,8 +256,12 @@ void harness(void)
 
 /* ---- PLAN and TABLES ----------------------------------------------------------------------- */
 
-#if FCP_CBMC_PART == PLAN || FCP_CBMC_PART == TABLES
-/* The loader's context for a blob of any length. Its bytes are any bytes. */
+#if FCP_CBMC_PART == PLAN || FCP_CBMC_PART == TABLES || FCP_CBMC_PART == OPS
+static uint64_t arena_len;
+
+/* The loader's context for a blob of any length. Its bytes are any bytes. In the core the plan is
+ * the arena's first bytes; here it is an object of its own, and a write into those bytes is one
+ * that any_byte sees. */
 static load_ctx any_load(void)
 {
     struct fcp_plan any;
@@ -256,6 +269,7 @@ static load_ctx any_load(void)
     const uint64_t blob_len = nondet_u64();
     __CPROVER_assume(blob_len <= FCP_MAX_BLOB_BYTES); /* fcp_load tests it */
     const load_layout lay = load_layout_for(blob_len);
+    arena_len = lay.total;
     plan.arena = (uint8_t *)__CPROVER_allocate(lay.total, 0);
     plan.blob_off = lay.blob_off;
     plan.blob_len = blob_len;
@@ -264,6 +278,25 @@ static load_ctx any_load(void)
     plan.max_ops = lay.max_ops;
     given = plan;
     return (load_ctx){&plan, 0};
+}
+
+/* The arena is the plan, the blob's copy, the ops, and the room that raw_ok and then I1's intervals
+ * take, in that order. */
+static uint32_t parts_ok(void)
+{
+    const uint64_t no = plan.n_ops;
+    return sizeof(struct fcp_plan) <= plan.blob_off &&
+           plan.blob_off + plan.blob_len <= plan.ops_off && plan.ops_off % 8u == 0u &&
+           plan.ops_off + no * sizeof(fcp_op_d) <= plan.ivl_off && plan.ivl_off % 8u == 0u &&
+           plan.ivl_off + no * sizeof(uint32_t) <= arena_len &&
+           plan.ivl_off + (2u * no + 2u) * sizeof(load_ivl) <= arena_len;
+}
+
+static const uint8_t *any_byte(void)
+{
+    const uint64_t at = nondet_u64();
+    __CPROVER_assume(at < arena_len);
+    return plan.arena + at;
 }
 
 uint32_t prove_zero(load_ctx *c, uint64_t off, uint64_t len)
@@ -290,12 +323,16 @@ uint64_t prove_le(load_ctx *c, uint64_t off, uint32_t width)
 void harness(void)
 {
     load_ctx c = any_load();
+    const uint8_t *byte = any_byte();
+    const uint8_t before = *byte;
     if (load_header(&c) == FCP_OK && load_buffers(&c) == FCP_OK) {
         const uint32_t b = nondet_u32();
         __CPROVER_assert(limits_ok(&plan), "a plan that passes H1 to S2 meets limits_ok");
         __CPROVER_assert(b >= plan.n_buffers || buffer_ok(&plan, b), "each buffer meets buffer_ok");
         __CPROVER_assert(plan.n_ops <= plan.max_ops, "the arena has room for the ops");
+        __CPROVER_assert(parts_ok(), "the parts of the arena are apart, each with its room");
         __CPROVER_assert(layout_kept(), "the arena's layout is as it was");
+        __CPROVER_assert(*byte == before, "each byte of the arena is as it was");
         REACHED("a plan that passes H1 to S2");
     }
 }
@@ -309,6 +346,9 @@ uint32_t other_table;
 uint32_t one_entry;
 uint64_t entry_at;
 const uint32_t *the_entry;
+/* Any byte of the arena outside the blob's copy, and its value before load_tables. */
+const uint8_t *outside;
+uint8_t outside_was;
 
 /* SPANS: load_le reads an entry as the executor does. Of the blob's other bytes nothing is known.
  */
@@ -338,11 +378,17 @@ void harness(void)
     entry_at = nondet_u64();
     __CPROVER_assume(plan.blob_len >= 4u && entry_at <= plan.blob_len - 4u);
     the_entry = (const uint32_t *)(plan.arena + plan.blob_off + entry_at);
+    outside = any_byte();
+    __CPROVER_assume(outside < plan.arena + plan.blob_off ||
+                     outside >= plan.arena + plan.blob_off + plan.blob_len);
+    outside_was = *outside;
     if (load_tables(&c) == FCP_OK) {
         __CPROVER_assert(limits_ok(&plan) && buffer_ok(&plan, b),
                          "the plan still meets limits_ok and buffer_ok");
         __CPROVER_assert(layout_kept() && plan.n_ops == given.n_ops,
                          "the arena's layout is as it was, with room for the ops");
+        __CPROVER_assert(*outside == outside_was,
+                         "each byte of the arena but the blob's copy is as it was");
         if (one_table < plan.n_tables) {
             const fcp_tab_d *d = &plan.tables[one_table];
             __CPROVER_assert(table_ok(&plan, one_table), "each table meets table_ok");
@@ -361,18 +407,48 @@ void harness(void)
 /* ---- OPS --------------------------------------------------------------------------------- */
 
 #if FCP_CBMC_PART == OPS
+/* load_ops looks at each op in turn. one_op is any op, chosen before, and changes nothing that the
+ * loader does: what holds after a loop for op one_op holds for each, and so does what is checked
+ * inside it. The loops' invariants, in tools/cbmc_exec.py, say of op one_op that a loop which has
+ * passed it returned no error for it: then the rules hold. */
+uint32_t one_op;
+struct {
+    uint32_t o1, o2, o3, o4, d3, staged;
+} rules;
+static uint32_t one_raw_ok;
 static uint32_t corner_bad[3];
+
+uint32_t prove_other(uint32_t k)
+{
+    return k != one_op;
+}
+
+/* Op one_op is the_op. Of another op nothing is known, and it may differ from one read to the next.
+ */
+const fcp_op_d *prove_ops(const fcp_op_d *ops, uint32_t k)
+{
+    static fcp_op_d another;
+    fcp_op_d any;
+    __CPROVER_assert(k < plan.n_ops && (const uint8_t *)ops == plan.arena + plan.ops_off,
+                     "an op that load_ops reads is one of the plan's");
+    another = any;
+    return k == one_op ? the_op : &another;
+}
+
+const uint32_t *prove_raw_ok(const uint32_t *raw_ok, uint32_t k)
+{
+    __CPROVER_assert(k == one_op && k < plan.n_ops &&
+                         (const uint8_t *)raw_ok == plan.arena + plan.ivl_off,
+                     "raw_ok is read for one of the plan's ops");
+    return &one_raw_ok;
+}
 
 /* The max corner of a slot of the op is some number, or it overflows: CORNER is about its value. */
 uint64_t prove_max_corner(const fcp_op_d *op, const fcp_slot_d *s, uint32_t e, uint32_t *bad)
 {
-    if (op != the_op) {
-        *bad = nondet_u32();
-        return nondet_u64();
-    }
     const uint32_t i = slot_number(s);
     const load_schema sh = load_schema_of(op->opcode, op->radix, op->op_flags);
-    __CPROVER_assert(e == sh.e[i], "the corner of the op's own elements");
+    __CPROVER_assert(op == the_op && e == sh.e[i], "the corner of the op's own elements");
     if (corner_bad[i]) {
         *bad = 1;
     }
@@ -384,6 +460,9 @@ void prove_decode_ops(load_ctx *c) {}
 
 uint32_t prove_sets_add(load_sets *p, uint64_t s, uint64_t lo, uint64_t hi)
 {
+    __CPROVER_assert((const uint8_t *)p->v == plan.arena + plan.ivl_off &&
+                         p->cap == 2u * (uint64_t)plan.n_ops + 2u,
+                     "I1's intervals have the room that parts_ok gives them");
     return nondet_u32();
 }
 
@@ -396,6 +475,30 @@ fcp_status prove_d1(const fcp_op_d *op, uint32_t e, uint64_t *extent)
 {
     *extent = nondet_u64();
     return nondet_u32() ? FCP_OK : FCP_E_D1_DENSE;
+}
+
+/* The rules of op one_op: O1 and O2 are the core's own functions, and the others are written out.
+ */
+static void find_rules(void)
+{
+    const load_schema sh = load_schema_of(one.opcode, one.radix, one.op_flags);
+    const fcp_slot_d *slots[3] = {&one.dst, &one.src, &one.aux};
+    rules.o1 = load_o1(&one, one_raw_ok) == FCP_OK;
+    rules.o2 = rules.o1 && load_o2(&plan, &one, sh) == FCP_OK;
+    rules.o3 = rules.o4 = rules.o2;
+    for (uint32_t i = 0; i < 3u; ++i) {
+        if (rules.o2 && slots[i]->kind != FCP_SLOT_NONE) {
+            const uint32_t is_table = i == 2u && sh.aux == LOAD_AUX_TABLE;
+            rules.o3 = rules.o3 && !corner_bad[i] &&
+                       corner[i] < load_slot_limit(&plan, slots[i], is_table);
+        }
+        if (rules.o2 && i < 2u && slots[i]->kind == FCP_SLOT_INDEXED) {
+            rules.o4 = rules.o4 &&
+                       plan.buffers[slots[i]->target].len >= plan.tables[slots[i]->index].bound;
+        }
+    }
+    rules.d3 = one.dst.target != FCP_BUF_IN;
+    rules.staged = is_staged(&one);
 }
 
 /* What load_ops was given, but for work and exec_work_elems. */
@@ -436,30 +539,24 @@ static uint32_t op_kept(const fcp_op_d *a, const fcp_op_d *b)
 
 void harness(void)
 {
-    struct fcp_plan any_plan;
-    fcp_op_d any_op, another_op;
-    plan = any_plan;
-    __CPROVER_assume(plan_ok(&plan) && plan.n_ops <= SOME_OPS);
-    plan.arena = (uint8_t *)&arena;
-    plan.ops_off = 0;
-    plan.ivl_off = offsetof(__typeof__(arena), ivl);
-    arena.ops[0] = any_op;
-    arena.ops[1] = another_op;
-    arena.ivl[0] = nondet_u64(); /* raw_ok: which reserved fields were zero */
-    if (plan.n_ops == 2u && nondet_u32()) {
-        the_op = &arena.ops[1];
-    }
+    load_ctx c = any_load();
+    const uint8_t *byte = any_byte();
+    const uint8_t before = *byte;
+    fcp_op_d any_op;
+    one = any_op;
+    the_op = &one;
+    one_op = nondet_u32();
+    one_raw_ok = nondet_u32();
+    __CPROVER_assume(plan_ok(&plan) && one_op < plan.n_ops && parts_ok());
     for (uint32_t i = 0; i < 3u; ++i) {
         corner[i] = nondet_u64();
         corner_bad[i] = nondet_u32();
     }
-    given = plan;
-    load_ctx c = {&plan, 0};
+    find_rules();
     if (load_ops(&c) == FCP_OK) {
         const load_schema sh = load_schema_of(the_op->opcode, the_op->radix, the_op->op_flags);
         __CPROVER_assert(op_ok(&plan, the_op, corner), "an op that passes O1 to D3 meets op_ok");
-        __CPROVER_assert(plan_kept() && layout_kept() && op_kept(&arena.ops[0], &any_op) &&
-                             op_kept(&arena.ops[1], &another_op),
+        __CPROVER_assert(plan_kept() && layout_kept() && op_kept(&one, &any_op) && *byte == before,
                          "the plan and its ops are as they were");
         __CPROVER_assert(!corner_bad[0] && (sh.e[1] == 0u || !corner_bad[1]) &&
                              (sh.aux == LOAD_AUX_NO || !corner_bad[2]),
@@ -706,7 +803,7 @@ void harness(void)
 }
 #endif
 
-#if FCP_CBMC_PART == TOP || FCP_CBMC_PART == RUN
+#if FCP_CBMC_PART == TOP || FCP_CBMC_PART == RUN || FCP_CBMC_PART == FRAME
 /* The arguments of the call. */
 static exec_ctx args;
 
@@ -725,7 +822,8 @@ static uint32_t is_aligned(const double *p)
     return (uintptr_t)p % 8u == 0u;
 }
 
-static void any_op_runs(const exec_ctx *c, const fcp_op_d *op)
+/* What RUN assumes of a call of one of the three functions that run an op, but for op_ok: OPS. */
+static void any_op_runs(const exec_ctx *c, const fcp_op_d *op, uint32_t its_kind)
 {
     __CPROVER_assert(of_the_call(c),
                      "an op runs on the caller's arrays, which have the plan's lengths");
@@ -740,24 +838,25 @@ static void any_op_runs(const exec_ctx *c, const fcp_op_d *op)
     __CPROVER_assert(__CPROVER_same_object(op, plan.arena) && at % sizeof(fcp_op_d) == 0u &&
                          at / sizeof(fcp_op_d) < plan.n_ops && __CPROVER_r_ok(op, sizeof(fcp_op_d)),
                      "an op that runs is one of the plan's");
+    __CPROVER_assert(its_kind, "an op goes to the function for its kind");
     REACHED("an op runs");
 }
 
 uint32_t prove_dft_affine(const exec_ctx *c, const fcp_op_d *op)
 {
-    any_op_runs(c, op);
+    any_op_runs(c, op, class_of(op) == 1u);
     return nondet_u32();
 }
 
 uint32_t prove_dft_staged(const exec_ctx *c, const fcp_op_d *op)
 {
-    any_op_runs(c, op);
+    any_op_runs(c, op, class_of(op) == 2u);
     return nondet_u32();
 }
 
 void prove_elementwise(const exec_ctx *c, const fcp_op_d *op)
 {
-    any_op_runs(c, op);
+    any_op_runs(c, op, class_of(op) >= 3u && class_of(op) <= 7u && class_of(op) != 6u);
 }
 
 /* An array of n elements at any byte of an object, or NULL. No part of TOP reads an element. */
@@ -792,8 +891,36 @@ void harness(void)
 
 /* ---- RUN ----------------------------------------------------------------------------------- */
 
-#if FCP_CBMC_PART == RUN
+#if FCP_CBMC_PART == RUN || FCP_CBMC_PART == FRAME
 static load_schema schema;
+/* DST's arrays, once the op has asked for them. */
+static exec_wspan dst;
+
+/* The arrays that the span is in hold any values. */
+static void any_values(exec_wspan s)
+{
+    __CPROVER_havoc_object(s.re);
+    __CPROVER_havoc_object(s.im);
+}
+
+/* A loop over dimension d, or over an invocation's elements (d is 0), as one iteration of any
+ * number: all that an iteration before may have written gets any value, then the body runs if the
+ * loop's test holds. If it does not, that is a state after the loop. What an iteration may write is
+ * what FRAME proves of each loop: the counters of the loops inside it, the arrays of DST and, in
+ * exec_dft_staged, the stage blocks. (exec_dft_affine leaves i[0] at 0.) */
+uint64_t prove_any(void *counters, uint32_t d)
+{
+    exec_inv *v = counters;
+    __CPROVER_assert(dst.re != NULL && dst.im != NULL, "DST's arrays are found before the loops");
+    for (uint32_t k = FCP_CBMC_CLASS == 1 ? 1u : 0u; k < d; ++k) {
+        v->i[k] = nondet_u64();
+    }
+    any_values(dst);
+    if (FCP_CBMC_CLASS == 2) {
+        any_values((exec_wspan){.len = args.work_elems, .re = args.work_re, .im = args.work_im});
+    }
+    return nondet_u64();
+}
 
 /* CORNER: an address of the slot, with the room it leaves below the corner. */
 uint64_t prove_addr(const fcp_slot_d *s, const exec_inv *v, uint64_t j)
@@ -824,7 +951,8 @@ exec_wspan prove_write_span(const exec_ctx *c, uint32_t id)
     __CPROVER_assert(id < plan.n_buffers && id != FCP_BUF_IN, "DST is a buffer and not IN");
     any_span(c, id == the_op->dst.target);
     const uint64_t len = plan.buffers[id].len;
-    return (exec_wspan){.len = len, .re = doubles(len), .im = doubles(len)};
+    dst = (exec_wspan){.len = len, .re = doubles(len), .im = doubles(len)};
+    return dst;
 }
 
 exec_rspan prove_read_span(const exec_ctx *c, uint32_t id)
@@ -893,6 +1021,7 @@ void prove_generic(exec_wspan *bk, const exec_wspan *ak, const exec_rspan *roots
                          __CPROVER_r_ok(ak->im, 8u * r) && bk->len >= r &&
                          __CPROVER_w_ok(bk->re, 8u * r) && __CPROVER_w_ok(bk->im, 8u * r),
                      "the stage blocks hold an invocation");
+    any_values(*bk);
     REACHED("a GENERIC DFT");
 }
 
@@ -946,6 +1075,7 @@ int fcp_codelet_run(uint32_t radix, uint32_t tw, uint32_t inverse, uint32_t in_p
     __CPROVER_assert(tw == 0u || (__CPROVER_r_ok(run->ar, 8u * run->alen) &&
                                   __CPROVER_r_ok(run->ai, 8u * run->alen)),
                      "the twiddles' arrays have the run's length");
+    any_values((exec_wspan){.len = run->ylen, .re = run->yr, .im = run->yi});
     return 1;
 }
 
@@ -954,13 +1084,9 @@ void harness(void)
     struct fcp_plan any_plan;
     fcp_op_d any_op;
     plan = any_plan;
-    plan.n_ops = 1;
     __CPROVER_assume(plan_ok(&plan));
-    plan.tag = FCP_PLAN_TAG;
-    plan.self = &plan;
-    plan.arena = (uint8_t *)&arena;
-    plan.ops_off = 0;
-    arena.ops[0] = any_op;
+    one = any_op;
+    the_op = &one;
     for (uint32_t i = 0; i < 3u; ++i) {
         corner[i] = nondet_u64();
         batch[i] = nondet_u64();
@@ -974,28 +1100,26 @@ void harness(void)
     __CPROVER_assume(schema.aux == LOAD_AUX_NO || the_op->aux.off + inner[2] <= corner[2]);
     plan.exec_work_elems = plan.work_elems + (is_staged(the_op) ? FCP_STAGE_ELEMS : 0u);
 
-    const uint64_t n = nondet_u32();
+    /* A call as TOP allows it. */
+    const uint64_t n = plan.n;
     const uint64_t work = nondet_u64();
-    __CPROVER_assume(work <= UINT64_C(1) << 32);
-    double *out_re = doubles(n);
-    double *out_im = doubles(n);
-    double *work_re = doubles(work);
-    double *work_im = doubles(work);
-    const uint32_t in_place = (plan.flags & FCP_PLAN_IN_PLACE) != 0u;
+    __CPROVER_assume(work >= plan.exec_work_elems && work <= UINT64_C(1) << 32);
     args = (exec_ctx){.pl = &plan,
                       .n = n,
-                      .in_re = in_place ? out_re : doubles(n),
-                      .in_im = in_place ? out_im : doubles(n),
-                      .out_re = out_re,
-                      .out_im = out_im,
+                      .in_re = doubles(n),
+                      .in_im = doubles(n),
+                      .out_re = doubles(n),
+                      .out_im = doubles(n),
                       .work_elems = work,
-                      .work_re = work_re,
-                      .work_im = work_im};
-    const fcp_status s = fcp_execute(&plan, args.n, args.in_re, args.in_im, args.out_re,
-                                     args.out_im, args.work_elems, args.work_re, args.work_im);
-    __CPROVER_assert(s != FCP_E_INTERNAL, "every accepted op has its executor");
-    if (s == FCP_OK) {
-        REACHED("the op has run");
-    }
+                      .work_re = doubles(work),
+                      .work_im = doubles(work)};
+#if FCP_CBMC_CLASS == 1
+    __CPROVER_assert(exec_dft_affine(&args, the_op) != 0u, "every DFT has its codelet");
+#elif FCP_CBMC_CLASS == 2
+    __CPROVER_assert(exec_dft_staged(&args, the_op) != 0u, "every DFT has its codelet");
+#else
+    exec_elementwise(&args, the_op);
+#endif
+    REACHED("the op has run");
 }
 #endif

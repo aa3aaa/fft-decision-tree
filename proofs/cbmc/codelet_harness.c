@@ -85,6 +85,15 @@ PROVE_INDEX(y)
 PROVE_INDEX(x)
 PROVE_INDEX(a)
 
+/* The tool writes each loop as one iteration, of this number. What the iterations before wrote, in
+ * DST's arrays, is any value. */
+uint64_t prove_any(double *re, double *im)
+{
+    __CPROVER_havoc_object(re);
+    __CPROVER_havoc_object(im);
+    return ((uint64_t)nondet_u32() << 32) | nondet_u32();
+}
+
 /* The value is any: no address rests on one. */
 double __builtin_fma(double a, double b, double c)
 {
