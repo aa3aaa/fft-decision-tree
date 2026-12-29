@@ -104,8 +104,8 @@ under `results/dev/`, failed ones included.
 
 You need CMake ≥ 3.25, Ninja and clang. On macOS, the `fuzz` preset also needs Homebrew LLVM
 (`brew install llvm`) for its libFuzzer archive, and `tidy` needs it for clang-tidy. The proofs and
-the self-tests need z3 (`brew install z3`), and CBMC's proof of the loader needs CBMC
-(`brew install cbmc`).
+the self-tests need z3 (`brew install z3`), and CBMC's proofs need CBMC (`brew install cbmc`), the
+executor's z3 too.
 
 ```bash
 cmake --preset dev && cmake --build --preset dev && ctest --preset dev
@@ -167,10 +167,13 @@ Several independent layers, each run in CI:
   passing.
 - **A proven bounds check.** z3 lemmas show that the one number the loader compares with a
   buffer's length bounds every address the plan can form, and that 64-bit arithmetic computes it
-  exactly. The C code that computes it is tested against the same formulas at small bit widths.
+  exactly. CBMC proves the same of the C code that computes it.
 - **A bounded proof of the loader.** CBMC proves that `fcp_load` stays inside the blob and the
   arena, and has no undefined behaviour, for every blob of at most 224 bytes with any contents.
   That bound holds the smallest plans that load: one op, no table.
+- **A proof of the executor's bounds.** CBMC proves, in parts, that every element `fcp_execute`
+  reads or writes is inside its buffer or table, for every op the loader accepts, at every size
+  the format allows. [docs/guarantee.md](docs/guarantee.md) says what that rests on.
 - **Mutation testing.** Every condition in the loader and executor is broken in turn, and a test
   must notice, or the reason it does not is written down.
 - **An access monitor.** On every golden and corpus plan, it watches each load and store of the
@@ -219,7 +222,7 @@ fft-decision-tree/
 ├── fuzz/                      # libFuzzer load-and-execute target and its canaries
 │   └── corpus/                # Seed inputs
 ├── proofs/z3/                 # z3 lemmas about the loader's bounds check
-├── proofs/cbmc/               # CBMC's harness for the bounded proof of fcp_load
+├── proofs/cbmc/               # CBMC's harnesses for the proofs of fcp_load and fcp_execute
 ├── tools/
 │   ├── fmt_model.py           # Executable specification of plan format v1
 │   ├── lowerings/             # Python model of each lowering, which the C++ is tested against

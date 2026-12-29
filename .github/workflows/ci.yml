@@ -333,7 +333,8 @@ jobs:
           grep -qx 'FCP_BOUNDS_SAFETY:BOOL=ON' build/bounds-safety/CMakeCache.txt
           cmake --build --preset bounds-safety
           ctest --preset bounds-safety
-          tools/require_tests.sh bounds-safety canary_bounds_safety fuzz_replay
+          tools/require_tests.sh bounds-safety canary_bounds_safety fuzz_replay \
+            field_sweep_0 field_sweep_1 field_sweep_2 field_sweep_3
 
   lint:
     needs: scope

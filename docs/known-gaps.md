@@ -209,7 +209,8 @@ corpus. What they leave open:
   every input that was tried.
 - **The bound on the loader's work is measured, not proven**: at most 32 accesses for each byte of the
   blob, and the looks at intervals that `docs/format.md` §6 states, on those blobs and on one plan of 1024
-  ops that is built to need the most.
+  ops that is built to need the most. The 32 is not a limit for every plan: `load_sets_add` writes
+  back each interval that it keeps, at every call, so a plan of more ops can need more.
 
 ## Fuzzing (M3)
 
@@ -333,14 +334,22 @@ does not show:
   checks that every assumption has its proof. The first version of the harness lacked some, such as
   that no array is NULL, and an independent review found more. Each now has its assertion and a
   mutant.
-- **Two steps are read, not proven.** One is that the executor writes nothing to the plan or the op
-  outside its loops, and that no function which a stand-in replaces writes more than the stand-in.
-  For `load_le`, `load_zero`, `load_decode_ops`, `load_sets_add`, `load_sets_covers` and the four
-  stages of the loader, READ, DECODE, SETS, PLAN, TABLES and OPS prove it. The others get the plan
-  and the op as `const`, and `-Wcast-qual -Werror` sees to it: each of four planted writes to the
-  plan, the op or the counters needs a cast that the build refuses. The other step is that a running
-  op does not change the arena: FRAME proves that its loops write only DST's arrays and the stage
-  blocks, and the contract keeps these apart from the arena.
+- **Four steps are read, not proven.** One is that `load_ops` decodes the ops before it checks them,
+  and the next that an INDEXED slot takes its entries from its own index table. The third is that the
+  executor writes nothing to the plan or the arena outside its loops, and that no function which a
+  stand-in replaces writes more than the stand-in. For `load_le`, `load_zero`, `load_decode_ops`,
+  `load_sets_add`, `load_sets_covers` and the four stages of the loader, READ, DECODE, SETS, PLAN,
+  TABLES and OPS prove it. For the others, `const` and `-Wcast-qual -Werror` refuse the plain ways to
+  do so, but not a write through the plan's pointer to the arena, whose bytes are not `const`, nor a
+  cast by way of `uintptr_t`. The last step is that a running op does not change the arena: FRAME
+  proves that its loops write only DST's arrays and the stage blocks, and the contract keeps these
+  apart from the arena.
+- **Faults that the tool does not see yet.** A third review planted faults in the core, in the steps
+  above, that pass every part. Three of them make the real core write outside its arrays, or crash,
+  on a plan that it accepts: the ops decoded after the checks, DST's entries taken from SRC's index
+  table when the two have one length, and a write to the index table by the function that hands it
+  out. The core has none of them, and the tests and the monitor run it as it is. But this proof
+  alone would not catch a change that put one in.
 - **Parts of the arena are objects of their own.** The arena as one array of bytes, with the plan
   and the ops in it, does not fit in memory. So the plan is an object apart from the arena, and so
   are the record and the word of `raw_ok` that DECODE writes, the op that OPS reads, and the
