@@ -19,6 +19,9 @@ gives back the file:
   - in OPS, ops[k] and raw_ok[k] are written prove_ops(ops, k)[0] and prove_raw_ok(raw_ok, k)[0], and
     each check over the ops passes over all but one op, which is any. A loop starts at prove_first(no),
     and prove_other(k) counts its iterations: CBMC proves that the loop leaves none out;
+  - in RUN, FRAME and ROOTS, an element x.s.re[e] of an array is written prove_src(&x.s)->re[e] (_dst,
+    _aux and so on, by the array's name: ELEMENTS), so that the harness sees which arrays are used, and
+    not only which are asked for. The functions have no other subscript, or the tool stops;
   - in the codelets, an index i * S + k * J is written prove_index_y(i, S, k, J) (_x and _a for the
     other slots);
   - in RUN, FRAME and the codelets, a loop is written as one iteration (below).
@@ -35,6 +38,10 @@ tool knows every loop, by the line it must be, and stops at one that it does not
     is any that the iterations before can leave. What that is, FRAME proves for the first, by a
     contract for one loop at a time (FRAMES). In a codelet each statement of a loop must set a new
     const double or an element of DST, by its text, or the tool stops.
+What a part takes for granted, another part must prove. proofs/cbmc/assumptions.txt has a row for each
+assumption, stand-in and separate object of the harnesses, and names the assertions that prove it. The
+tool checks that no assumption or stand-in is without its row, that every assertion named is in the
+harness, and that it is among those that hold when its part's proof runs (ROW, check_table).
 Every part starts with any values in its static variables, as an earlier call may have left them.
 
 Three kinds of run must each give the answer they expect:
@@ -311,8 +318,17 @@ O3_ENDS = ("            if (bad || hi >= load_slot_limit(pl, slots[i], is_table)
            "                return FCP_E_O3_BOUNDS;\n            }\n        }\n")
 D3_ENDS = ("                (sh.aux == LOAD_AUX_BUFFER && op->aux.target == FCP_BUF_IN)) {\n"
            "                return FCP_E_D3_DST_TARGET;\n            }\n        }\n")
+D1_CALL = "        fcp_status s = load_d1(&ops[k], sh.e[0], &extent);\n"
+# Two arrays of one length: a swap that no length shows.
+SAME = "    if (%s.len == %s.len) {\n        %s = %s;\n    }\n"
+SWAP_IX = ("    if (y.indexed != 0u && x.indexed != 0u && y.ix.len == x.ix.len) {\n        y.ix = x.ix;\n    }\n")
+AUX_KIND = "    const uint32_t aux_kind =\n"
+STAGE_B = "    exec_wspan sb = exec_stage(c, 1);\n"
 GATHER = ("                        sa.re[j] = x.s.re[e];\n", "                        sa.im[j] = x.s.im[e];\n")
 COPY_READS = "                        const uint64_t ex = exec_elem_r(&x, exec_addr(&op->src, &iv, 0));\n"
+COPY_VALUES = ("                        const double xr = x.s.re[ex];\n"
+               "                        const double xi = x.s.im[ex];\n                        ")
+# The text and the replacement may be several, one for one.
 MUTANTS = [
     ("H3 lets work_elems be anything", "PLAN", 0, "load.c",
      "work > FCP_MAX_N || nb < 2u", "nb < 2u", "a plan that passes H1 to S2 meets limits_ok"),
@@ -340,6 +356,12 @@ MUTANTS = [
     ("H4 writes into the arena", "PLAN", 0, "load.c",
      "    pl->n_ops = no;\n", "    pl->n_ops = no;\n    pl->arena[off_data] = 0;\n",
      "each byte of the arena is as it was"),
+    ("the header forgets a field out of range", "PLAN", 0, "load.c",
+     "    pl->n_ops = no;\n    return c->oob ? FCP_E_INTERNAL : FCP_OK;", "    pl->n_ops = no;\n    return FCP_OK;",
+     "H1 to H4 leave the arena, its layout and the context as they were"),
+    ("a blob may be shorter than a header", "PLAN", 0, "load.c",
+     ("if (pl->blob_len < FCP_HEADER_BYTES) {", "if (off_data != want || off_data > total) {"),
+     ("if (pl->blob_len < 4u) {", "if (off_data != want) {"), "its blob is a header or longer"),
     ("the tables move the op records", "TABLES", 0, "load.c",
      "    if (cursor != pl->blob_len) {\n", "    pl->ops_off = cursor;\n    if (cursor != pl->blob_len) {\n",
      "the arena's layout is as it was, with room for the ops", "the rest"),
@@ -347,6 +369,13 @@ MUTANTS = [
      "pl->blob_len - off < width", "pl->blob_len - off < width - 1u", MEMORY),
     ("a byte of a field is added, not placed", "READ", 0, "load.c",
      "v = (v << 8) | b[k - 1u];", "v = (v << 9) | b[k - 1u];", "a field is below 2 to its width"),
+    ("a field is read from the arena's start", "READ", 0, "load.c",
+     "const uint8_t *b = pl->arena + pl->blob_off + off;", "const uint8_t *b = pl->arena + off;",
+     "a field is the copy's bytes at its offset, the lowest first"),
+    ("a field of 8 bytes is read from the arena's start", "READ", 0, "load.c",
+     "const uint8_t *b = pl->arena + pl->blob_off + off;",
+     "const uint8_t *b = pl->arena + (width == 8u ? 0u : pl->blob_off) + off;",
+     "a field is the copy's bytes at its offset, the lowest first"),
     ("a read clears its first byte", "READ", 0, "load.c",
      "    const uint8_t *b = pl->arena + pl->blob_off + off;\n",
      "    const uint8_t *b = pl->arena + pl->blob_off + off;\n    pl->arena[pl->blob_off + off] = 0;\n",
@@ -380,6 +409,14 @@ MUTANTS = [
      "the arena is aligned, and has the bytes that its layout needs"),
     ("the tables are checked before the buffers", "LOAD", 0, "load.c",
      "s = load_buffers(&c);", "s = load_tables(&c);", "the stages run in order, each once"),
+    ("a byte of the blob is fetched twice", "LOAD", 0, "load.c",
+     "        s = load_ops(&c);\n",
+     "        a[lay.blob_off + blob_len - 1u] = blob[blob_len - 1u];\n        s = load_ops(&c);\n",
+     "a stage finds the blob's copy at blob_off, and nothing else is written"),
+    ("a blob may be twice as long", "LOAD", 0, "load.c",
+     "if (blob_len > FCP_MAX_BLOB_BYTES) {\n        return FCP_E_BLOB_SIZE;",
+     "if (blob_len > 2u * FCP_MAX_BLOB_BYTES) {\n        return FCP_E_BLOB_SIZE;",
+     "the blob is no longer than any may be"),
     ("the ops' status is dropped", "LOAD", 0, "load.c",
      "s = load_ops(&c);", "(void)load_ops(&c);", "a plan is given only by all four"),
     ("the stage blocks are forgotten at the end", "LOAD", 0, "load.c",
@@ -392,6 +429,25 @@ MUTANTS = [
      "    const uint32_t no = pl->n_ops;\n    for", "    const uint32_t no = pl->n_ops;\n"
      "    load_sets early = {(load_ivl *)(pl->arena + pl->ivl_off), 2u * (uint64_t)no + 2u, 0};\n"
      "    load_sets_add(&early, 0, 0, pl->n);\n    for", "raw_ok is read before I1 takes its room"),
+    ("the ops are decoded after the checks", "OPS", 0, "load.c",
+     ("    load_decode_ops(c);\n    const fcp_op_d *ops",
+      "            pl->exec_work_elems = pl->work_elems + FCP_STAGE_ELEMS;\n        }\n    }\n"),
+     ("    const fcp_op_d *ops",
+      "            pl->exec_work_elems = pl->work_elems + FCP_STAGE_ELEMS;\n        }\n    }\n"
+      "    load_decode_ops(c);\n"), "the ops are decoded before they are read"),
+    ("the ops are decoded again after I1", "OPS", 0, "load.c",
+     "    /* F1: OUT", "    load_decode_ops(c);\n    /* F1: OUT",
+     "the ops are decoded once, before I1 takes raw_ok's room"),
+    ("O1 forgets the cap of a stride", "OPS", 0, "load.c",
+     "if (slots[i]->strides[d] > FCP_MAX_FIELD) {", "if (slots[i]->strides[d] > 2u * FCP_MAX_FIELD) {",
+     "CORNER's range, which O1 gives"),
+    ("D1 looks at a copy of the op", "OPS", 0, "load.c",
+     D1_CALL, "        const fcp_op_d copy = ops[k];\n" + D1_CALL.replace("&ops[k]", "&copy"),
+     "D1 looks at one of the plan's ops"),
+    ("I1 takes the room of 4096 ops", "OPS", 0, "load.c",
+     "    load_sets sets = {\n        .v = (load_ivl *)(pl->arena + pl->ivl_off), .cap = 2u * (uint64_t)no + 2u,",
+     "    pl->n_ops = FCP_MAX_OPS;\n    load_sets sets = {\n        .v = (load_ivl *)(pl->arena + pl->ivl_off), "
+     ".cap = 2u * (uint64_t)pl->n_ops + 2u,", "I1's intervals have the room that parts_ok gives them"),
     ("I1 starts with more intervals than its room", "OPS", 0, "load.c",
      ".cap = 2u * (uint64_t)no + 2u, .count = 0};", ".cap = 2u * (uint64_t)no + 2u, .count = pl->n};",
      "I1's intervals have the room that parts_ok gives them"),
@@ -435,7 +491,34 @@ MUTANTS = [
     ("an AFFINE DST is written one element late", "SPANS", 0, "exec.c",
      "return w->indexed ? w->ix.v[q] : q;", "return w->indexed ? w->ix.v[q] : q + 1u;",
      "an AFFINE element is at its address"),
+    ("an index table's first entry is written as it is found", "SPANS", 0, "exec.c",
+     "    const uint32_t *v = (const uint32_t *)(pl->arena + pl->blob_off + e->data);\n",
+     "    const uint32_t *v = (const uint32_t *)(pl->arena + pl->blob_off + e->data);\n"
+     "    pl->arena[pl->blob_off + e->data + 3u] = 0x7F;\n",
+     "finding an op's arrays and elements changes nothing"),
+    ("OUT's first element is cleared as DST is found", "SPANS", 0, "exec.c",
+     "    const fcp_buf_d *b = &c->pl->buffers[id];\n",
+     "    c->out_re[0] = 0.0;\n    const fcp_buf_d *b = &c->pl->buffers[id];\n",
+     "finding an op's arrays and elements changes nothing"),
+    ("an address moves its slot", "SPANS", 0, "exec.c",
+     "    return s->off + v->i[0]", "    ((fcp_slot_d *)(uintptr_t)s)->off += 1u;\n    return s->off + v->i[0]",
+     "finding an address or an element changes no slot"),
     ("the root's index reaches r", "ROOTS", 0, "exec.c", "if (m >= r) {", "if (m > r) {", KEPT),
+    ("the roots are the inputs, if as many", "ROOTS", 0, "exec.c",
+     "    for (uint64_t k = 0; k < r; ++k) {\n        double sr = 0.0;",
+     "    const exec_rspan own = {.len = ak->len, .re = ak->re, .im = ak->im};\n"
+     "    roots = roots->len == own.len ? &own : roots;\n"
+     "    for (uint64_t k = 0; k < r; ++k) {\n        double sr = 0.0;", "a root is read in the table's arrays"),
+    ("a GENERIC DFT clears its first input", "ROOTS", 0, "exec.c",
+     "    for (uint64_t k = 0; k < r; ++k) {\n        double sr = 0.0;",
+     "    ak->re[0] = 0.0;\n    for (uint64_t k = 0; k < r; ++k) {\n        double sr = 0.0;",
+     "a GENERIC DFT writes nothing but stage block B"),
+    ("fcp_execute writes op 0's record", "TOP", 0, "exec.c",
+     "    const exec_ctx c = {.pl = pl,",
+     "    pl->arena[pl->ops_off + 40u] = 0xFF;\n    const exec_ctx c = {.pl = pl,",
+     "an op finds the plan and its arena as fcp_execute did"),
+    ("a call that is refused clears OUT", "TOP", 0, "exec.c",
+     "        if (p[k] % 8u != 0u) {\n", "        if (p[k] % 8u != 0u) {\n            out_re[0] = 0.0;\n", MEMORY),
     ("the stage blocks are not asked for", "TOP", 0, "exec.c",
      "work_elems < pl->exec_work_elems", "work_elems < pl->work_elems",
      "only a loaded plan with its own lengths runs"),
@@ -499,6 +582,68 @@ MUTANTS = [
     ("the scatter loop sets an outer counter", "FRAME", 2, "exec.c",
      "y.s.im[e] = res->im[k];\n", "y.s.im[e] = res->im[k];\n                        iv.i[3] = 0;\n",
      "Check that iv.i[(signed long int)3] is assignable", FRAMED, "k"),
+    ("DST takes SRC's index table, if as long", "RUN", 4, "exec.c", AUX_KIND, SWAP_IX + AUX_KIND,
+     "an entry of the slot's own table"),
+    ("so does a staged DST", "RUN", 2, "exec.c",
+     "    const uint32_t has_aux = generic || tw != 0u;\n",
+     SWAP_IX + "    const uint32_t has_aux = generic || tw != 0u;\n", "an entry of the slot's own table"),
+    ("AUX is read in SRC's arrays, if as long", "RUN", 7, "exec.c",
+     "    exec_inv iv = {{0, 0, 0, 0}};\n    for (iv.i[3] = 0; iv.i[3] < op->counts[3]; ++iv.i[3]) {\n"
+     "        for (iv.i[2] = 0; iv.i[2] < op->counts[2]; ++iv.i[2]) {\n"
+     "            for (iv.i[1] = 0; iv.i[1] < op->counts[1]; ++iv.i[1]) {\n"
+     "                for (iv.i[0] = 0; iv.i[0] < op->counts[0]; ++iv.i[0]) {\n                    switch",
+     SAME % ("a.s", "x.s", "a.s", "x.s") +
+     "    exec_inv iv = {{0, 0, 0, 0}};\n    for (iv.i[3] = 0; iv.i[3] < op->counts[3]; ++iv.i[3]) {\n"
+     "        for (iv.i[2] = 0; iv.i[2] < op->counts[2]; ++iv.i[2]) {\n"
+     "            for (iv.i[1] = 0; iv.i[1] < op->counts[1]; ++iv.i[1]) {\n"
+     "                for (iv.i[0] = 0; iv.i[0] < op->counts[0]; ++iv.i[0]) {\n                    switch",
+     "AUX's elements are in AUX's arrays"),
+    ("SRC is read in AUX's arrays, if as long", "RUN", 2, "exec.c",
+     STAGE_B, STAGE_B + SAME % ("a", "x.s", "x.s", "a"), "SRC's elements are in SRC's arrays"),
+    ("staging goes through DST's arrays, if as long", "RUN", 2, "exec.c",
+     STAGE_B, STAGE_B + SAME % ("y.s", "sa", "sa", "y.s"), "a staged element is in a stage block"),
+    ("the scatter goes to stage block B, if as long", "RUN", 2, "exec.c",
+     STAGE_B, STAGE_B + SAME % ("y.s", "sb", "y.s", "sb"), "DST's elements are in DST's arrays"),
+    ("a GENERIC DFT writes over its inputs", "RUN", 2, "exec.c",
+     "exec_generic(&sb, &sa, &a, &op->aux, r);", "exec_generic(&sa, &sa, &a, &op->aux, r);",
+     "a GENERIC DFT goes from stage block A to B, with AUX's table"),
+    ("a staged run is on stage block B", "RUN", 2, "exec.c",
+     (".yr = sa.re,", ".yi = sa.im,"), (".yr = sb.re,", ".yi = sb.im,"), "a staged run is on stage block A"),
+    ("every run starts at DST's first element", "RUN", 1, "exec.c",
+     (".yr = y.re + yo,", ".yi = y.im + yo,"), (".yr = y.re,", ".yi = y.im,"),
+     "a run writes DST's arrays, from its invocation's address"),
+    ("a run reads DST's arrays, if as long as SRC's", "RUN", 1, "exec.c",
+     (".xr = x.re + xo,", ".xi = x.im + xo,"),
+     (".xr = (x.len == y.len ? y.re : x.re) + xo,", ".xi = (x.len == y.len ? y.im : x.im) + xo,"),
+     "a run reads SRC's arrays, from its invocation's address"),
+    ("a run's twiddles are SRC, if as long", "RUN", 1, "exec.c",
+     (".ar = tw != 0u ? a.re + ao : 0,\n                    .ai = tw != 0u ? a.im + ao : 0,\n"
+      "                    .count = op->counts[0],",),
+     (".ar = tw != 0u ? (a.len == x.len ? x.re : a.re) + ao : 0,\n"
+      "                    .ai = tw != 0u ? (a.len == x.len ? x.im : a.im) + ao : 0,\n"
+      "                    .count = op->counts[0],",),
+     "a run's twiddles are AUX's table, from its invocation's address"),
+    ("an op writes the plan by way of an integer", "RUN", 4, "exec.c",
+     AUX_KIND, "    ((struct fcp_plan *)(uintptr_t)c->pl)->n_ops += 1u;\n" + AUX_KIND,
+     "an op changes nothing in the plan, itself or the call"),
+    ("an op writes into DST's index table", "RUN", 4, "exec.c",
+     AUX_KIND, "    if (y.indexed != 0u) {\n        ((uint32_t *)(uintptr_t)y.ix.v)[0] = 0;\n    }\n" + AUX_KIND,
+     "an op writes nothing to the arrays that it reads"),
+    ("an op writes to OUT, whatever its DST", "RUN", 4, "exec.c",
+     AUX_KIND, "    c->out_re[0] = 0.0;\n" + AUX_KIND, MEMORY),
+    ("an op writes a byte of the arena", "RUN", 4, "exec.c",
+     AUX_KIND, "    c->pl->arena[0] = 0;\n" + AUX_KIND, MEMORY),
+    ("an address depends on another op's stage blocks", "RUN", 4, "exec.c",
+     COPY_READS + COPY_VALUES + "const uint64_t ey = ", COPY_READS + COPY_VALUES +
+     "const uint64_t ey = (c->pl->exec_work_elems != c->pl->work_elems) + ", MEMORY),
+    ("an address depends on whether SRC has changed", "RUN", 4, "exec.c",
+     COPY_READS + COPY_VALUES + "const uint64_t ey = ",
+     COPY_READS + COPY_VALUES + "const uint64_t ey = (x.s.re[ex] < xr) + ", MEMORY),
+    ("COPY reads through a copy of SRC's arrays", "RUN", 4, "exec.c",
+     COPY_READS + COPY_VALUES + "const uint64_t ey = ",
+     COPY_READS + "                        const exec_rspan other = x.s;\n" +
+     COPY_VALUES.replace("x.s.", "other.") + "const uint64_t ey = ",
+     "the tool stops: core/exec.c: exec_elementwise has the subscripts"),
     ("ADDB takes its AUX for a table", "RUN", 7, "exec.c",
      "exec_resolve_read(c, &op->aux, aux_kind == 1u)", "exec_resolve_read(c, &op->aux, aux_kind != 0u)",
      "AUX names a COMPLEX table"),
@@ -520,6 +665,9 @@ CODELET_MUTANTS = [
      "an index of the run's own invocations and strides"),
     ("the dispatcher runs another codelet", (4, 1, 0, 0), "        fcp_dft4_fwd_in(run);",
      "        fcp_dft4_fwd_in_ip(run);", NO_BODY + "fcp_dft4_fwd_in_ip"),
+    ("a codelet clears its first input", (4, 1, 0, 0), "    for (uint64_t i = 0; i < n; ++i) {",
+     "    *(double *)(uintptr_t)xr = 0.0;\n    for (uint64_t i = 0; i < n; ++i) {",
+     "a codelet writes nothing to what it reads"),
     ("SRC is read with DST's stride", (3, 0, 0, 0), "xr[i * xs + 1 * xj]", "xr[i * xs + 1 * yj]", MEMORY),
 ]
 
@@ -546,10 +694,114 @@ def write(path, text):
         f.write(text)
 
 
+# The assumptions. proofs/cbmc/assumptions.txt has a row for each fact that a part takes for granted, with
+# what proves it. A row starts with its kind and its place:
+#   assume F N   the N-th __CPROVER_assume of the harness's function F
+#   gives F      a value or an effect that the stand-in F gives without computing it
+#   object ...   something that is an object of its own here, and part of a larger one in the core
+# and has the lines fact, by, states and when. What by says must be there:
+#   PART "text"  an assertion of the harness that holds in PART's proof
+#   tool f       a check of the source's text, by the function f below
+#   caller "text", read "text"  a sentence of docs/guarantee.md: the caller's side, or a step that is read
+#   choice       no fact: it only picks the one that a run looks at, and every one is picked in some run
+#   wider        no fact: here more can happen than in the core, or more is reported
+ROW = re.compile(r"^(assume|gives|object) +(\S.*)\n((?:  .*\n)+)", re.M)
+EVIDENCE = re.compile(r'(choice|wider)|(tool) (\w+)|(\w+) "([^"]*)"')
+FIELDS = ["fact", "by", "states", "when"]
+
+
+def functions_of(text, file):
+    """The functions of a harness, with their bodies. harness() has its part's name before it, and so has a
+    function of codelet_harness.c."""
+    codelets = file == "codelet_harness.c"
+    part, out = "codelet", []
+    for m in re.finditer(r"^#if(?:def)? (?:FCP_CBMC_PART == )?(\w+)|^(#else)|"
+                         r"^\w[\w ]*? \*?(\w+)\([^;{}]*?\)\n\{\n(.*?)^\}\n|"
+                         r"^#define (PROVE_\w+)\(V\)(.*?[^\\])\n", text, re.M | re.S):
+        if m[1] or m[2]:
+            part = "INDEX" if m[1] == "FCP_CBMC_INDEX" else "codelet" if codelets else m[1]
+        else:
+            name, body = (m[3], m[4]) if m[3] else (m[5].lower(), m[6])
+            out.append(("%s %s" % (part, name) if codelets or name == "harness" else name, body))
+    return out
+
+
+def check_table(table, harnesses, guarantee, own):
+    """What is wrong with the table of the assumptions, and the (part, text) that its rows rest on. harnesses:
+    the text of each by its file name; own: this file's text."""
+    wrong, rests, have = [], [], set()
+    texts = {f: re.sub(r'"\s*"', "", re.sub(r"\s*\\?\n\s*", " ", t)) for f, t in harnesses.items()}
+    sentences = re.sub(r"\s+", " ", re.sub(r"^> ?", "", guarantee, flags=re.M))
+    body = re.sub(r"^#.*\n", "", table, flags=re.M)
+    if ROW.sub("", body).strip():
+        wrong.append("not a row: %r" % ROW.sub("", body).strip()[:80])
+    for kind, places, lines in ROW.findall(body):
+        row = "%s %s" % (kind, places)
+        fields = re.findall(r"^  (\w+) +(.*\n(?: {4,}.*\n)*)", lines, re.M)
+        if [f for f, _ in fields] != FIELDS:
+            wrong.append("%s: its lines are not %s" % (row, ", ".join(FIELDS)))
+            continue
+        for place in [places] if kind == "object" else places.split(", "):
+            if (kind, place) in have:
+                wrong.append("%s: twice" % row)
+            have.add((kind, place))
+        by = re.sub(r"\s+", " ", fields[1][1]).strip()
+        for evidence in by.split("; "):
+            m = EVIDENCE.fullmatch(evidence)
+            if not m:
+                wrong.append("%s: %r is no evidence" % (row, evidence))
+            elif m[2]:
+                if "def %s(" % m[3] not in own:
+                    wrong.append("%s: the tool has no %s" % (row, m[3]))
+            elif m[4] in ("caller", "read"):
+                if m[5] not in sentences:
+                    wrong.append("%s: docs/guarantee.md does not say %r" % (row, m[5]))
+            elif m[4]:
+                file = "codelet_harness.c" if m[4] in ("INDEX", "codelet") else "exec_harness.c"
+                if m[4] not in EVERY or (m[5] != FRAMED and '"%s")' % m[5] not in texts[file]):
+                    wrong.append("%s: %s asserts no %r" % (row, m[4], m[5]))
+                rests.append((m[4], m[5]))
+    need = set()
+    for file, text in harnesses.items():
+        functions = functions_of(text, file)
+        found = 0
+        for name, function in functions:
+            n = function.count("__CPROVER_assume(")
+            found += n
+            need |= {("assume", "%s %d" % (name, k + 1)) for k in range(n)}
+            if re.search(r"\b(prove_\w+|fcp_codelet_run|__builtin_fma)$", name):
+                need.add(("gives", name))
+        if found != text.count("__CPROVER_assume("):
+            wrong.append("%s: an assumption is in no function" % file)
+    wrong += ["no row for: %s %s" % x for x in sorted(need - have)]
+    wrong += ["a row for nothing: %s %s" % x for x in sorted(have - need) if x[0] == "assume"]
+    return wrong, rests
+
+
+def table_job():
+    """The table as it is, and the control: five faults in it or in the harness, which must each be seen."""
+    table = read(os.path.join(PROOFS, "assumptions.txt"))
+    texts = {f: read(os.path.join(PROOFS, f)) for f in ("exec_harness.c", "codelet_harness.c")}
+    rest = (read(os.path.join(ROOT, "docs", "guarantee.md")), read(os.path.abspath(__file__)))
+    wrong, rests = check_table(table, texts, *rest)
+    first = 'OPS "an op that passes O1 to D3 meets op_ok"'
+    e, line = "exec_harness.c", "    __CPROVER_assume(plan_ok(&plan));\n"
+    faults = {
+        "a text that no part asserts": (table.replace(first, first[:-1] + '!"'), texts),
+        "an assertion that is gone": (table, {**texts, e: texts[e].replace("meets op_ok", "is fine")}),
+        "an assumption with no row": (table, {**texts, e: replaced(texts[e], line, line + line, e)}),
+        "a row for no assumption": (table.replace("assume  RUN harness 1", "assume  RUN harness 9"), texts),
+        "a stand-in with no row": (table, {**texts, e: texts[e].replace("prove_stage(", "prove_block_of(")})}
+    missed = [what for what, (a, b) in faults.items() if len(check_table(a, b, *rest)[0]) <= len(wrong)]
+    return wrong + ["the control %r is not seen" % x for x in missed], rests
+
+
 def replaced(text, old, new, what):
-    if text.count(old) != 1:
-        raise RuntimeError("%s: %r occurs %d times, not once" % (what, old, text.count(old)))
-    return text.replace(old, new)
+    for a, b in ((old, new),) if isinstance(old, str) else zip(old, new):
+        if text.count(a) != 1:
+            raise RuntimeError("%s: %r occurs %d times, not once" % (what, a, text.count(a)))
+        text = text.replace(a, b)
+    return text
 
 
 def calls(text, edits, what):
@@ -609,6 +861,35 @@ def apart_by(pattern, new, undo, old, count, text, what):
     if re.sub(undo, old, out) != text:
         raise RuntimeError("%s: the edits do not go back to the file" % what)
     return out
+
+
+ELEMENTS_OF = {"ROOTS": ["exec_generic"], "RUN": ["exec_dft_affine", "exec_dft_staged", "exec_elementwise"]}
+ELEMENTS_OF["FRAME"] = ELEMENTS_OF["RUN"]
+ELEMENTS = {"x.s": "src", "a.s": "aux", "y.s": "dst", "sa": "block", "res": "block",
+            "roots": "aux", "ak": "a", "bk": "b"}  # in core/exec.c
+
+
+def elements_apart(text, functions, strict):
+    """core/exec.c with the arrays named to the harness wherever one of the functions uses an element: an
+    x.s.re[e] is written prove_src(&x.s)->re[e]. If strict, they have no other subscript but of a counter,
+    a count or a stride."""
+    def call(m):
+        return "prove_%s(%s%s)->%s[" % (ELEMENTS[m[1]], "&" if m[2] == "." else "", m[1], m[3])
+
+    def back(m):
+        return "%s%s%s[" % (m[2], "." if m[1] else "->", m[3])
+
+    pattern = r"(?<![\w.])(%s)(\.|->)(re|im)\[" % "|".join(map(re.escape, ELEMENTS))
+    for function in functions:
+        body = re.search(r"^static \w+ %s\(.*?^\}\n" % function, text, re.M | re.S)
+        out = re.sub(pattern, call, body[0])
+        if re.sub(r"prove_\w+\((&?)([\w.]+)\)->(re|im)\[", back, out) != body[0]:
+            raise RuntimeError("core/exec.c: the elements do not go back to the file")
+        left = re.findall(r"\S*(?<!\)->re)(?<!\)->im)(?<!\.i)(?<!->counts)(?<!\.strides)\[", out)
+        if strict and left:
+            raise RuntimeError("core/exec.c: %s has the subscripts %s" % (function, left))
+        text = text[:body.start()] + out + text[body.end():]
+    return text
 
 
 def products_apart(text):
@@ -780,7 +1061,7 @@ def is_wanted(want, name, description):
 
 def verify(goto, checks, solver, d, names):
     """CBMC's verdict on the named properties, or on all of them when names is None: the failed ones as
-    (name, description), and the number that hold."""
+    (name, description), and the descriptions of those that hold."""
     command = [TOOLS["cbmc"], goto, *checks, *UNWIND, "--slice-formula", "--json-ui"]
     if names is not None:
         command += [x for name in names for x in ("--property", name)]
@@ -804,10 +1085,10 @@ def verify(goto, checks, solver, d, names):
     errors = [m["messageText"] for m in out if m.get("messageType") == "ERROR"]
     results = [p for m in out for p in m.get("result", [])]
     failed = [(p["property"], p["description"]) for p in results if p["status"] == "FAILURE"]
-    passed = sum(p["status"] == "SUCCESS" for p in results)
+    passed = [p["description"] for p in results if p["status"] == "SUCCESS"]
     # What comes after a failed check is UNKNOWN. Without a failed one, nothing may be.
-    if not failed and passed != len(results):
-        errors.append("%d properties have no verdict" % (len(results) - passed))
+    if not failed and len(passed) != len(results):
+        errors.append("%d properties have no verdict" % (len(results) - len(passed)))
     if names is not None and {p["property"] for p in results} != set(names):
         errors.append("not the properties that were asked for")
     if status != ["failure" if failed else "success"] or errors or not results:
@@ -867,6 +1148,9 @@ def prove_with_cbmc(job, tmp):
                 text = loops_apart(text, (FRAMES[job["class"]][0], job["loop"]))
             elif part in APART and APART[part][0] == file:
                 text = APART[part][1](text)
+            if part in ELEMENTS_OF and file == "exec.c":  # another mutant may add one
+                stops = mutant and job["want"].startswith(STOPS)
+                text = elements_apart(text, ELEMENTS_OF[part], strict=not mutant or stops)
             if text != source:
                 write(os.path.join(d, file), text)
         harness = "exec_harness.c"
@@ -896,7 +1180,8 @@ def prove_with_cbmc(job, tmp):
     texts = sorted({text for _, text in failed})
     if kind == "proof":
         ok = not failed
-        said = "%d properties hold" % passed if ok else "fails: " + "; ".join(texts[:6])
+        job["holds"] = {job["slice"]} if part == "FRAME" else set(passed)
+        said = "%d properties hold" % len(passed) if ok else "fails: " + "; ".join(texts[:6])
     elif kind == "reach":
         ok = texts == sorted("reach: " + x for x in job["want"])
         said = "; ".join(texts) or "nothing is reached"
@@ -956,6 +1241,14 @@ def main():
     if sum(len(jobs_of(only, side)) for side in SIDES.values()) != len(jobs_of(only, None)):
         fail("the two sides are not all the runs")
     bad, total = [], 0.0
+    wrong, rests = table_job()
+    rests = set(rests)
+    print("%-4s table  %s" % ("FAIL" if wrong else "ok", "; ".join(wrong) or
+                              "each assumption and stand-in has its row; %d assertions are named, %d of them "
+                              "with a mutant that breaks that one" %
+                              (len(rests), len(rests & {(j["part"], j["want"]) for j in jobs_of("mutant", None)}))),
+          flush=True)
+    bad += ["the table of the assumptions"] if wrong else []
     with tempfile.TemporaryDirectory(prefix="fcp-cbmc-exec.") as tmp:
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:
             futures = {pool.submit(prove, job, tmp): job for job in jobs}
@@ -970,10 +1263,15 @@ def main():
                                                     seconds), flush=True)
                 if not ok:
                     bad.append("%s %s" % (job["kind"], job["name"]))
+    for part in sorted({job["part"] for job in jobs if job["kind"] == "proof"}):
+        holds = set().union(*(job.get("holds", ()) for job in jobs if job["part"] == part))
+        gone = sorted({text for p, text in rests if p == part} - holds)
+        if gone:
+            print("FAIL table  %s's proof has no %s" % (part, "; ".join(gone)), flush=True)
+            bad.append("the table's assertions of %s" % part)
     if bad:
-        fail("%d of %d runs did not give the answer they expect: %s" % (
-            len(bad), len(jobs), "; ".join(sorted(bad))))
-    print("cbmc_exec: all %d runs as expected (%.0f s of work)" % (len(jobs), total))
+        fail("not as expected, of %d runs and the table: %s" % (len(jobs), "; ".join(sorted(bad))))
+    print("cbmc_exec: the table and all %d runs as expected (%.0f s of work)" % (len(jobs), total))
     return 0
 
 

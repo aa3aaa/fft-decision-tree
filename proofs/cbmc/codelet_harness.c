@@ -127,9 +127,18 @@ void harness(void)
     run.ar = FCP_CBMC_TW == FCP_TW_NONE ? NULL : doubles(run.alen);
     run.ai = FCP_CBMC_TW == FCP_TW_NONE ? NULL : doubles(run.alen);
     const fcp_dft_run given = run;
+    /* Any byte of an array that it reads. */
+    const uint32_t w = nondet_u32() % 4u;
+    const uint8_t *array =
+        (const uint8_t *)(w == 0u ? run.xr : (w == 1u ? run.xi : (w == 2u ? run.ar : run.ai)));
+    const uint64_t at = ((uint64_t)nondet_u32() << 32) | nondet_u32();
+    __CPROVER_assume(array == NULL || at < 8u * (w < 2u ? run.xlen : run.alen));
+    const uint8_t was = array == NULL ? 0u : array[at];
     const int ran =
         fcp_codelet_run(FCP_CBMC_RADIX, FCP_CBMC_TW, FCP_CBMC_INVERSE, FCP_CBMC_IN_PLACE, &given);
     __CPROVER_assert(ran == 1, "there is a codelet for the run");
+    __CPROVER_assert(array == NULL || array[at] == was,
+                     "a codelet writes nothing to what it reads");
     REACHED("the codelet has run");
 }
 #endif
