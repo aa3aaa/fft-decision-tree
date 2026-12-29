@@ -460,6 +460,14 @@ def percent(v, digits=1):
     return minus("%.*f" % (digits, 100 * v)) + "%"
 
 
+def bound(v):
+    """An interval's end. One that is not 0 does not read as 0, since its sign is what counts."""
+    for digits in range(1, 7):
+        if v and float("%.*f" % (digits, 100 * v)) != 0:
+            return percent(v, digits)
+    return percent(v)
+
+
 def signed(v, digits=4):
     if v is None:
         return "NA"
@@ -563,7 +571,7 @@ def gap_row(o, group, name, fit="fit 1", **more):
 
 def gap_figure(o, version):
     g = o["G"][("all", "fit 1")]
-    said = "G is %s, from %s to %s" % (percent(g["G"]), percent(g["lo"]), percent(g["hi"])) \
+    said = "G is %s, from %s to %s" % (percent(g["G"]), bound(g["lo"]), bound(g["hi"])) \
         if g["lengths"] and g["reported"] else "There is no gap to close"
     svg = Svg("How much of the gap to the best plan found does the model close?",
               "0%% is as fast as the plans of fitted operation counts (B1′-fit), 100%% as fast as "
@@ -808,7 +816,7 @@ def gap_text(o):
         return "no lengths"
     if not g["reported"]:
         return "no gap to close, %d lengths" % g["lengths"]
-    return "%s [%s, %s], %d lengths" % (percent(g["G"]), percent(g["lo"]), percent(g["hi"]),
+    return "%s [%s, %s], %d lengths" % (percent(g["G"]), bound(g["lo"]), bound(g["hi"]),
                                         g["lengths"])
 
 
@@ -817,7 +825,7 @@ def confirm_text(o):
         return o["not"].get("confirm_G", "no report")
     lo, hi, verdict = o["confirm"]
     return verdict if lo is None or hi is None else \
-        "%s: the difference from test-A is in [%s, %s]" % (verdict, percent(lo), percent(hi))
+        "%s: the difference from test-A is in [%s, %s]" % (verdict, bound(lo), bound(hi))
 
 
 def claim_text(o, pair):
@@ -856,7 +864,7 @@ def outcome_tables(o):
             each = [o["G_session"][(group, fit, "%s%d" % (letter, k))][0] for k in (1, 2, 3)]
             rows.append([name, g["lengths"],
                          percent(g["G"]) if g["reported"] else "no gap to close",
-                         "[%s, %s]" % (percent(g["lo"]), percent(g["hi"])) if g["reported"] else "",
+                         "[%s, %s]" % (bound(g["lo"]), bound(g["hi"])) if g["reported"] else "",
                          " / ".join(percent(v) for v in each)])
         s += "**G, the share of the gap closed**\n\n" + md(
             ["Lengths", "How many", "G", "Two-sided 95%",

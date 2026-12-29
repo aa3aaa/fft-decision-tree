@@ -109,7 +109,7 @@ def gap_words(o):
         return ("%s, on %d lengths: the best plan found was not shown to beat B1′-fit's by more "
                 "than the noise, so G is not reported." % (bold("there was no gap to close"),
                                                            g["lengths"]))
-    given = "95%% interval %s to %s, %d lengths" % (plot.percent(g["lo"]), plot.percent(g["hi"]),
+    given = "95%% interval %s to %s, %d lengths" % (plot.bound(g["lo"]), plot.bound(g["hi"]),
                                                     g["lengths"])
     if g["G"] <= 0:
         return ("%s: G is %s (%s), so its plans were on average no faster than B1′-fit's." %
@@ -136,7 +136,7 @@ def confirm_words(o):
     if verdict == "confirmed" and not inside:
         raise Stop("test-B's G is confirmed, and the interval of the difference leaves out 0")
     return "Its difference from test-A's G has a 95%% interval of %s to %s, which %s 0%s." % (
-        plot.percent(lo), plot.percent(hi), "contains" if inside else "does not contain",
+        plot.bound(lo), plot.bound(hi), "contains" if inside else "does not contain",
         ", so test-B confirms G" if verdict == "confirmed" else
         ". Test-B's own G is not reported, so it does not confirm G" if inside else
         ", so test-B does not confirm G")

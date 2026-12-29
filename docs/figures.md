@@ -54,7 +54,8 @@ the reports as written when `fcp_read` wrote no tables for them, and the confirm
 when E has no tables. Its test (`tests/eval_reports_test.py`) spells out the command behind each
 report, and on 27 Dec 2026 it made the null control's committed report again, byte for byte.
 
-**Then the figures and the README.** With every set opened so far, in place of the last figures:
+**Then the figures and the README.** With every set opened so far, in place of the last figures
+(`eval/open_set.py` does this and all of the above, [eval.md](eval.md) §10):
 
 ```
 rm -r results/eval/figures
