@@ -266,6 +266,10 @@ add_test(NAME eval_readme_results
 add_test(NAME eval_open_set_in_order
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_open_set_test.py
           $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
+# The outcomes worked out a second time (docs/outcomes.md section 10).
+add_test(NAME eval_recheck_agrees
+  COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tests/eval_recheck_test.py
+          $<TARGET_FILE:fcp_gate> $<TARGET_FILE:fcp_outcomes>)
 add_test(NAME eval_readme_is_current
   COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/eval/readme.py --check)
 
