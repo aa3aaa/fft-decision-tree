@@ -271,3 +271,26 @@ made-up tables, and every finding was run again before it counted.
 A second review on the same day, of evaluation mode, added four things that the prereg asks for and
 the code lacked: what an E0 that ended early calls off, the lengths left out of 𝒩_G, test-B without
 N = 8 and without deviation 10's 18 lengths, and the gate on T1 to T3.
+
+## 10. The second version
+
+`eval/recheck.py` works out the outcomes of prereg §5 and §6 again, in standard-library Python,
+from the same tables. It was written from the prereg, its deviations and these pages, and committed
+before its author had read the frozen code. `--check REPORT` compares it with a report of `fcp_gate`
+or `fcp_outcomes`, line by line: counts, names and verdicts exactly, numbers to the six digits that
+a report prints. Both draw the same resamples, so nothing is left to Monte Carlo error.
+`tests/eval_recheck_test.py` holds the two together on the fixtures, the null control and made-up
+sets, and refuses a report with any one number changed. It does not check:
+- **the tables.** `fcp_read` makes them, and both versions read the same ones;
+- **the readings** of §9 and of [gate.md](gate.md) §6. The second version follows them, so a wrong
+  one would be wrong in both.
+
+Four places where the frozen programs say less, or more, than the prereg asks. No verdict depends on
+them:
+- **The N of a group's largest regret.** §6 wants it named, and wants regret again without N ≤ 64.
+  The report names it over all N, but not on the lines of §6 above. `recheck.py` prints it.
+- **An empty 𝒩 of the gate** has zeros for its nine conditions, not NA. The verdict is "gate fail",
+  as it should be. No valid session leaves 𝒩 empty; a void attempt's own report could.
+- **An empty 𝒩_G in test-B's confirmation** has the interval 0 to 0. The verdict is right there too.
+- **An excluded length without a row** in the gate's times table is not listed. `fcp_read` always
+  writes the row.
