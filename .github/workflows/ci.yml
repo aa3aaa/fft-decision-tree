@@ -206,6 +206,8 @@ jobs:
             run: tools/cbmc_load.py --jobs 4 --lengths 224
           - part: fcp_load at every length, in parts
             run: tools/cbmc_exec.py --jobs 4 --side loader
+          - part: fcp_load's checks of the ops, in parts
+            run: tools/cbmc_exec.py --jobs 4 --side ops
           - part: fcp_execute, in parts
             run: tools/cbmc_exec.py --jobs 4 --side executor
     steps:

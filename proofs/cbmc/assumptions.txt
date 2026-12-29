@@ -1,0 +1,907 @@
+# What each part of CBMC's proof takes for granted, and what proves it.
+#
+# exec_harness.c and codelet_harness.c prove the bounds of fcp_execute in parts. This table has a
+# row for each __CPROVER_assume in them, for each value or effect that a stand-in gives without
+# computing it, for each state that a harness sets up as the core would, and for each object that is
+# one of its own in a harness and part of a larger one in the core. tools/cbmc_exec.py reads it, and
+# fails when
+#   - an assumption or a stand-in of the harnesses has no row, or a row is for none;
+#   - an assertion named here is not in the harness, or does not hold in its part's proof;
+#   - a sentence named here is not in docs/guarantee.md, or a check of the tool's own is not in it.
+# It cannot tell whether an assertion says as much as the fact next to it, or whether an object or a
+# state has no row. Those were read, row by row.
+#
+#   by  PART "text"    the assertion that proves the fact
+#       caller "text"  the caller's side of the contract: a sentence of docs/guarantee.md
+#       tool f         a check of the source's text, by the tool's function f
+#       choice         no fact: it picks the one byte, op, table or iteration that a run looks at,
+#                      before the core runs and changing nothing that it does. Each is picked in
+#                      some run
+#       wider          no fact: more can happen here than in the core, or more is reported
+#
+# A plan goes through these moments: fcp_load copies the blob, runs load_header, load_buffers,
+# load_tables and load_ops, and marks the plan. Later fcp_execute checks the call and runs the ops,
+# one after the other. "To the end" is until the last fcp_execute of the plan.
+
+# ---- PRODUCT, and the products that CORNER, ROOTS and INDEX take from it
+
+assume  PRODUCT harness 1
+  fact    the factors are at most 2^28, and one of them is at most the corner's
+  by      CORNER "PRODUCT's range";
+          ROOTS "PRODUCT's range";
+          INDEX "PRODUCT's range";
+          CORNER "a term of an address, at most the corner's"
+  states  every product of an address, a corner, a root's index or a codelet's index
+  when    at the product
+
+gives   prove_product_overflow
+  fact    a corner's product does not overflow
+  by      PRODUCT "the overflow test passes and gives the product"
+  states  factors at most 2^28
+  when    at the product
+
+gives   prove_product
+  fact    a product of an address is at most the corner's, and 0 when its counter is
+  by      PRODUCT "a product grows with its factor, from 0"
+  states  a counter at most the corner's, the same stride
+  when    at the product
+
+assume  product_below 1
+  fact    as prove_product, for CORNER and ROOTS
+  by      PRODUCT "a product grows with its factor, from 0"
+  states  a counter at most the corner's, the same stride
+  when    at the product
+
+assume  any_terms 1
+  fact    a term of a corner is at most 2^56
+  by      PRODUCT "a product is at most 2^56"
+  states  factors at most 2^28
+  when    at the product
+
+# ---- The loader's states
+
+assume  any_load 1
+  fact    the blob is at most FCP_MAX_BLOB_BYTES long
+  by      LOAD "the blob is no longer than any may be"
+  states  every call of fcp_load that gets past its first checks
+  when    as each of the four stages starts
+
+object  any_load: the layout and the context
+  fact    the arena is laid out by load_layout_for(blob_len), and no read was out of range so far
+  by      LOAD "a stage finds the layout, and the plan as the stage before left it"
+  states  every call of fcp_load that gets past its first checks
+  when    as each of the four stages starts
+
+object  any_load: the plan, apart from the arena's first bytes
+  fact    no write into those bytes is missed, and the blob's copy, the ops and the intervals lie
+          past them
+  by      PLAN "each byte of the arena is as it was";
+          TABLES "each byte of the arena but the blob's copy is as it was";
+          DECODE "decoding op k writes no byte but its record and raw_ok[k]";
+          OPS "load_ops itself writes no byte of the arena";
+          READ "a read changes nothing but the context's mark";
+          PLAN "the parts of the arena are apart, each with its room"
+  states  every blob, whether a stage passes its plan or refuses it
+  when    at the end of each stage, and in load_tables's loops. A write that a stage takes back
+          itself is not seen
+
+object  any_load: the arena, of just the bytes that its layout needs
+  fact    the caller's arena has them
+  by      LOAD "the arena is aligned, and has the bytes that its layout needs"
+  states  every call of fcp_load that gets past its first checks
+  when    as the plan is laid over it
+
+assume  any_byte 1
+  fact    none
+  by      choice
+  states  every byte of the arena
+  when    before the stage
+
+assume  any_byte_of 1
+  fact    none
+  by      choice
+  states  every byte of the object, which has one: buffers and tables are not empty
+  when    before the functions run, or as the array is given
+
+# ---- READ, and the stand-ins for the reads of the blob
+
+assume  READ harness 1
+  fact    a field is 1, 2, 4 or 8 bytes wide
+  by      PLAN "READ's widths";
+          TABLES "READ's widths";
+          DECODE "READ's widths"
+  states  every read of a stage
+  when    at the read
+
+assume  READ harness 2
+  fact    none
+  by      choice
+  states  every byte of a field
+  when    after the read
+
+object  READ harness: the arena ends with the blob's copy
+  fact    none
+  by      wider
+  states  a read past the copy leaves the object
+  when    at the read
+
+assume  any_le 1
+  fact    a field is below 2 to its width
+  by      READ "a field is below 2 to its width"
+  states  any offset, in the copy or not
+  when    at the read
+
+gives   prove_le
+  fact    a field is any number; but TABLES's one entry is the bytes at its offset, as the executor
+          reads them. A read changes nothing but the context's mark, which may be set or not
+  by      READ "a field is the copy's bytes at its offset, the lowest first";
+          SPANS "the loader read an entry as the executor does";
+          READ "a read changes nothing but the context's mark"
+  states  any offset, in the copy or not, in the layout that any_le asserts
+  when    at the read
+
+gives   prove_zero
+  fact    a run of zeros is found or not, and only the context's mark may change
+  by      READ "a read changes nothing but the context's mark"
+  states  any offset and length
+  when    at the read
+
+# ---- TABLES
+
+assume  TABLES harness 1
+  fact    the plan meets limits_ok, and each of its buffers meets buffer_ok
+  by      PLAN "a plan that passes H1 to S2 meets limits_ok";
+          PLAN "each buffer meets buffer_ok";
+          LOAD "a stage finds the layout, and the plan as the stage before left it"
+  states  every plan that load_buffers passes
+  when    as load_tables starts
+
+assume  TABLES harness 2
+  fact    the blob is a header or longer. Which entry is looked at is a choice
+  by      PLAN "its blob is a header or longer"
+  states  every plan that load_buffers passes
+  when    as load_tables starts
+
+assume  TABLES harness 3
+  fact    none
+  by      choice
+  states  every byte of the arena outside the blob's copy
+  when    before load_tables
+
+assume  prove_data 1
+  fact    none
+  by      choice
+  states  every table that T4 marks is one of the two in some run
+  when    before load_tables
+
+gives   prove_data
+  fact    it gives back what it is given
+  by      tool data_apart
+  states  every table that T4 marks
+  when    as T4 finds its data
+
+# ---- DECODE and SETS
+
+assume  DECODE harness 1
+  fact    the plan meets limits_ok, and the arena's parts are apart, with room for its ops
+  by      OPS "the ops are decoded into their part of the arena"
+  states  every plan that load_tables passes
+  when    as load_decode_ops is called
+
+gives   prove_record
+  fact    record k is where load_decode_ops writes op k
+  by      DECODE "a record is in the ops' part of the arena";
+          tool decoding_apart
+  states  every op of the plan
+  when    as it is decoded
+
+gives   prove_word
+  fact    word k of raw_ok is where load_decode_ops writes it
+  by      DECODE "a word of raw_ok is in raw_ok's part of the arena";
+          tool decoding_apart
+  states  every op of the plan
+  when    as it is decoded
+
+object  DECODE: the record of op k and its word of raw_ok
+  fact    they lie apart from each other, from those of the other ops and from the rest of the arena
+  by      DECODE "a record is in the ops' part of the arena";
+          DECODE "a word of raw_ok is in raw_ok's part of the arena";
+          PLAN "the parts of the arena are apart, each with its room"
+  states  every op of the plan
+  when    as it is decoded
+
+assume  SETS harness 1
+  fact    I1's intervals have room for 2 n_ops + 2, which is 1 to 8194
+  by      OPS "I1's intervals have the room that parts_ok gives them"
+  states  every plan that load_tables passes
+  when    at each call of load_sets_add and load_sets_covers
+
+assume  SETS harness 2
+  fact    there are no more intervals than their room
+  by      OPS "I1's intervals have the room that parts_ok gives them"
+  states  every plan that load_tables passes
+  when    at each call of load_sets_add and load_sets_covers
+
+object  SETS: the intervals
+  fact    they are the last part of the arena, where raw_ok was
+  by      OPS "I1's intervals have the room that parts_ok gives them";
+          OPS "raw_ok is read before I1 takes its room";
+          PLAN "the parts of the arena are apart, each with its room"
+  states  every plan that load_tables passes
+  when    from I1 to F1
+
+# ---- LOAD, and the stand-ins for the four stages
+
+gives   prove_plan
+  fact    the plan is laid over the arena's first bytes
+  by      LOAD "the arena is aligned, and has the bytes that its layout needs";
+          tool plan_apart
+  states  every call of fcp_load that gets past its first checks
+  when    before the blob is copied
+
+object  LOAD: the plan, apart from the arena's first bytes
+  fact    no write into those bytes is missed
+  by      LOAD "fcp_load itself writes the blob's copy, and no other byte of the arena"
+  states  every call of fcp_load
+  when    from its start to its end
+
+object  LOAD: the caller's blob, apart from the arena
+  fact    they do not overlap. The blob's bytes may change once they are copied
+  by      caller "the blob and the arena do not overlap";
+          LOAD "a stage finds the blob's copy at blob_off, and nothing else is written"
+  states  every call of fcp_load
+  when    from its start to its end
+
+assume  LOAD harness 1
+  fact    none
+  by      choice
+  states  every byte of the arena, if it has one
+  when    before fcp_load
+
+assume  any_stage 1
+  fact    the arena has room for the ops
+  by      PLAN "the arena has room for the ops";
+          TABLES "the arena's layout is as it was, with room for the ops";
+          OPS "the plan and its ops are as they were"
+  states  every plan that a stage passes
+  when    after load_buffers, load_tables and load_ops
+
+gives   prove_header
+  fact    a plan that it passes has its layout as it was, and no other byte of the arena changes. If
+          it passes none, the plan is anything at all
+  by      PLAN "H1 to H4 leave the arena, its layout and the context as they were"
+  states  every blob
+  when    after load_header
+
+gives   prove_buffers
+  fact    as prove_header
+  by      PLAN "the arena's layout is as it was";
+          PLAN "each byte of the arena is as it was";
+          PLAN "the context is as it was"
+  states  every plan that load_header passes
+  when    after load_buffers
+
+gives   prove_tables
+  fact    as prove_header, but the bytes of the blob's copy may change
+  by      TABLES "the arena's layout is as it was, with room for the ops";
+          TABLES "each byte of the arena but the blob's copy is as it was";
+          TABLES "the context is as it was"
+  states  every plan that load_buffers passes
+  when    after load_tables
+
+gives   prove_all_ops
+  fact    as prove_header
+  by      OPS "the plan and its ops are as they were";
+          DECODE "decoding op k writes no byte but its record and raw_ok[k]";
+          SETS "the intervals' room is as it was"
+  states  every plan that load_tables passes
+  when    after load_ops. fcp_load does not look at the context again
+
+# ---- OPS, and its stand-ins
+
+assume  OPS harness 1
+  fact    the plan meets plan_ok, and the arena's parts are apart, with room for its ops. Which op
+          is looked at is a choice
+  by      TABLES "the plan still meets limits_ok and buffer_ok";
+          TABLES "each table meets table_ok";
+          TABLES "the arena's layout is as it was, with room for the ops";
+          PLAN "the parts of the arena are apart, each with its room";
+          LOAD "a stage finds the layout, and the plan as the stage before left it"
+  states  every plan that load_tables passes
+  when    as load_ops starts
+
+gives   prove_first
+  fact    a loop over the ops starts at the first
+  by      tool ops_apart;
+          OPS "a loop over the ops ends after the last"
+  states  each of the twelve loops
+  when    as the loop starts
+
+gives   prove_other
+  fact    a check passes over every op but the one
+  by      choice;
+          tool ops_apart;
+          OPS "a loop over the ops leaves none out";
+          OPS "the last loop over the ops ends after the last"
+  states  every op of the plan is the one in some run
+  when    in each iteration
+
+gives   prove_ops
+  fact    ops[k] is any op, the same each time for the one. It is read once it is decoded
+  by      OPS "the ops are decoded before they are read";
+          OPS "an op that load_ops reads is one of the plan's";
+          OPS "the plan and its ops are as they were"
+  states  any fields at all, as the blob may hold them
+  when    from load_decode_ops to the end of load_ops
+
+gives   prove_raw_ok
+  fact    raw_ok[k] is any word. It is read once it is decoded, and before I1 writes there
+  by      OPS "the ops are decoded before they are read";
+          OPS "raw_ok is read before I1 takes its room";
+          OPS "raw_ok is read for one of the plan's ops"
+  states  any word at all
+  when    in O1
+
+object  OPS: the one op, and its word of raw_ok
+  fact    nothing that load_ops writes into the arena changes a decoded op
+  by      OPS "the ops are decoded once, before I1 takes raw_ok's room";
+          OPS "the plan and its ops are as they were";
+          OPS "I1's intervals have the room that parts_ok gives them";
+          SETS "the intervals' room is as it was";
+          PLAN "the parts of the arena are apart, each with its room"
+  states  every plan that load_ops passes
+  when    from load_decode_ops to the end of load_ops
+
+gives   prove_max_corner
+  fact    a slot's max corner is some number, the same each time, or it overflows. What the number
+          says of the addresses is CORNER's
+  by      OPS "the corner of the op's own elements";
+          CORNER "no address passes the corner";
+          D1 "load_d1 and load_max_corner write nothing in the op"
+  states  every op that O1 and O2 pass
+  when    in O3, A1, A2 and I1
+
+gives   prove_decode_ops
+  fact    it writes the ops' records and raw_ok, and nothing else but the context's mark
+  by      DECODE "decoding op k writes no byte but its record and raw_ok[k]";
+          DECODE "the plan is as it was"
+  states  every plan that load_tables passes
+  when    at the start of load_ops
+
+gives   prove_d1
+  fact    D1 passes the op or not, with any extent, and writes nothing else
+  by      OPS "D1 looks at one of the plan's ops";
+          D1 "load_d1 and load_max_corner write nothing in the op"
+  states  every op that O1 passes
+  when    in D1 and D2
+
+gives   prove_sets_add
+  fact    an interval is added or not, and nothing is written but the intervals and their count
+  by      SETS "the intervals' room is as it was"
+  states  any intervals
+  when    in I1
+
+assume  prove_sets_add 1
+  fact    there are no more intervals than their room
+  by      SETS "the intervals are no more than their room"
+  states  any intervals that fit before
+  when    after load_sets_add
+
+gives   prove_sets_covers
+  fact    an interval covers or not, and nothing is written but in the intervals
+  by      SETS "a look adds no interval";
+          SETS "the intervals' room is as it was"
+  states  any intervals
+  when    in I1 and F1
+
+# ---- D1
+
+assume  D1 harness 1
+  fact    none
+  by      choice
+  states  every byte of the op
+  when    before the function runs
+
+assume  D1 harness 2
+  fact    none
+  by      choice
+  states  each of the op's three slots
+  when    before load_max_corner
+
+object  D1: the op, the extent and the mark
+  fact    they are all that the two functions are given: no pointer to the plan or the arena
+  by      wider
+  states  any op at all, also one that O1 would refuse
+  when    in O3, A1, A2, I1, D1 and D2
+
+# ---- CORNER and ROOTS
+
+assume  any_field 1
+  fact    counts, strides and inners are at most 2^28
+  by      OPS "CORNER's range, which O1 gives";
+          OPS "an op that passes O1 to D3 meets op_ok"
+  states  the corner: every op that O1 passes. An address: every op of a loaded plan
+  when    as load_max_corner is called, and to the end
+
+assume  CORNER harness 1
+  fact    the counts are at least 1, and an address is of one of the op's invocations
+  by      OPS "CORNER's range, which O1 gives";
+          RUN "an address of one of the op's invocations"
+  states  every op of a loaded plan
+  when    as exec_addr is called
+
+assume  CORNER harness 2
+  fact    an invocation has at most 64 elements in a slot, and an address is of one of them
+  by      OPS "CORNER's range, which O1 gives";
+          RUN "an address of one of the invocation's elements"
+  states  every op of a loaded plan
+  when    as exec_addr is called
+
+assume  ROOTS harness 1
+  fact    the radix is 1 to 64
+  by      RUN "a GENERIC DFT's roots are in its table"
+  states  every GENERIC DFT of a loaded plan
+  when    as exec_generic is called
+
+assume  ROOTS harness 2
+  fact    the last root, at off + (r - 1) inner, is in the table
+  by      RUN "a GENERIC DFT's roots are in its table"
+  states  every GENERIC DFT of a loaded plan
+  when    as exec_generic is called
+
+object  ROOTS: the stage blocks, of r elements, and the table
+  fact    they are three arrays with these lengths, or longer ones, and block B is apart from the
+          others
+  by      RUN "the stage blocks hold an invocation";
+          RUN "the roots' arrays have their length";
+          RUN "a GENERIC DFT goes from stage block A to B, with AUX's table";
+          SPANS "a stage block lies past the plan's SCRATCH, in the work area";
+          caller "in, out, work and the arena are pairwise disjoint"
+  states  every GENERIC DFT of a loaded plan
+  when    as exec_generic is called
+
+gives   prove_aux, prove_a, prove_b
+  fact    each gives back what it is given
+  by      tool elements_apart
+  states  every element of exec_generic
+  when    at the access
+
+# ---- SPANS and TOP: a loaded plan
+
+assume  any_plan 1
+  fact    the blob is at most FCP_MAX_BLOB_BYTES long
+  by      LOAD "the blob is no longer than any may be"
+  states  every loaded plan
+  when    from fcp_load to the end
+
+assume  any_plan 2
+  fact    the arena is aligned
+  by      LOAD "the arena is aligned, and has the bytes that its layout needs"
+  states  every loaded plan
+  when    from fcp_load to the end: a plan at another address than its own is refused (next row)
+
+object  any_plan: the plan is where fcp_load laid it
+  fact    an op runs only then
+  by      TOP "an op finds the plan and its arena as fcp_execute did";
+          TOP "only a loaded plan with its own lengths runs"
+  states  every call of fcp_execute
+  when    as each op starts
+
+assume  any_plan 3
+  fact    the plan meets plan_ok, and the arena has room for its ops
+  by      TABLES "the plan still meets limits_ok and buffer_ok";
+          TABLES "each table meets table_ok";
+          TABLES "the arena's layout is as it was, with room for the ops";
+          OPS "the plan and its ops are as they were";
+          LOAD "and else as the last stage left it";
+          RUN "an op changes nothing in the plan, itself or the call";
+          caller "or the arena from load until the last execute"
+  states  every loaded plan
+  when    from fcp_load to the end
+
+object  any_plan: the layout and exec_work_elems
+  fact    the layout is load_layout_for's, and the work area holds the plan's SCRATCH, with the
+          stage blocks or without
+  by      LOAD "a stage finds the layout, and the plan as the stage before left it";
+          LOAD "and else as the last stage left it";
+          OPS "a staged op has its stage blocks in the work area"
+  states  every loaded plan
+  when    from fcp_load to the end
+
+object  any_plan: the plan, apart from the arena's first bytes
+  fact    no write into those bytes is missed
+  by      SPANS "finding an op's arrays and elements changes nothing";
+          TOP "but for its ops, fcp_execute writes nothing to the plan or its arena"
+  states  every loaded plan
+  when    during fcp_execute
+
+assume  SPANS harness 1
+  fact    the work arrays are as long as the plan needs
+  by      TOP "an op runs on the caller's arrays, which have the plan's lengths";
+          RUN "an array is one of the call's"
+  states  every call that runs an op
+  when    as an op asks for an array
+
+assume  SPANS harness 2
+  fact    the call's arrays are aligned
+  by      TOP "the arrays that an op runs on are aligned"
+  states  every call that runs an op
+  when    as an op asks for an array
+
+object  SPANS: the call's arrays
+  fact    they have the lengths that the call gives, and are apart from each other and the arena,
+          but for IN and OUT in place. Longer work arrays than 2^33 are cut there: no plan uses more
+  by      caller "the buffers have at least their declared lengths";
+          caller "in, out, work and the arena are pairwise disjoint";
+          TOP "no array that an op runs on is NULL"
+  states  every call that runs an op
+  when    during fcp_execute
+
+assume  SPANS harness 3
+  fact    the slot's buffer is one of the plan's
+  by      RUN "DST is a buffer and not IN";
+          RUN "a slot that is read names a buffer"
+  states  every op of a loaded plan
+  when    as the op asks for its array
+
+assume  SPANS harness 4
+  fact    a stage block is A or B, and is asked for only if the work area has them
+  by      RUN "a stage block is A or B";
+          RUN "an array is the one that the op's slot names";
+          OPS "a staged op has its stage blocks in the work area"
+  states  every staged op of a loaded plan
+  when    as the op asks for its stage blocks
+
+assume  SPANS harness 5
+  fact    a table's data is aligned and inside the blob's copy
+  by      TABLES "each table's data is aligned and inside the blob";
+          LOAD "and else as the last stage left it"
+  states  every table of a loaded plan
+  when    from fcp_load to the end
+
+assume  SPANS harness 6
+  fact    an entry is asked for inside the table
+  by      RUN "an entry of the slot's own table"
+  states  every INDEXED slot
+  when    as an element is found
+
+object  TOP: the call's arrays have no element
+  fact    none
+  by      wider
+  states  an element that fcp_execute itself used would be reported, for any lengths in the call
+  when    during fcp_execute, but for its ops
+
+object  TOP: the ops in the arena
+  fact    none
+  by      wider
+  states  any bytes. That each op meets op_ok is RUN's assumption
+  when    during fcp_execute
+
+gives   prove_dft_affine, prove_dft_staged, prove_elementwise
+  fact    an op writes OUT and the work area only, and says any number
+  by      RUN "an op changes nothing in the plan, itself or the call";
+          RUN "an op writes nothing to the arrays that it reads";
+          RUN "DST's elements are in DST's arrays";
+          RUN "a staged element is in a stage block";
+          FRAME "what a loop writes";
+          caller "in, out, work and the arena are pairwise disjoint"
+  states  every op of a loaded plan
+  when    during the op
+
+# ---- RUN and FRAME: one op
+
+assume  RUN harness 1
+  fact    the plan meets plan_ok
+  by      TABLES "the plan still meets limits_ok and buffer_ok";
+          TABLES "each table meets table_ok";
+          OPS "the plan and its ops are as they were";
+          LOAD "and else as the last stage left it";
+          TOP "an op finds the plan and its arena as fcp_execute did";
+          RUN "an op changes nothing in the plan, itself or the call";
+          caller "or the arena from load until the last execute"
+  states  every loaded plan
+  when    as each op starts
+
+assume  RUN harness 2
+  fact    a corner is below 2^59, and a term of it at most 2^56
+  by      CORNER "no corner overflows";
+          PRODUCT "a product is at most 2^56"
+  states  every op of a loaded plan
+  when    to the end: they are numbers of the op
+
+object  RUN harness: batch and inner
+  fact    they are the terms (counts[0] - 1) strides[0] and (e - 1) inner of the slot's corner, which
+          CORNER adds to an address and INDEX takes for a run's last index
+  by      CORNER "a term of the corner";
+          CORNER "nor do dimension 0's other invocations";
+          RUN "the run's fields are within O1's caps";
+          RUN "a run has room in DST";
+          RUN "a run has room in SRC";
+          RUN "a run has room in its twiddles"
+  states  every op of a loaded plan
+  when    to the end: they are numbers of the op
+
+assume  RUN harness 3
+  fact    the op meets op_ok, with the corners that O3 compared
+  by      OPS "an op that passes O1 to D3 meets op_ok";
+          OPS "no corner of an accepted op overflows";
+          TOP "an op that runs is one of the plan's";
+          TOP "an op finds the plan and its arena as fcp_execute did";
+          RUN "an op changes nothing in the plan, itself or the call";
+          caller "or the arena from load until the last execute"
+  states  every op of a loaded plan
+  when    as it starts
+
+assume  RUN harness 4
+  fact    the op is of the kind that the run is for, and there are six
+  by      OPS "RUN's six kinds are all there are";
+          TOP "an op goes to the function for its kind"
+  states  every op of a loaded plan
+  when    as it starts
+
+assume  RUN harness 5
+  fact    the elements at the slot's offset are within the corner
+  by      CORNER "nor do the elements at the slot's offset"
+  states  every AUX of a loaded plan
+  when    to the end: they are numbers of the op
+
+assume  RUN harness 6
+  fact    the work arrays are as long as the plan needs
+  by      TOP "an op runs on the caller's arrays, which have the plan's lengths"
+  states  every call that runs an op
+  when    as the op starts
+
+object  RUN harness: exec_work_elems
+  fact    a staged op has its stage blocks in the work area. Another op may have them there or not
+  by      OPS "a staged op has its stage blocks in the work area"
+  states  every op of a loaded plan
+  when    from fcp_load to the end
+
+object  RUN: the op and the plan, apart from the arena, which is at any address at all
+  fact    no write into the op or the plan is missed, and one into the arena by the plan's own
+          pointer is reported, as the pointer is to nothing that is there
+  by      RUN "an op changes nothing in the plan, itself or the call";
+          wider
+  states  every op of a loaded plan
+  when    during the op
+
+object  RUN: the call's arrays have no element
+  fact    none
+  by      wider
+  states  an access by the call's own pointers, and not by an array that the op asked for, is
+          reported
+  when    during the op
+
+object  RUN: each array that an op asks for
+  fact    DST, SRC and AUX may be in one buffer, and a table is in the arena. Nothing rests on their
+          being apart: what is read of a buffer or a COMPLEX table is any number at each access. An
+          index table and the op itself do not change, as an op writes only OUT and the work area
+  by      RUN "an op writes nothing to the arrays that it reads";
+          RUN "DST's elements are in DST's arrays";
+          RUN "a staged element is in a stage block";
+          FRAME "what a loop writes";
+          caller "in, out, work and the arena are pairwise disjoint"
+  states  every op of a loaded plan
+  when    during the op
+
+gives   prove_any
+  fact    one iteration of any number, from any state that the ones before can leave: the counters
+          of the loops inside it, DST's arrays and the stage blocks hold any values
+  by      FRAME "what a loop writes";
+          tool loops_apart;
+          RUN "DST's arrays are found before the loops";
+          RUN "the stage blocks are found before the loops"
+  states  every loop of the three functions
+  when    as the iteration starts
+
+gives   prove_addr
+  fact    an address is some number, at most the corner, and nothing is written
+  by      CORNER "no address passes the corner";
+          SPANS "finding an address or an element changes no slot"
+  states  every invocation and element of an op that meets op_ok
+  when    at the call
+
+assume  prove_addr 1
+  fact    an address is at most the corner
+  by      CORNER "no address passes the corner"
+  states  every invocation and element
+  when    at the call
+
+assume  prove_addr 2
+  fact    from an invocation's first element, the others are within the corner too
+  by      CORNER "nor do the invocation's other elements"
+  states  every invocation
+  when    at the call
+
+assume  prove_addr 3
+  fact    from the first invocation of dimension 0, the others are within the corner too
+  by      CORNER "nor do dimension 0's other invocations"
+  states  every i1, i2 and i3
+  when    at the call
+
+gives   prove_write_span
+  fact    DST's arrays are the buffer's, with its length
+  by      SPANS "a DST's array is its buffer";
+          SPANS "finding an op's arrays and elements changes nothing";
+          RUN "an array is the one that the op's slot names";
+          RUN "DST's elements are in DST's arrays";
+          RUN "a run writes DST's arrays, from its invocation's address"
+  states  every op of a loaded plan
+  when    as they are asked for, and at each element that is written
+
+gives   prove_read_span
+  fact    the arrays of a slot that is read are the buffer's, with its length
+  by      SPANS "a SRC's array is its buffer";
+          SPANS "finding an op's arrays and elements changes nothing";
+          RUN "an array is the one that the op's slot names";
+          RUN "SRC's elements are in SRC's arrays";
+          RUN "AUX's elements are in AUX's arrays";
+          RUN "a run reads SRC's arrays, from its invocation's address"
+  states  every op of a loaded plan
+  when    as they are asked for, and at each element that is read
+
+gives   prove_table_span
+  fact    a COMPLEX table's arrays are its data, with its length
+  by      SPANS "a COMPLEX table's arrays are its data";
+          SPANS "finding an op's arrays and elements changes nothing";
+          RUN "an array is the one that the op's slot names";
+          RUN "AUX's elements are in AUX's arrays";
+          RUN "a run's twiddles are AUX's table, from its invocation's address"
+  states  every op of a loaded plan
+  when    as they are asked for, and at each element that is read
+
+gives   prove_index_span
+  fact    an INDEX_U32 table's array is its data, with its length
+  by      SPANS "an INDEX_U32 table's array is its data";
+          SPANS "finding an op's arrays and elements changes nothing";
+          RUN "an array is the one that the op's slot names";
+          RUN "an entry of the slot's own table"
+  states  every INDEXED slot
+  when    as it is asked for, and at each entry that is read
+
+gives   prove_stage
+  fact    the stage blocks are two arrays of 64 elements in the work area, past the plan's SCRATCH
+  by      SPANS "a stage block lies past the plan's SCRATCH, in the work area";
+          SPANS "finding an op's arrays and elements changes nothing";
+          RUN "a staged element is in a stage block";
+          RUN "a staged run is on stage block A"
+  states  every staged op
+  when    as they are asked for, and at each element
+
+gives   prove_elem_r, prove_elem_w
+  fact    an AFFINE element is at its address, an INDEXED one where the table's entry says, and
+          nothing is written
+  by      SPANS "an AFFINE element is at its address";
+          SPANS "an INDEXED element is the table's entry";
+          SPANS "finding an address or an element changes no slot";
+          SPANS "nor does finding one in a table";
+          RUN "INDEXED exactly when the slot is"
+  states  every slot, and every entry of its table
+  when    as the element is found
+
+assume  any_elem 1
+  fact    an entry is below its table's bound
+  by      TABLES "each index entry is below its bound";
+          DECODE "decoding op k writes no byte but its record and raw_ok[k]";
+          OPS "the plan and its ops are as they were";
+          RUN "an op writes nothing to the arrays that it reads";
+          FRAME "what a loop writes";
+          caller "or the arena from load until the last execute"
+  states  every entry of every index table of a loaded plan
+  when    from load_tables to the end
+
+gives   prove_dst, prove_src, prove_block
+  fact    each gives back the arrays that it is given (so does prove_aux, above). What SRC and AUX
+          hold is any number at each access
+  by      wider;
+          tool elements_apart
+  states  every element of the three functions
+  when    at the access
+
+gives   prove_generic
+  fact    a GENERIC DFT of one invocation writes stage block B, and nothing else
+  by      ROOTS "a GENERIC DFT writes nothing but stage block B";
+          ROOTS "a root is read in the table's arrays";
+          ROOTS "an input is read in stage block A";
+          ROOTS "an output is written in stage block B"
+  states  every GENERIC DFT of a loaded plan
+  when    at the call
+
+gives   fcp_codelet_run
+  fact    a codelet runs, writes DST's arrays, and nothing else
+  by      codelet "there is a codelet for the run";
+          codelet "a codelet writes nothing to what it reads";
+          tool codelet_loops_apart
+  states  each of the 84 codelets, on a run with room
+  when    at the call
+
+# ---- INDEX and the codelets
+
+assume  codelet any_field 1
+  fact    the run's count and strides are at most 2^28
+  by      RUN "the run's fields are within O1's caps"
+  states  every run
+  when    as the codelet is called
+
+object  codelet harness: the run's arrays
+  fact    each has the run's length for its slot, and one that the codelet has no business with is
+          NULL
+  by      RUN "DST's arrays have the run's length";
+          RUN "SRC's arrays have the run's length";
+          RUN "the twiddles' arrays have the run's length"
+  states  every run
+  when    as the codelet is called
+
+assume  codelet harness 1
+  fact    the run has at least one invocation
+  by      RUN "the run's fields are within O1's caps"
+  states  every run
+  when    as the codelet is called
+
+assume  codelet harness 2
+  fact    none
+  by      choice
+  states  every byte of the arrays that the codelet reads
+  when    before the codelet
+
+assume  INDEX harness 1
+  fact    a run has at least one invocation, and its radix is at most 16
+  by      RUN "the run's fields are within O1's caps";
+          RUN "the run is one of the 84 that codelet_harness.c proves"
+  states  every run
+  when    as the codelet is called
+
+assume  INDEX harness 2
+  fact    a term is at most 2^56
+  by      PRODUCT "a product is at most 2^56"
+  states  factors at most 2^28
+  when    at the product
+
+assume  INDEX harness 3
+  fact    the run has room: its last index is below the length
+  by      RUN "a run has room in DST";
+          RUN "a run has room in SRC";
+          RUN "a run has room in its twiddles";
+          RUN "a staged run has room in the stage block";
+          RUN "a staged run has room in its twiddles"
+  states  every run, for each slot that it uses
+  when    as the codelet is called
+
+assume  INDEX harness 4
+  fact    an index is of one of the run's invocations and of one of its elements
+  by      codelet "an index of the run's own invocations and strides"
+  states  every index of the 84 codelets
+  when    at the access
+
+assume  INDEX product_below 1
+  fact    a product is at most the one of the last index
+  by      PRODUCT "a product grows with its factor, from 0"
+  states  a counter at most the last, the same stride
+  when    at the product
+
+gives   codelet prove_index
+  fact    an index is some number below its slot's length
+  by      INDEX "an index of a run with room is below the length";
+          tool indices_apart
+  states  every index of the 84 codelets
+  when    at the access
+
+assume  codelet prove_index 1
+  fact    an index is below its slot's length
+  by      INDEX "an index of a run with room is below the length"
+  states  every run with room
+  when    at the access
+
+gives   codelet prove_any
+  fact    one iteration of any number, with any values in DST's arrays, which is all that an
+          iteration writes
+  by      tool codelet_loops_apart
+  states  every loop of the 84 codelets
+  when    as the iteration starts
+
+gives   codelet __builtin_fma
+  fact    it gives any number: no index rests on one
+  by      wider;
+          tool indices_apart
+  states  every codelet
+  when    at the call

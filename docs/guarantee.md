@@ -143,28 +143,27 @@ Each part in more detail:
 > has no signed overflow, undefined shift or division by zero.
 
 The first assumes that the blob and the arena have the lengths that the caller gives and lie apart.
-The second assumes that the caller keeps the contract above and that the work arrays have at most
-2^32 elements each, and three of its steps are read in the source. No solver takes either in one go,
-so they are in parts. Each part runs real functions of the core, and proves that every access they
-make is inside its object. Where one of them calls a function that another part is about, a stand-in
+The second assumes that the caller keeps the contract above. No solver takes either in one go, so
+they are in parts. Each part runs real functions of the core, and proves that every access they make
+is inside its object. Where one of them calls a function that another part is about, a stand-in
 checks what the function needs and returns any value that the other part proves it can return.
 
 | Part | What it runs | What it proves |
 |---|---|---|
 | PRODUCT | C's 64-bit product | for i ≤ m ≤ 2^28 and s ≤ 2^28, m·s does not overflow and i·s ≤ m·s |
-| LOAD | `fcp_load`, with any arguments that the contract allows, or NULL, or a misaligned or short arena | it reads the blob inside its length and copies it to its place in the arena, and itself writes no other byte there but the plan, and none of the blob; it touches an arena only if it is aligned and has the size that its layout needs; it calls the four functions of PLAN, TABLES and OPS in order, each on the plan as the one before left it, and gives and marks the plan only when each has passed it |
-| READ | `load_le`, `load_zero` | a read of the blob's copy stays in it, at any offset, and changes nothing but the mark that a field was out of range |
+| LOAD | `fcp_load`, with any arguments that the contract allows, or NULL, or a misaligned or short arena | it reads the blob inside its length and copies it to its place in the arena, and itself writes no other byte there but the plan, and none of the blob, whatever others do to the blob after that; it touches an arena only if it is aligned and has the size that its layout needs; it calls the four functions of PLAN, TABLES and OPS in order, each on the plan as the one before left it, and gives and marks the plan only when each has passed it |
+| READ | `load_le`, `load_zero` | a read of the blob's copy stays in it, at any offset, gives the bytes there, and changes nothing but the mark that a field was out of range |
 | PLAN | `load_header`, `load_buffers` | H3, S1 and B1's lengths hold of an accepted plan: every buffer has its length in the caller's arrays; the parts of the arena are apart, each with room for what the loader puts there, and these two functions write nothing in it but the plan |
 | TABLES | `load_tables` | what the executor needs of T1 to T3 holds of every table: it is COMPLEX or INDEX_U32 and not empty, its data is aligned and in the blob, and every index entry is below its bound, also after T4 has put its marks in and taken them out; nothing in the arena changes but the plan and the blob's copy, and what PLAN proves still holds |
-| DECODE | `load_decode_ops`, for any number of ops | op k goes into record k and `raw_ok[k]`, each in its own part of the arena, and nothing else is written there or in the plan |
+| DECODE | `load_decode_ops`, for any number of ops | it writes only the ops' records and `raw_ok`, each in its own part of the arena. That a record holds its op's fields is not proven, and nothing here needs it |
 | SETS | `load_sets_add`, `load_sets_covers` | from any intervals that fit their room, they stay in it, and the intervals still fit |
 | D1 | `load_d1`, `load_max_corner`, on any op | they read the op and nothing past it, sort inside their own arrays, and write only their result |
-| OPS | `load_ops`, for any op of a plan of up to 4096 | the ops are decoded before they are checked, no check leaves out an op, and what the executor needs of O1 to O4 and D3 holds of every accepted op: its opcode, radix and flags are a kind that the format has, its counts and strides are at most 2^28, each slot names a buffer or a table of the right kind, each max corner is below that length, an INDEXED target is as long as the table's bound, and DST is not IN; I1's intervals get the part of the arena that PLAN gives them, once `raw_ok`, which was there, is read; the ops and the rest of the plan stay as they were |
+| OPS | `load_ops`, for any op of a plan of up to 4096 | the ops are decoded once, before the first is read; no check leaves out an op, and what the executor needs of O1 to O4 and D3 holds of every accepted op: its opcode, radix and flags are a kind that the format has, its counts and strides are at most 2^28, each slot names a buffer or a table of the right kind, each max corner is below that length, an INDEXED target is as long as the table's bound, and DST is not IN; I1's intervals get the part of the arena that PLAN gives them, once `raw_ok`, which was there, is read; the ops and the rest of the plan stay as they were |
 | CORNER | `load_max_corner`, `exec_addr` | no address of an invocation is above the max corner that O3 compares with the length |
-| SPANS | the functions that give an op its arrays and elements | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length; an AFFINE element is at its address, and an INDEXED one where the table's entry says |
-| ROOTS | `exec_generic` | every root it reads is in the table |
-| TOP | `fcp_execute`, with any number of ops | it runs only on a loaded plan, on aligned arrays of the plan's lengths, and only the plan's ops, each by the function for its kind |
-| RUN | `exec_dft_affine`, `exec_dft_staged` and `exec_elementwise` on an accepted op, for each of the six kinds | every array is the one that the slot names, every element is in its array, and every codelet gets arrays with room for its run |
+| SPANS | the functions that give an op its arrays and elements | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length; an AFFINE element is at its address, and an INDEXED one where the table's entry says; finding them changes nothing |
+| ROOTS | `exec_generic` | every root it reads is in the table, and it writes only stage block B |
+| TOP | `fcp_execute`, with any number of ops | it runs only on a loaded plan, on aligned arrays of the plan's lengths, and only the plan's ops, each by the function for its kind; but for them it writes nothing to the plan or the arena |
+| RUN | `exec_dft_affine`, `exec_dft_staged` and `exec_elementwise` on an accepted op, for each of the six kinds | at each element, the array is the one that the slot names, or a stage block, and the element is in it; every codelet gets these arrays, with room for its run; the op changes nothing in the plan, the arena, itself or an array that it reads |
 | FRAME | the same three functions, one loop at a time | an iteration of a loop writes only the counters of the loops inside it, DST's arrays and the stage blocks, so RUN can take one iteration for all |
 | INDEX | the form that every index in the codelets has | below the length, for a run with room |
 | codelets | each of the 84, through the dispatcher | it uses only such indices, each with the right slot's array and strides |
@@ -174,20 +173,13 @@ CBMC's coverage of the code: each line of these 32 functions runs in some part, 
 never run, each the return after a test whether a product that fits 64 bits overflows. So no
 stand-in and no assumption hides a line of the loader.
 
-Three steps are read in the source, not proven. All are about the executor:
-
-- an INDEXED slot takes its entries from its own index table. RUN compares only the table's length;
-- outside its loops it writes nothing to the plan or the arena, and neither do its functions that a
-  stand-in replaces. The plan and the op are `const` everywhere, and the build refuses a plain cast
-  that drops it (`-Wcast-qual -Werror`). It would accept a write to the arena's bytes, which the
-  plan points to without `const`, and a cast by way of an integer. For the loader's functions a part
-  proves what they write;
-- a running op does not change the plan, its ops or its tables: FRAME proves that its loops write
-  only DST's arrays and the stage blocks, outside them it writes nothing (the step above), and by
-  the contract these arrays are apart from the arena.
-
-Reading shows that each holds of this core. The tool would not notice a change of the core that
-broke one of them. What else the proof leaves out is in [known-gaps.md](known-gaps.md).
+What a part takes for granted, another part must prove. `proofs/cbmc/assumptions.txt` has a row for
+each assumption and each stand-in, and for each object that is one of its own there and part of a
+larger one in the core: what the fact is, which assertion proves it, for which states, and when. The
+tool checks that no assumption or stand-in is without its row, and that every assertion named holds
+when its part's proof runs. A control shows that each assertion of the harnesses is reached, so none
+holds for want of a case. That an assertion says as much as the fact beside it was read. What else
+the proof leaves out is in [known-gaps.md](known-gaps.md).
 
 ## The 23 rules
 
