@@ -186,13 +186,26 @@ jobs:
           # The same configured build: the tool builds the planner again with its bugs behind switches.
           python3 -I tools/planner_bugs.py build/ci-linux --jobs 4
 
-  # CBMC's bounded proof of fcp_load, with its controls. The release package, pinned by its digest:
-  # Ubuntu's own cbmc is several major versions older than the one the proof was written against.
-  cbmc:
+  # CBMC's proofs of fcp_load and fcp_execute, with their controls, in parts that run side by side:
+  # the loader's alone took 14 minutes in one job. The job cbmc below, the required check, needs all.
+  # The release package of CBMC, pinned by its digest: Ubuntu's own is several major versions older
+  # than the one the proofs were written against.
+  cbmc-part:
+    name: cbmc (${{ matrix.part }})
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.results_only != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: fcp_load below 224 bytes
+            run: tools/cbmc_load.py --jobs 4 --lengths 0-223 --only proof
+          - part: fcp_load at 224 bytes, controls
+            run: tools/cbmc_load.py --jobs 4 --lengths 224
+          - part: fcp_execute
+            run: tools/cbmc_exec.py --jobs 4
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Toolchain
@@ -205,8 +218,27 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y -qq clang-18 ./cbmc.deb
           cbmc --version
-      - name: Bounded proof of fcp_load
-        run: CC=clang-18 python3 -I tools/cbmc_load.py --jobs 4
+      - name: z3, as in the lint job
+        if: ${{ matrix.part == 'fcp_execute' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          grep '^z3-solver==' tools/ci-requirements.txt > "$RUNNER_TEMP/z3.txt"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes -r "$RUNNER_TEMP/z3.txt"
+          echo "Z3=$RUNNER_TEMP/venv/bin/z3" >> "$GITHUB_ENV"
+      - name: ${{ matrix.part }}
+        run: CC=clang-18 python3 -I ${{ matrix.run }}
+
+  # Fails unless every part ran and passed: also when one was cancelled or never started.
+  cbmc:
+    needs: [scope, cbmc-part]
+    if: ${{ always() && needs.scope.outputs.results_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part of CBMC's proofs has passed
+        env:
+          RESULT: ${{ needs.cbmc-part.result }}
+        run: test "$RESULT" = success
 
   # M2's exit criterion in full, and core/corner.h at 12 bits on every input of one term: the label
   # exit-full, which no other job runs. On demand only, with the input exit_full: a tag starts nothing,
