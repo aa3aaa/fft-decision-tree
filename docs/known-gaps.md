@@ -333,8 +333,14 @@ does not show:
   checks that every assumption has its proof. The first version of the harness lacked some, such as
   that no array is NULL, and an independent review found more. Each now has its assertion and a
   mutant.
-- **One step is read, not proven**: a running op does not change the arena. It writes only DST's
-  arrays and the work area, which FRAME proves, and the contract keeps these apart from the arena.
+- **Two steps are read, not proven.** One is that the executor writes nothing to the plan or the op
+  outside its loops, and that no function which a stand-in replaces writes more than the stand-in.
+  For `load_le`, `load_zero`, `load_decode_ops`, `load_sets_add`, `load_sets_covers` and the four
+  stages of the loader, READ, DECODE, SETS, PLAN, TABLES and OPS prove it. The others get the plan
+  and the op as `const`, and `-Wcast-qual -Werror` sees to it: each of four planted writes to the
+  plan, the op or the counters needs a cast that the build refuses. The other step is that a running
+  op does not change the arena: FRAME proves that its loops write only DST's arrays and the stage
+  blocks, and the contract keeps these apart from the arena.
 - **Parts of the arena are objects of their own.** The arena as one array of bytes, with the plan
   and the ops in it, does not fit in memory. So the plan is an object apart from the arena, and so
   are the record and the word of `raw_ok` that DECODE writes, the op that OPS reads, and the
@@ -348,8 +354,11 @@ does not show:
 - **One op, or one table, stands for each.** OPS takes any op of the plan, chosen before `load_ops`
   runs. The loops over the ops have invariants that CBMC proves, from the first op to the last, and
   O1 to W1 pass over every op but the one. The choice changes nothing that the loader does, so what
-  holds of the one holds of each. TABLES does the same for the tables that T4 marks. That argument
-  is the harness's, not CBMC's.
+  holds of the one holds of each. That argument is the harness's, not CBMC's. It needs that an
+  iteration returns an error or goes on to the next op, and never ends the loop early or passes over
+  an op. CBMC proves that in the iteration of the one; an earlier version did not, and a second
+  review found it. TABLES does the same for the tables that T4 marks. It does not show that T4 looks
+  at every table, and nothing here needs T4's result.
 - **Initialisation, aliasing and the rest of the guarantee.** CBMC gives any value to an element
   that nothing wrote, and does not report the read, so G1's "already written" is not in the proof.
   Nor are `restrict`, the order of reads and writes that A1 is about, termination, G3 or G4.
@@ -358,7 +367,8 @@ does not show:
 - **In RUN and the codelets a loop is one iteration, of any number.** Before it, the harness gives
   any value to all that an earlier iteration may have written. For the functions that run an op,
   FRAME proves what that is. For the codelets the tool reads it from the text: each statement of
-  their loops sets a new `const double` or an element of DST, or the tool stops. All other loops are
+  their loops sets a new `const double` or an element of DST, from elements and constants, with no
+  call but `__builtin_fma`, or the tool stops. All other loops are
   unrolled in full or have an invariant, and CBMC proves both. An earlier version used
   `goto-instrument --havoc-loops`, which skips what is written through a pointer in a struct. A
   review found that, and the mutant "an index depends on what a loop wrote" now looks for it.
@@ -376,9 +386,10 @@ does not show:
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 55 of the loader and the executor and 4 of the codelets. Each
-  shows that a kind of property can fail, not that every bug of its kind would be found. The tool
-  has no self-tests. An edit that does not fit the file, or a loop that it does not know, stops it.
+- **The mutants are chosen by hand**: 64 of the loader and the executor and 5 of the codelets. Each
+  shows that a kind of property can fail, not that every bug of its kind would be found. An
+  edit that does not fit the file, or a loop that the tool does not know, stops it. The tool has no
+  self-tests, but one of the codelets' mutants shows that its check of their text stops it.
 
 ## The M1 review (27 Nov 2026)
 

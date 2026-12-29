@@ -123,7 +123,7 @@ Each part in more detail:
 ### CBMC's proof of the executor
 
 `tools/cbmc_exec.py` proves this about the C code of `core/exec.c` and `core/codelets/codelets.c`,
-in parts that are fitted together by hand, with one step read in the source:
+in parts that are fitted together by hand, with two steps read in the source:
 
 > For every plan that the loader's checks accept, with any counts, strides, lengths, tables and
 > number of ops within the format's limits, every element that `fcp_execute` reads or writes is
@@ -139,12 +139,12 @@ function needs and returns any value that the other part proves it can return.
 |---|---|---|
 | PRODUCT | C's 64-bit product | for i ≤ m ≤ 2^28 and s ≤ 2^28, m·s does not overflow and i·s ≤ m·s |
 | LOAD | `fcp_load`, with any arguments that the contract allows, or NULL, or a misaligned or short arena | it copies the blob to its place in the arena and itself writes no other byte there but the plan; it calls the four functions of PLAN, TABLES and OPS in order, each on the plan as the one before left it, and gives and marks the plan only when each has passed it |
-| READ | `load_le`, `load_zero` | a read of the blob's copy stays in it, at any offset |
+| READ | `load_le`, `load_zero` | a read of the blob's copy stays in it, at any offset, and changes nothing but the mark that a field was out of range |
 | PLAN | `load_header`, `load_buffers` | H3, S1 and B1's lengths hold of an accepted plan: every buffer has its length in the caller's arrays; the parts of the arena are apart, each with room for what the loader puts there, and these two functions write nothing in it but the plan |
 | TABLES | `load_tables` | what the executor needs of T1 to T3 holds of every table: it is COMPLEX or INDEX_U32 and not empty, its data is aligned and in the blob, and every index entry is below its bound, also after T4 has put its marks in and taken them out; nothing in the arena changes but the plan and the blob's copy, and what PLAN proves still holds |
 | DECODE | `load_decode_ops`, for any number of ops | op k goes into record k and `raw_ok[k]`, each in its own part of the arena, and nothing else is written there or in the plan |
 | SETS | `load_sets_add`, `load_sets_covers` | from any intervals that fit their room, they stay in it, and the intervals still fit |
-| OPS | `load_ops`, for any op of a plan of up to 4096 | what the executor needs of O1 to O4 and D3 holds of every accepted op: its opcode, radix and flags are a kind that the format has, its counts and strides are at most 2^28, each slot names a buffer or a table of the right kind, each max corner is below that length, an INDEXED target is as long as the table's bound, and DST is not IN; I1's intervals get the part of the arena that PLAN gives them, once `raw_ok`, which was there, is read; the ops and the rest of the plan stay as they were |
+| OPS | `load_ops`, for any op of a plan of up to 4096 | no check leaves out an op, and what the executor needs of O1 to O4 and D3 holds of every accepted op: its opcode, radix and flags are a kind that the format has, its counts and strides are at most 2^28, each slot names a buffer or a table of the right kind, each max corner is below that length, an INDEXED target is as long as the table's bound, and DST is not IN; I1's intervals get the part of the arena that PLAN gives them, once `raw_ok`, which was there, is read; the ops and the rest of the plan stay as they were |
 | CORNER | `load_max_corner`, `exec_addr` | no address of an invocation is above the max corner that O3 compares with the length |
 | SPANS | the functions that give an op its arrays and elements | each array is the buffer, the table's data in the arena or the stage block that it should be, with its length; an AFFINE element is at its address, and an INDEXED one where the table's entry says |
 | ROOTS | `exec_generic` | every root it reads is in the table |
@@ -154,9 +154,15 @@ function needs and returns any value that the other part proves it can return.
 | INDEX | the form that every index in the codelets has | below the length, for a run with room |
 | codelets | each of the 84, through the dispatcher | it uses only such indices, each with the right slot's array and strides |
 
-One step is read in the source, not proven: a running op does not change the plan, its ops or its
-tables. FRAME proves that it writes only DST's arrays and the work area, and by the contract these
-are apart from the arena.
+Two steps are read in the source, not proven:
+
+- outside its loops the executor writes nothing to the plan or the op, and neither do the functions
+  that a stand-in replaces: its own, and `load_max_corner` and `load_d1` of the loader. They all get
+  the plan and the op as `const`, and the build refuses a cast that drops it (`-Wcast-qual
+  -Werror`). For the loader's other functions a part proves what they write;
+- a running op does not change the plan, its ops or its tables: FRAME proves that its loops write
+  only DST's arrays and the stage blocks, outside them it writes nothing (the step above), and by
+  the contract these arrays are apart from the arena.
 
 What else the proof leaves out is in [known-gaps.md](known-gaps.md).
 

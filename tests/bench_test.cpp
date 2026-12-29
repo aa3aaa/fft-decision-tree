@@ -195,10 +195,17 @@ TEST(Harness, ProbeFindsThePowerOfTwoBatch)
 {
     volatile double x = 1.0;
     instance inst{spin, const_cast<double *>(&x), {}};
-    std::uint64_t m = probe_m(inst, 100e3);
-    ASSERT_NE(m, 0u);
-    EXPECT_EQ(m & (m - 1), 0u);
-    EXPECT_GE(ticks_to_ns(time_batch(inst, m).ticks), 0.5 * 100e3); // generous: CI machines vary
+    // The probe stops at the first batch that takes long enough, so an interruption can make it
+    // stop early. One try of five has to be free of that; a probe that stops too early fails them
+    // all.
+    double best_ns = 0;
+    for (int i = 0; i < 5 && best_ns < 0.5 * 100e3; ++i) {
+        std::uint64_t m = probe_m(inst, 100e3);
+        ASSERT_NE(m, 0u);
+        EXPECT_EQ(m & (m - 1), 0u);
+        best_ns = std::max(best_ns, ticks_to_ns(time_batch(inst, m).ticks));
+    }
+    EXPECT_GE(best_ns, 0.5 * 100e3); // generous: CI machines vary
 }
 
 } // namespace

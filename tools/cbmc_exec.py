@@ -17,7 +17,8 @@ gives back the file:
     prove_record(ops, k) and prove_word(raw_ok, k)[0];
   - in LOAD, the plan that fcp_load lays over the arena is named to the harness, by prove_plan(a);
   - in OPS, ops[k] and raw_ok[k] are written prove_ops(ops, k)[0] and prove_raw_ok(raw_ok, k)[0], and
-    each check over the ops passes over all but one op, which is any;
+    each check over the ops passes over all but one op, which is any. A loop starts at prove_first(no),
+    and prove_other(k) counts its iterations: CBMC proves that the loop leaves none out;
   - in the codelets, an index i * S + k * J is written prove_index_y(i, S, k, J) (_x and _a for the
     other slots);
   - in RUN, FRAME and the codelets, a loop is written as one iteration (below).
@@ -34,14 +35,15 @@ tool knows every loop, by the line it must be, and stops at one that it does not
     is any that the iterations before can leave. What that is, FRAME proves for the first, by a
     contract for one loop at a time (FRAMES). In a codelet each statement of a loop must set a new
     const double or an element of DST, by its text, or the tool stops.
+Every part starts with any values in its static variables, as an earlier call may have left them.
 
 Three kinds of run must each give the answer they expect:
   - the proof: no property fails;
   - the reach controls: the same with FCP_CBMC_REACH, where every place marked REACHED must be
     reported. So the assumptions can hold at once, and no part passes for want of a case;
   - the mutants (MUTANTS, CODELET_MUTANTS): one edit each of the core, in the temporary copy. CBMC
-    must report the property that the mutant names. The text an edit replaces must occur exactly
-    once, or the tool stops.
+    must report the property that the mutant names, or the tool must stop at the text (STOPS). The
+    text an edit replaces must occur exactly once, or the tool stops.
 
 Products of two 28-bit fields, and a sum of five of them, are too much for a SAT solver, so PRODUCT and
 CORNER go to z3, which reads 64-bit arithmetic as integers (INTEGER). The other parts go to CaDiCaL,
@@ -110,7 +112,8 @@ PARTS = {
     "RUN": {"replace": {"exec_addr": "prove_addr", "exec_write_span": "prove_write_span",
                         "exec_read_span": "prove_read_span", "exec_table_span": "prove_table_span",
                         "exec_index_span": "prove_index_span", "exec_elem_r": "prove_elem_r",
-                        "exec_elem_w": "prove_elem_w", "exec_generic": "prove_generic"}},
+                        "exec_elem_w": "prove_elem_w", "exec_generic": "prove_generic",
+                        "exec_stage": "prove_stage"}},
 }
 PARTS["FRAME"] = PARTS["RUN"]  # the same program, but for the loops
 EVERY = [*PARTS, "INDEX", "codelet"]
@@ -178,15 +181,15 @@ BYTES = "__CPROVER_object_whole(pl->arena)"
 OUTSIDE = "*outside == outside_was"  # T4 writes no byte of the arena but the blob's
 NAMES = {
     "load_tables": {"pl": "1::pl", "c": "c"},
-    "load_ops": {"pl": "1::pl", "work": "1::work", "sets": "1::sets"},
+    "load_ops": {"pl": "1::pl", "work": "1::work", "no": "1::no", "sets": "1::sets"},
     "exec_dft_affine": {"iv": "1::iv", "y": "1::y"},
-    "exec_dft_staged": {"iv": "1::iv", "y": "1::y", "sa": "1::sa"},
+    "exec_dft_staged": {"iv": "1::iv", "y": "1::y", "sa": "1::sa", "sb": "1::sb"},
     "exec_elementwise": {"iv": "1::iv", "y": "1::y"},
 }
 # The harness's own names in the contracts.
 GHOSTS = {"TABLES": ("one_table", "other_table", "one_entry", "entry_at", "the_entry", "outside",
                      "outside_was"),
-          "OPS": ("one_op", "rules", "i1_began"), "DECODE": ("record", "word"),
+          "OPS": ("one_op", "next_op", "rules", "i1_began"), "DECODE": ("record", "word"),
           "LOAD": ("any", "was", "is_now", "copied")}
 ANY = "1 == 1"  # nothing is known of the iterations before
 
@@ -197,7 +200,7 @@ ANY = "1 == 1"  # nothing is known of the iterations before
 FRAMED = "what a loop writes"  # the slice of its properties that FRAME proves
 DIMS = tuple("iv.i[%d]" % d for d in range(4))
 FRAMES = {1: ("exec_dft_affine", DIMS[1:], ("y.re", "y.im")),
-          2: ("exec_dft_staged", ("j", "k") + DIMS, ("y.s.re", "y.s.im", "sa.re", "sa.im")),
+          2: ("exec_dft_staged", ("j", "k") + DIMS, ("y.s.re", "y.s.im", "sa.re", "sa.im", "sb.re", "sb.im")),
           **{c: ("exec_elementwise", DIMS, ("y.s.re", "y.s.im")) for c in (3, 4, 5, 7)}}
 
 
@@ -216,7 +219,8 @@ CONTRACTS = {
     # the loop writes besides k. O1, O2, O3, O4, D1, D2, D3, A1, A2, I1, W1, and the stage blocks, which
     # are FCP_STAGE_ELEMS = 128 elements.
     "OPS": {"load_ops": [
-        (number, r"k < no;", holds, "k" + writes, {"k": "1::%d::k" % scope})
+        (number, r"k < no;", "next_op == k && k <= no && (%s)" % holds, "k, next_op" + writes,
+         {"k": "1::%d::k" % scope})
         for number, scope, holds, writes in (
             ("0", 2, "one_op >= k || rules.o1", ""), ("1", 3, "one_op >= k || rules.o2", ""),
             ("3", 4, "one_op >= k || rules.o3", ""), ("5", 5, "one_op >= k || rules.o4", ""),
@@ -303,6 +307,12 @@ REACH = {
 # One edit each: (what, part, class, file, text, replacement, the property CBMC must find failing, in TABLES
 # and FRAME its slice, and in FRAME the loop).
 KEPT = "Check that loop invariant is preserved"  # CONTRACTS
+O3_ENDS = ("            if (bad || hi >= load_slot_limit(pl, slots[i], is_table)) {\n"
+           "                return FCP_E_O3_BOUNDS;\n            }\n        }\n")
+D3_ENDS = ("                (sh.aux == LOAD_AUX_BUFFER && op->aux.target == FCP_BUF_IN)) {\n"
+           "                return FCP_E_D3_DST_TARGET;\n            }\n        }\n")
+GATHER = ("                        sa.re[j] = x.s.re[e];\n", "                        sa.im[j] = x.s.im[e];\n")
+COPY_READS = "                        const uint64_t ex = exec_elem_r(&x, exec_addr(&op->src, &iv, 0));\n"
 MUTANTS = [
     ("H3 lets work_elems be anything", "PLAN", 0, "load.c",
      "work > FCP_MAX_N || nb < 2u", "nb < 2u", "a plan that passes H1 to S2 meets limits_ok"),
@@ -337,6 +347,13 @@ MUTANTS = [
      "pl->blob_len - off < width", "pl->blob_len - off < width - 1u", MEMORY),
     ("a byte of a field is added, not placed", "READ", 0, "load.c",
      "v = (v << 8) | b[k - 1u];", "v = (v << 9) | b[k - 1u];", "a field is below 2 to its width"),
+    ("a read clears its first byte", "READ", 0, "load.c",
+     "    const uint8_t *b = pl->arena + pl->blob_off + off;\n",
+     "    const uint8_t *b = pl->arena + pl->blob_off + off;\n    pl->arena[pl->blob_off + off] = 0;\n",
+     "a read changes nothing but the context's mark"),
+    ("a run of zeros sets OUT's length", "READ", 0, "load.c",
+     "    uint32_t acc = 0;\n", "    uint32_t acc = 0;\n    c->pl->buffers[FCP_BUF_OUT].len = c->pl->n + 1u;\n",
+     "a read changes nothing but the context's mark"),
     ("a write into the next op's record", "DECODE", 0, "load.c",
      "op->pad = 0;", "op[1].pad = 0;", MEMORY),
     ("one op too many is decoded", "DECODE", 0, "load.c",
@@ -365,6 +382,9 @@ MUTANTS = [
      "s = load_buffers(&c);", "s = load_tables(&c);", "the stages run in order, each once"),
     ("the ops' status is dropped", "LOAD", 0, "load.c",
      "s = load_ops(&c);", "(void)load_ops(&c);", "a plan is given only by all four"),
+    ("the stage blocks are forgotten at the end", "LOAD", 0, "load.c",
+     "    pl->self = pl;\n", "    pl->self = pl;\n    pl->exec_work_elems = pl->work_elems;\n",
+     "and else as the last stage left it"),
     ("the count of ops is not looked at", "LOAD", 0, "load.c",
      "if (s == FCP_OK && pl->n_ops > lay.max_ops) {", "if (s == FCP_OK && pl->n_ops > FCP_MAX_OPS) {",
      "the arena has room for the ops"),
@@ -384,6 +404,14 @@ MUTANTS = [
     ("O3 leaves out op 4095", "OPS", 0, "load.c",
      "        const fcp_slot_d *slots[3] = {", "        if (k == 4095u) {\n            continue;\n        }\n"
      "        const fcp_slot_d *slots[3] = {", KEPT),
+    ("O3 stops after a ZERO", "OPS", 0, "load.c", O3_ENDS,
+     O3_ENDS + "        if (op->opcode == FCP_OP_ZERO) {\n            break;\n        }\n",
+     "a loop over the ops ends after the last"),
+    ("D3 stops after a ZERO", "OPS", 0, "load.c", D3_ENDS,
+     D3_ENDS + "        if (op->opcode == FCP_OP_ZERO) {\n            break;\n        }\n",
+     "a loop over the ops ends after the last"),
+    ("O3 leaves out the op after a ZERO", "OPS", 0, "load.c", O3_ENDS,
+     O3_ENDS + "        k += op->opcode == FCP_OP_ZERO;\n", KEPT),
     ("I1 writes its intervals over the ops", "OPS", 0, "load.c",
      ".v = (load_ivl *)(pl->arena + pl->ivl_off)", ".v = (load_ivl *)(pl->arena + pl->ops_off)",
      "I1's intervals have the room that parts_ok gives them"),
@@ -443,9 +471,21 @@ MUTANTS = [
      "for (uint64_t j = 0; j < r; ++j) {\n                        const uint64_t e",
      "for (uint64_t j = 0; j <= r; ++j) {\n                        const uint64_t e",
      "an address of one of the invocation's elements"),
-    ("the second stage block is one block further", "RUN", 2, "exec.c",
+    ("the second stage block is one block further", "SPANS", 0, "exec.c",
      "(uint64_t)FCP_MAX_RADIX * block;", "(uint64_t)FCP_MAX_RADIX * (block + 1u);",
-     "the stage blocks hold an invocation"),
+     "a stage block lies past the plan's SCRATCH, in the work area"),
+    ("staging gathers past its block", "RUN", 2, "exec.c",
+     GATHER[0], GATHER[0].replace("[j]", "[j + r]"), MEMORY),
+    ("staging writes into the plan's SCRATCH", "FRAME", 2, "exec.c",
+     GATHER[1], GATHER[1] + "                        if (c->pl->work_elems != 0u) {\n"
+     "                            c->work_re[0] = 0.0;\n                        }\n",
+     "Check that c->work_re[(signed long int)0] is assignable", FRAMED, "j"),
+    ("a static moves SRC's reads after the first iteration", "RUN", 4, "exec.c",
+     COPY_READS + "                        const double xr = x.s.re[ex];\n"
+     "                        const double xi = x.s.im[ex];\n                        const uint64_t ey",
+     "                        static uint64_t late;\n" + COPY_READS.replace(";\n", " + late;\n") +
+     "                        late = 1u;\n                        const double xr = x.s.re[ex];\n"
+     "                        const double xi = x.s.im[ex];\n                        const uint64_t ey", MEMORY),
     ("i0 passes its count", "RUN", 4, "exec.c",
      "iv.i[0] < op->counts[0]; ++iv.i[0]) {\n                    switch",
      "iv.i[0] <= op->counts[0]; ++iv.i[0]) {\n                    switch",
@@ -469,7 +509,11 @@ RADICES = (2, 3, 4, 5, 7, 8, 16)
 TWIDDLES = (("none", 0), ("in", 1), ("out", 2))
 INDEX = re.compile(r"\[(?:(i)(?: \* ([yxa]s))? \+ )?(\d+) \* (([yxa])j)\]")
 CODELET = re.compile(r"^static void (fcp_dft\w+)\(const fcp_dft_run \*run\)\n\{\n.*?^\}\n", re.M | re.S)
+INDEX_CALLS = ("prove_index_y", "prove_index_x", "prove_index_a")
+STOPS = "the tool stops: "  # a control of the tool's own checks of the text
 CODELET_MUTANTS = [
+    ("a statement moves the loop's counter", (4, 1, 0, 0), "const double t16 = t1 + t9;",
+     "const double t16 = t1 + t9 + (double)(i++);", STOPS + "core/codelets/codelets.c: a loop has the statement"),
     ("the loop runs once too often", (4, 1, 0, 0), "for (uint64_t i = 0; i < n; ++i) {",
      "for (uint64_t i = 0; i <= n; ++i) {", "an index of the run's own invocations and strides"),
     ("an index passes the radix", (16, 0, 1, 1), "yi[i * ys + 15 * yj]", "yi[i * ys + 16 * yj]",
@@ -526,10 +570,13 @@ def ops_apart(text):
     one, and passes over the others."""
     start = text.index("static fcp_status load_ops(")
     f1, end = text.index("    /* F1: OUT", start), text.index("\n}\n", start)
-    checks = apart_by(r"(for \(uint32_t k = 0; k < no; \+\+k\) \{)", r"\1 if (prove_other(k)) { continue; }",
-                      r" if \(prove_other\(k\)\) \{ continue; \}", "", 11, text[start:f1], "core/load.c")
+    head, first = "for (uint32_t k = 0; k < no; ++k) {", "for (uint32_t k = prove_first(no); k < no; ++k) {"
+    over = first + " if (prove_other(k)) { continue; }"
+    checks = apart_by(re.escape(head), over, re.escape(over), head, 11, text[start:f1], "core/load.c")
+    each = first + " prove_other(k);"  # the one after F1 does its work for every op
+    rest = apart_by(re.escape(head), each, re.escape(each), head, 1, text[f1:end], "core/load.c")
     whole = apart_by(r"(?<!\w)(ops|raw_ok)\[k\]", r"prove_\1(\1, k)[0]",
-                     r"prove_\w+\((ops|raw_ok), k\)\[0\]", r"\1[k]", 24, checks + text[f1:end], "core/load.c")
+                     r"prove_\w+\((ops|raw_ok), k\)\[0\]", r"\1[k]", 24, checks + rest, "core/load.c")
     return text[:start] + whole + text[end:]
 
 
@@ -609,10 +656,14 @@ def indices_apart(text):
 
 def codelet_loops_apart(text):
     """The codelets with each loop as one iteration of any number, DST's arrays with any values. An
-    iteration writes nothing else: each of its statements sets a new const double or one element of DST."""
+    iteration writes nothing else: each of its statements sets a new const double or one element of DST, from
+    elements and constants, with no ++, no -- and no call but __builtin_fma."""
     for m in re.finditer(r"; \+\+i\) \{\n(.*?)^ *\}\n", text, re.M | re.S):
         for line in m[1].rstrip("\n").split(";\n"):
-            if not re.fullmatch(r" *(const double \w+|y[ri]\[[^][]*\]) = [^;=]*;?", line):
+            code = re.sub(r"/\*.*?\*/", "", line)
+            if (not re.fullmatch(r" *(const double \w+|y[ri]\[[^][]*\]) = [^;=]*;?", code) or
+                    re.search(r"\+\+|--|&", code) or
+                    set(re.findall(r"(\w+)\s*\(", code)) - {"__builtin_fma", *INDEX_CALLS}):
                 raise RuntimeError("core/codelets/codelets.c: a loop has the statement %r" % line)
     return apart_by(r"for \(uint64_t i = 0; i (<=?) n; \+\+i\) \{",
                     r"uint64_t i = prove_any(yr, yi); if (i \1 n) {",
@@ -710,7 +761,7 @@ def instrument(d, part, sources, contracts, mutant=False):
         run([tool, "--apply-loop-contracts", "--loop-contracts-no-unwind", "--loop-contracts-file",
              os.path.join(d, "contracts.json"), goto[2], goto[3]])
     else:
-        shutil.copy(goto[2], goto[3])
+        run([tool, "--nondet-static", goto[2], goto[3]])  # as --apply-loop-contracts does
     # A loop with a contract ends its one iteration in assume(false). No other may be left.
     if len(loops_of(goto[3])) != sum(len(x) for f in contracts["functions"] for x in f.values()):
         raise RuntimeError("%s: a loop without a contract is left" % part)
@@ -767,6 +818,18 @@ def verify(goto, checks, solver, d, names):
 
 def prove(job, tmp):
     """One run: (job, as expected?, what CBMC said, seconds)."""
+    want = job.get("want")
+    if job["kind"] != "mutant" or not want.startswith(STOPS):
+        return prove_with_cbmc(job, tmp)
+    start = time.monotonic()
+    try:
+        prove_with_cbmc(job, tmp)
+    except RuntimeError as e:
+        return job, want[len(STOPS):] in str(e), STOPS + str(e).split("\n")[0], time.monotonic() - start
+    return job, False, "the tool does not stop", time.monotonic() - start
+
+
+def prove_with_cbmc(job, tmp):
     start = time.monotonic()
     d = tempfile.mkdtemp(dir=tmp)
     kind, part = job["kind"], job["part"]
