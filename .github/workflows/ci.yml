@@ -204,8 +204,10 @@ jobs:
             run: tools/cbmc_load.py --jobs 4 --lengths 0-223 --only proof
           - part: fcp_load at 224 bytes, controls
             run: tools/cbmc_load.py --jobs 4 --lengths 224
-          - part: fcp_execute
-            run: tools/cbmc_exec.py --jobs 4
+          - part: fcp_execute, the loader's side
+            run: tools/cbmc_exec.py --jobs 4 --side loader
+          - part: fcp_execute, the executor's side
+            run: tools/cbmc_exec.py --jobs 4 --side executor
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Toolchain
@@ -219,7 +221,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 install -y -qq clang-18 ./cbmc.deb
           cbmc --version
       - name: z3, as in the lint job
-        if: ${{ matrix.part == 'fcp_execute' }}
+        if: ${{ startsWith(matrix.part, 'fcp_execute') }}
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           grep '^z3-solver==' tools/ci-requirements.txt > "$RUNNER_TEMP/z3.txt"

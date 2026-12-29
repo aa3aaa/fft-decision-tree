@@ -333,19 +333,18 @@ does not show:
   checks that every assumption has its proof. The first version of the harness lacked some, such as
   that no array is NULL, and an independent review found more. Each now has its assertion and a
   mutant.
-- **Three steps are read, not proven.** One is that `fcp_load` copies the blob, calls
-  `load_header`, `load_buffers`, `load_tables` and `load_ops` in order, on the arena that
-  `load_layout_for` lays out, and accepts only when each has. A part for it was tried: the arena as
-  one array of bytes with the plan in it did not finish in 50 s and 2.4 GB. The next is where the
-  loader writes the decoded ops and I1's intervals (below). The last is that a running op does not
-  change the arena: it writes only DST's arrays and the work area, which FRAME proves, and the
-  contract keeps these apart from the arena.
-- **The loader's own accesses at every size.** The parts about the loader prove what an accepted
-  plan looks like. In OPS, the decoding and the functions of D1, I1 and F1 are stand-ins that write
-  nothing. PLAN proves that the ops and the intervals each have room in a part of the arena of their
-  own, and OPS that `load_ops` hands I1 that part. That the stand-ins' functions stay in it is
-  assumed. `tools/cbmc_load.py` proves up to 224 bytes only that they stay in the arena; which part
-  of it is tested, not proven. The tests, the monitor and the fuzzer are the evidence above that.
+- **One step is read, not proven**: a running op does not change the arena. It writes only DST's
+  arrays and the work area, which FRAME proves, and the contract keeps these apart from the arena.
+- **Parts of the arena are objects of their own.** The arena as one array of bytes, with the plan
+  and the ops in it, does not fit in memory. So the plan is an object apart from the arena, and so
+  are the record and the word of `raw_ok` that DECODE writes, the op that OPS reads, and the
+  intervals in SETS. An access past one of them leaves its object, which CBMC reports, and a
+  stand-in checks where in the arena it lies. That a write to one is not seen in the others rests on
+  PLAN's proof that the parts are apart, and is fitted by hand like the rest.
+- **The loader's own accesses at every size.** The parts about the loader are there for what the
+  executor needs. They run every function of `core/load.c` that `fcp_load` uses but `load_d1`, for
+  which OPS has a stand-in. So no claim is made about the loader itself above the 224 bytes of
+  `tools/cbmc_load.py`. The tests, the monitor and the fuzzer are the evidence there.
 - **One op, or one table, stands for each.** OPS takes any op of the plan, chosen before `load_ops`
   runs. The loops over the ops have invariants that CBMC proves, from the first op to the last, and
   O1 to W1 pass over every op but the one. The choice changes nothing that the loader does, so what
@@ -364,7 +363,8 @@ does not show:
   `goto-instrument --havoc-loops`, which skips what is written through a pointer in a struct. A
   review found that, and the mutant "an index depends on what a loop wrote" now looks for it.
 - **The source is edited, in a temporary copy.** The products in `exec_addr` and `exec_generic`, the
-  indices of the codelets, the address of T4's marks and the reads of the ops in `load_ops` are
+  indices of the codelets, the address of T4's marks, the reads of the ops in `load_ops`, the record
+  and the word that `load_decode_ops` writes and the plan that `fcp_load` lays over the arena are
   written as calls, so that the harness can say what is known of them. The checks of `load_ops` pass
   over the other ops, and the loops above become one iteration. The tool counts these edits and
   checks that undoing them gives back the file. One edit is not undone: for each codelet, the bodies
@@ -376,7 +376,7 @@ does not show:
   bit-vectors to integers with bounds, which is newer than its other solvers. The controls of those
   parts fail as they should, but nothing else checks its answers.
 - **CBMC reads the source, not the binary**, as above.
-- **The mutants are chosen by hand**: 39 of the loader and the executor and 4 of the codelets. Each
+- **The mutants are chosen by hand**: 55 of the loader and the executor and 4 of the codelets. Each
   shows that a kind of property can fail, not that every bug of its kind would be found. The tool
   has no self-tests. An edit that does not fit the file, or a loop that it does not know, stops it.
 

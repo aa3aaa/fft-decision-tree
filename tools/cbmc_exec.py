@@ -13,6 +13,9 @@ builds it, with these edits in a temporary copy. The tool counts them, and check
 gives back the file:
   - in CORNER and ROOTS, a product a * b of core/exec.c is written prove_product(a, b);
   - in TABLES, the table that T4 marks is named to the harness, by prove_data(t, ...);
+  - in DECODE, the record &ops[k] and the word raw_ok[k] that load_decode_ops writes are written
+    prove_record(ops, k) and prove_word(raw_ok, k)[0];
+  - in LOAD, the plan that fcp_load lays over the arena is named to the harness, by prove_plan(a);
   - in OPS, ops[k] and raw_ok[k] are written prove_ops(ops, k)[0] and prove_raw_ok(raw_ok, k)[0], and
     each check over the ops passes over all but one op, which is any;
   - in the codelets, an index i * S + k * J is written prove_index_y(i, S, k, J) (_x and _a for the
@@ -47,7 +50,8 @@ and TABLES goes there a slice of its properties at a time (SLICES).
 CC is the C compiler used to preprocess (default clang), CBMC, GOTO_CC, GOTO_INSTRUMENT and Z3 the
 tools (default cbmc, goto-cc, goto-instrument, z3). A run takes at most 3 GB.
 
-Usage: python3 -I tools/cbmc_exec.py [--jobs N] [--only proof|reach|mutants] [--part NAME]...
+Usage: python3 -I tools/cbmc_exec.py [--jobs N] [--only proof|reach|mutants]
+           [--part NAME]... | [--side loader|executor]
 """
 import argparse
 import concurrent.futures
@@ -88,11 +92,16 @@ INTEGER = ["sat.smt=true", "tactic.default_tactic=smt", "sat.euf=true", "smt.bv.
 # The parts of exec_harness.c: the stand-ins, and the solver if it is not CaDiCaL.
 PARTS = {
     "PRODUCT": {"solver": "z3"},
+    "READ": {},
     "PLAN": {"replace": {"load_le": "prove_le", "load_zero": "prove_zero"}},
     "TABLES": {"replace": {"load_le": "prove_le", "load_zero": "prove_zero"}},
+    "DECODE": {"replace": {"load_le": "prove_le", "load_zero": "prove_zero"}},
+    "SETS": {},
     "OPS": {"replace": {"load_max_corner": "prove_max_corner", "load_decode_ops": "prove_decode_ops",
                         "load_sets_add": "prove_sets_add", "load_sets_covers": "prove_sets_covers",
                         "load_d1": "prove_d1"}},
+    "LOAD": {"replace": {"load_header": "prove_header", "load_buffers": "prove_buffers",
+                         "load_tables": "prove_tables", "load_ops": "prove_all_ops"}},
     "CORNER": {"solver": "z3"},
     "SPANS": {},
     "ROOTS": {},
@@ -104,6 +113,10 @@ PARTS = {
                         "exec_elem_w": "prove_elem_w", "exec_generic": "prove_generic"}},
 }
 PARTS["FRAME"] = PARTS["RUN"]  # the same program, but for the loops
+EVERY = [*PARTS, "INDEX", "codelet"]
+# CI runs the two sides in jobs of their own.
+LOADER = ["READ", "PLAN", "TABLES", "DECODE", "SETS", "OPS", "LOAD"]
+SIDES = {"loader": LOADER, "executor": [part for part in EVERY if part not in LOADER]}
 # class_of in exec_harness.c.
 CLASSES = {1: "DFT, AFFINE", 2: "DFT, staged", 3: "CMUL", 4: "COPY", 5: "ZERO", 7: "ADDB"}
 
@@ -118,7 +131,8 @@ LOOPS = [
     (r"plan_(ok|kept)\.1", r"t < FCP_MAX_TABLES;", 65),
     (r"load_corner_u64\.0", r"^FCP_DEFINE_CORNER\(", 6),
     (r"load_max_corner\.0", r"d < FCP_MAX_DIMS;", 5),
-    (r"load_le\.0", r"k > 0;", 5),  # the four bytes of an entry, in SPANS
+    (r"load_le\.0", r"k > 0;", 9),
+    (r"load_(decode_ops|slot)\.0", r"d < FCP_MAX_DIMS;", 5),
     (r"load_buffers\.[0123]", r"[ij] < pl->n_buffers;", 17),
     (r"load_ops\.2", r"i < 3u;", 4),
     (r"load_ops\.(4|11)", r"i < 2u;", 3),
@@ -164,7 +178,7 @@ BYTES = "__CPROVER_object_whole(pl->arena)"
 OUTSIDE = "*outside == outside_was"  # T4 writes no byte of the arena but the blob's
 NAMES = {
     "load_tables": {"pl": "1::pl", "c": "c"},
-    "load_ops": {"pl": "1::pl", "work": "1::work"},
+    "load_ops": {"pl": "1::pl", "work": "1::work", "sets": "1::sets"},
     "exec_dft_affine": {"iv": "1::iv", "y": "1::y"},
     "exec_dft_staged": {"iv": "1::iv", "y": "1::y", "sa": "1::sa"},
     "exec_elementwise": {"iv": "1::iv", "y": "1::y"},
@@ -172,7 +186,8 @@ NAMES = {
 # The harness's own names in the contracts.
 GHOSTS = {"TABLES": ("one_table", "other_table", "one_entry", "entry_at", "the_entry", "outside",
                      "outside_was"),
-          "OPS": ("one_op", "rules")}
+          "OPS": ("one_op", "rules", "i1_began"), "DECODE": ("record", "word"),
+          "LOAD": ("any", "was", "is_now", "copied")}
 ANY = "1 == 1"  # nothing is known of the iterations before
 
 # The functions that run an op, by class: the counters of its loops, inner ones first, and the arrays that
@@ -206,10 +221,23 @@ CONTRACTS = {
             ("0", 2, "one_op >= k || rules.o1", ""), ("1", 3, "one_op >= k || rules.o2", ""),
             ("3", 4, "one_op >= k || rules.o3", ""), ("5", 5, "one_op >= k || rules.o4", ""),
             ("6", 6, ANY, ""), ("7", 7, ANY, ""), ("8", 8, "one_op >= k || rules.d3", ""),
-            ("9", 9, ANY, ""), ("10", 10, ANY, ""), ("12", 12, ANY, ""), ("14", 13, ANY, ", work"),
+            ("9", 9, ANY, ""), ("10", 10, ANY, ""),
+            ("12", 12, "sets.count <= sets.cap", ", sets.count, i1_began"), ("14", 13, ANY, ", work"),
             ("15", 16, "pl->exec_work_elems == pl->work_elems + 128 || "
                        "(pl->exec_work_elems == pl->work_elems && (one_op >= k || !rules.staged))",
              ", pl->exec_work_elems"))]},
+    "LOAD": {"fcp_load": [("0", r"k < blob_len;", "k <= blob_len && *any == (copied < k ? is_now : was)",
+                           "k, __CPROVER_object_whole(a)",
+                           {"k": "1::6::k", "a": "1::a", "blob_len": "blob_len"})]},
+    "DECODE": {"load_decode_ops": [("1", r"k <=? pl->n_ops;", ANY, "k, c->oob, record, word",
+                                    {"k": "1::1::k", "c": "c"})]},
+    "READ": {"load_zero": [("0", r"k < len;", ANY, "k, acc, c->oob",
+                            {"k": "1::1::k", "acc": "1::acc", "c": "c"})]},
+    "SETS": {
+        "load_sets_add": [("0", r"r < p->count;", "w <= r && r <= p->count",
+                           "r, w, lo, hi, __CPROVER_object_whole(p->v)",
+                           {"r": "1::1::r", "w": "1::w", "lo": "lo", "hi": "hi", "p": "p"})],
+        "load_sets_covers": [("0", r"r < p->count;", ANY, "r", {"r": "1::1::r"})]},
     "ROOTS": {"exec_generic": [
         ("0", r"j < r;", "j <= r && m < r", "j, m, sr, si",
          {"j": "1::1::1::1::j", "m": "1::1::1::m", "sr": "1::1::1::sr", "si": "1::1::1::si", "r": "r"}),
@@ -261,7 +289,9 @@ def slice_of(part, p, starts):
 # What each reach control must find.
 REACH = {
     "PRODUCT": ["the end"], "PLAN": ["a plan that passes H1 to S2"], "TABLES": ["an index entry"],
-    "OPS": ["an op that passes"],
+    "OPS": ["an op that passes"], "READ": ["a field", "a run of zeros"], "DECODE": ["an op is decoded"],
+    "SETS": ["an interval is added", "an interval covers"],
+    "LOAD": ["a plan is given", "a call is refused before the plan is laid out"],
     "CORNER": ["an address"], "SPANS": ["a COMPLEX table", "an INDEX_U32 table"], "ROOTS": ["the end"],
     "TOP": ["an op runs"], "INDEX": ["an index"],
     "RUN 1": ["a codelet", "the op has run"],
@@ -303,6 +333,48 @@ MUTANTS = [
     ("the tables move the op records", "TABLES", 0, "load.c",
      "    if (cursor != pl->blob_len) {\n", "    pl->ops_off = cursor;\n    if (cursor != pl->blob_len) {\n",
      "the arena's layout is as it was, with room for the ops", "the rest"),
+    ("a field may pass the copy's end", "READ", 0, "load.c",
+     "pl->blob_len - off < width", "pl->blob_len - off < width - 1u", MEMORY),
+    ("a byte of a field is added, not placed", "READ", 0, "load.c",
+     "v = (v << 8) | b[k - 1u];", "v = (v << 9) | b[k - 1u];", "a field is below 2 to its width"),
+    ("a write into the next op's record", "DECODE", 0, "load.c",
+     "op->pad = 0;", "op[1].pad = 0;", MEMORY),
+    ("one op too many is decoded", "DECODE", 0, "load.c",
+     "k < pl->n_ops; ++k) {\n        uint64_t at = load_off_ops",
+     "k <= pl->n_ops; ++k) {\n        uint64_t at = load_off_ops",
+     "an op that is decoded is one of the plan's"),
+    ("raw_ok lies on the ops", "DECODE", 0, "load.c",
+     "uint32_t *raw_ok = (uint32_t *)(pl->arena + pl->ivl_off);\n    for",
+     "uint32_t *raw_ok = (uint32_t *)(pl->arena + pl->ops_off);\n    for",
+     "a word of raw_ok is in raw_ok's part of the arena"),
+    ("an interval more than the room", "SETS", 0, "load.c",
+     "if (p->count >= p->cap) {", "if (p->count > p->cap) {", MEMORY),
+    ("a kept interval moves up by one", "SETS", 0, "load.c",
+     "p->v[w++] = e;", "p->v[++w] = e;", MEMORY),
+    ("a look at one interval too many", "SETS", 0, "load.c",
+     "for (uint64_t r = 0; r < p->count; ++r) {\n        if (p->v[r].set",
+     "for (uint64_t r = 0; r <= p->count; ++r) {\n        if (p->v[r].set", MEMORY),
+    ("the copy starts one byte late", "LOAD", 0, "load.c",
+     "a[lay.blob_off + k] = blob[k];", "a[lay.blob_off + k + 1u] = blob[k];", KEPT),
+    ("one byte too many is copied", "LOAD", 0, "load.c",
+     "for (uint64_t k = 0; k < blob_len; ++k) {", "for (uint64_t k = 0; k <= blob_len; ++k) {", MEMORY),
+    ("the arena may be one byte short", "LOAD", 0, "load.c",
+     "if (arena_size < lay.total) {", "if (arena_size + 1u < lay.total) {",
+     "the arena is aligned, and has the bytes that its layout needs"),
+    ("the tables are checked before the buffers", "LOAD", 0, "load.c",
+     "s = load_buffers(&c);", "s = load_tables(&c);", "the stages run in order, each once"),
+    ("the ops' status is dropped", "LOAD", 0, "load.c",
+     "s = load_ops(&c);", "(void)load_ops(&c);", "a plan is given only by all four"),
+    ("the count of ops is not looked at", "LOAD", 0, "load.c",
+     "if (s == FCP_OK && pl->n_ops > lay.max_ops) {", "if (s == FCP_OK && pl->n_ops > FCP_MAX_OPS) {",
+     "the arena has room for the ops"),
+    ("I1 writes an interval before O1 reads raw_ok", "OPS", 0, "load.c",
+     "    const uint32_t no = pl->n_ops;\n    for", "    const uint32_t no = pl->n_ops;\n"
+     "    load_sets early = {(load_ivl *)(pl->arena + pl->ivl_off), 2u * (uint64_t)no + 2u, 0};\n"
+     "    load_sets_add(&early, 0, 0, pl->n);\n    for", "raw_ok is read before I1 takes its room"),
+    ("I1 starts with more intervals than its room", "OPS", 0, "load.c",
+     ".cap = 2u * (uint64_t)no + 2u, .count = 0};", ".cap = 2u * (uint64_t)no + 2u, .count = pl->n};",
+     "I1's intervals have the room that parts_ok gives them"),
     ("O2 lets an INDEXED slot name a COMPLEX table", "OPS", 0, "load.c",
      "return s->index < pl->n_tables && pl->tables[s->index].kind == FCP_TAB_INDEX_U32;",
      "return s->index < pl->n_tables;", "an op that passes O1 to D3 meets op_ok"),
@@ -461,6 +533,19 @@ def ops_apart(text):
     return text[:start] + whole + text[end:]
 
 
+def decoding_apart(text):
+    """core/load.c with the record and the word that load_decode_ops writes named to the harness."""
+    return calls(text, [("fcp_op_d *op = &ops[k];\n        op->opcode",
+                         "fcp_op_d *op = prove_record(ops, k);\n        op->opcode"),
+                        ("raw_ok[k] = ok;", "prove_word(raw_ok, k)[0] = ok;")], "core/load.c")
+
+
+def plan_apart(text):
+    """core/load.c with the plan that fcp_load lays over the arena named to the harness."""
+    edit = ("struct fcp_plan *pl = (struct fcp_plan *)a;", "struct fcp_plan *pl = prove_plan(a);")
+    return calls(text, [edit], "core/load.c")
+
+
 def data_apart(text):
     """core/load.c with T4's table named to the harness."""
     edit = ("uint8_t *base = pl->arena + pl->blob_off + e->data;",
@@ -553,7 +638,9 @@ def one_codelet(text, name):
     return replaced(text, '#include "codelets.h"\n', '#include "codelets.h"\n' + declare, "codelets.c")
 
 
-APART = {"TABLES": ("load.c", data_apart), "OPS": ("load.c", ops_apart), "CORNER": ("exec.c", products_apart),
+APART = {"TABLES": ("load.c", data_apart), "OPS": ("load.c", ops_apart),
+         "DECODE": ("load.c", decoding_apart), "LOAD": ("load.c", plan_apart),
+         "CORNER": ("exec.c", products_apart),
          "ROOTS": ("exec.c", products_apart), "RUN": ("exec.c", loops_apart)}
 
 
@@ -791,14 +878,20 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--only", choices=["proof", "reach", "mutants"])
-    p.add_argument("--part", action="append", choices=[*PARTS, "INDEX", "codelet"], help="only this part")
+    p.add_argument("--part", action="append", choices=EVERY, help="only this part")
+    p.add_argument("--side", choices=SIDES, help="only the parts of the loader, or only the others")
     a = p.parse_args()
+    if a.part and a.side:
+        p.error("--part and --side do not go together")
     for tool in TOOLS.values():
         if shutil.which(tool) is None:
             fail("needs %s" % tool)
     versions = [run([TOOLS[tool], "--version"]).strip() for tool in ("cbmc", "z3")]
     print("CBMC %s; %s" % tuple(versions), flush=True)
-    jobs = jobs_of("mutant" if a.only == "mutants" else a.only, a.part)
+    only = "mutant" if a.only == "mutants" else a.only
+    jobs = jobs_of(only, SIDES[a.side] if a.side else a.part)
+    if sum(len(jobs_of(only, side)) for side in SIDES.values()) != len(jobs_of(only, None)):
+        fail("the two sides are not all the runs")
     bad, total = [], 0.0
     with tempfile.TemporaryDirectory(prefix="fcp-cbmc-exec.") as tmp:
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:
