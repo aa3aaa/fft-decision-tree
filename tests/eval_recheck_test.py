@@ -5,8 +5,8 @@
 
 Every report of the two programs must agree with the second version, and a report with one number
 changed must be refused. --sets K adds K random sets to the fixed ones. No time here was measured
-but the null control's, which is of train lengths. The other lengths belong to no split: their
-classes and times are made up.
+but the null control's, which is of train lengths. The other sets are made up, classes and times,
+even where an N is one of the study's lengths.
 """
 
 import argparse
@@ -225,6 +225,13 @@ def fixed_sets(bench):
     _, r = outcomes("a twin that is slower", "E", twin=(0.1, 0.1, 0.1), **good)
     has(r, r"^claim\tb1fit_1 vs b2_1\t\d+\twithheld", "a twin that is slower")
     outcomes("some of everything", "E", no_plan=0.1, lost=0.05, grid=1)
+    edges = [(n, "pow2") for n in (8, 64, 256, 4096, 65536, 1 << 20)]  # of the bands and N > 64
+    edges += [(n, "smooth") for n in (63, 65, 255, 4095, 65535)]
+    edges += [(p, "prime_smooth") for p in (61, 67)] + [(p, "prime_rough") for p in (59, 71)]
+    edges += [(2 * p, "large_pf") for p in (59, 61, 67)]  # largest prime factor 64 or less, or more
+    _, r = outcomes("the edges of the groups", "E", of=edges, **good)
+    has(r, r"^calibration\t1\t6\t", "the band from 256 to 4095")
+    has(r, r"^G\tlarge_pf lpf<=64\tfit 1\t2\t", "the largest prime factors 59 and 61")
 
     _, r = outcomes("test-B, confirmed", "T", test_a, **good)
     has(r, r"^confirm_G\t-0\.\d+\t0\.\d+\tconfirmed$", "test-B, confirmed")
