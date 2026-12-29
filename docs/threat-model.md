@@ -32,7 +32,8 @@ it is written, run for longer than the blob's size implies, or make `fcp_load` i
 
 This is from `docs/plan.md` §2. [guarantee.md](guarantee.md) restates it with its evidence, and
 adds two parts from the attacker's goals above: the memory that `fcp_load` may touch, and
-W(P) ≤ 2^34. It also names what the text below leaves out: the blob and the arena must not overlap.
+W(P) ≤ 2^34. It also names what the text below leaves out: the blob and the arena must not overlap,
+and the arena must stay as it is between load and execute too.
 
 > For every blob of length up to L_max, `fcp_load` terminates in O(len + n_ops²) steps (n_ops ≤ 4096; I1's interval merging is the quadratic part) and either
 > rejects it with a specific status or produces a plan P.

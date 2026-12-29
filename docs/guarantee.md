@@ -20,7 +20,8 @@ For every blob of length up to L_max:
 - the buffers have at least their declared lengths;
 - in, out, work and the arena are pairwise disjoint, except that in == out exactly when IN_PLACE is
   set;
-- neither the arena nor the buffers are modified during load or execute.
+- nothing but these two calls modifies the buffers during execute, or the arena from load until the
+  last execute.
 
 *Then* `fcp_execute(P)`:
 
@@ -128,7 +129,7 @@ Each part in more detail:
 ### CBMC's proof of the executor
 
 `tools/cbmc_exec.py` proves this about the C code of `core/exec.c` and `core/codelets/codelets.c`,
-in parts, with four steps between the parts read in the source:
+in parts, with six steps between the parts read in the source:
 
 > For every plan that the loader's checks accept, with any counts, strides, lengths, tables and
 > number of ops within the format's limits, every element that `fcp_execute` reads or writes is
@@ -156,20 +157,24 @@ that the other part proves it can return.
 | INDEX | the form that every index in the codelets has | below the length, for a run with room |
 | codelets | each of the 84, through the dispatcher | it uses only such indices, each with the right slot's array and strides |
 
-Four steps are read in the source, not proven:
+Six steps are read in the source, not proven:
 
 - `fcp_load` copies the blob, calls the four stages in order, and accepts only when each has;
 - the loader's writes that no part looks at, the decoded ops (`load_decode_ops`) and I1's intervals
   (`load_sets_add`), stay in the parts of the arena that PLAN gives them;
+- `load_ops` decodes the ops before it checks them;
+- an INDEXED slot takes its entries from its own index table. RUN compares only the table's length;
 - a function that a stand-in replaces writes nothing that the stand-in does not, and the executor
-  writes nothing to the plan. In the executor the plan and the op are `const` everywhere, and the
-  build refuses a cast that drops it (`-Wcast-qual -Werror`). In the loader, `load_le` and
-  `load_zero` could write to the plan, and only reading shows that they do not;
+  writes nothing to the plan or the arena. In the executor the plan and the op are `const`
+  everywhere, and the build refuses a plain cast that drops it (`-Wcast-qual -Werror`). It would
+  accept a write to the arena's bytes, which the plan points to without `const`, and a cast by way
+  of an integer. In the loader, `load_le` and `load_zero` could write to the plan;
 - a running op does not change the plan, its ops or its tables: FRAME proves that its loops write
   only DST's arrays and the stage blocks, outside them it writes nothing (the step above), and by
   the contract these arrays are apart from the arena.
 
-What else the proof leaves out is in [known-gaps.md](known-gaps.md).
+Reading shows that each holds of this core. The tool would not notice a change of the core that
+broke one of them. What else the proof leaves out is in [known-gaps.md](known-gaps.md).
 
 ## The 23 rules
 
