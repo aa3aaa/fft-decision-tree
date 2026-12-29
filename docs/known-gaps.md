@@ -183,9 +183,10 @@ What they do not show:
 
 ## The mutation sweep and the access monitor (M3)
 
-`docs/mutation-sweep.tsv` lists every condition of `core/load.c`, `core/exec.c` and the `core/corner.h`
-that they share, broken one at a time, and what notices it. `core_tests/access_monitor.c` checks every
-load and store of the core on the golden blobs and the corpus. What they leave open:
+`docs/mutation-sweep.tsv` lists every condition of `core/load.c`, of `core/corner.h`, which it
+includes, and of `core/exec.c`, broken one at a time, and what notices it.
+`core_tests/access_monitor.c` checks every load and store of the core on the golden blobs and the
+corpus. What they leave open:
 
 - **Nine of the sweep's mutants change something that no test sees**; their reasons start with "not
   seen". Seven make an in-place DFT take the out-of-place codelet, whose `restrict` no longer holds then:
