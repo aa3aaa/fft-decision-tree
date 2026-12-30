@@ -47,7 +47,7 @@ The rules are in [docs/format.md](docs/format.md) §6, the threat model in
 | M1 Core and Cooley-Tukey | the plan format, verifier and executor, codelets, the Cooley-Tukey planner, a double-double reference, the benchmark harness | done, `v0.1` |
 | M2 All four algorithms | Good-Thomas, Rader and Bluestein, a composer that nests them, three baseline planners; plan format v1 frozen | done, `v0.2` |
 | M3 Verifier complete | proofs, mutation testing, an access monitor, fuzzing, planner bug injection, the guarantee document | done, `v0.3` |
-| M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | model frozen, `model-v1`; the test has no result yet |
+| M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | model frozen, `model-v1`; the test passed, 9 of 9 conditions |
 | M5 Evaluation | the pre-registered measurements on held-out lengths | rehearsed; no result yet |
 
 What has been shown so far:
@@ -85,7 +85,36 @@ This work is agent-driven, so the plan's hour estimates do not measure it;
 
 <!-- results: written by eval/readme.py from results/eval/, not by hand -->
 
-None yet: no set of evaluation times has been opened.
+The cost model's planner is **B2**. It is judged against **B1′-fit**, the same search with fitted
+operation counts alone, on lengths that the fit never saw.
+
+- **The gate** asks whether B2's plans are faster than B1′-fit's by more than the noise, which is
+  how far two timings of one plan differ. Its 9 conditions are three sessions by three fits of the
+  model, each at 95% confidence, and all 9 must hold.
+- **G**, the headline, is the share of the gap between B1′-fit's plans and the best plan found that
+  B2 closes: 0% is no better than B1′-fit, and 100% is as fast as the best plan found.
+- **Test-A** decides. **Test-B**, other lengths timed after the analysis was frozen, only confirms.
+
+| Outcome | As written in `prereg-v1` | With the deviations |
+| --- | --- | --- |
+| The gate | pass: 9 of 9 conditions, 150 lengths | pass: 9 of 9 conditions, 158 lengths |
+
+- As registered: **The gate passed**: all 9 conditions held, on 150 lengths. In each session, and
+  for each fit, B2's plans were faster than B1′-fit's by more than the noise. B1′-fit's time over
+  B2's, as a geometric mean over the lengths, was 1.360 to 1.384 across the nine.
+- With the deviations: **The gate passed**: all 9 conditions held, on 158 lengths. In each session,
+  and for each fit, B2's plans were faster than B1′-fit's by more than the noise. B1′-fit's time
+  over B2's, as a geometric mean over the lengths, was 1.370 to 1.396 across the nine.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/eval/figures/gate-S-written-dark.svg">
+  <img alt="The gate's nine conditions, each with its interval and lower bound" src="results/eval/figures/gate-S-written.svg">
+</picture>
+
+Every other outcome is in [the complete tables](results/eval/figures/tables.md),
+with the figures beside them. [docs/figures.md](docs/figures.md) says what each one shows.
+
+Still to come: G (slots E1 to E3), and test-B (T1 to T3).
 
 <!-- end of results -->
 
