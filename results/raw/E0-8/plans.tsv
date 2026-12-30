@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 20, attempt 8, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+20	b3m	stockham 20 dif [4 5]	c4a9a61d5040dd16e89fb045244c4d4c0ad4b2b92c234f3bf0c5f2c4caa33c07
+20	b4	stockham 20 dif [4 5]	c4a9a61d5040dd16e89fb045244c4d4c0ad4b2b92c234f3bf0c5f2c4caa33c07
