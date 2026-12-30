@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 210, attempt 40, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+210	b3m	stockham 210 dit [5 7 3 2]	29793b76d019a45998f5aa9b80c494d5266b1027c13686121df416a590581bce
+210	b4	stockham 210 dit [5 7 3 2]	29793b76d019a45998f5aa9b80c494d5266b1027c13686121df416a590581bce
