@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 356, attempt 47, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+356	b3m	stockham 356 dif [4 89] (rader 89 b M=192 K=8 fuse (stockham 192 dif [8 8 3]) (stockham 192 dit [3 8 8]))	278ab8e865b834e48c082b54101eb0a567da28327861774dc5e34f565b022e04
+356	b4	stockham 356 dif [4 89] (rader 89 b M=192 K=8 fuse (stockham 192 dif [8 8 3]) (stockham 192 dit [3 8 8]))	278ab8e865b834e48c082b54101eb0a567da28327861774dc5e34f565b022e04
