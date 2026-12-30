@@ -48,7 +48,7 @@ The rules are in [docs/format.md](docs/format.md) §6, the threat model in
 | M2 All four algorithms | Good-Thomas, Rader and Bluestein, a composer that nests them, three baseline planners; plan format v1 frozen | done, `v0.2` |
 | M3 Verifier complete | proofs, mutation testing, an access monitor, fuzzing, planner bug injection, the guarantee document | done, `v0.3` |
 | M4 Cost model | microbenchmarks, the fitted model, and a test of whether it beats the baselines | model frozen, `model-v1`; the test passed, 9 of 9 conditions |
-| M5 Evaluation | the pre-registered measurements on held-out lengths | rehearsed; no result yet |
+| M5 Evaluation | the pre-registered measurements on held-out lengths | under way; G and test-B are still to come |
 
 What has been shown so far:
 
