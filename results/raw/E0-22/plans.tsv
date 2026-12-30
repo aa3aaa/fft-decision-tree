@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 71, attempt 22, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+71	b3m	rader 71 a M=70 K=7 fuse (stockham 70 dit [7 5 2]) (stockham 70 dit [7 5 2])	7685a981f68c838da613fd049159ac8396e576e4dd2dfa55bb78806edaaed6db
+71	b4	rader 71 a M=70 K=7 fuse (stockham 70 dit [7 5 2]) (stockham 70 dit [7 5 2])	7685a981f68c838da613fd049159ac8396e576e4dd2dfa55bb78806edaaed6db
