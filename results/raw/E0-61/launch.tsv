@@ -1,0 +1,35 @@
+key	value
+tool	fcp_launch
+mode	eval
+series	-
+branch	raw/E0
+record_dir	results/raw/E0-61
+slot	E0
+attempt	61
+n	810
+following_part	1
+commit	a1ee076a9e747d586f49418769f5f3785ee8362b
+launcher_sha256	ec87c5899992c84a7c13b302c8818f750fac24e29f34ce712bf329db8aed6352
+fcp_slot	~/fft-decision-tree/build/release/bench/fcp_slot
+handshake_reached	1
+start_pushed	fc2ffda0874bcd01618ad908b95fe09a95e81b1f
+start_push_s	2.360
+fcp_slot_exit	0
+fcp_slot_pid	85104
+watchdog_s	3600.000
+watchdog	no
+largest_heartbeat_gap_s	5.531
+heartbeats	23
+started_utc	2026-12-30T17:21:49Z
+ended_utc	2026-12-30T17:22:23Z
+launcher_tree	model-v1
+input_vdsp	dft
+input_time-limit-s	172800
+input_b2_1	results/prereg/fits/b2_1.txt at a1ee076a9e747d586f49418769f5f3785ee8362b, SHA-256 3899b0799db9759dd79fc7cea648da257edbd1479408fbf4b68dd77aeda7062b
+input_b2_2	results/prereg/fits/b2_2.txt at a1ee076a9e747d586f49418769f5f3785ee8362b, SHA-256 d340cc75da5591ff8c69f438413683dbfb331709089b5adf2c4a1ff478bc04db
+input_b2_3	results/prereg/fits/b2_3.txt at a1ee076a9e747d586f49418769f5f3785ee8362b, SHA-256 bc8a4218af628fca8c95c2931a79ab5d6b7e4be9fd923999be70444b47d5b8c5
+input_b1fit_1	results/prereg/fits/b1fit_1.txt at a1ee076a9e747d586f49418769f5f3785ee8362b, SHA-256 458bf5608d194ad68886e6fc36744763a261b9e799bdeb347ed4c48001a23b03
+input_b1fit_2	results/prereg/fits/b1fit_2.txt at a1ee076a9e747d586f49418769f5f3785ee8362b, SHA-256 b16e832543d54dc453a7246dc25e4c5cf4aef1e18c2cbf75da6058d597774da5
+input_b1fit_3	results/prereg/fits/b1fit_3.txt at a1ee076a9e747d586f49418769f5f3785ee8362b, SHA-256 4c71979ad30a907c6c45e54117416c8f1105e6ea29d26f56cf48751c82bdd5be
+input_accuracy	results/prereg/accuracy-model-v1.tsv at a1ee076a9e747d586f49418769f5f3785ee8362b, SHA-256 1c74022fda1e0f406b65b06228072cb6ac8bf0433378d0ce136858e802f42ef2
+input_max-load15	1.5
