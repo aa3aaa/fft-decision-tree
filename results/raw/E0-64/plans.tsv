@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 1021, attempt 64, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+1021	b3m	rader 1021 b M=2048 K=11 fuse (stockham 2048 dif [8 8 4 8]) (stockham 2048 dit [8 8 8 4])	f6e5ab188ec6c2dfbaa55d78026f9d55243c76f34b33568da8fb95e8670729e2
+1021	b4	rader 1021 b M=2048 K=11 fuse (stockham 2048 dif [8 8 4 8]) (stockham 2048 dit [8 8 8 4])	f6e5ab188ec6c2dfbaa55d78026f9d55243c76f34b33568da8fb95e8670729e2
