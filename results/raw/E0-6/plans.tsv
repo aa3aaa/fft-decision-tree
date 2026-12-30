@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 17, attempt 6, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+17	b3m	rader 17 a M=16 K=4 (codelet 16) (codelet 16)	da65cc0f7d479d76e32be1721c291cf045a91d87f74eb081f4e47f76fb63b904
+17	b4	rader 17 a M=16 K=4 (codelet 16) (codelet 16)	da65cc0f7d479d76e32be1721c291cf045a91d87f74eb081f4e47f76fb63b904
