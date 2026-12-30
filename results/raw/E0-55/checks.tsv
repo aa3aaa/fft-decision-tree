@@ -1,0 +1,3 @@
+n	role	rank	sha256	L	bound	error	verdict
+512	b3m	0	88a01d4b98ebe7c2f7c72da1347a6adaedf1ceb199bcc219e98b498b91eebc7c	9	7.99360578e-15	1.957732e-16	pass
+512	b4	1	88a01d4b98ebe7c2f7c72da1347a6adaedf1ceb199bcc219e98b498b91eebc7c	9	7.99360578e-15	1.957732e-16	pass
