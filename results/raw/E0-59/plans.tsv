@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 641, attempt 59, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+641	b3m	rader 641 a M=640 K=10 fuse (adapter 640 to_scratch (stockham 640 dif [8 5 16])) (stockham 640 dit [16 8 5])	a431762d523c90800531b8113d63eb0d97e599e4d5fb8c601253d744f402896c
+641	b4	rader 641 a M=640 K=10 fuse (stockham 640 dit [16 8 5]) (stockham 640 dit [16 8 5])	7e7eb0af3df2b9fc775d5185ca6cadb2c3c17bbd87480659c5e5d452d79e8657
