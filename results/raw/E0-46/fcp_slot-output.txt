@@ -1,0 +1,16 @@
+fcp_slot: E0 part, n 337, attempt 46, eval mode
+preflight at 2026-12-30T17:13:21Z
+preflight ok   ac_power               AC Power
+preflight ok   battery_idle           InstantAmperage 0 mA, ExternalConnected 1, FullyCharged 1, IsCharging 0, CurrentCapacity 100, adapter 17 W
+preflight ok   low_power_mode_off     lowpowermode         0
+preflight ok   thermal_nominal        pressure level 0
+preflight ok   no_fuzz_processes      none
+preflight ok   load_average           not checked, a following part (1/5/15 min 2.47 1.67 1.54 as the tool started (15-min limit 1.50); 2.47 1.67 1.54 now)
+preflight ok   bench_lock             held ~/.fcp-bench.lock
+preflight ok   no_pageouts            0 pageouts in 2.000000 s
+sentinel reference 4.414 GHz; preflight passed
+fcp_slot: n 337: 11 planners planned, 1 with no plan
+fcp_slot: n 337: B3m planned, 9132 pieces
+fcp_slot: n 337: B4 planned, 11 plans timed
+fcp_slot: n 337: 2 plans checked; B4's choice found
+fcp_slot: n 337: the part ran; ledger lines 9165 (timed 9165, rehearsed 0), batch re-runs 66
