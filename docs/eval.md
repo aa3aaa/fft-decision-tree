@@ -396,3 +396,7 @@ mended before a set was opened:
   `main`. The command now checks that first.
 - The README called an interval "−0.1% to 0.0%, which does not contain 0". An end that is not 0 now
   has enough digits to show it. The sentences are the same.
+
+**The fifth run**, on 30 Dec 2026, was on `4a705cc` with the tools of `main`. It was the first in
+which opening a set also ran `eval/recheck.py` on a whole study. The second version agreed with all
+20 reports of S, E and T, line by line. Nothing had to be mended.

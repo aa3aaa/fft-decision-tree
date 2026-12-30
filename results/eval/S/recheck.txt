@@ -1,0 +1,9 @@
+# Each report against the second version of the statistics, eval/recheck.py (docs/outcomes.md section 10).
+
+recheck: gate-above-64.txt: the two versions agree on all 39 lines
+
+recheck: gate-written-above-64.txt: the two versions agree on all 50 lines
+
+recheck: gate-written.txt: the two versions agree on all 30 lines
+
+recheck: gate.txt: the two versions agree on all 19 lines

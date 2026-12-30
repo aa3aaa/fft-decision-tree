@@ -1,0 +1,50 @@
+# above 64
+gate_set	132
+class	pow2	5
+class	smooth	24
+class	coprime	28
+class	prime_smooth	23
+class	prime_rough	27
+class	large_pf	25
+dropped	N <= 64 removed	18
+dropped	missing in S1	2
+dropped	missing in S2	2
+dropped	missing in S3	4
+left_out	9	smooth	N <= 64 removed	0	0	0
+left_out	15	smooth	N <= 64 removed	0	0	0
+left_out	17	prime_smooth	N <= 64 removed	0.393513	0.391595	0.337811
+left_out	18	smooth	N <= 64 removed	0	0	0
+left_out	20	smooth	N <= 64 removed	-0.0990543	-0.0502275	-0.0656449
+left_out	22	large_pf	N <= 64 removed	0.223239	0.218254	0.220905
+left_out	29	prime_smooth	N <= 64 removed	0.336098	0.330679	0.342931
+left_out	30	coprime	N <= 64 removed	0.128227	0.130141	0.118774
+left_out	32	pow2	N <= 64 removed	0.0201223	-0.00336663	-0.00648554
+left_out	37	prime_smooth	N <= 64 removed	0.327527	0.336846	0.329104
+left_out	41	prime_smooth	N <= 64 removed	0.492977	0.49111	0.487276
+left_out	45	smooth	N <= 64 removed	0.102019	0.101901	0.0854296
+left_out	46	large_pf	N <= 64 removed	0.772733	0.787334	0.768052
+left_out	51	large_pf	N <= 64 removed	0.477973	0.482931	0.472876
+left_out	53	prime_rough	N <= 64 removed	0.694554	0.696514	0.700145
+left_out	56	smooth	N <= 64 removed	0	0	0
+left_out	59	prime_rough	N <= 64 removed	0.539275	0.534896	0.541361
+left_out	60	coprime	N <= 64 removed	0.0447158	0.0402645	0.0453904
+left_out	113	prime_smooth	missing in S3	0.629937	0.626241	NA
+left_out	947	prime_rough	missing in S2	0.532505	NA	0.535143
+left_out	1314	large_pf	missing in S3	0.396626	0.400847	NA
+left_out	2052	large_pf	missing in S2	0.233583	NA	0.230332
+left_out	3240	coprime	missing in S3	0.278713	0.258233	NA
+left_out	4481	prime_smooth	missing in S1	NA	0.530745	0.534317
+left_out	22193	prime_rough	missing in S1	NA	0.770204	NA
+left_out	115201	prime_smooth	missing in S3	0.497165	0.537429	NA
+session	fit	D	M	delta	lower_95	upper_95	two_sided_lo	two_sided_hi
+S1	1	0.329208	0.00510188	0.324106	0.298513	0.349677	0.293752	0.354499
+S1	2	0.329998	0.00510188	0.324896	0.299334	0.350459	0.294655	0.355282
+S1	3	0.318349	0.00510188	0.313248	0.287331	0.339239	0.282518	0.344183
+S2	1	0.33516	0.00459842	0.330562	0.306183	0.355344	0.301888	0.36013
+S2	2	0.336091	0.00459842	0.331493	0.307186	0.356598	0.30274	0.361186
+S2	3	0.323795	0.00459842	0.319197	0.294348	0.344431	0.289665	0.349449
+S3	1	0.332221	0.00432971	0.327892	0.303186	0.352922	0.298735	0.357323
+S3	2	0.332667	0.00432971	0.328338	0.303701	0.353384	0.298898	0.357958
+S3	3	0.321662	0.00432971	0.317333	0.292076	0.342893	0.287643	0.347755
+conditions	9	of	9
+gate pass
