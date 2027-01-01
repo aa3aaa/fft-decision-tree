@@ -1178,3 +1178,30 @@ opens.
 
 **Results it can affect.** None. The code, the plans and the limits were frozen by `model-v1`, and
 nothing was changed or decided from it.
+
+## 21. The launcher's own work kept the Mac too busy to start a part of E0
+
+**What changed.** `fcp_launch` dates each attempt's push from GitHub's activity list: it looks for
+the earliest push that holds the attempt's commit ([eval.md](eval.md) §4). At `model-v1` it asks git
+once for every pair of an attempt and a push. With 69 of E0's 158 lengths done that was 9 456 calls,
+done just before `fcp_slot` reads the 15-minute load average, and it grows with the square of the
+number of parts. From the next attempt after this entry is pushed, the launcher runs from commit
+`7c6c75a5d0c4b8db21af54bb9da502347c5fbd4a` on the branch `post-freeze`, which asks once per push. §2
+allows such a fix: it changes no threshold and no file that a headline binary reads.
+
+**Why.** No part of E0 started after 2026-12-30T17:30Z. Until 2026-12-31T19:17Z the preflight failed
+14 times: 12 times on the load, at 1.53 to 1.67 against the limit of 1.5, once on pageouts alone and
+once on the battery. The launcher was not the only cause. The author's script that waits for a quiet
+Mac, kept outside the repository, repeated the same work while it waited, and made a RAM disk just
+before each start. It has been mended too. No attempt had started, so none was lost or void.
+
+**The fix.** One `git rev-list` per push lists what that push holds. On all 9 456 pairs of the real
+records it gives the same answer as before, and both launchers print the same table of what may
+start. One thing is stricter: a git call that fails now stops the command, where it was taken as
+"this push does not hold it". New tests count the calls and date pushes that hold several attempts.
+A dry run on a virtual clock ran E0 with parts from each launcher in turn. Each attempt's
+`launch.tsv` names the tree and the SHA-256 of its launcher. No headline binary is rebuilt.
+
+**Results it can affect.** None. The launcher decides whether a slot may start, by the same rules
+and limits as before, and it times nothing. The launcher of `model-v1` started E0's first 69 parts,
+and the fix starts the later ones.
