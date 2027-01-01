@@ -1,0 +1,31 @@
+key	value
+n	58321
+started	1
+done	1
+stopped	-
+planners_planned	11
+b3m_plan	1
+b3m_pieces	111011
+b3m_no_time	0
+b4_timed_plans	11
+b4_no_time	0
+b4_no_plan	0
+b4_choice_rank	1
+b4_checks	1
+ledger_lines	111073
+timed	111046
+rehearsed	0
+spins	92
+batch_reruns	1385
+timed_again	27
+waits	27
+wait_ms	190000
+wait_timeouts	0
+ended_utc	2027-01-01T12:32:57Z
+wall_s	587.262
+slept_s	0.000
+exit	0
+peak_rss_bytes	210321408
+largest_ledger_bytes	30949759
+battery	battery: 11 reads, 11 distinct updates, 11 in condition, share 1.0000 (information; no threshold applies)
+battery	adapter watts changed 0.14 h into the attempt: 27 W to 17 W
