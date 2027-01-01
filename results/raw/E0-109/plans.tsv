@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 18919, attempt 109, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+18919	b3m	rader 18919 b M=38400 K=16 fuse (stockham 38400 dif [8 8 5 8 3 5]) (stockham 38400 dit [5 8 8 3 5 8])	a04783dc033063789c51038f94d79e6d274d0a8e50729d85cf7c6ab87d976b33
+18919	b4	rader 18919 b M=38400 K=16 fuse (stockham 38400 dif [8 8 5 8 3 5]) (stockham 38400 dit [5 8 8 3 5 8])	a04783dc033063789c51038f94d79e6d274d0a8e50729d85cf7c6ab87d976b33
