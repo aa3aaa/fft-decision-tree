@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 6669, attempt 94, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+6669	b3m	gt 6669 scratch (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [2 3 3])) (stockham 18 dit [3 3 2])) (stockham 27 dif [3 3 3]) (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [4 3])) (stockham 12 dit [3 4]))	0ffbd5352a164add5d492bdd9cfe47eee47b89d897a2ab0128420c944a00a88a
+6669	b4	stockham 6669 dif [3 2223] (gt 2223 scratch (rader 13 a M=12 K=4 fuse (adapter 12 to_scratch (stockham 12 dif [4 3])) (stockham 12 dit [3 4])) (stockham 9 dif [3 3]) (rader 19 a M=18 K=5 fuse (adapter 18 to_scratch (stockham 18 dif [2 3 3])) (stockham 18 dit [3 3 2])))	9589691aad2241b2ce52ead8b2dea2fc7253daff6cdb3513ab1e8aeb3caa0fcb
