@@ -1,0 +1,31 @@
+key	value
+n	3262
+started	1
+done	1
+stopped	-
+planners_planned	11
+b3m_plan	1
+b3m_pieces	26641
+b3m_no_time	0
+b4_timed_plans	29
+b4_no_time	0
+b4_no_plan	0
+b4_choice_rank	1
+b4_checks	1
+ledger_lines	26676
+timed	26670
+rehearsed	0
+spins	128
+batch_reruns	206
+timed_again	6
+waits	6
+wait_ms	45001
+wait_timeouts	0
+ended_utc	2027-01-01T09:00:43Z
+wall_s	98.634
+slept_s	0.000
+exit	0
+peak_rss_bytes	55377920
+largest_ledger_bytes	6974884
+battery	battery: 3 reads, 3 distinct updates, 2 in condition, share 0.6667 (information; no threshold applies)
+battery	battery out of condition 0.02 h into the attempt: InstantAmperage -101 mA, ExternalConnected 1
