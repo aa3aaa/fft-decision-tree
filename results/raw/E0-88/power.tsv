@@ -1,0 +1,4 @@
+sample	kind	pos	n	t_us	ia_ma	amperage_ma	voltage_mv	temp_c	external	charging	fully_charged	current_capacity	charging_current	not_charging_reason	charger_inhibit_reason	update_time	adapter_w	adapter_w_battery	system_power_in	system_load	battery_power	thermal_level	threads	read_us
+0	gate	0	NA	NA	0	0	13206	30.17	1	0	1	100	0	4194305	0	1798794397	17	17	7860	7860	0	NA	2	NA
+1	length_start	1	4800	7730534.8	0	0	13206	30.17	1	0	1	100	0	4194305	0	1798794397	17	17	7860	7860	0	0	2	708.8
+2	final	0	NA	61630601.1	0	0	13205	30.20	1	0	1	100	0	4194305	0	1798794457	17	17	7942	7942	0	0	2	557.8
