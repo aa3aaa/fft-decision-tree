@@ -302,8 +302,30 @@ bool read_world(const sources &from, view &out, std::string &why)
             }
             events[slot::name_of(s)] = e;
         }
+        // Which records each pushed commit holds, asked once per push: one question for each pair
+        // of attempt and push grew with the square of E0's parts, and the Mac was no longer quiet
+        // when fcp_slot looked at its load.
+        std::set<std::string> asked;
+        for (const record_dir &r : records) {
+            asked.insert(r.commit);
+        }
+        std::map<std::string, std::set<std::string>> held;
         auto ancestor = [&](const std::string &old, const std::string &of) {
-            return g.git({"merge-base", "--is-ancestor", old, of}).exit == 0;
+            const auto [it, first] = held.try_emplace(of);
+            if (first) {
+                const proc_result reached = g.git({"rev-list", of, "--"});
+                if (reached.exit != 0) {
+                    refuse("git rev-list " + of + " failed: " + line_of(reached.err));
+                }
+                std::stringstream lines(reached.out);
+                std::string commit;
+                while (std::getline(lines, commit)) {
+                    if (asked.count(commit) != 0) {
+                        it->second.insert(commit);
+                    }
+                }
+            }
+            return it->second.count(old) != 0;
         };
         w.attempts = attempts_of(records, w, [&](const record_dir &r) {
             return push_time(r.commit, events[r.slot], ancestor);

@@ -11,10 +11,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <regex>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -244,6 +246,83 @@ TEST(EvalWorld, ReadsTheWholeOfItFromTheRemote)
     EXPECT_EQ(lines[9], "S2    not run   0      0     0      yes");
     // The checkout is as it was.
     EXPECT_EQ(sh("git status --porcelain", g.work).out, "");
+}
+
+TEST(EvalWorld, AsksGitOncePerPushNotOncePerPair)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    stand_in g;
+    g.tag(kBuilds);
+    const long long day1 = at("2027-01-01T10:00:00Z");
+    constexpr int kAttempts = 6;
+    for (int k = 1; k <= kAttempts; ++k) {
+        g.attempt("S1", k, "2027-01-01T11:00:00Z", day1 + 100 * k, day1 + 100 * k + 50, "1");
+    }
+    const std::string trace = g.t.path + "/trace";
+    g.from.git.env.emplace_back("GIT_TRACE", trace);
+    eval::view v;
+    std::string why;
+    ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+    // Each attempt's files still came with their own push, the second of its two.
+    ASSERT_EQ(v.w.attempts.size(), static_cast<std::size_t>(kAttempts));
+    for (int k = 1; k <= kAttempts; ++k) {
+        EXPECT_EQ(v.w.attempts[static_cast<std::size_t>(k - 1)].pushed, day1 + 100 * k + 50) << k;
+    }
+    // Two pushes an attempt, and one question for each of them: 12, not 6 x 12. (git fetch asks
+    // rev-list something of its own, which names no commit.)
+    std::ifstream calls(trace);
+    const std::regex question("git (-C [^ ]+ )?(rev-list [0-9a-f]{40}|merge-base) ");
+    std::string line;
+    int about_pushes = 0;
+    while (std::getline(calls, line)) {
+        about_pushes += std::regex_search(line, question) ? 1 : 0;
+    }
+    EXPECT_GT(about_pushes, 0);
+    EXPECT_LE(about_pushes, 2 * kAttempts);
+}
+
+TEST(EvalWorld, DatesAPushByTheFirstOneThatHoldsTheFiles)
+{
+    if (no_git()) {
+        GTEST_SKIP() << "no git";
+    }
+    stand_in g;
+    g.tag(kBuilds);
+    const long long day1 = at("2027-01-01T10:00:00Z");
+    for (int k = 1; k <= 3; ++k) {
+        g.attempt("S1", k, "2027-01-01T11:00:00Z", day1 + 1000 * k, day1 + 1000 * k + 50, "1");
+    }
+    eval::view v;
+    std::string why;
+    ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+    ASSERT_EQ(v.w.attempts.size(), 3u);
+    const std::vector<push_event> seen = g.seen;
+    const auto without = [&](const std::string &commit) {
+        g.seen = seen;
+        const auto gone = std::remove_if(g.seen.begin(), g.seen.end(),
+                                         [&](const push_event &e) { return e.after == commit; });
+        EXPECT_EQ(g.seen.end() - gone, 1);
+        g.seen.erase(gone, g.seen.end());
+        ASSERT_TRUE(eval::read_world(g.from, v, why)) << why;
+        ASSERT_EQ(v.w.attempts.size(), 3u);
+    };
+    // With no push that ended at the second attempt's files, the next push brought them: the third
+    // attempt's start record. The others keep their own.
+    without(v.w.attempts[1].commit);
+    EXPECT_EQ(v.w.attempts[0].pushed, day1 + 1050);
+    EXPECT_EQ(v.w.attempts[1].pushed, day1 + 3000);
+    EXPECT_EQ(v.w.attempts[2].pushed, day1 + 3050);
+    // No push holds the last one's files.
+    without(v.w.attempts[2].commit);
+    EXPECT_EQ(v.w.attempts[1].pushed, day1 + 2050);
+    EXPECT_EQ(v.w.attempts[2].pushed, 0);
+    // A push that git cannot read stops the command: it is not taken to hold nothing.
+    g.seen = seen;
+    g.seen.insert(g.seen.begin(), {"push", kRef, kA, day1 + 9000});
+    EXPECT_FALSE(eval::read_world(g.from, v, why));
+    refused(why, "git rev-list " + std::string(kA) + " failed");
 }
 
 TEST(EvalWorld, ALostAttemptEndedWhenItsFilesWereLastWritten)
