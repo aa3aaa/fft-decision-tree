@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 67881, attempt 125, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+67881	b3m	stockham 67881 dif [3 22627] (bluestein 22627 M=46080 K=16 (stockham 46080 dif [8 8 3 5 3 16]) (stockham 46080 dif [8 8 3 5 3 16]))	464e1941bb828c5847eca43212d83d95b9bf279a09e871e421969951afd8e559
+67881	b4	gt 67881 scratch (rader 17 a M=16 K=4 fuse (adapter 16 to_scratch (codelet 16)) (stockham 16 dit [4 4])) (codelet 3) (bluestein 1331 M=2688 K=12 (stockham 2688 dif [8 7 3 16]) (stockham 2688 dif [8 7 3 16]))	12583eeb8e09786b98dcf793510df1a45e11ffa185dbc388a23f8bb08917260a
