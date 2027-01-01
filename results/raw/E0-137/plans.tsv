@@ -1,0 +1,5 @@
+# fcp_slot E0 part, n 212131, attempt 137, eval: B3m's and B4's choices
+# checks.tsv holds their section 4 checks; docs/slot.md section 9
+n	role	tree	sha256
+212131	b3m	bluestein 212131 M=430080 K=19 (stockham 430080 dif [8 8 8 5 3 7 8]) (stockham 430080 dif [8 8 8 5 3 7 8])	26a7d58845563321e32d1048bba830186cf70f9a9ab0a90c2eedae965902c707
+212131	b4	bluestein 212131 M=430080 K=19 (stockham 430080 dif [8 8 8 5 3 7 8]) (stockham 430080 dif [8 8 8 5 3 7 8])	26a7d58845563321e32d1048bba830186cf70f9a9ab0a90c2eedae965902c707
